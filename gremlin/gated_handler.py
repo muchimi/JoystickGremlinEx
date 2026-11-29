@@ -1474,8 +1474,12 @@ class GateData:
             self._hooked = True
             verbose = gremlin.config.Configuration().verbose_mode_gate
 
-            dev = gremlin.joystick_handling.getDevice(self._device_guid)
-            description = f"GatedAxis: [{dev.name}] axis [{dev.get_axis_name(self._input_id)}] mode: {self._action_data.get_mode()}"
+            axis_name = str(self._input_id)
+            if isinstance(self._input_id, int) and self._input_id > 0:
+                dev = gremlin.joystick_handling.getDevice(self._device_guid)
+                if dev is not None:
+                    axis_name = dev.get_axis_name(self._input_id)
+            description = f"GatedAxis: [{self._device_name}] axis [{axis_name}] mode: {self._action_data.get_mode()}"
 
             if verbose:
                 syslog.info(f"GATE: HOOK: {description}")

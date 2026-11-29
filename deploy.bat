@@ -50,6 +50,10 @@ if not exist "%ISCC_EXE%" (
     echo Inno Setup compiler not found at "%ISCC_EXE%".
     goto :build_failed
 )
+if not exist "dist\wasm\GremlinExModule.wasm" (
+    echo Build the JoystickGremlinBridge Release configuration to stage dist\wasm\GremlinExModule.wasm.
+    goto :build_failed
+)
 
 if "%PUSH_TO_GITHUB%"=="1" (
     echo Checking GitHub publishing access...
@@ -64,6 +68,9 @@ if errorlevel 1 goto :build_failed
 REM Robocopy exit codes below 8 indicate success, including copied files.
 robocopy licenses dist\gremlinEx\licenses /E /XD .* /NFL /NDL /NJH /NJS
 if errorlevel 8 goto :build_failed
+
+copy /y "dist\wasm\GremlinExModule.wasm" "dist\gremlinEx\GremlinExModule.wasm" >nul
+if errorlevel 1 goto :build_failed
 
 echo Creating portable archive...
 if exist "dist\gremlinEx.zip" del /q "dist\gremlinEx.zip"

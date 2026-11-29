@@ -1137,7 +1137,7 @@ class OptionsDialog(BaseDialogUi):
 
         # bottom layout
 
-        widget, layout = getHContainer(self.mouse_wheel_delay_widget, "Mouse Wheel Release delay (ms):")
+        widget = getHContainer(self.mouse_wheel_delay_widget, "Mouse Wheel Release delay (ms):", widget_only=True)
         bottom_layout.addWidget(widget)
 
         widget = getHContainer(self.range_precision_widget, "Range comparison decimals:", widget_only=True)
@@ -1858,7 +1858,8 @@ class OptionsDialog(BaseDialogUi):
     def _handle_callback_exec(self, result, mode: str):
         if result == QtWidgets.QMessageBox.Yes:
             profile = gremlin.shared_state.current_profile
-            profile.settings.setAllFiltered(mode)
+            if profile is not None:
+                profile.settings.setAllVisible(mode)
 
     def _handle_filter_axis_changed(self, value):
         self.config.device_filter_max_axis = value
@@ -4594,20 +4595,21 @@ The setting can be overriden by the global mode reload option set in Options for
             callback=self._handle_hide_default_mode_changed,
         )
 
-        widget, layout = getHContainer()
-        layout.addWidget(self.mode_restore_flag)
-        layout.addStretch()
-        layout.addWidget(QtWidgets.QLabel("Profile start mode:"))
-        layout.addWidget(self.mode_default_selector)
+        options_container_widget = getHContainer([self.mode_restore_flag, "||", "Profile start mode:", self.mode_default_selector], widget_only=False)
+        # layout.addWidget(self.mode_restore_flag)
+        # layout.addStretch()
+        # layout.addWidget(QtWidgets.QLabel("Profile start mode:"))
+        # layout.addWidget(self.mode_default_selector)
 
-        options_container_widget = widget
-        _options_container_layout = layout
+        # options_container_widget = widget
+        # _options_container_layout = layout
 
         # Add header information
-        header_widget, layout = getHContainer()
-        layout.addWidget(QtWidgets.QLabel("Profile mode definitions:"))
-        layout.addStretch()
-        layout.addWidget(self.add_button)
+        header_widget = getHContainer(["Profile mode definitions:", "||", self.add_button], widget_only=True)
+        # header_widget, layout = getHContainer()
+        # layout.addWidget(QtWidgets.QLabel("Profile mode definitions:"))
+        # layout.addStretch()
+        # layout.addWidget(self.add_button)
 
         self.main_layout.addWidget(header_widget)
         self.main_layout.addWidget(self.scroll_area)

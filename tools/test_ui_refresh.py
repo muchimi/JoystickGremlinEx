@@ -1288,6 +1288,43 @@ class OverlayRuntimeLockTests(unittest.TestCase):
         self.designer._apply_runtime_lock.assert_not_called()
 
 
+class ActionProfileLifecycleTests(unittest.TestCase):
+    def test_actions_disconnect_runtime_signals_and_reconnect_once(self):
+        from psygnal import Signal as ProfileSignal
+
+        class Listener:
+            profile_start = ProfileSignal()
+            profile_started = ProfileSignal()
+            profile_stop = ProfileSignal()
+            profile_after_start = ProfileSignal()
+
+        action_type = load_methods("gremlin/input_item.py", "AbstractAction", {
+            "hook", "unhook", "profile_start", "profile_started", "profile_stop", "profile_post_start",
+        })
+        listener = Listener()
+        action = action_type()
+        action._hooked = False
+        signal_names = ("profile_start", "profile_started", "profile_stop", "profile_after_start")
+        slot_names = (*signal_names[:3], "profile_post_start")
+        for slot in slot_names:
+            setattr(action, slot, Mock())
+
+        with patch.object(SERVICES, "event_handler", NS(EventListener=lambda: listener), create=True):
+            action.unhook()
+            for expected_calls in (1, 2):
+                action.hook()
+                action.hook()
+                for signal in signal_names:
+                    getattr(listener, signal).emit()
+                action.unhook()
+                action.unhook()
+                for signal in signal_names:
+                    getattr(listener, signal).emit()
+                self.assertEqual([getattr(action, name).call_count for name in slot_names], [expected_calls] * 4)
+        action.deleteLater()
+        flush_deletes()
+
+
 class RunnerStopTests(unittest.TestCase):
     def test_completed_stop_notifies_after_runtime_cleanup_without_full_refresh(self):
         listener, handler, context = Mock(), Mock(), Mock()
@@ -1305,15 +1342,19 @@ class RunnerStopTests(unittest.TestCase):
             SERVICES.shared_state.is_running, context.clear.called,
         ))
         runner_type = load_methods("gremlin/code_runner.py", "CodeRunner", {"stop"},
-                                   vjoy=Mock(), sendinput=Mock(), sync_publisher_with_runtime=Mock())
+                                   vjoy=Mock(), sendinput=Mock(), sync_publisher_with_runtime=Mock(),
+                                   perf_counter=Mock(side_effect=(0, 0.1, 0.2, 1.3, 1.4, 1.5, 1.6, 1.7)))
         runner = runner_type()
         runner._multimode_functors = []
         runner._startup_profile = None
         runner.event_handler = handler
-        runner.stop()
+        with self.assertLogs("ui-refresh-checks", level="WARNING") as logs:
+            runner.stop()
+        self.assertIn("component stop callbacks 1.100s", logs.output[0])
         self.assertEqual(observations, [(False, True)])
         listener.request_ui_refresh.emit.assert_not_called()
         listener.profile_unhook.emit.assert_called_once()
+        listener.runtime_mode_changed.disconnect.assert_called_once_with(SERVICES.input_devices.mode_registry.runtime_mode_changed)
         runner.deleteLater()
         flush_deletes()
 

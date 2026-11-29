@@ -5,8 +5,12 @@
   #define PackageDir AddBackslash(SourcePath) + "..\dist\gremlinEx"
 #endif
 #define PackageExe AddBackslash(PackageDir) + "gremlinEx.exe"
+#define WasmFile AddBackslash(SourcePath) + "..\dist\wasm\GremlinExModule.wasm"
 #if !FileExists(PackageExe)
   #error "Build dist\gremlinEx\gremlinEx.exe before compiling the installer."
+#endif
+#if !FileExists(WasmFile)
+  #error "Build the JoystickGremlinBridge Release configuration to stage dist\wasm\GremlinExModule.wasm."
 #endif
 #define AppVersion GetStringFileInfo(PackageExe, "ProductVersion")
 #define AppNumericVersion GetVersionNumbersString(PackageExe)
@@ -39,6 +43,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 SetupIconFile=..\icons\gex.ico
 Compression=lzma2
+TimeStampsInUTC=yes
+TimeStampRounding=0
 DisableProgramGroupPage=yes
 CloseApplications=yes
 RestartApplications=no
@@ -47,14 +53,18 @@ UninstallDisplayName={#AppName} {#AppVersion}
 [Tasks]
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
 Name: "maestrobridge"; Description: "{code:MaestroBridgeDescription}"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: ShowMaestroBridge
+Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simulator"; GroupDescription: "Optional simulator add-ons:"; Flags: unchecked; Check: ShowMsfsWasm
 [Files]
 ; Setup is an x86 process, including when installing the x64 application.
 ; Package the matching DLL for a live driver query before files are installed.
 Source: "..\vjoy\x86\vJoyInterface.dll"; Flags: dontcopy noencryption
 Source: "dependencies.ps1"; Flags: dontcopy
 Source: "release.ps1"; Flags: dontcopy
+Source: "msfs-wasm.ps1"; Flags: dontcopy
+Source: "..\msfs wasm module.zip"; Flags: dontcopy
+Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
@@ -75,6 +85,7 @@ Name: "{autoprograms}\GremlinEx Documentation"; Filename: "{#DocumentationUrl}"
 Type: files; Name: "{app}\.gremlinex-installed-version"
 [Code]
 #include "dependencies.iss"
+#include "msfs-wasm.iss"
 #include "update.iss"
 
 procedure InitializeWizard;
@@ -88,6 +99,7 @@ begin
     if not SaveStringToFile(ExpandConstant('{app}\.gremlinex-installed-version'),
       '{#AppVersion}' + #13#10, False) then
       RaiseException('Unable to record the installed GremlinEx version.');
+    InstallMsfsWasm;
     InstallQueuedDependencies;
   end;
 end;
@@ -112,6 +124,7 @@ var
   PortableTarget: String;
 
 #include "dependencies.iss"
+#include "msfs-wasm.iss"
 #include "update.iss"
 
 function IsManaged: Boolean;
@@ -250,7 +263,10 @@ begin
         MsgBox('GremlinEx installed, but optional FFmpeg download failed.', mbError, MB_OK);
     end;
   end;
-  if CurStep = ssPostInstall then InstallQueuedDependencies;
+  if CurStep = ssPostInstall then begin
+    InstallMsfsWasm;
+    InstallQueuedDependencies;
+  end;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);

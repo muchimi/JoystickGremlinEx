@@ -23,6 +23,7 @@ import random
 import string
 import sys
 import traceback
+from time import perf_counter
 
 import dinput
 import gremlin.base_profile
@@ -743,10 +744,7 @@ class CodeRunner:
                 streamdeck_ui.ensure_bridge_started()
 
             # hook mode change callbacks
-            evt_listener.runtime_mode_changed.connect(gremlin.input_devices.mode_registry.runtime_mode_changed)
-
-            # hook state change callbacks
-            evt_listener.broadcast_changed.connect(gremlin.input_devices.state_registry.state_changed)
+            evt_listener.runtime_mode_changed.connect(gremlin.input_devices.mode_registry.runtime_mode_changed, unique=True)
 
             # call start functions
             gremlin.input_devices.start_registry.start()
@@ -882,19 +880,31 @@ class CodeRunner:
         if not gremlin.shared_state.is_running:
             return  # not running - nothing to do
 
+        started = last_checkpoint = perf_counter()
+        timings = []
+
+        def checkpoint(phase):
+            nonlocal last_checkpoint
+            now = perf_counter()
+            timings.append((phase, now - last_checkpoint))
+            last_checkpoint = now
+
         el = gremlin.event_handler.EventListener()
         eh = gremlin.event_handler.EventHandler()
 
         eh.stop_mode_queue()
         gremlin.macro.MacroManager().stop()
+        checkpoint("mode queue and macros")
 
         # tell components we're stopping
         el.profile_stopping.emit()  # about to stop
+        checkpoint("profile stop mappings")
         el.profile_stop.emit()  # stop
 
         # multimode functor stop
         for functor in self._multimode_functors:
             functor.profile_stop()
+        checkpoint("component stop callbacks")
 
         # unhook vjoy debug data
         vjoy_debug = vjoy.VjoyDebug()
@@ -908,6 +918,7 @@ class CodeRunner:
         gremlin.input_devices.stop_registry.start()
         gremlin.input_devices.stop_registry.stop()
         gremlin.input_devices.stop_registry.clear()
+        el.runtime_mode_changed.disconnect(gremlin.input_devices.mode_registry.runtime_mode_changed)
         gremlin.input_devices.mode_registry.clear()
 
         # reset functor latching
@@ -952,6 +963,7 @@ class CodeRunner:
 
         # Remove all claims on VJoy devices
         gremlin.joystick_handling.VJoyProxy.reset()
+        checkpoint("runtime cleanup")
 
         # restore the startup mode and profile
         gremlin.shared_state.is_running = False
@@ -968,6 +980,7 @@ class CodeRunner:
         # change back to edit mode
         edit_mode = gremlin.shared_state.edit_mode
         eh.change_mode(edit_mode, emit=True, force_update=False)
+        checkpoint("restore edit mode and profile")
 
         # hook profiles - this tells all functors to unhook runtime events
         el.profile_unhook.emit()
@@ -978,10 +991,16 @@ class CodeRunner:
         # clear execution context
         ec = gremlin.execution_graph.ExecutionContext()
         ec.clear()
+        checkpoint("unhook and clear execution graph")
 
         # Notify the UI after runtime state and callbacks have been restored.
         # Stopping does not require rebuilding every device tab.
         el.profile_stopped.emit()
+        checkpoint("completion callbacks")
+        elapsed = last_checkpoint - started
+        if elapsed >= 1.0:
+            details = ", ".join(f"{phase} {duration:.3f}s" for phase, duration in timings)
+            syslog.warning("PROFILE: Slow runtime teardown (%.3fs): %s", elapsed, details)
 
     def _reset_state(self):
         """Resets all states to their default values."""

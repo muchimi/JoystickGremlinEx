@@ -17,8 +17,8 @@ from PySide6.QtWidgets import QApplication
 import gremlin.base_classes
 import gremlin.base_profile
 from gremlin import joystick_handling, shared_state
-from gremlin.event_handler import EventHandler
-from gremlin.execution_graph import ExecutionContext, ExecutionGraphContainerNode, ExecutionGraphNodeType, ExecutionGraphRootNode
+from gremlin.event_handler import EventHandler, EventListener
+from gremlin.execution_graph import AbstractExecutionGraph, ExecutionContext, ExecutionGraphContainerNode, ExecutionGraphNodeType, ExecutionGraphRootNode
 from gremlin.input_types import InputType
 from gremlin.macro import Macro, MacroManager, MacroState, PauseAction
 from gremlin.runtime_timers import RuntimeTimers
@@ -105,6 +105,46 @@ class ProfileStopTests(unittest.TestCase):
 
         context.clear()
         self.assertIsNone(context.find(container, ExecutionGraphNodeType.Container))
+
+    def test_graph_retirement_removes_runtime_callbacks_even_if_objects_survive(self):
+        context = ExecutionContext()
+        context.clear()
+        self.addCleanup(context.clear)
+        listener = EventListener()
+        baseline = tuple(len(signal) for signal in (
+            listener.profile_hook, listener.profile_unhook, listener.profile_start,
+            listener.profile_stop, listener.profile_started, listener.abort,
+        ))
+        starts = []
+
+        class Functor(gremlin.base_profile.AbstractFunctor):
+            def profile_start(self):
+                starts.append(self.id)
+
+        retired = []
+        for index in range(3):
+            context.graph = ExecutionGraphRootNode()
+            functor = Functor(SimpleNamespace(name="test", id=index), context.graph)
+            graph = AbstractExecutionGraph(None, context.graph)
+            listener.profile_hook.emit()
+            self.assertIn(functor.profile_start, listener.profile_start)
+            self.assertNotIn(functor.profile_stop, listener.profile_stop)
+            self.assertNotIn(functor.profile_started, listener.profile_started)
+            self.assertNotIn(functor.profile_stop, listener.abort)
+            self.assertIn(graph._profile_stop, listener.profile_stop)
+            functor.profile_start()
+
+            if index % 2:
+                listener.profile_unhook.emit()
+            context.clear()
+            retired.append((functor, graph))
+            self.assertEqual(tuple(len(signal) for signal in (
+                listener.profile_hook, listener.profile_unhook, listener.profile_start,
+                listener.profile_stop, listener.profile_started, listener.abort,
+            )), baseline)
+            self.assertTrue(all(not old_functor._hooked for old_functor, _ in retired))
+
+        self.assertEqual(starts, [0, 1, 2])
 
     def test_stop_discards_blocked_mode_change_before_restart(self):
         handler = EventHandler()

@@ -17,89 +17,72 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-import re
 
 # import sys
 import collections
-import os
-import shutil
 import copy
-import logging
-import traceback
+import html
 import json
+import logging
+import os
+import re
+import shutil
 import time
+import traceback
+from typing import Any, Callable, ClassVar
+from uuid import UUID
 
+import anytree
+from anytree import Node
+from frozendict import frozendict
+from lxml import etree
+from psygnal import Signal
+from PySide6 import QtCore
+from PySide6.QtWidgets import QMessageBox
 
-from typing import Any, Callable
-
-
-import container_plugins
-import gremlin.keyboard
+import dinput
+import gremlin.config
+import gremlin.event_handler
+import gremlin.execution_graph
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.plugin_manager
 import gremlin.profile
+import gremlin.profile_graph
 import gremlin.shared_state
+import gremlin.types
+import gremlin.ui.mode_device
+import gremlin.ui.voice_device
+import gremlin.util
+from dinput import DeviceSummary
+from gremlin.input_item import AbstractAction, ActionSet, InputItem
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import (
-    KeyboardOutputMode,
-    MergeAxisOperation,
-    PlaybackMode,
-    PluginVariableType,
     DeviceCategory,
     DeviceType,
+    KeyboardOutputMode,
+    MergeAxisOperation,
     MouseButton,
+    PlaybackMode,
+    PluginVariableType,
 )
-from uuid import UUID
-from PySide6 import QtCore
-from frozendict import frozendict
-from gremlin.input_item import ActionSet, ActionSets
-import gremlin.sound
-from dinput import DeviceSummary
-
-import gremlin.ui.mode_device
-import gremlin.util
+from gremlin.ui.ui_common import (
+    Ansi,
+    ConfirmBox,
+    MessageBox,
+)
 from gremlin.util import (
+    TriggerDict,
     compare_path,
+    get_guid,
+    normalize_guid,
+    parse_guid,
     read_bool,
     safe_format,
     safe_read,
     write_guid,
-    parse_guid,
-    read_guid,
-    TriggerDict,
-    get_guid,
-    normalize_guid,
 )
-
-from gremlin.input_types import InputType
-import gremlin.types
-from lxml import etree
-
-
-import gremlin.input_item
-import gremlin.joystick_handling
-import gremlin.profile
-import gremlin.plugin_manager
-import gremlin.shared_state
-from gremlin.singleton_decorator import SingletonDecorator
-import gremlin.util
-import gremlin.ui.ui_common
-from gremlin.ui.ui_common import Ansi
-import anytree
-from anytree import Node
-from PySide6.QtWidgets import QMessageBox
-import gremlin.profile_graph
-import gremlin.execution_graph
-import gremlin.base_profile
-import gremlin.config
-import gremlin.event_handler
-import gremlin.ui.voice_device
-from gremlin.input_item import InputItem, AbstractAction
-import dinput
-from psygnal import Signal
-import html
-from gremlin.ui.ui_common import (
-    ConfirmBox,
-    MessageBox,
-)
-
 
 syslog = logging.getLogger("system")
 
@@ -138,8 +121,7 @@ class ProfileDeviceNode:
 
     def _handle_mode_node_changed(self, data_map, key, old_value: ProfileModeNode, new_value: ProfileModeNode):
         if self.device_type == DeviceType.ModeControl:
-            syslog.info(f"mode change: key: [{key}] old_value: [{str(old_value)}] new value: [{str(new_value)}]")
-            pass
+            syslog.info(f"mode change: key: [{key}] old_value: [{old_value!s}] new value: [{new_value!s}]")
 
     @property
     def profile(self) -> Profile:
@@ -213,7 +195,7 @@ class ProfileDeviceNode:
             return self._device.device_id
         return str(self.device_guid)
 
-    def getModeNode(self, mode: str, system: bool = None, autocreate=False):
+    def getModeNode(self, mode: str, system: bool | None = None, autocreate=False):
         """gets the mode object for the given mode
         :param mode: the mode name (case sensitive)
         :param autocreate: flag to autocreate the node if it does not exist
@@ -237,7 +219,7 @@ class ProfileDeviceNode:
                 return True
         return False
 
-    def ensure_mode_exists(self, mode_name: str, is_system=False) -> ProfileModeNode:  # noqa: F821
+    def ensure_mode_exists(self, mode_name: str, is_system=False) -> ProfileModeNode:
         """Ensures that a specified mode exists, creating it if needed.
 
         :param mode_name the name of the mode being checked
@@ -290,11 +272,7 @@ class ProfileDeviceNode:
                     axis_count, button_count, hat_count, vjoy_id = map(int, stats[:4])
                     if vjoy_id in vjoy_id_list:
                         vjoy_device = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
-                        if (
-                            vjoy_device.axis_count == axis_count
-                            and vjoy_device.button_count == button_count
-                            and vjoy_device.hat_count == hat_count
-                        ):
+                        if vjoy_device.axis_count == axis_count and vjoy_device.button_count == button_count and vjoy_device.hat_count == hat_count:
                             device = vjoy_device
 
                             settings = self.profile.settings
@@ -329,9 +307,7 @@ class ProfileDeviceNode:
                         am.axis_index = axis_id
                         device.axismap_list.append(am)
                         device.axis_names[axis_id] = am.getName()
-                    device.device_category = (
-                        DeviceCategory.Physical
-                    )  # assume physical device if in a profile not under virtual sticks
+                    device.device_category = DeviceCategory.Physical  # assume physical device if in a profile not under virtual sticks
                     device_type_str = safe_read(node, "type", str, "")
                     device_type = DeviceType.to_enum(device_type_str)
                     device.device_type = device_type
@@ -457,9 +433,12 @@ class AbstractFunctor(QtCore.QObject):
         self._id = action_data.id
         self.manual_callback = False  # functor uses automatic mode
         self._hooked = False
-        el = gremlin.event_handler.EventListener()
-        el.profile_hook.connect(self.hook)
-        el.profile_unhook.connect(self.unhook)
+        if isinstance(parent, gremlin.execution_graph.ExecutionGraphNode):
+            gremlin.execution_graph.ExecutionContext().register_runtime_functor(self)
+        else:
+            el = gremlin.event_handler.EventListener()
+            el.profile_hook.connect(self.hook)
+            el.profile_unhook.connect(self.unhook)
 
     def hook(self):
         """called by the execution context before profile_start, profile_started gets called"""
@@ -473,24 +452,25 @@ class AbstractFunctor(QtCore.QObject):
                         return
             self._hooked = True
             el = gremlin.event_handler.EventListener()
-            el.profile_start.connect(self.profile_start)
-            el.profile_stop.connect(self.profile_stop)
-            el.profile_stopping.connect(self.profile_stopping)
-            el.profile_started.connect(self.profile_started)
-            el.profile_after_start.connect(self.profile_after_start)
-            el.abort.connect(self.profile_stop)  # abort also stops the profile
-            el.runtime_mode_changed.connect(self.profile_mode_changed)
+            self._profile_slots = []
+            for signal, callback, default in (
+                (el.profile_start, self.profile_start, AbstractFunctor.profile_start),
+                (el.profile_stop, self.profile_stop, AbstractFunctor.profile_stop),
+                (el.profile_stopping, self.profile_stopping, AbstractFunctor.profile_stopping),
+                (el.profile_started, self.profile_started, AbstractFunctor.profile_started),
+                (el.profile_after_start, self.profile_after_start, AbstractFunctor.profile_after_start),
+                (el.abort, self.profile_stop, AbstractFunctor.profile_stop),
+                (el.runtime_mode_changed, self.profile_mode_changed, AbstractFunctor.profile_mode_changed),
+            ):
+                if getattr(callback, "__func__", callback) is not default:
+                    signal.connect(callback)
+                    self._profile_slots.append((signal, callback))
 
     def unhook(self):
         if self._hooked:
-            el = gremlin.event_handler.EventListener()
-            el.profile_start.disconnect(self.profile_start)
-            el.profile_stop.disconnect(self.profile_stop)
-            el.profile_stopping.disconnect(self.profile_stopping)
-            el.profile_started.disconnect(self.profile_started)
-            el.runtime_mode_changed.disconnect(self.profile_mode_changed)
-            el.profile_after_start.disconnect(self.profile_after_start)
-            el.abort.disconnect(self.profile_stop)  # abort also stops the profile
+            for signal, callback in self._profile_slots:
+                signal.disconnect(callback)
+            self._profile_slots.clear()
             self._hooked = False
 
     @property
@@ -514,27 +494,21 @@ class AbstractFunctor(QtCore.QObject):
 
     def profile_start(self):
         """called when the profile starts"""
-        pass
 
     def profile_started(self):
         """called when the profile started (all other items completed)"""
-        pass
 
     def profile_after_start(self):
         """called when the profile started (all other items completed)"""
-        pass
 
     def profile_stop(self):
         """called when the profile stops"""
-        pass
 
     def profile_stopping(self):
         """called before a profile stops"""
-        pass
 
     def profile_mode_changed(self, mode: str) -> None:
         """called when the runtime mode changes"""
-        pass
 
     @property
     def profile_mode(self) -> str:
@@ -603,11 +577,10 @@ class AbstractFunctor(QtCore.QObject):
         needs_auto_release = True
         if activation_condition:
             for condition in activation_condition.conditions:
-                if isinstance(condition, gremlin.input_item.BaseInputActionCondition):
-                    # Remap like actions typically have an always activation
-                    # condition associated with them
-                    if condition.comparison != "always":
-                        return False
+                # Remap like actions typically have an always activation
+                # condition associated with them
+                if isinstance(condition, gremlin.input_item.BaseInputActionCondition) and condition.comparison != "always":
+                    return False
 
         return needs_auto_release
 
@@ -641,14 +614,12 @@ class AbstractSelfTriggerFunctor(AbstractTriggerFunctor):
         self.container_node = self._ec.find(self.action_data, gremlin.execution_graph.ExecutionGraphNodeType.Container)
 
         if not self.container_node:
-            syslog.error(f"Unable to find this action in the execution tree: {str(self.action_data)}")
+            syslog.error(f"Unable to find this action in the execution tree: {self.action_data!s}")
             self._valid = False
             return
 
         if self.container_node.nodeType != gremlin.execution_graph.ExecutionGraphNodeType.Container:
-            syslog.error(
-                f"Invalid container node type: [{self.container_node.nodeType.name}] found.  Expected [Container]"
-            )
+            syslog.error(f"Invalid container node type: [{self.container_node.nodeType.name}] found.  Expected [Container]")
             self._valid = False
             return
 
@@ -659,17 +630,12 @@ class AbstractSelfTriggerFunctor(AbstractTriggerFunctor):
             return
 
         group_node = self.container_node.children[0]  # group node is the only child of the container node
-        self._indexed_action_set_nodes = [
-            node for node in group_node.children
-            if node.nodeType == gremlin.execution_graph.ExecutionGraphNodeType.ActionSet
-        ]
-        self.action_set_nodes = [
-            node for node in self._indexed_action_set_nodes if node.action_set and node.has_actions
-        ]
+        self._indexed_action_set_nodes = [node for node in group_node.children if node.nodeType == gremlin.execution_graph.ExecutionGraphNodeType.ActionSet]
+        self.action_set_nodes = [node for node in self._indexed_action_set_nodes if node.action_set and node.has_actions]
 
         self._valid = True
 
-    def _trigger(self, index: int, event, value, extra_data: dict = None, *, skip_empty=False) -> bool:
+    def _trigger(self, index: int, event, value, extra_data: dict | None = None, *, skip_empty=False) -> bool:
         """Execute one action set, preserving positional triggers such as press and release."""
         if not self.valid:
             return False
@@ -793,16 +759,13 @@ class AbstractContainerAction(AbstractAction):
         for child in container_nodes:
             # setup a new input item for these containers and read from config the defined containers
 
-            device_guid = current._device_guid
-            device_type = current._device_type
-            input_id = current._input_id
-            input_type = current._input_type
-
-            input_item = InputItem(mode_object)
-            input_item.setInputId(input_id)
-            input_item.setInputType(input_type)
-            input_item.device_guid = device_guid
-            input_item.setDeviceType(device_type)
+            input_item = InputItem(
+                mode_node=mode_object,
+                input_type=current._input_type,
+                input_id=current._input_id,
+                device_guid=current._device_guid,
+            )
+            input_item.setDeviceType(current._device_type)
             input_item.is_action = True  # indicate this input item is a special action input item
 
             if child is not None:
@@ -941,7 +904,7 @@ class JoystickInputStats:
     def visible_hat_count(self) -> int:
         return self.getVisibleCount(InputType.JoystickHat)
 
-    def updateMappings(self, mode: str = None, resync=False):
+    def updateMappings(self, mode: str | None = None, resync=False):
         """updates the mapping stats for the device
         :param mode: name of the mode to filter by, if None, looks at all profile modes
 
@@ -967,11 +930,7 @@ class JoystickInputStats:
                 for input_type in mode_object.config:
                     if input_type in self.input_types:
                         self.mapped_counts[input_type] = sum(
-                            [
-                                1
-                                for input_item in mode_object.config[input_type].values()
-                                if isinstance(input_item, InputItem) and input_item.containers
-                            ]
+                            [1 for input_item in mode_object.config[input_type].values() if isinstance(input_item, InputItem) and input_item.containers]
                         )
 
     def updateFilters(self, input_filter: dict):
@@ -996,13 +955,7 @@ class JoystickInputStats:
 
                 count = min(
                     max_count,
-                    sum(
-                        [
-                            1
-                            for input_id in input_filter[device_guid][input_type]
-                            if input_filter[device_guid][input_type][input_id]
-                        ]
-                    ),
+                    sum([1 for input_id in input_filter[device_guid][input_type] if input_filter[device_guid][input_type][input_id]]),
                 )
 
                 self.filtered_counts[input_type] = count
@@ -1199,13 +1152,7 @@ class Settings:
                 device = gremlin.joystick_handling.getDevice(index) if isinstance(index, str) else lookup(index)
                 if device:
                     sd.setOutputEnabled(device.device_guid, True)
-                    input_enabled = (
-                        enabled
-                        and device.connected
-                        and not device.disabled
-                        and device.input_enabled
-                        and not device.data.get("failover", False)
-                    )
+                    input_enabled = enabled and device.connected and not device.disabled and device.input_enabled and not device.data.get("failover", False)
                     sd.setInputEnabled(device.device_guid, input_enabled)
                 key = index
                 if device_type == DeviceType.Maestro and device and device.device_type == device_type and device.input_enabled:
@@ -1277,9 +1224,7 @@ class Settings:
             return device_type, device
         # Unmatched native joysticks have no trustworthy service slot. Keep
         # their input identity even if a later bridge refresh matches them.
-        if device.device_type == DeviceType.Maestro and (
-            device.virtual_id < 0 or device.data.get("maestro_native_input", False)
-        ):
+        if device.device_type == DeviceType.Maestro and (device.virtual_id < 0 or device.data.get("maestro_native_input", False)):
             return device.device_type, device.device_id
         index = device.vjoy_id if device.device_type == DeviceType.VJoy else device.virtual_id
         return device.device_type, index
@@ -1311,10 +1256,9 @@ class Settings:
 
     def get_vjoy_axis_enabled(self, vid, aid) -> bool:
         """true if the value is enabled for this axis"""
-        if vid in self.vjoy_initial_values:
-            if aid in self.vjoy_initial_values[vid]:
-                enabled, value = self.vjoy_initial_values[vid][aid]
-                return enabled
+        if vid in self.vjoy_initial_values and aid in self.vjoy_initial_values[vid]:
+            enabled, _ = self.vjoy_initial_values[vid][aid]
+            return enabled
         return False
 
     def set_vjoy_axis_enabled(self, vid, aid, value=None) -> bool:
@@ -1350,11 +1294,10 @@ class Settings:
         :param aid the id of the axis
         :return default value for the specified axis
         """
-        if vid in self.vjoy_initial_values:
-            if aid in self.vjoy_initial_values[vid]:
-                enabled, value = self.vjoy_initial_values[vid][aid]
-                if enabled:
-                    return value
+        if vid in self.vjoy_initial_values and aid in self.vjoy_initial_values[vid]:
+            enabled, value = self.vjoy_initial_values[vid][aid]
+            if enabled:
+                return value
         return 0.0
 
     def set_initial_vjoy_axis_value(self, vid, aid, value):
@@ -1489,12 +1432,12 @@ class Settings:
         for input_id in map_data:
             self.setInputVisible(device_guid, input_type, input_id, True)
 
-    def setMappedVisible(self, current_mode: str = None, additive=False):
+    def setMappedVisible(self, current_mode: str | None = None, additive=False):
         """includes all inputs for a specific mode or all modes"""
         for device in gremlin.joystick_handling.all_joystick_devices():
             self.setMappedVisibleDevice(device, current_mode, additive)
 
-    def setMappedVisibleDevice(self, device: dinput.DeviceSummary, current_mode: str = None, additive=False):
+    def setMappedVisibleDevice(self, device: dinput.DeviceSummary, current_mode: str | None = None, additive=False):
         """includes all inputs for a specific mode or all modes"""
         assert isinstance(device, dinput.DeviceSummary), "invalid device"
         if not additive:
@@ -1568,9 +1511,7 @@ class Settings:
         if device.device_type == DeviceType.StarCitizen:
             self.syncFilterDefaults(device.device_guid)
 
-    def setInputTypeVisibleDevice(
-        self, device: dinput.DeviceSummary, input_type: InputType, visible: bool, additive=False
-    ):
+    def setInputTypeVisibleDevice(self, device: dinput.DeviceSummary, input_type: InputType, visible: bool, additive=False):
         """sets all inputs of the given type to visible for the given device"""
         assert isinstance(device, dinput.DeviceSummary), "invalid device"
         device_guid = device.device_guid
@@ -1633,9 +1574,10 @@ class Settings:
         for device in device_list:
             self.setDeviceDefault(device)
 
-    def setAllVisible(self, mode: str):
-        """set all joystick device filtered list based on requested mode
-        :param mode: "default","mapped","hide_all","show_all"
+    def setAllVisible(self, mode: str = "show_all"):
+        """Applies a visibility filter to all joystick devices.
+
+        :param mode: "default", "mapped", "mapped_all", "hide_all", or "show_all"
         """
         match mode:
             case "default":
@@ -1645,19 +1587,19 @@ class Settings:
             case "mapped":
                 # set all joystick devices to show mapped inputs - specific profile mode
                 current_mode = gremlin.shared_state.edit_mode
-                self._set_all_used_visible(current_mode)
+                self.setMappedVisible(current_mode)
 
             case "mapped_all":
                 # all profile modes '''
-                self._set_all_used_visible()
+                self.setMappedVisible()
 
             case "hide_all":
                 # set all joystick devices to hidden (max performance)
-                self.input_visible_map.clear()
+                self.setallHidden()
 
             case "show_all":
                 # set all joystick devices to visible (unfiltered)
-                self.setAllVisible()
+                self.setAllvisible()
 
     def dump_visible_map(self, p_device_guid=None):
         """dumps the current input filter to the log file"""
@@ -1688,9 +1630,7 @@ class Settings:
                     if input_type == InputType.JoystickAxis:
                         device = gremlin.joystick_handling.getDevice(device_id)
                         linear_id = device.getAxisLinearId(input_id)
-                        syslog.info(
-                            f"\t{input_type.name} axis {id} L{linear_id} {{device.get_axis_name(input_id)}} visible: {visible}"
-                        )
+                        syslog.info(f"\t{input_type.name} axis {id} L{linear_id} {{device.get_axis_name(input_id)}} visible: {visible}")
                     else:
                         syslog.info(f"\t{input_type.name} {input_id} visible: {visible}")
                     if visible:
@@ -1746,13 +1686,9 @@ class Settings:
         self.input_visible_map[device_id][input_type][input_id] = visible
         if verbose:
             if input_type == InputType.JoystickAxis:
-                syslog.info(
-                    f"Settings: set input visible: {device.name} {input_type.name} [{device.getAxisName(input_id)}] visible: {visible}"
-                )
+                syslog.info(f"Settings: set input visible: {device.name} {input_type.name} [{device.getAxisName(input_id)}] visible: {visible}")
             else:
-                syslog.info(
-                    f"Settings: set input visible: {device.name} {input_type.name} [{input_id}] visible: {visible}"
-                )
+                syslog.info(f"Settings: set input visible: {device.name} {input_type.name} [{input_id}] visible: {visible}")
 
         if emit:
             el = gremlin.event_handler.EventListener()
@@ -1781,9 +1717,7 @@ class Settings:
             if verbose:
                 syslog.info(f"Settings: set default filter: [{device.name}] axis: [{input_id}] included: {visible}")
 
-    def getVisibleCount(
-        self, device_guid: dinput.GUID | str | int, input_map: dict, input_type: InputType | list[InputType] = None
-    ) -> int:
+    def getVisibleCount(self, device_guid: dinput.GUID | str | int, input_map: dict, input_type: InputType | list[InputType] = None) -> int:
         """gets the count of visible (unfiltered) inputs for the device based on current filter options"""
         count = 0
         device_guid = gremlin.util.normalize_guid(device_guid)  # key must be a string
@@ -1794,23 +1728,13 @@ class Settings:
                     # list of input types
                     for it in input_type:
                         if it in input_map[device_guid]:
-                            count += sum(
-                                1 for input_id in input_map[device_guid][it] if input_map[device_guid][it][input_id]
-                            )
+                            count += sum(1 for input_id in input_map[device_guid][it] if input_map[device_guid][it][input_id])
                 elif isinstance(input_type, InputType):
-                    count += sum(
-                        1
-                        for input_id in input_map[device_guid][input_type]
-                        if input_map[device_guid][input_type][input_id]
-                    )
+                    count += sum(1 for input_id in input_map[device_guid][input_type] if input_map[device_guid][input_type][input_id])
             else:
                 # all types
-                for input_type in input_map[device_guid]:
-                    count += sum(
-                        1
-                        for input_id in input_map[device_guid][input_type]
-                        if input_map[device_guid][input_type][input_id]
-                    )
+                for _input_type in input_map[device_guid]:
+                    count += sum(1 for input_id in input_map[device_guid][_input_type] if input_map[device_guid][_input_type][input_id])
         return count
 
     def isDefaultFiltered(self, device_guid: dinput.GUID | str | int) -> bool:
@@ -1836,9 +1760,7 @@ class Settings:
                 return True
         return False
 
-    def getVisibleInputCounts(
-        self, device_guid: dinput.GUID | str | int, input_type: InputType | list[InputType], as_list: bool = False
-    ) -> int:
+    def getVisibleInputCounts(self, device_guid: dinput.GUID | str | int, input_type: InputType | list[InputType], as_list: bool = False) -> int:
         """gets the counts of filtered inputs in the device in the profile input filter settings - add multiple types by including them in the list"""
 
         input_type_list = input_type if hasattr(input_type, "__iter__") else [input_type]
@@ -1846,18 +1768,17 @@ class Settings:
         device_guid = gremlin.util.normalize_guid(device_guid)  # key must be a string
         item_list = []
         if device_guid in self.input_visible_map:
-            for input_type in input_type_list:
-                if input_type in self.input_visible_map[device_guid]:
+            for _input_type in input_type_list:
+                if _input_type in self.input_visible_map[device_guid]:
                     filtered_count = sum(
-                        1 if self.input_visible_map[device_guid][input_type][input_id] else 0
-                        for input_id in self.input_visible_map[device_guid][input_type]
+                        1 if self.input_visible_map[device_guid][_input_type][input_id] else 0 for input_id in self.input_visible_map[device_guid][_input_type]
                     )
                     count += filtered_count
                     if as_list:
                         item_list.extend(
-                            (device_guid, input_type, input_id)
-                            for input_id in self.input_visible_map[device_guid][input_type]
-                            if self.input_visible_map[device_guid][input_type][input_id]
+                            (device_guid, _input_type, input_id)
+                            for input_id in self.input_visible_map[device_guid][_input_type]
+                            if self.input_visible_map[device_guid][_input_type][input_id]
                         )
 
         return item_list if as_list else count
@@ -1914,9 +1835,7 @@ class Settings:
 
         return self.input_visible_map[device_id][input_type][input_id]
 
-    def getDefaultInputVisible(
-        self, device_guid: dinput.GUID | str | int, input_type: InputType, input_id: int | object
-    ) -> bool:
+    def getDefaultInputVisible(self, device_guid: dinput.GUID | str | int, input_type: InputType, input_id: int | object) -> bool:
         """gets the joystick input default filtered state
 
         :returns bool: True if the item is visible in the model
@@ -1926,10 +1845,12 @@ class Settings:
         device_guid = gremlin.util.normalize_guid(device.device_guid)  # key must be a string
         # load defaults if not already loaded
 
-        if device_guid in self.default_input_visible_map:
-            if input_type in self.default_input_visible_map[device_guid]:
-                if input_id in self.default_input_visible_map[device_guid][input_type]:
-                    return self.default_input_visible_map[device_guid][input_type][input_id]
+        if (
+            device_guid in self.default_input_visible_map
+            and input_type in self.default_input_visible_map[device_guid]
+            and input_id in self.default_input_visible_map[device_guid][input_type]
+        ):
+            return self.default_input_visible_map[device_guid][input_type][input_id]
 
         return False  # include in display if no entry
 
@@ -1939,7 +1860,7 @@ class Settings:
 
     def applyFilter(self, input_filter: dict):
         """applies the filter data from the input filter"""
-        for device_guid in input_filter:
+        for device_guid in input_filter:  # noqa: PLC0206
             for input_type in input_filter[device_guid]:
                 for input_id in input_filter[device_guid][input_type]:
                     filtered = input_filter[device_guid][input_type][input_id]
@@ -1969,7 +1890,14 @@ class Settings:
         if not device:
             return
 
-        if device.device_type not in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.StarCitizen):
+        if device.device_type not in (
+            DeviceType.Maestro,
+            DeviceType.Joystick,
+            DeviceType.SpaceMouse,
+            DeviceType.Tobii,
+            DeviceType.VJoy,
+            DeviceType.StarCitizen,
+        ):
             return
         if device.disabled:
             # disabled device
@@ -2006,7 +1934,14 @@ class Settings:
         assert isinstance(device_guid, dinput.GUID), "invalid device"
         device = gremlin.joystick_handling.getDevice(device_guid)
         assert device is not None, "device not found"
-        if device.device_type not in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.StarCitizen):
+        if device.device_type not in (
+            DeviceType.Maestro,
+            DeviceType.Joystick,
+            DeviceType.SpaceMouse,
+            DeviceType.Tobii,
+            DeviceType.VJoy,
+            DeviceType.StarCitizen,
+        ):
             return
 
         device_id = device.device_id
@@ -2064,9 +1999,7 @@ class Settings:
                             visible = safe_read(filter_node, "visible", bool, False)
                             if verbose:
                                 if input_type == InputType.JoystickAxis:
-                                    syslog.info(
-                                        f"\t{input_type.name} [{device.getAxisName(input_id)}] visible: {visible}"
-                                    )
+                                    syslog.info(f"\t{input_type.name} [{device.getAxisName(input_id)}] visible: {visible}")
                                 else:
                                     syslog.info(f"\t{input_type.name} [{input_id}] visible: {visible}")
                             self.setDefaultInputVisible(device_guid, input_type, input_id, visible)
@@ -2103,9 +2036,7 @@ class Settings:
                             self.setInputVisible(device_id, input_type, input_id, visible)
                             if verbose:
                                 if input_type == InputType.JoystickAxis:
-                                    syslog.info(
-                                        f"\t{input_type.name} [{device.getAxisName(input_id)}] visible: {visible}"
-                                    )
+                                    syslog.info(f"\t{input_type.name} [{device.getAxisName(input_id)}] visible: {visible}")
                                 else:
                                     syslog.info(f"\t{input_type.name} [{input_id}] visible: {visible}")
 
@@ -2137,7 +2068,7 @@ class Settings:
                     tree = etree.parse(fname, parser=parser)
                     root = tree.getroot()
 
-                except Exception as ex:
+                except Exception as ex:  # noqa: BLE001
                     # read error
                     syslog.error(f"Error loading device defaults: {ex}")
                     syslog.error(traceback.format_exc())
@@ -2216,7 +2147,7 @@ class Settings:
                     xml_declaration=True,
                     encoding="utf-8",
                 )
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001
                 # read error
                 syslog.error(f"Error saving device defaults: {ex}")
                 syslog.error(traceback.format_exc())
@@ -2259,9 +2190,7 @@ class ProfileRegistry:
     """holds data about a profile in a central location for easier reference and to avoid duplication of object references in data structures"""
 
     def __init__(self, profile: Profile):
-        assert isinstance(profile, Profile) or isinstance(profile, gremlin.profile_graph.ProfileRootNode), (
-            "invalid profile"
-        )
+        assert isinstance(profile, (Profile, gremlin.profile_graph.ProfileRootNode)), "invalid profile"
         self._profile = profile
         self._is_graph = isinstance(profile, gremlin.profile_graph.ProfileRootNode)
         # sync - this will populate entries from the profile to the registry
@@ -2281,14 +2210,14 @@ class ProfileRegistry:
         input_type: InputType,
         input_id,
         override_input_type: InputType = None,
-        custom_name_handler: Callable = None,
-        custom_mode_name_handler: Callable = None,
-        description: str = None,
-        description_readonly: bool = None,
-        tooltip: str = None,
+        custom_name_handler: Callable | None = None,
+        custom_mode_name_handler: Callable | None = None,
+        description: str | None = None,
+        description_readonly: bool | None = None,
+        tooltip: str | None = None,
         autocreate: bool = False,
-        create_handler: Callable = None,
-        created_handler: Callable = None,
+        create_handler: Callable | None = None,
+        created_handler: Callable | None = None,
     ):
         """
         Gets the input item - creates it if it does not exist
@@ -2309,15 +2238,10 @@ class ProfileRegistry:
         verbose = gremlin.config.Configuration().verbose_mode_inputitems
         device_guid = gremlin.util.parse_guid(device_guid)
         assert isinstance(device_guid, dinput.GUID), "invalid id"
-        if (
-            input_type == InputType.ModeControl
-            and input_id == gremlin.ui.mode_device.ModeInputModeType.ModeProfileStart
-        ):
+        if input_type == InputType.ModeControl and input_id == gremlin.ui.mode_device.ModeInputModeType.ModeProfileStart:
             pass
 
-        input_item = self._profile.getInputItem(
-            device_guid=device_guid, mode_name=mode_name, input_type=input_type, input_id=input_id
-        )
+        input_item = self._profile.getInputItem(device_guid=device_guid, mode_name=mode_name, input_type=input_type, input_id=input_id)
 
         # device node
         profile = self._profile
@@ -2438,12 +2362,8 @@ class ProfileRegistry:
             if __debug__ and mode_node:
                 config_map = mode_node._config
                 assert input_item.input_type in config_map, "input type not found in mode configuration map"
-                assert input_item.input_id in config_map[input_item.input_type], (
-                    "input id not found in configuration map"
-                )
-                assert input_item == config_map[input_item.input_type][input_item.input_id], (
-                    "input item not found in configuration map"
-                )
+                assert input_item.input_id in config_map[input_item.input_type], "input id not found in configuration map"
+                assert input_item == config_map[input_item.input_type][input_item.input_id], "input item not found in configuration map"
 
             # run the callback
             if created_handler:
@@ -2454,7 +2374,7 @@ class ProfileRegistry:
             syslog.info(f"\tid: {input_item.id}")
             syslog.info(f"\tinput mode: {input_item.profile_mode}")
             syslog.info(f"\tinput type: {input_item.input_type.name}")
-            syslog.info(f"\tinput id: {str(input_item.input_id)}")
+            syslog.info(f"\tinput id: {input_item.input_id!s}")
 
         return input_item
 
@@ -2493,7 +2413,6 @@ class ProfileRegistry:
 
     def loadInputItems(self, device_guid, mode: str):
         """loads the possible input items from the profile data into the registry"""
-        pass
 
     def getInputItems(self, device_guid, mode_name, input_type: InputType | list[InputType] = None) -> list:
         """gets a list of all input items for a device and mode with optional filter on input type"""
@@ -2587,7 +2506,7 @@ def get_mode_object(node, extra_data=None):  # -> Mode:
 class ModeNode(anytree.NodeMixin):
     """mode tree node"""
 
-    def __init__(self, name: str = None, mode_object=None, is_root=False):
+    def __init__(self, name: str | None = None, mode_object=None, is_root=False):
         self.name = name
         self.mode_object = mode_object
         self.parent_name = None  # name of parent mode
@@ -2604,10 +2523,10 @@ class ModeNode(anytree.NodeMixin):
 class ActionTreeNode(anytree.NodeMixin):
     """holds an action tree node for the getActionTree() member function in Profile"""
 
-    def __init__(self, name: str = None, data=None, tagdata=None):
+    def __init__(self, name: str | None = None, data=None, tagdata=None):
         self.name = name
         self.data = data
-        self.tagdata = None
+        self.tagdata = tagdata
 
 
 class Profile:
@@ -2634,27 +2553,19 @@ class Profile:
         self._profile_fname = None  # the file name of this profile (xml)
         self.settings = Settings(self)
         self.parent = parent
-        self._configuration_data: dict = (
-            None  # holds the last input (device_guid, input_type, input_id) for the profile
-        )
+        self._configuration_data: dict = None  # holds the last input (device_guid, input_type, input_id) for the profile
 
         self._profile_config_fname = None  # the configuration file name of this profile (json)
         self._profile_name = None  # the friendly name of this profile
-        self._start_mode = (
-            "Default"  # startup mode for this profile (this will be either the default mode, or the last used mode)
-        )
+        self._start_mode = "Default"  # startup mode for this profile (this will be either the default mode, or the last used mode)
         self._default_start_mode = "Default"  # default startup mode for this profile
         self._last_runtime_mode = "Default"  # last active mode
         self._last_edit_mode = "Default"
         self._restore_last_mode = False  # True if the profile should start with the last active mode (profile specific)
         self._dirty = False  # dirty flag - indicates the profile data was changed but not saved yet
 
-        self._force_numlock_off = (
-            True  # if set, forces numlock to be off if it isn't so numpad keys report the correct scan codes
-        )
-        self._force_numlock_on = (
-            False  # if set, forces numlock ON.  If a conflict, _force_numlock_off takes precedence.
-        )
+        self._force_numlock_off = True  # if set, forces numlock to be off if it isn't so numpad keys report the correct scan codes
+        self._force_numlock_on = False  # if set, forces numlock ON.  If a conflict, _force_numlock_off takes precedence.
         self._simconnect_modes = {}  # map of simconnect startup modes to aicraft - the key is the SimconnectAicraftDefinition key which is unique per aicraft that can be loaded by MSFS
         self._substitution_map = {}  # map of device GUID to any new device GUID for the load process
         self._profile_graph = gremlin.profile_graph.ProfileGraph()
@@ -2685,7 +2596,7 @@ class Profile:
 
     def getProfileKey(self):
         """unique key for this profile"""
-        self
+        return self
 
     def _shutdown_handler(self):
         """handles shutdown events"""
@@ -2829,16 +2740,12 @@ class Profile:
                             if input_id_list:
                                 for input_id in input_id_list:
                                     if input_id not in mode_node.config[input_type]:
-                                        mode_node.config[input_type][input_id] = (
-                                            None  # delay load but define the input id
-                                        )
+                                        mode_node.config[input_type][input_id] = None  # delay load but define the input id
 
                 # mark loaded
                 self._joystick_inputs_loaded[device_guid] = True
 
-    def getInputItems(
-        self, device_guid: dinput.GUID, mode: str, input_type: InputType | list[InputType] | tuple[InputType]
-    ) -> list:
+    def getInputItems(self, device_guid: dinput.GUID, mode: str, input_type: InputType | list[InputType] | tuple[InputType]) -> list:
         """gets input items of a specific type"""
         devices = self.devices
         device = gremlin.joystick_handling.getDevice(device_guid)
@@ -2855,13 +2762,13 @@ class Profile:
             device_node = devices[device_guid]
             if mode in device_node.modes:
                 mode_node = device_node.modes[mode]
-                for input_type in input_type_list:
-                    if input_type in mode_node.config:
-                        for input_id in mode_node.config[input_type]:
-                            input_item = mode_node.config[input_type][input_id]
+                for _input_type in input_type_list:
+                    if _input_type in mode_node.config:
+                        for input_id in mode_node.config[_input_type]:
+                            input_item = mode_node.config[_input_type][input_id]
                             if not input_item:
                                 # create delay loaded inputs
-                                match input_type:
+                                match _input_type:
                                     case InputType.State:
                                         input_item = gremlin.ui.state_device.StateInputItem()
                                     case InputType.Keyboard | InputType.KeyboardLatched:
@@ -2885,31 +2792,25 @@ class Profile:
                                             elif len(parts) == 2:
                                                 input_item.kind = parts[0]
                                                 input_item.button_id = parts[1]
-                                        mode_node.config[input_type][input_id] = input_item
+                                        mode_node.config[_input_type][input_id] = input_item
                                         input_list.append(input_item)
                                         continue
                                     case InputType.JoystickAxis | InputType.JoystickButton | InputType.JoystickHat:
                                         device = gremlin.joystick_handling.getDevice(device_guid)
                                         if not device:
-                                            raise ValueError(
-                                                f"Device with GUID [{device_guid}] could not be found in system device list"
-                                            )
-                                        input_item = InputItem(
-                                            mode_node=mode_node, input_type=input_type, device_guid=device_guid
-                                        )
+                                            raise ValueError(f"Device with GUID [{device_guid}] could not be found in system device list")
+                                        input_item = InputItem(mode_node=mode_node, input_type=_input_type, device_guid=device_guid)
                                         if input_item.device_guid is None:
-                                            input_item = InputItem(
-                                                mode_node=mode_node, input_type=input_type, device_guid=device_guid
-                                            )
+                                            input_item = InputItem(mode_node=mode_node, input_type=_input_type, device_guid=device_guid)
 
                                     case InputType.ModeControl:
                                         input_item = gremlin.ui.mode_device.ModeInputItem(self)
                                     case _:
-                                        raise ValueError(f"don't know how to handle input type: [{input_type}]")
+                                        raise ValueError(f"don't know how to handle input type: [{_input_type}]")
 
                                 assert input_item.device_guid is not None, "input_item.device_guid should not be None"
                                 input_item.setInputId(input_id)
-                                mode_node.config[input_type][input_id] = input_item
+                                mode_node.config[_input_type][input_id] = input_item
                             input_list.append(input_item)
         return input_list
 
@@ -2931,20 +2832,17 @@ class Profile:
             device_node = self.devices[device_guid]
             if input_mode in device_node.modes:
                 mode_node = device_node.modes[input_mode]
-                if input_type in mode_node.config:
-                    if input_id in mode_node.config[input_type]:
-                        if mode_node.config[input_type][input_id] == input_item:
-                            del mode_node.config[input_type][input_id]
-                            if verbose:
-                                syslog.info(f"Profile: remove input item: {input_item.display_name}")
-                            return
+                if input_type in mode_node.config and input_id in mode_node.config[input_type] and mode_node.config[input_type][input_id] == input_item:
+                    del mode_node.config[input_type][input_id]
+                    if verbose:
+                        syslog.info(f"Profile: remove input item: {input_item.display_name}")
+                    return
 
         if verbose:
             syslog.warning(f"Profile: warning: input item: {input_item.display_name} not found in profile")
 
     def unload(self):
         """unloads the current profile - clears all references and unhooks events"""
-        el = gremlin.event_handler.EventListener()
         self.devices: dict[ProfileDeviceNode] = {}  # holds devices attached to this profile
         self.vjoy_devices = {}
         self.merge_axes = []
@@ -2982,10 +2880,8 @@ class Profile:
     # startup state
     def getStartButtonState(self, device_id: str, id: int) -> bool:
         """returns the startup button state for that device/button"""
-        if device_id in self._start_state:
-            if "buttons" in self._start_state[device_id]:
-                if id in self._start_state[device_id]["buttons"]:
-                    return self._start_state[device_id]["buttons"][id]
+        if device_id in self._start_state and "buttons" in self._start_state[device_id] and id in self._start_state[device_id]["buttons"]:
+            return self._start_state[device_id]["buttons"][id]
         return False
 
     def setStartButtonState(self, device_id: str, id: int, state: bool):
@@ -2999,13 +2895,12 @@ class Profile:
         """returns the startup axis value for that device/axis, returns None if not set"""
         if device_id in self._start_state:
             verbose = gremlin.config.Configuration().verbose_mode_output
-            if "axis" in self._start_state[device_id]:
-                if id in self._start_state[device_id]["axis"]:
-                    value = self._start_state[device_id]["axis"][id]
-                    if verbose:
-                        device = gremlin.joystick_handling.get_device(device_id)
-                        syslog.info(f"Default axis value GET: vjoy: {device.vjoy_id} axis: {id} value: {value:0.3f}")
-                    return value
+            if "axis" in self._start_state[device_id] and id in self._start_state[device_id]["axis"]:
+                value = self._start_state[device_id]["axis"][id]
+                if verbose:
+                    device = gremlin.joystick_handling.get_device(device_id)
+                    syslog.info(f"Default axis value GET: vjoy: {device.vjoy_id} axis: {id} value: {value:0.3f}")
+                return value
 
         return None
 
@@ -3025,15 +2920,12 @@ class Profile:
         """returns the startup axis value for that device/axis is enabled  returns None if not set"""
         if device_id in self._start_state:
             verbose = gremlin.config.Configuration().verbose_mode_output
-            if "enabled" in self._start_state[device_id]:
-                if id in self._start_state[device_id]["enabled"]:
-                    enabled = self._start_state[device_id]["enabled"][id]
-                    if verbose:
-                        device = gremlin.joystick_handling.get_device(device_id)
-                        syslog.info(
-                            f"Default axis value enabled GET: vjoy: {device.vjoy_id} axis: {id} value: {enabled}"
-                        )
-                    return enabled
+            if "enabled" in self._start_state[device_id] and id in self._start_state[device_id]["enabled"]:
+                enabled = self._start_state[device_id]["enabled"][id]
+                if verbose:
+                    device = gremlin.joystick_handling.get_device(device_id)
+                    syslog.info(f"Default axis value enabled GET: vjoy: {device.vjoy_id} axis: {id} value: {enabled}")
+                return enabled
         return None
 
     def setStartAxisEnabled(self, device_id: str, id: int, enabled: bool):
@@ -3051,7 +2943,7 @@ class Profile:
     def setDefaultAudioDevice(self, name):
         """sets the default audio device for all play actions"""
 
-        def _apply_default_sound(action, extra_data: dict = None) -> bool:
+        def _apply_default_sound(action, extra_data: dict | None = None) -> bool:
             action.audio_device = name
             return True
 
@@ -3260,8 +3152,6 @@ class Profile:
                     labels.append((node.name, text))
                 # syslog.info(text)
 
-        pass
-
     def get_mode_display_list(self) -> list:
         """gets a pairs (display_name, mode)"""
 
@@ -3341,9 +3231,7 @@ class Profile:
         """dumps the current mode tree"""
         syslog.info("PROFILE MODES:")
         for pre, _, node in anytree.RenderTree(self._mode_tree, style=anytree.AsciiStyle()):
-            syslog.info(
-                f"{tabs}{pre}{gremlin.shared_state.translateMode(node.name) if node.name else '[Profile Root]'}"
-            )
+            syslog.info(f"{tabs}{pre}{gremlin.shared_state.translateMode(node.name) if node.name else '[Profile Root]'}")
 
     def build_inheritance_tree(self, as_tree=False):
         """returns the mode tree (new in m73)"""
@@ -3619,25 +3507,17 @@ class Profile:
             # plugins
             plugins = gremlin.shared_state.current_profile.plugins
             return len(plugins) > 0
-        elif device_guid == gremlin.shared_state.overlay_tab_guid:
+        elif device_guid == gremlin.shared_state.overlay_tab_guid or device_guid == gremlin.shared_state.afcs_tab_guid:
             return True
-        elif device_guid == gremlin.shared_state.afcs_tab_guid:
-            return True
-        elif device_guid == gremlin.shared_state.keyboard_tab_guid:
-            look_for_containers = False
-        elif device_guid == gremlin.shared_state.voice_tab_guid:
+        elif device_guid == gremlin.shared_state.keyboard_tab_guid or device_guid == gremlin.shared_state.voice_tab_guid:
             look_for_containers = False
 
         if device_guid in devices:
             device_data = devices[device_guid]
-            mode_list = (
-                [mode for mode in device_data.modes]
-                if any_mode
-                else ([edit_mode] if edit_mode in device_data.modes else [])
-            )
+            mode_list = [mode for mode in device_data.modes] if any_mode else ([edit_mode] if edit_mode in device_data.modes else [])
             for mode_name in mode_list:
                 mode_data = device_data.modes[mode_name]
-                for input_type, input_items in mode_data.config.items():
+                for input_items in mode_data.config.values():
                     for input_item in input_items.values():
                         if not input_item:
                             continue
@@ -3772,7 +3652,7 @@ class Profile:
             return None
         try:
             mode_node = self._profile_graph.getModeNode(mode)
-        except Exception:
+        except Exception:  #  # noqa: BLE001
             return None
         if mode_node is None:
             return None
@@ -3788,15 +3668,9 @@ class Profile:
         mode_nodes = root.xpath("./modes/mode")
         if mode_nodes is not None:
             if casefold:
-                mode_list = [
-                    gremlin.shared_state.translateMode(child.get("name")).casefold()
-                    for child in mode_nodes
-                    if child is not None
-                ]
+                mode_list = [gremlin.shared_state.translateMode(child.get("name")).casefold() for child in mode_nodes if child is not None]
             else:
-                mode_list = [
-                    gremlin.shared_state.translateMode(child.get("name")) for child in mode_nodes if child is not None
-                ]
+                mode_list = [gremlin.shared_state.translateMode(child.get("name")) for child in mode_nodes if child is not None]
             return mode_list
         return []
 
@@ -3849,15 +3723,11 @@ class Profile:
         if device_guid in self.devices:
             device = self.devices[device_guid]
             for mode_object in device.modes.values():
-                if mode and not mode_object.name == mode:
+                if mode and mode_object.name != mode:
                     continue  # skip the particular mode
                 if input_type in mode_object.config:
                     input_item = next(
-                        (
-                            item
-                            for item in mode_object.config[input_type].values()
-                            if item is not None and input_id == item.input_id
-                        ),
+                        (item for item in mode_object.config[input_type].values() if item is not None and input_id == item.input_id),
                         None,
                     )
                     if input_item and input_item.containers:
@@ -3978,9 +3848,7 @@ class Profile:
         new_node = anytree.find(self._mode_tree, lambda node: node.name == new_mode)
         if new_node or any(new_mode in device.modes for device in devices):
             if verbose:
-                syslog.error(
-                    f"PROFILE: rename [{old_mode}] to [{new_mode}] - [{old_mode}] already exists in the profile"
-                )
+                syslog.error(f"PROFILE: rename [{old_mode}] to [{new_mode}] - [{old_mode}] already exists in the profile")
             return False
 
         node.name = new_mode
@@ -4167,10 +4035,7 @@ class Profile:
         record(self._start_mode, "Profile startup mode")
         record(self._default_start_mode, "Profile default startup mode")
         record(start_mode, "Selected runtime startup mode")
-        return {
-            mode: sorted(locations, key=str.casefold)
-            for mode, locations in sorted(missing.items(), key=lambda entry: entry[0].casefold())
-        }
+        return {mode: sorted(locations, key=str.casefold) for mode, locations in sorted(missing.items(), key=lambda entry: entry[0].casefold())}
 
     def _mode_mapping_removals(self, name):
         """Collect dependent containers, actions, and mode cycles in other mappings."""
@@ -4219,10 +4084,17 @@ class Profile:
             "Merged axis mappings": sum(mapping.get("mode") == name for mapping in self.merge_axes),
             "SimConnect aircraft mappings": sum(mode == name for mode in self._simconnect_modes.values()),
             "Plugin mode settings": sum(1 for _ in self._mode_plugin_variables(name)),
-            "Startup or remembered mode settings": sum(value == name for value in (
-                self.settings.startup_mode, self._start_mode, self._default_start_mode,
-                self._last_edit_mode, self._last_runtime_mode, self.override_start_mode,
-            )),
+            "Startup or remembered mode settings": sum(
+                value == name
+                for value in (
+                    self.settings.startup_mode,
+                    self._start_mode,
+                    self._default_start_mode,
+                    self._last_edit_mode,
+                    self._last_runtime_mode,
+                    self.override_start_mode,
+                )
+            ),
         }
 
     def _remove_mode_references(self, name, fallback):
@@ -4272,7 +4144,7 @@ class Profile:
                     device_node.device = device
                     self.devices[device_guid] = device_node
                     if verbose:
-                        syslog.info(f"Profile: CREATE device node: [{str(device_node)}] profile id: [{self.id}]")
+                        syslog.info(f"Profile: CREATE device node: [{device_node!s}] profile id: [{self.id}]")
                     return device_node
                 else:
                     device_node = ProfileDeviceNode(self)
@@ -4281,9 +4153,7 @@ class Profile:
                     self.devices[device_guid] = device_node
 
                     if verbose:
-                        syslog.info(
-                            f"Profile: CREATE disconnected device node: [{str(device_node)}] profile id: [{self.id}]"
-                        )
+                        syslog.info(f"Profile: CREATE disconnected device node: [{device_node!s}] profile id: [{self.id}]")
                     return device_node
             return None
 
@@ -4296,7 +4166,7 @@ class Profile:
         device_node = ProfileDeviceNode(self)
         device_node.from_xml(node)
         if verbose:
-            syslog.info(f"Profile: CREATE disconnected device node: [{str(device_node)}] profile id: [{self.id}]")
+            syslog.info(f"Profile: CREATE disconnected device node: [{device_node!s}] profile id: [{self.id}]")
         return device_node
 
     def getModeNode(self, device_guid, mode: str, is_system: bool = False, autocreate=False):
@@ -4342,7 +4212,7 @@ class Profile:
         if self._mode_tree is not None:
             try:
                 node = anytree.find(self._mode_tree, lambda node: self._compare_mode(node, mode))
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 syslog.error(f"Error finding mode '{mode}': {e}")
                 syslog.error(traceback.format_exc())
                 syslog.error("----------- start mode tree -----------")
@@ -4488,11 +4358,7 @@ class Profile:
             if kind not in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat):
                 continue
             device = getattr(action, "virtual_device", None)
-            key = (
-                gremlin.joystick_handling.virtual_device_key(device)
-                if device is not None
-                else getattr(action, "vjoy_id", None)
-            )
+            key = gremlin.joystick_handling.virtual_device_key(device) if device is not None else getattr(action, "vjoy_id", None)
             input_id = getattr(action, "vjoy_input_id", None)
             if key is not None and input_id:
                 outputs.setdefault(key, {}).setdefault(InputType.to_string(kind), []).append(input_id)
@@ -4515,11 +4381,7 @@ class Profile:
             if kind not in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat):
                 continue
             device = getattr(action, "virtual_device", None)
-            key = (
-                gremlin.joystick_handling.virtual_device_key(device)
-                if device is not None
-                else getattr(action, "vjoy_id", None)
-            )
+            key = gremlin.joystick_handling.virtual_device_key(device) if device is not None else getattr(action, "vjoy_id", None)
             input_id = getattr(action, "vjoy_input_id", None)
             name = InputType.to_string(kind)
             if key in outputs and input_id in outputs[key][name]:
@@ -4690,9 +4552,7 @@ class Profile:
         # verbose = True
         for child in device_nodes:
             if verbose:
-                syslog.info(
-                    f"XML: parsing device [{child.get('name')}] type: [{child.get('type')}] line : {child.sourceline}"
-                )
+                syslog.info(f"XML: parsing device [{child.get('name')}] type: [{child.get('type')}] line : {child.sourceline}")
 
             if "type" in child.attrib:
                 device_type = DeviceType.to_enum(child.get("type"))
@@ -4706,9 +4566,7 @@ class Profile:
             device_guid = parse_guid(child.get("device-guid"))
 
             if device_guid is None:
-                syslog.warning(
-                    f"XML: invalid ID format for device: device-guid [{child.get('device-guid')}] - offending line {child.sourceline}"
-                )
+                syslog.warning(f"XML: invalid ID format for device: device-guid [{child.get('device-guid')}] - offending line {child.sourceline}")
                 continue
 
             # special case - mode control device
@@ -4726,9 +4584,7 @@ class Profile:
                 self.devices[device_guid] = device_node
 
             if device_node is None:
-                syslog.warning(
-                    f"XML: unrecognized device id [{str(device_guid)}] line : {child.sourceline} - skipping this entry"
-                )
+                syslog.warning(f"XML: unrecognized device id [{device_guid!s}] line : {child.sourceline} - skipping this entry")
                 continue
             extra_data["device_node"] = device_node
 
@@ -4741,16 +4597,10 @@ class Profile:
                 dd = device_node.device
             if not dd:
                 name = safe_read(child, "name", str, "n/a")
-                syslog.warning(
-                    f"Profile: unable to find device [{device_guid}] - name: [{name}] - XML source line: {child.sourceline}"
-                )
+                syslog.warning(f"Profile: unable to find device [{device_guid}] - name: [{name}] - XML source line: {child.sourceline}")
             elif dd.device_type in (DeviceType.VJoy, DeviceType.Maestro):
                 device_type, index = self.settings._virtual_input_key(dd, dd.device_type)
-                if (
-                    isinstance(index, int)
-                    and index >= 0
-                    and index not in self.settings._virtual_as_input.get(device_type, {})
-                ):
+                if isinstance(index, int) and index >= 0 and index not in self.settings._virtual_as_input.get(device_type, {}):
                     self.settings.setVirtualAsInput(dd, True)
                     if verbose:
                         syslog.info(f"PROFILE: enable virtual input device [{dd.name}]")
@@ -4811,7 +4661,7 @@ class Profile:
                     mode_tree_node.parent_name = parent_mode_name
 
         # link parent nodes in the tree
-        for mode_name in mode_tree_nodes:
+        for mode_name in mode_tree_nodes:  # noqa: PLC0206
             if not mode_name:
                 continue  # root
             tree_node = mode_tree_nodes[mode_name]
@@ -4841,9 +4691,7 @@ class Profile:
                 # ignore disabled devices
                 continue
             add_device = False
-            if dev.is_virtual and dev.device_guid not in self.vjoy_devices:
-                add_device = True
-            elif not dev.is_virtual and dev.device_guid not in self.devices:
+            if dev.is_virtual and dev.device_guid not in self.vjoy_devices or not dev.is_virtual and dev.device_guid not in self.devices:
                 add_device = True
 
             if add_device:
@@ -4944,7 +4792,7 @@ class Profile:
         graph = gremlin.profile_graph.ProfileGraph.fromProfile(self)
         graph.dump()
 
-    def to_xml(self, fname: str = None):
+    def to_xml(self, fname: str | None = None):
         """Generates XML code corresponding to this profile.
 
         :param fname: name of the file to save the XML to, if None the function returns the XML string of the profile
@@ -5164,7 +5012,7 @@ class Profile:
         node: ProfileDeviceNode,
         device_guid: dinput.GUID,
         device_type: DeviceType = None,
-        device_name: str = None,
+        device_name: str | None = None,
     ) -> None:
         """Bind a live or placeholder DeviceSummary onto a profile device node.
 
@@ -5187,9 +5035,7 @@ class Profile:
         if device_name:
             node.name = device_name
 
-    def get_device_modes(
-        self, device_guid: dinput.GUID, device_type: DeviceType, device_name: str = None
-    ) -> ProfileDeviceNode:
+    def get_device_modes(self, device_guid: dinput.GUID, device_type: DeviceType, device_name: str = None) -> ProfileDeviceNode:
         """Returns the modes associated with the given device.
 
         :param device_guid the device's GUID
@@ -5346,7 +5192,7 @@ class Profile:
             if not os.path.isdir(backup_path):
                 try:
                     os.makedirs(backup_path)
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.error(f"BACKUP: unable to create backup folder {backup_path}:")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -5361,8 +5207,7 @@ class Profile:
                     s_count = splits[1]
                     if s_count.isnumeric():
                         count = int(s_count)
-                        if count > start_count:
-                            start_count = count
+                        start_count = max(start_count, count)
 
                     modified_data.append((modified, backup_file))
 
@@ -5372,7 +5217,7 @@ class Profile:
                     _, oldest_file = modified_data[0]
                     try:
                         os.unlink(oldest_file)
-                    except Exception as err:
+                    except Exception as err:  # noqa: BLE001
                         syslog.error(f"BACKUP: save error: Unable to remove oldest backup profile: {oldest_file}:")
                         syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -5388,11 +5233,11 @@ class Profile:
                         if os.path.exists(json_source):
                             try:
                                 shutil.copyfile(json_source, json_target)
-                            except Exception as e:
+                            except Exception as e:  # noqa: BLE001
                                 syslog.error(f"BACKUP: Failed to copy companion file {ext}: {e}")
 
                     syslog.info(f"BACKUP: Saved backup profile: {gremlin.util.toUrl(backup_file)}")
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.error(f"BACKUP: save error: Unable to backup profile: [{gremlin.util.toUrl(backup_file)}]")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
                     return
@@ -5404,19 +5249,19 @@ class Profile:
                     syslog.info(f"SAVE: [{gremlin.util.toUrl(self._profile_fname)}]")
                 if gremlin.config.OVERLAY_ENABLED:
                     try:
-                        import gremlin.ui.obs_overlay as obs_overlay
+                        from gremlin.ui import obs_overlay
 
                         obs_overlay.persist_for_profile(self, dest_xml=use_name)
-                    except Exception as err:
+                    except Exception as err:  # noqa: BLE001
                         syslog.error(f"OBS OVERLAY: persist on profile save failed: {err}")
                         syslog.error(traceback.format_exc())
 
                 if gremlin.config.AFCS_ENABLED:
                     try:
-                        import gremlin.ui.afcs as afcs
+                        from gremlin.ui import afcs
 
                         afcs.persist_for_profile(self, dest_xml=use_name)
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110
                         pass
 
                 if gremlin.config.STREAMDECK_ENABLED:
@@ -5427,10 +5272,10 @@ class Profile:
                         from gremlin.ui.streamdeck_device import StreamDeckBridge
 
                         StreamDeckBridge()._persist_page_metadata()
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110
                         pass
 
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 syslog.error(f"SAVE: error: [{gremlin.util.toUrl(self._profile_fname)}]")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
         else:
@@ -5497,7 +5342,7 @@ class Profile:
                     decoder = json.JSONDecoder()
                     data = decoder.decode(hdl.read())
 
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 # failed to read
                 pass
 
@@ -5529,7 +5374,7 @@ class Profile:
                     encoder = json.JSONEncoder(sort_keys=True, indent=4)
                     hdl.write(encoder.encode(data))
                     hdl.flush()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
 
         self._read_config_data = data
@@ -5554,7 +5399,7 @@ class Profile:
             foreign = getattr(cfg, "_PROFILE_SIDECAR_FOREIGN_KEYS", ("obs_overlay",))
             if key in foreign and isinstance(getattr(cfg, "_profile_data", None), dict):
                 cfg._profile_data[key] = copy.deepcopy(value)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     @property
@@ -5597,7 +5442,6 @@ class Profile:
                         assert device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.Loopback)
                     case _:
                         syslog.warning(f"Unhandled input type: {input_type} {input_type.name}")
-                        
 
         device_id = gremlin.util.normalize_guid(device_guid)  # to string
         data = self._configuration_data
@@ -5615,12 +5459,7 @@ class Profile:
         current_input_id = data.get("last_input_id", None)
         current_input_type = InputType.convert(data.get("last_input_type", None))
 
-        if (
-            not map_missing
-            and current_device_guid == device_id
-            and current_input_id == input_id
-            and current_input_type == input_type
-        ):
+        if not map_missing and current_device_guid == device_id and current_input_id == input_id and current_input_type == input_type:
             # already saved
             return
 
@@ -5749,14 +5588,10 @@ class Profile:
                         current_device_guid = read_device_guid
 
                 if not gremlin.util.compare_guid(read_device_guid, current_device_guid):
-                    syslog.warning(
-                        f"Profile last input device GUID mismatch: read [{read_device_guid}], using [{current_device_guid}]"
-                    )
+                    syslog.warning(f"Profile last input device GUID mismatch: read [{read_device_guid}], using [{current_device_guid}]")
                     if verbose:
                         device = gremlin.joystick_handling.getDevice(current_device_guid)
-                        syslog.info(
-                            f"Updating last input for device [{device.name}] input type [{current_input_type}] input ID [{current_input_id}]"
-                        )
+                        syslog.info(f"Updating last input for device [{device.name}] input type [{current_input_type}] input ID [{current_input_id}]")
                     self.setLastInput(current_device_guid, current_input_type, current_input_id)
 
             if current_device_guid is not None and current_input_id is not None and current_input_type is not None:
@@ -5786,9 +5621,7 @@ class Profile:
 
             if verbose:
                 device = gremlin.joystick_handling.getDevice(device_guid)
-                syslog.info(
-                    f"Retrieved last input for device [{device.name}] input type [{input_type}] input ID [{input_id}]"
-                )
+                syslog.info(f"Retrieved last input for device [{device.name}] input type [{input_type}] input ID [{input_id}]")
 
             return (device_guid, input_type, input_id)
 
@@ -5827,18 +5660,16 @@ class Profile:
             source_mode_object = self.devices[source_guid].modes[mode_name]
             target_mode_object = self.devices[target_guid].modes[mode_name]
             for input_type in source_mode_object.config:
-                if input_type in target_mode_object.config:
-                    # matching input type
-                    if input_type in target_mode_object.config:
-                        for input_id in source_mode_object.config[input_type]:
-                            if input_id in target_mode_object.config[input_type]:
-                                source_input_item = source_mode_object.config[input_type][input_id]
-                                if source_input_item.containers:
-                                    # source has mappings
-                                    target_input_item = target_mode_object.config[input_type][input_id]
-                                    if source_input_item.save_container_to_template(tmp_file):
-                                        if target_input_item.load_container_from_template(tmp_file):
-                                            updated = True
+                # matching input type
+                if input_type in target_mode_object.config and input_type in target_mode_object.config:
+                    for input_id in source_mode_object.config[input_type]:
+                        if input_id in target_mode_object.config[input_type]:
+                            source_input_item = source_mode_object.config[input_type][input_id]
+                            if source_input_item.containers:
+                                # source has mappings
+                                target_input_item = target_mode_object.config[input_type][input_id]
+                                if source_input_item.save_container_to_template(tmp_file) and target_input_item.load_container_from_template(tmp_file):
+                                    updated = True
 
         # cleanup after ourselves
         if os.path.isfile(tmp_file):
@@ -5854,7 +5685,7 @@ class Profile:
         input_item,
         tag_or_list: str | list[str],
         callback,
-        extra_data: dict = None,
+        extra_data: dict | None = None,
     ) -> bool:
         """intermediate call for every input item in the profile with a mapping"""
 
@@ -5875,7 +5706,7 @@ class Profile:
                         gate: gremlin.gated_handler.GateInfo
                         for gate in gate_data.getGates():
                             # gate containers
-                            for condition, item in gate.item_data_map.items():
+                            for item in gate.item_data_map.values():
                                 result = self._filter_actions_input_item(item, tag_or_list, callback, extra_data)
                                 if not result:
                                     return False
@@ -5883,7 +5714,7 @@ class Profile:
                         rng: gremlin.gated_handler.RangeInfo
                         for rng in gate_data.getRanges():
                             # gate containers
-                            for condition, item in rng.item_data_map.items():
+                            for item in rng.item_data_map.values():
                                 result = self._filter_actions_input_item(item, tag_or_list, callback, extra_data)
                                 if not result:
                                     return False
@@ -5894,7 +5725,7 @@ class Profile:
                             return False
         return True
 
-    def filter_actions(self, tag_or_list: str | list[str], callback, extra_data: dict = None):
+    def filter_actions(self, tag_or_list: str | list[str], callback, extra_data: dict | None = None):
         """issues a callback for every matching action tag found in the profile callback(action)"""
         self.sync()
         for dev_guid in self.devices:
@@ -5914,7 +5745,7 @@ class Profile:
                         for item in mode_object.config[input_type].values():
                             result = self._filter_actions_input_item(item, tag_or_list, callback, extra_data)
 
-    def _filter_conditions_input_item(self, input_item: InputItem, callback, extra_data: dict = None) -> bool:
+    def _filter_conditions_input_item(self, input_item: InputItem, callback, extra_data: dict | None = None) -> bool:
         """extracts all conditions from the profile and executes the callback for each condition found - if the callback returns false, the chain exits"""
 
         # condition_list = input_item.getConditions()
@@ -5961,7 +5792,7 @@ class Profile:
 
         return True
 
-    def filter_conditions(self, callback, extra_data: dict = None):
+    def filter_conditions(self, callback, extra_data: dict | None = None):
         """filters conditions in the profile - the callback is called for every condition found in the profile"""
         for dev_guid in self.devices:
             dev = self.devices[dev_guid]
@@ -5993,7 +5824,7 @@ class Profile:
                         gate: gremlin.gated_handler.GateInfo
                         for gate in gate_data.getGates():
                             # gate containers
-                            for condition, item in gate.item_data_map.items():
+                            for item in gate.item_data_map.values():
                                 a = self._findInputitemAction(item, action_id)
                                 if a:
                                     return a
@@ -6001,7 +5832,7 @@ class Profile:
                         rng: gremlin.gated_handler.RangeInfo
                         for rng in gate_data.getRanges():
                             # gate containers
-                            for condition, item in rng.item_data_map.items():
+                            for item in rng.item_data_map.values():
                                 a = self._findInputitemAction(item, action_id)
                                 if a:
                                     return a
@@ -6039,7 +5870,7 @@ class Profile:
 
         if voice_index is not None or voice_volume is not None or voice_rate is not None:
 
-            def _apply_voice_callback(action, extra_data: dict = None) -> bool:
+            def _apply_voice_callback(action, extra_data: dict | None = None) -> bool:
                 nonlocal count
                 updated = False
                 if voice_index is not None and voice_index != action.voice_index:
@@ -6086,16 +5917,12 @@ class Profile:
             MessageBox(informative_text="No TTS entries found in the profile.")
             return None
 
-        result = ConfirmBox(
-            informative_text="Do you want to convert all TTS entries to lay sound entries?\nThis will save to a new profile."
-        )
+        result = ConfirmBox(informative_text="Do you want to convert all TTS entries to lay sound entries?\nThis will save to a new profile.")
         if not result:
             return None
 
         # get a profile to save to
-        save_fname, _ = QtWidgets.QFileDialog.getSaveFileName(
-            None, "Save Profile As...", gremlin.shared_state.data_path, "XML files (*.xml)"
-        )
+        save_fname, _ = QtWidgets.QFileDialog.getSaveFileName(None, "Save Profile As...", gremlin.shared_state.data_path, "XML files (*.xml)")
         if not save_fname:
             return None
 
@@ -6242,7 +6069,7 @@ class Profile:
             if os.path.exists(source):
                 try:
                     shutil.copyfile(source, target)
-                except Exception as e:
+                except Exception as e:  #  # noqa: BLE001
                     syslog.error(f"BACKUP: Failed to copy companion file {ext}: {e}")
 
         return save_fname
@@ -6253,7 +6080,6 @@ class Profile:
         if not os.path.isfile(fname):
             return False
 
-        import gremlin.ui.ui_common
         from PySide6 import QtWidgets
 
         tree = gremlin.profile.parse_profile_xml(fname)
@@ -6265,16 +6091,12 @@ class Profile:
             MessageBox(informative_text="No Macro entries found in the profile.")
             return None
 
-        result = ConfirmBox(
-            informative_text="Do you want to convert all Macro entries to sequence containers??\nThis will save to a new profile."
-        )
+        result = ConfirmBox(informative_text="Do you want to convert all Macro entries to sequence containers??\nThis will save to a new profile.")
         if not result:
             return None
 
         # get a profile to save to
-        save_fname, _ = QtWidgets.QFileDialog.getSaveFileName(
-            None, "Save Profile As...", gremlin.shared_state.data_path, "XML files (*.xml)"
-        )
+        save_fname, _ = QtWidgets.QFileDialog.getSaveFileName(None, "Save Profile As...", gremlin.shared_state.data_path, "XML files (*.xml)")
         if not save_fname:
             return None
 
@@ -6288,16 +6110,16 @@ class Profile:
         # get all macro entries in the current profile
         self.filter_actions("macro", _apply_macro)
 
-        plugin_manager = gremlin.plugin_manager.ActionPlugins()
+        # plugin_manager = gremlin.plugin_manager.ActionPlugins()
         container_plugins = gremlin.plugin_manager.ContainerPlugins()
 
+        import gremlin.macro as macro  # noqa: PLR0402
         from action_plugins.macro import Macro
-        from action_plugins.map_to_vjoy import VjoyRemap
         from action_plugins.map_to_keyboard_ex import MapToKeyboardEx
         from action_plugins.map_to_mouse_ex import MapToMouseEx
         from action_plugins.map_to_state import MapToState
+        from action_plugins.map_to_vjoy import VjoyRemap
         from container_plugins.sequence import SequenceContainer
-        import gremlin.macro
 
         action: Macro
         input_item_map = {}
@@ -6313,7 +6135,7 @@ class Profile:
             action_set = ActionSet()
             container.add_action_set(action_set)
             for macro_action in action.sequence:
-                if isinstance(macro_action, gremlin.macro.JoystickAction):
+                if isinstance(macro_action, macro.JoystickAction):
                     new_action = VjoyRemap(container)
                     new_action.vjoy_input_id = macro_action.input_id
                     new_action.vjoy_value = macro_action.value
@@ -6323,26 +6145,26 @@ class Profile:
                         case InputType.JoystickButton:
                             new_action.vjoy_button = macro_action.button
                     action_set.add_action(new_action)
-                elif isinstance(macro_action, gremlin.macro.KeyAction):
+                elif isinstance(macro_action, macro.KeyAction):
                     new_action = MapToKeyboardEx(container)
                     key = macro_action.key
                     new_action.keys.append(key)
                     new_action.mode = KeyboardOutputMode.Hold
                     action_set.add_action(new_action)
-                elif isinstance(macro_action, gremlin.macro.MouseButtonAction):
+                elif isinstance(macro_action, macro.MouseButtonAction):
                     new_action = MapToKeyboardEx(container)
                     button: MouseButton = macro_action.button
-                    key = key = gremlin.keyboard.key_from_mousebutton(button.value)
+                    key = gremlin.keyboard.key_from_mousebutton(button.value)
                     new_action.keys.append(key)
                     action_set.add_action(new_action)
-                elif isinstance(macro_action, gremlin.macro.MouseMotionAction):
+                elif isinstance(macro_action, macro.MouseMotionAction):
                     new_action = MapToMouseEx(container)
                     x = macro_action.x
                     y = macro_action.y
                     new_action.mouse_x = x
                     new_action.mouse_y = y
                     action_set.add_action(new_action)
-                elif isinstance(macro_action, gremlin.macro.StateAction):
+                elif isinstance(macro_action, macro.StateAction):
                     new_action = MapToState(container)
                     state = macro_action.state
                     new_action.state = state
@@ -6356,7 +6178,7 @@ class ProfileModeNode:
     """mode object - represents the configuration of the mode of a single device."""
 
     # list of input types to save for each mode
-    SaveInputTypes = [
+    SaveInputTypes: ClassVar[list[InputType]] = [
         InputType.JoystickAxis,
         InputType.JoystickButton,
         InputType.JoystickHat,
@@ -6370,7 +6192,7 @@ class ProfileModeNode:
         InputType.StarCitizen,
     ]
 
-    def __init__(self, name: str = None, system: bool = None, parent: ProfileDeviceNode = None):
+    def __init__(self, name: str | None = None, system: bool | None = None, parent: ProfileDeviceNode = None):
         self._config = {}
         self.id = get_guid()
         self.parent = parent
@@ -6383,7 +6205,7 @@ class ProfileModeNode:
         profile: Profile,
         device_guid: dinput.GUID,
         name: str,
-        inherit: str = None,
+        inherit: str | None = None,
         system=False,
         parent: ProfileDeviceNode = None,
     ):
@@ -6477,9 +6299,8 @@ class ProfileModeNode:
     @property
     def parent_mode(self) -> ProfileModeNode:
         """parent mode name, None if the root mode"""
-        if self.inherit:
-            if self.inherit in self.parent.modes:
-                return self.parent_mode.modes[self.inherit]
+        if self.inherit and self.inherit in self.parent.modes:
+            return self.parent_mode.modes[self.inherit]
         return None
 
     @property
@@ -6505,14 +6326,14 @@ class ProfileModeNode:
 
         :param node XML node to parse
         """
-        from gremlin.base_profile import InputItem
-        import gremlin.ui.state_device
+        import gremlin.joystick_handling
         import gremlin.ui.keyboard_device
         import gremlin.ui.midi_device
-        import gremlin.ui.osc_device
-        from gremlin.ui.streamdeck_device import StreamDeckInputItem
-        import gremlin.joystick_handling
         import gremlin.ui.mode_device
+        import gremlin.ui.osc_device
+        import gremlin.ui.state_device
+        from gremlin.base_profile import InputItem
+        from gremlin.ui.streamdeck_device import StreamDeckInputItem
 
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_ui
@@ -6535,9 +6356,7 @@ class ProfileModeNode:
             self.id = normalize_guid(node.get("guid"))  # mode node ID
 
         device_guid = self.device_guid
-        assert device_guid is not None, (
-            "parenting problem: mode should be parented to a valid device before reading from XML"
-        )
+        assert device_guid is not None, "parenting problem: mode should be parented to a valid device before reading from XML"
         device = gremlin.joystick_handling.getDevice(device_guid)
 
         # parent mode, optional
@@ -6621,16 +6440,16 @@ class ProfileModeNode:
                     )
 
                 if __debug__:
-                    test = self.profile.registry.getInputItem(
-                        device_guid=self.device_guid, mode_name=self.name, input_type=input_type, input_id=item.input_id
-                    )
+                    test = self.profile.registry.getInputItem(device_guid=self.device_guid, mode_name=self.name, input_type=input_type, input_id=item.input_id)
                     assert test == input_item
 
-            except Exception as e:
-                syslog.error(
-                    f"XML: unknown input type: [{node.tag}] - offending line: [{node.sourceline}]  contents: [{etree.tostring(node, encoding='unicode')}"
+            except Exception:  # noqa: BLE001
+                syslog.exception(
+                    "XML: failed to load input <%s> at line %s in mode %r",
+                    child.tag,
+                    child.sourceline,
+                    mode_name,
                 )
-                syslog.error(f"\texception occurred: {str(e)}\n{traceback.format_exc()}")
 
             # sorting index
             if input_item is not None:
@@ -6666,11 +6485,7 @@ class ProfileModeNode:
         input_types = ProfileModeNode.SaveInputTypes
         include = False
         for input_type in input_types:
-            item_list = (
-                list(item for item in self._config[input_type].values() if item is not None)
-                if input_type in self._config
-                else []
-            )
+            item_list = [item for item in self._config[input_type].values() if item is not None] if input_type in self._config else []
             if item_list:
                 item_list.sort(key=lambda item: item.index)  # sort by index
                 # item_list = [item for item in item_list if item.description or item.containers]
@@ -6686,7 +6501,15 @@ class ProfileModeNode:
                     do_include = True
                 depth = gremlin.util.xmlNodeDepth(item_node)
                 match input_item.device_type:
-                    case DeviceType.Maestro | DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.Tobii | DeviceType.VJoy | DeviceType.StarCitizen | DeviceType.Loopback:
+                    case (
+                        DeviceType.Maestro
+                        | DeviceType.Joystick
+                        | DeviceType.SpaceMouse
+                        | DeviceType.Tobii
+                        | DeviceType.VJoy
+                        | DeviceType.StarCitizen
+                        | DeviceType.Loopback
+                    ):
                         if input_item.description or depth > 1:
                             do_include = True
                     case DeviceType.OctaviIFR1:
@@ -6750,8 +6573,7 @@ class ProfileModeNode:
 
     def all_input_items(self):
         for input_type in self._config.values():
-            for input_item in input_type.values():
-                yield input_item
+            yield from input_type.values()
 
     def __str__(self):
         return f"ProfileModeNode: id [{self.id}] name: [{self.name}] config size: [{len(self._config)}] contents: [{self._config}] ]"
@@ -6798,9 +6620,7 @@ class PluginInstance:
                 return True
         for var in [var for var in self.variables.values() if not var.is_optional]:
             if not var.is_configured:
-                syslog.warn(
-                    f"Plugin instance '{self.name}' not configured: variable '{var.name}' type={var.type} optional={var.is_optional} value={var.value}"
-                )
+                syslog.warn(f"Plugin instance '{self.name}' not configured: variable '{var.name}' type={var.type} optional={var.is_optional} value={var.value}")
                 return False
         return True
 
@@ -6818,9 +6638,7 @@ class PluginInstance:
             var.name = name
             self.variables[name] = var
             if verbose:
-                syslog.info(
-                    f"Plugin: get variable {name} not found, creating new variable with default value: {var.value}"
-                )
+                syslog.info(f"Plugin: get variable {name} not found, creating new variable with default value: {var.value}")
         else:
             if verbose:
                 syslog.info(f"Plugin: get variable {name} found with value: {self.variables[name].value}")
@@ -6867,11 +6685,11 @@ class PluginVariable:
         return dup
 
     @property
-    def type(self) -> PluginVariableType:  # noqa: F821
+    def type(self) -> PluginVariableType:
         return self._type
 
     @type.setter
-    def type(self, value: PluginVariableType):  # noqa: F821
+    def type(self, value: PluginVariableType):
         if value is None:
             pass
         self._type = value
@@ -6927,9 +6745,7 @@ class PluginVariable:
                 self.value = 0
             else:
                 self.value = float(value)
-        elif self.type == PluginVariableType.Selection:
-            self.value = safe_read(node, "value", str, "")
-        elif self.type == PluginVariableType.String:
+        elif self.type == PluginVariableType.Selection or self.type == PluginVariableType.String:
             self.value = safe_read(node, "value", str, "")
         elif self.type == PluginVariableType.Bool:
             self.value = read_bool(node, "value", False)
@@ -6996,11 +6812,10 @@ class PluginVariable:
                     node.set("device-name", safe_format(self.value["device_name"], str))
                     node.set("input-id", safe_format(self.value["input_id"], int))
                     node.set("input-type", InputType.to_string(self.value["input_type"]))
-        elif self.type == PluginVariableType.VirtualInput:
-            if self.value is not None:
-                node.set("vjoy-id", str(self.value["device_id"]))
-                node.set("input-id", safe_format(self.value["input_id"], int))
-                node.set("input-type", InputType.to_string(self.value["input_type"]))
+        elif self.type == PluginVariableType.VirtualInput and self.value is not None:
+            node.set("vjoy-id", str(self.value["device_id"]))
+            node.set("input-id", safe_format(self.value["input_id"], int))
+            node.set("input-type", InputType.to_string(self.value["input_type"]))
 
         return node
 
@@ -7162,7 +6977,7 @@ class ProfileMapItem:
                     pd.restore_last = restore_last
                     pd.force_numlock_off = force_numlock_off
 
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.error(f"PROC MAP: Unable to open profile mapping: {profile}:\n")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -7225,7 +7040,7 @@ class ProfileMapItem:
 
             # save the profile map
 
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 syslog.error(f"PROC MAP: Unable to open profile mapping: [{profile}]:")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -7295,7 +7110,7 @@ class ProfileMap:
                     self._items.append(item)
                     if verbose:
                         syslog.info(f"PROC MAP: Registered mapping: {process} -> {profile}")
-            except Exception as err:
+            except Exception as err: # noqa: BLE001
                 syslog.error(f"PROC MAP: Unable to open profile mapping: [{fname}]")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
         self._update()
@@ -7330,7 +7145,7 @@ class ProfileMap:
             tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
             syslog.info(f"PROC MAP: saved preferences to {fname}")
 
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             syslog.error(f"PROC MAP: failed to save preferences to [{fname}]")
             syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -7392,9 +7207,7 @@ class ProfileMap:
             warning = None
             if item.process in process_list:
                 valid = False
-                warning = (
-                    f"Process '{os.path.basename(item.process)}' is duplicated - a process can only have one mapping."
-                )
+                warning = f"Process '{os.path.basename(item.process)}' is duplicated - a process can only have one mapping."
                 self._valid = False
             else:
                 process_list.append(item.process)
@@ -7405,11 +7218,10 @@ class ProfileMap:
                 self._valid = False
 
             pd = item._get_profile_data()
-            if pd.mode_list:
-                if item.default_mode is not None and item.default_mode not in pd.mode_list:
-                    valid = False
-                    warning = f"Startup mode '{item.default_mode}' does not exist for this profile"
-                    self._valid = False
+            if pd.mode_list and item.default_mode is not None and item.default_mode not in pd.mode_list:
+                valid = False
+                warning = f"Startup mode '{item.default_mode}' does not exist for this profile"
+                self._valid = False
 
             # print (f"Validation: Item process: {item.process} profile: {item.profile} valid: {valid}")
             item.valid = valid

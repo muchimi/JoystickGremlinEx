@@ -57,6 +57,20 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T113)
+- New: Installer: added WASM installer for MSFS if detected.
+- Change: Added vscode support for Simconnect module.
+- Change: WASM: udpated to 18.1.2 SDK for Microsoft Flight Simulator.
+- Fix: API: optimization of tear down on profile stop.
+- Fix: API: possible recursion error on OSC data load.
+
+
+
+
+### (m77T112A)
+
+- Fix: UI: options filter exception when setting default input filter options.
+
 ### (m77T112)
 - New: **Loopback device**. (experimental) The loopback device is an internal virtual joystick device meant to replace the need to use an external virtual device like vJoy or a Maestro device as input to the profile.  Benefits:
 	

@@ -547,6 +547,9 @@ class ExecutionContext:
         el.config_option_changed.connect(self._handle_config_changed)
 
         self._functors = []
+        self._runtime_functors = []
+        self._runtime_hooks_connected = False
+        self._container_graphs = []
         self._reset()
 
     def _handle_config_changed(self):
@@ -557,6 +560,17 @@ class ExecutionContext:
         self._verbose_condition = config.verbose_mode_condition
 
     def _reset(self):
+        self._unhook_runtime_functors()
+        el = gremlin.event_handler.EventListener()
+        if self._runtime_hooks_connected:
+            el.profile_hook.disconnect(self._hook_runtime_functors)
+            el.profile_unhook.disconnect(self._unhook_runtime_functors)
+            self._runtime_hooks_connected = False
+        if self._container_graphs:
+            for graph in self._container_graphs:
+                el.profile_stop.disconnect(graph._profile_stop)
+            self._container_graphs.clear()
+
         self._is_built = False  # true if the context was rebuilt since the last profile stop
         self._mode_tree = None
         self._mode_ancestors = {}  # map of mode branches by mode
@@ -580,10 +594,7 @@ class ExecutionContext:
         self.used_items = {}  # nodes can only be used once
         self._build_error = False  # no error
 
-        if self._functors:
-            for functor in self._functors:
-                functor.unhook()  # ensure prior used functors are unhook so they can release
-        self._functors = []  # list of functors in the execution graph
+        self._functors.clear()
 
         self._handle_config_changed()  # update config params
 
@@ -721,11 +732,33 @@ class ExecutionContext:
         config = gremlin.config.Configuration()
         self._verbose_exec = config.verbose_mode_execution
         self._verbose_condition = config.verbose_mode_condition
-        # self.reset()
         for functor in self._functors:
             functor.hook()
         if config.verbose:
             syslog.info(f"CONTEXT: profile start with {len(self._functors):,} functors")
+
+    def _hook_runtime_functors(self):
+        primary_functors = {id(functor) for functor in self._functors}
+        for functor in self._runtime_functors:
+            if id(functor) not in primary_functors:
+                functor.hook()
+
+    def register_runtime_functor(self, functor):
+        if not self._runtime_hooks_connected:
+            # Subscribe when the graph is built, after the profile data has subscribed.
+            el = gremlin.event_handler.EventListener()
+            el.profile_hook.connect(self._hook_runtime_functors)
+            el.profile_unhook.connect(self._unhook_runtime_functors)
+            self._runtime_hooks_connected = True
+        self._runtime_functors.append(functor)
+
+    def _unhook_runtime_functors(self):
+        for functor in self._runtime_functors:
+            functor.unhook()
+        self._runtime_functors.clear()
+
+    def register_container_graph(self, graph):
+        self._container_graphs.append(graph)
 
     def _profile_started(self):
         """after profile start occurs"""
@@ -733,8 +766,7 @@ class ExecutionContext:
 
     def _profile_stopped(self):
         """unhook registered functors"""
-        for functor in self._functors:
-            functor.unhook()
+        self._unhook_runtime_functors()
         config = gremlin.config.Configuration()
         if config.verbose:
             syslog.info(f"CONTEXT: profile stopped {len(self._functors):,} functors")
@@ -2505,6 +2537,7 @@ class AbstractExecutionGraph(QtCore.QObject):
         self._build_graph(instance, parent)
         el = gremlin.event_handler.EventListener()
         el.profile_stop.connect(self._profile_stop)
+        self.ec.register_container_graph(self)
 
     @QtCore.Slot()
     def _profile_stop(self):

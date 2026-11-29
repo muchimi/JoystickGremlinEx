@@ -3,6 +3,11 @@
 `deploy.bat` builds the portable package and bundled Inno Setup installer.
 Compile `GremlinEx.iss` without `/DBundledBuild` for the online release selector.
 
+First build the Release configuration of `gremlinex.sln` in the sibling
+`JoystickGremlinBridge` checkout. It copies `GremlinExModule.wasm` to GEX's
+`dist\wasm` folder. `deploy.bat` includes that file in the portable ZIP, and both
+installers embed it for the optional MSFS task.
+
 Run `deploy_installer.bat` from the repository root to build only the bundled
 installer using the existing `dist\gremlinEx` package. It writes the installer
 to `dist\installer`; its version comes from `dist\gremlinEx\gremlinEx.exe`.
@@ -20,6 +25,22 @@ Both installers offer unchecked tasks for optional dependencies:
 
 - HidHide is offered when its driver/service and installer dependency registration are absent.
 - GEX Maestro Bridge is offered when it is missing. For an installed Bridge, Setup compares its version with the latest stable release and offers an optional upgrade when a newer x64 installer is available. The task shows both version numbers and targets the detected Bridge folder, including custom service and console locations. vJoy detection shows a warning and leaves the Bridge task available.
+
+Both installers also offer an unchecked **GremlinEx WASM module** task when they
+find a Community folder for Microsoft Flight Simulator 2020 or 2024 under the
+Windows account that launched Setup. Detection uses the Steam, Microsoft Store,
+and MSFS 2020 retail-disc package paths, including custom paths from UserCfg.opt.
+For MSFS 2024 it also checks Community2024. If both folders are present, Setup
+updates the existing GEX package where it lives or uses Community for a fresh
+install. Close MSFS before Setup installs the module. The task combines the
+bundled package assets with the compiled Release WASM in each detected location. It
+leaves linked GEX packages for the add-on manager to update. GremlinEx uninstall
+leaves the simulator add-on installed.
+
+When a WASM file is already present, the task requires a newer file timestamp
+and rejects older module versions. The installed manifest uses the version
+compiled into the WASM from the bridge project's `Module.hh`. A legacy WASM
+without the version marker is checked by timestamp.
 
 Both setup and application startup confirm vJoy availability by calling
 `vJoyEnabled()` through `vJoyInterface.dll` and finding at least one defined
@@ -42,5 +63,5 @@ GremlinEx also checks virtual output providers at startup. Missing or unusable v
 The bridge release must contain `GEXMaestroBridgeSetup-<version>-x64.exe`, matching the bridge project's Inno Setup output name. HidHide releases must contain `HidHide_<version>_x64.exe`. Source archives and unrelated assets are ignored; missing or ambiguous setup assets produce an optional-install failure.
 
 Silent setup leaves optional tasks unchecked. Select them explicitly with
-`/TASKS="hidhide,maestrobridge"`; selected child installers then also run silently.
-The online installer's **Extract portable copy** button only extracts files (and the existing optional FFmpeg download); it does not install these system dependencies.
+`/TASKS="hidhide,maestrobridge,msfswasm"`; selected child installers then also run silently.
+The online installer's **Extract portable copy** button only extracts files (and the existing optional FFmpeg download); it skips optional installers, including the WASM module.

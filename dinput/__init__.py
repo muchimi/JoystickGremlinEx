@@ -20,14 +20,14 @@
 import copy
 import ctypes
 import ctypes.wintypes as ctwt
-from enum import Enum
-import os
-import uuid
 import logging
-import traceback
 import threading
+import traceback
+import uuid
+from enum import Enum
+
 from gremlin.input_types import InputType as GremlinInputType
-from gremlin.types import DeviceType, DeviceCategory
+from gremlin.types import DeviceCategory, DeviceType
 
 MAESTRO_VID = 0x1209  # vendor ID for GEX managed devices
 GEX_VID = MAESTRO_VID  # vendor ID for GEX managed devices
@@ -68,7 +68,7 @@ class _GUID(ctypes.Structure):
         return (self.Data1 << 96) | (self.Data2 << 80) | (self.Data3 << 64) | int.from_bytes(self.Data4, "big")
 
     @classmethod
-    def from_uuid(cls, value: str) -> "_GUID":
+    def from_uuid(cls, value: str) -> _GUID:
         """Create a _GUID from a UUID string."""
         u = uuid.UUID(value)
 
@@ -83,7 +83,7 @@ class _GUID(ctypes.Structure):
         return g
 
     @classmethod
-    def fromInt(cls, value: int) -> "_GUID":
+    def fromInt(cls, value: int) -> _GUID:
         """Create a _GUID from its 128-bit integer representation."""
 
         if not 0 <= value < (1 << 128):
@@ -98,7 +98,7 @@ class _GUID(ctypes.Structure):
         return g
 
     @classmethod
-    def fromUUID(cls, u: uuid.UUID) -> "_GUID":
+    def fromUUID(cls, u: uuid.UUID) -> _GUID:
         """Create a _GUID from a uuid.UUID object."""
         value = u.int
 
@@ -209,9 +209,9 @@ class GUID:
             #     guid = guid.replace("-", "")
             try:
                 guid = _GUID.from_uuid(guid)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 syslog.error(f"GUID: Unable to convert ID {guid} to UUID")
-                return None
+                return
         elif isinstance(guid, GUID):
             pass
         elif isinstance(guid, uuid.UUID):
@@ -485,7 +485,6 @@ class DeviceSummary:
 
 
         """
-        import gremlin.util
         import gremlin.types
 
         self._connected = False  # true if device is connected
@@ -528,9 +527,7 @@ class DeviceSummary:
             if data.vendor_id == VJOY_VID and data.product_id == VJOY_PID:
                 self._device_type = gremlin.types.DeviceType.VJoy
             elif self.vendor_id == 0x0001 and (
-                0x4701 <= self.product_id <= 0x4800
-                or 0x4801 <= self.product_id <= 0x4804
-                or 0x4901 <= self.product_id <= 0x49FF
+                0x4701 <= self.product_id <= 0x4800 or 0x4801 <= self.product_id <= 0x4804 or 0x4901 <= self.product_id <= 0x49FF
             ):
                 # Current GEX joystick/gamepad/named-custom hardware families.
                 # PID identifies a service device, not its assigned output slot.
@@ -552,7 +549,7 @@ class DeviceSummary:
                     name = data.name.decode(encoding, errors="replace")
                     self.name = name.replace("\ufffd", "")  # remove junk characters
                     break
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
             if not self.name:
                 syslog.error(f"Unable to decode device name: {data.name} - contains invalid characters.  Defaulting.")
@@ -568,11 +565,10 @@ class DeviceSummary:
             # placeholder VID/PID values. Only recognized legacy GEX descriptors
             # get this fallback; the name alone cannot classify other hardware.
             suffix = self.name.removeprefix(GEX_PRODUCT_STRING).strip()
-            if self._device_type == DeviceType.Joystick and (self.vendor_id, self.product_id) in (
-                (0x0001, 0x0001), (0xFEED, 0x8010)
-            ) and (
-                self.name == GEX_PRODUCT_STRING
-                or (self.name.startswith(GEX_PRODUCT_STRING + " ") and suffix.isdecimal())
+            if (
+                self._device_type == DeviceType.Joystick
+                and (self.vendor_id, self.product_id) in ((0x0001, 0x0001), (0xFEED, 0x8010))
+                and (self.name == GEX_PRODUCT_STRING or (self.name.startswith(GEX_PRODUCT_STRING + " ") and suffix.isdecimal()))
             ):
                 self._device_type = DeviceType.Maestro
                 self._is_virtual = True
@@ -824,8 +820,7 @@ class DeviceSummary:
     def _supports_virtual(self):
         """Require GEX native recognition or bridge ownership for Maestro."""
         return self.device_type in (DeviceType.VJoy, DeviceType.Loopback) or (
-            self.device_type == DeviceType.Maestro
-            and bool(self.data.get("maestro_native_input") or self.data.get("maestro_key"))
+            self.device_type == DeviceType.Maestro and bool(self.data.get("maestro_native_input") or self.data.get("maestro_key"))
         )
 
     def setVirtual(self, is_virtual: bool):
@@ -992,7 +987,7 @@ class DeviceSummary:
                         if index in self.axis_id_map:
                             linear_id = self.axis_id_map[index]
                             stub = f" L{linear_id}"
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         return f"Axis [{index}]"
 
                     for am in self.axismap_list:
@@ -1007,7 +1002,7 @@ class DeviceSummary:
                         return f"{self.axis_names[index]} ({index})"
                 else:
                     return f"(disc. device) axis {index}"
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             syslog.error(f"GET AXIS NAME: unable to get axis name for device : {self.name}")
             syslog.error(f"{e!s}")
             syslog.error(f"{traceback.format_exc()}")
@@ -1035,12 +1030,7 @@ class DeviceSummary:
             return True
         if not isinstance(other, DeviceSummary):
             return NotImplemented
-        return (self.device_guid,
-                self.vendor_id,
-                self.product_id,
-                self.axis_count,
-                self.button_count,
-                self.hat_count) == (
+        return (self.device_guid, self.vendor_id, self.product_id, self.axis_count, self.button_count, self.hat_count) == (
             other.device_guid,
             other.vendor_id,
             other.product_id,
@@ -1083,10 +1073,22 @@ class DeviceSummary:
 class _DillAbiInfo(ctypes.Structure):
     """Fixed-width API 2 layout description, checked before passing structs."""
 
-    _fields_ = [(name, ctwt.DWORD) for name in (
-        "api_version", "struct_size", "guid_size", "device_summary_size", "input_data_size", "axis_map_size",
-        "usage_page_offset", "usage_offset", "input_type_offset", "input_index_offset", "input_value_offset",
-    )]
+    _fields_ = [
+        (name, ctwt.DWORD)
+        for name in (
+            "api_version",
+            "struct_size",
+            "guid_size",
+            "device_summary_size",
+            "input_data_size",
+            "axis_map_size",
+            "usage_page_offset",
+            "usage_offset",
+            "input_type_offset",
+            "input_index_offset",
+            "input_value_offset",
+        )
+    ]
 
 
 C_EVENT_CALLBACK = ctypes.CFUNCTYPE(None, _JoystickInputData)
@@ -1181,14 +1183,19 @@ class DILL:
         except AttributeError as error:
             raise DILLError("DILL API 2 is required; rebuild dill.dll from the updated dinput repository") from error
         expected = dict(
-            api_version=DILL.API_VERSION, struct_size=ctypes.sizeof(_DillAbiInfo), guid_size=ctypes.sizeof(_GUID),
-            device_summary_size=ctypes.sizeof(_DeviceSummary), input_data_size=ctypes.sizeof(_JoystickInputData),
-            axis_map_size=ctypes.sizeof(_AxisMap), usage_page_offset=_DeviceSummary.usage_page.offset,
-            usage_offset=_DeviceSummary.usage.offset, input_type_offset=_JoystickInputData.input_type.offset,
-            input_index_offset=_JoystickInputData.input_index.offset, input_value_offset=_JoystickInputData.value.offset,
+            api_version=DILL.API_VERSION,
+            struct_size=ctypes.sizeof(_DillAbiInfo),
+            guid_size=ctypes.sizeof(_GUID),
+            device_summary_size=ctypes.sizeof(_DeviceSummary),
+            input_data_size=ctypes.sizeof(_JoystickInputData),
+            axis_map_size=ctypes.sizeof(_AxisMap),
+            usage_page_offset=_DeviceSummary.usage_page.offset,
+            usage_offset=_DeviceSummary.usage.offset,
+            input_type_offset=_JoystickInputData.input_type.offset,
+            input_index_offset=_JoystickInputData.input_index.offset,
+            input_value_offset=_JoystickInputData.value.offset,
         )
-        mismatches = [f"{name}: expected {value}, received {getattr(info, name)}"
-                      for name, value in expected.items() if getattr(info, name) != value]
+        mismatches = [f"{name}: expected {value}, received {getattr(info, name)}" for name, value in expected.items() if getattr(info, name) != value]
         if mismatches:
             raise DILLError("Incompatible DILL structure layout: " + "; ".join(mismatches))
 
@@ -1287,8 +1294,7 @@ class DILL:
 
     @staticmethod
     def getVirtualDeviceMap() -> dict:
-        return {device.virtual_id: device for device in DILL.getDevices()
-                if device.is_virtual and device.device_type in (DeviceType.VJoy, DeviceType.Maestro)}
+        return {device.virtual_id: device for device in DILL.getDevices() if device.is_virtual and device.device_type in (DeviceType.VJoy, DeviceType.Maestro)}
 
     @staticmethod
     def get_device_error(guid) -> int:

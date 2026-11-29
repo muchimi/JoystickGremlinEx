@@ -1827,11 +1827,11 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             case InputType.JoystickHat:
                 stub = f"Hat {self._input_id}"
             case InputType.Keyboard | InputType.KeyboardLatched:
-                stub = f"Key {self.display_name}"
+                stub = f"Key {self._display_name or self.input_name or ''}".rstrip()
             case InputType.OpenSoundControl:
-                stub = f"OSC {self.display_name}"
+                stub = f"OSC {self._display_name or self.input_name or ''}".rstrip()
             case InputType.Midi:
-                stub = f"Midi {self.display_name}"
+                stub = f"Midi {self._display_name or self.input_name or ''}".rstrip()
             case InputType.ModeControl:
                 stub = f"{gremlin.ui.mode_device.ModeInputModeType.to_display_name(self._input_id)}"
             case InputType.State:
@@ -6088,18 +6088,22 @@ class AbstractAction(BaseProfileData):
         if not self._hooked:
             self._hooked = True
             el = gremlin.event_handler.EventListener()
-            el.profile_start.connect(self.profile_start)
-            el.profile_started.connect(self.profile_started)
-            el.profile_stop.connect(self.profile_stop)
-            el.profile_after_start.connect(self.profile_post_start)
+            self._profile_slots = []
+            for signal, callback, default in (
+                (el.profile_start, self.profile_start, AbstractAction.profile_start),
+                (el.profile_started, self.profile_started, AbstractAction.profile_started),
+                (el.profile_stop, self.profile_stop, AbstractAction.profile_stop),
+                (el.profile_after_start, self.profile_post_start, AbstractAction.profile_post_start),
+            ):
+                if getattr(callback, "__func__", callback) is not default:
+                    signal.connect(callback)
+                    self._profile_slots.append((signal, callback))
 
     def unhook(self):
-        if not self._hooked:
-            el = gremlin.event_handler.EventListener()
-            el.profile_start.disconnect(self.profile_start)
-            el.profile_started.disconnect(self.profile_started)
-            el.profile_stop.disconnect(self.profile_stop)
-            el.profile_after_start.disconnect(self.profile_post_start)
+        if self._hooked:
+            for signal, callback in self._profile_slots:
+                signal.disconnect(callback)
+            self._profile_slots.clear()
             self._hooked = False
 
     @property

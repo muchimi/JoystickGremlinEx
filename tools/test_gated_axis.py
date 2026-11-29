@@ -608,6 +608,50 @@ class GateWidgetTests(unittest.TestCase):
         self.assert_consistent(widget, 3)
 
 
+class GateHookTests(unittest.TestCase):
+    def test_hook_uses_axis_index_only_for_numbered_inputs(self):
+        class OscAxis:
+            axis_value = -0.25
+
+            def __str__(self):
+                return "OSC input (Axis)"
+
+        for input_id, is_hardware, expected_name, expected_value in (
+            (2, True, "Axis Y", 0.75),
+            (OscAxis(), False, "OSC input (Axis)", -0.25),
+        ):
+            with self.subTest(input_id=input_id):
+                device = NS(get_axis_name=Mock(return_value="Axis Y"))
+                joysticks = NS(getDevice=Mock(return_value=device), get_axis=Mock(return_value=0.75))
+                listener = NS(joystick_event=Mock())
+                action = NS(
+                    hardware_device_guid="test-device", hardware_input_id=input_id,
+                    get_mode=lambda: "Default", input_is_hardware=lambda: is_hardware,
+                )
+                gate = GateDataFixture(action_data=action)
+                gate._device_guid = action.hardware_device_guid
+                gate._device_name = "Test input"
+                gate._input_id = input_id
+                with (
+                    patch.object(GREMLIN, "joystick_handling", joysticks, create=True),
+                    patch.object(GREMLIN.event_handler, "EventListener", return_value=listener),
+                ):
+                    super(GateDataFixture, gate).hook()
+                    super(GateDataFixture, gate).hook()
+                    self.assertTrue(gate.hooked)
+                    self.assertIn(f"axis [{expected_name}]", gate._description)
+                    self.assertEqual(gate._axis_value, expected_value)
+                    listener.joystick_event.connect.assert_called_once_with(gate._joystick_event_handler)
+                    super(GateDataFixture, gate).unhook()
+                    listener.joystick_event.disconnect.assert_called_once_with(gate._joystick_event_handler)
+                if is_hardware:
+                    device.get_axis_name.assert_called_once_with(2)
+                    joysticks.get_axis.assert_called_once_with("test-device", 2)
+                else:
+                    device.get_axis_name.assert_not_called()
+                    joysticks.get_axis.assert_not_called()
+
+
 class GateCreationTests(unittest.TestCase):
     def model(self, values=(-1.0, 0.2, 1.0)):
         return GateDataFixture(values, NS(get_input_item=InputItem))
