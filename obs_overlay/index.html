@@ -844,6 +844,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1326,6 +1382,61 @@
 <p>A <strong>Temporal graph</strong> has a <strong>Datasets</strong> list instead of a single binding. Each dataset is a physical or vJoy axis (Listen or pick). <strong>Period</strong> is how many seconds of history are shown. <strong>Min</strong> / <strong>Max</strong> set the vertical scale; <strong>Unit</strong> is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.</p>
 <p>A <strong>Bar graph</strong> uses the same Datasets list. <strong>Orientation</strong> is vertical (bars grow up) or horizontal (bars grow right). Each dataset has a <strong>Range</strong>: Auto, Centered (−100 to +100), or 0 to 100%. Auto treats sliders/throttles as 0–100 and stick axes as centered. If any selected axis is centered, the scale includes negatives; if every axis is 0–100, there is no negative region. Uncheck <strong>Auto range</strong> to type Min / Max. Bar color is per dataset.</p>
 <p>A <strong>Counter</strong> has no joystick binding on the widget itself. <strong>Datasets</strong> list the values to show (time, in-game FPS, CPU usage/clock/temperature, GPU usage/temperature, memory, or a <strong>Manual counter</strong>). Each row has its own color and optional caption. <strong>Orientation</strong> stacks rows or places them side by side. FPS is the foreground game’s frame rate when <strong>MSI Afterburner / RTSS</strong> is running; otherwise it shows n/a. CPU/GPU temperature and GPU usage come from Libre Hardware Monitor, NVIDIA NVML, or Windows GPU Engine counters when those are available.</p>
+<p>For live game data, choose <strong>Game telemetry (OSC)</strong> in a Counter dataset. Choose a <strong>Module</strong> and select one of its registered <strong>Commands</strong>. <strong>Argument</strong> selects which value to display, starting at 1. <strong>All</strong> displays every argument. A disconnected or stale feed shows <strong>n/a</strong>.</p>
+<p>The game adapters define the available commands and their arguments. You can map those arguments to profile actions with <strong>Add Telemetry</strong> in the <a href="../devices/osc_device_user_guide/#map-game-telemetry">OSC device</a>.</p>
+<p>MSFS telemetry uses the existing SimConnect session. Enable SimConnect in GremlinEx and connect to the running simulator from <strong>Map to SimConnect</strong> or <strong>SimConnect Options</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>OSC address</th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/msfs/airspeed/indicated-kt</code></td>
+<td>Indicated airspeed in knots</td>
+</tr>
+<tr>
+<td><code>/msfs/altitude/indicated-ft</code></td>
+<td>Indicated altitude in feet</td>
+</tr>
+<tr>
+<td><code>/msfs/altitude/msl-ft</code></td>
+<td>Altitude above mean sea level in feet</td>
+</tr>
+<tr>
+<td><code>/msfs/altitude/agl-ft</code></td>
+<td>Altitude above the surface in feet</td>
+</tr>
+<tr>
+<td><code>/msfs/wind/direction-deg-true</code></td>
+<td>Wind direction in degrees true</td>
+</tr>
+<tr>
+<td><code>/msfs/wind/speed-kt</code></td>
+<td>Wind speed in knots</td>
+</tr>
+<tr>
+<td><code>/msfs/temperature/oat-c</code></td>
+<td>Outside air temperature in °C</td>
+</tr>
+<tr>
+<td><code>/msfs/pressure/ambient-inhg</code></td>
+<td>Ambient pressure in inches of mercury</td>
+</tr>
+<tr>
+<td><code>/msfs/pressure/altimeter-inhg</code></td>
+<td>Altimeter setting in inches of mercury</td>
+</tr>
+<tr>
+<td><code>/msfs/engine/running</code></td>
+<td>One On/Off argument per installed engine, in engine order</td>
+</tr>
+</tbody>
+</table>
+<p>Star Citizen uses its existing telemetry connection. Example addresses include <code>/star-citizen/vehicle/name</code>, <code>/star-citizen/engines</code>, <code>/star-citizen/gear</code>, <code>/star-citizen/master-mode</code>, and <code>/star-citizen/shield-status</code>.</p>
+<p>Widgets and modules can use <code>TelemetryHub().channel("msfs").message_received.connect(callback)</code> with a callback that accepts <code>(address, args)</code>. Use <code>TelemetryHub().latest(address)</code> for the current argument tuple, and <code>address_cleared</code> for explicit removals. Game adapters publish through <code>TelemetrySource.send_message(address, *args)</code> or <code>publish_frame()</code>. The harness routes these OSC-style messages within GremlinEx.</p>
 <p>A <strong>Manual counter</strong> (for deaths, kills, and similar tallies) lives in Datasets. Bind <strong>Increment</strong> and optional <strong>Decrement</strong> / <strong>Reset</strong> the same way as other overlay buttons (keyboard/mouse, physical, vJoy, state, or mode). A press adds or subtracts <strong>Step</strong>; the value does not go below zero.</p>
 <p>A <strong>Stopwatch</strong> binds <strong>Start / stop</strong> like a button (physical, vJoy, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. <strong>Reset</strong> is an optional second binding. <strong>Display</strong> is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.</p>
 <p>A <strong>Keyboard / Mouse</strong> widget has no joystick binding. Pick a <strong>Preset</strong> (WASD + mouse, WASD + extra mouse, full keyboard, full keyboard + mouse, mouse only, or all picker keys) or <strong>Select keys…</strong> to choose keys on the same virtual keyboard as Map to Keyboard/Mouse Ex. <strong>Select all</strong> / <strong>Deselect all</strong> apply to that picker. Off/On fill, border, and font follow the other overlay widgets. <strong>Mouse graphic</strong> is a top-down silhouette or a labeled button map (M1–M5, wheel up/down, tilt, double-click). Only selected keys and mouse buttons light when pressed.</p>
