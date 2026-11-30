@@ -933,6 +933,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#browse-and-edit-the-command-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browse and edit the command catalog
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Browse and edit the command catalog">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#maintain-the-gex-distribution-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintain the GEX distribution catalog
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#map-a-button-to-the-landing-gear" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -981,6 +1009,17 @@
     <span class="md-ellipsis">
       
         Use MSFS telemetry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#capture-and-recall-a-situation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capture and recall a situation
       
     </span>
   </a>
@@ -1188,6 +1227,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#browse-and-edit-the-command-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browse and edit the command catalog
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Browse and edit the command catalog">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#maintain-the-gex-distribution-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintain the GEX distribution catalog
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#map-a-button-to-the-landing-gear" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1243,6 +1310,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#capture-and-recall-a-situation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capture and recall a situation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1280,6 +1358,17 @@
 <li>With the profile stopped, click <strong>Connect to MSFS</strong> in the action. Wait for <strong>MSFS Connected</strong> and check the aircraft name shown beneath the connection controls. You can also open the connection from <strong>Tools → Simconnect...</strong>.</li>
 </ol>
 <p>Standard SimConnect events and writable simulator variables work with this setup. Install the <a href="#install-the-wasm-bridge-for-calculator-code">GremlinEx WASM bridge</a> to run calculator expressions.</p>
+<h2 id="browse-and-edit-the-command-catalog">Browse and edit the command catalog<a class="headerlink" href="#browse-and-edit-the-command-catalog" title="Permanent link">¶</a></h2>
+<p>In <strong>Map to SimConnect</strong>, open <strong>Command Catalog</strong>. Search by command name, expression text, or aircraft. Narrow the results by aircraft, system, direction, or command type. <strong>Input to MSFS</strong> includes SDK events and calculator commands that control the simulator. <strong>Output from MSFS</strong> includes telemetry, and <strong>Both</strong> shows entries that support reads and writes.</p>
+<ul>
+<li>Select <strong>Use command</strong> to fill the action with a writable SimVar, an SDK event, or a calculator expression. For an indexed SimVar, enter the index or component name first. Use <strong>Browse Release Commands</strong> to select a separate calculator expression for release.</li>
+<li>Choose <strong>Refresh HubHop</strong> to download or update community presets for MSFS. GEX saves them for offline use in the plugin catalog when running from source and in the user catalog in a packaged build. HubHop potentiometer presets use the 0–1023 input range. <a href="https://hubhop.mobiflight.com/">HubHop</a></li>
+<li>With MSFS connected, select <strong>Read from MSFS</strong> to preview a SimVar or a calculator preset that reads a single A: or L: variable. Compound output expressions and SDK events that require multiple parameters are available to browse and copy. Use <strong>Open reference</strong> to view the source and any parameter details.</li>
+<li>Open <strong>Edit Catalog</strong> and select a built-in or HubHop entry. <strong>Create override</strong> fills in its settings and saves your version in the local catalog. Removing an override of a bundled entry brings the original back. <strong>Duplicate selected</strong> creates a separate entry from the same settings. Use <strong>Export mine</strong> to share your entries and <strong>Import</strong> to add a shared catalog. Imports update matching entries by ID.</li>
+</ul>
+<h3 id="maintain-the-gex-distribution-catalog">Maintain the GEX distribution catalog<a class="headerlink" href="#maintain-the-gex-distribution-catalog" title="Permanent link">¶</a></h3>
+<p>When running GEX from source, <strong>Rebuild SDK catalog</strong> scans the official MSFS 2024 SimVar and key event tables and updates the plugin catalog. <strong>Refresh HubHop</strong> updates the HubHop entries in the same file. Include the resulting <code>simconnect_catalog.jsonl.gz</code> with the release source. <a href="https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simvars/simulation-variables/">SimVars</a> <a href="https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/key-events-index/">Key events</a></p>
+<p>GEX loads the plugin catalog and overlays matching entries from the user catalog. Both files use gzip-compressed, versioned JSON Lines. Shared catalogs can also use plain UTF-8 JSON Lines.</p>
 <h2 id="map-a-button-to-the-landing-gear">Map a button to the landing gear<a class="headerlink" href="#map-a-button-to-the-landing-gear" title="Permanent link">¶</a></h2>
 <ol>
 <li>Select a button and add <strong>Map to SimConnect</strong>. Select <strong>SimVar</strong>, then <strong>Block</strong>.</li>
@@ -1307,8 +1396,13 @@
 <h2 id="switch-profile-modes-by-aircraft">Switch profile modes by aircraft<a class="headerlink" href="#switch-profile-modes-by-aircraft" title="Permanent link">¶</a></h2>
 <p>Use <strong>Simconnect Options</strong> to assign a profile mode to each aircraft. The configuration guide walks through finding variants, assigning modes, and verifying automatic switching. <a href="../simconnect_configuration_user_guide/#find-and-assign-aircraft">SimConnect Configuration User Guide</a></p>
 <h2 id="use-msfs-telemetry">Use MSFS telemetry<a class="headerlink" href="#use-msfs-telemetry" title="Permanent link">¶</a></h2>
-<p>For flight data such as indicated airspeed, altitude above ground, or engine running state, enable the <strong>OSC</strong> module and open <strong>OSC → Add Telemetry</strong>. Choose <strong>MSFS</strong>, pick a command, and configure the input as an axis, button, or trigger as appropriate. Telemetry uses the SimConnect session inside GEX. Connect from <strong>Map to SimConnect</strong> or <strong>Simconnect Options</strong> to check that MSFS is reachable.</p>
-<p>You can also display telemetry in an overlay <strong>Counter</strong> with a <strong>Game telemetry (OSC)</strong> dataset. Use <strong>Profile Options → Telemetry…</strong> to choose which data points the profile processes. See the <a href="../../devices/osc_device_user_guide/#map-game-telemetry">OSC telemetry setup and low-altitude warning example</a> and the <a href="../../obs_overlay/#bindings">overlay telemetry settings</a>.</p>
+<p>For flight data such as airspeed, position, heading, autopilot modes, lights, brakes, or steering angle, enable the <strong>OSC</strong> module and open <strong>OSC → Add Telemetry</strong>. Choose <strong>MSFS</strong>, pick a command, and configure the input as an axis, button, or trigger as appropriate. Telemetry uses the SimConnect session inside GEX. Connect from <strong>Map to SimConnect</strong> or <strong>Simconnect Options</strong> to check that MSFS is reachable.</p>
+<p>You can also display telemetry in an overlay <strong>Counter</strong> with a <strong>Game telemetry (OSC)</strong> dataset. Use <strong>Simconnect Options → Telemetry…</strong> to choose which MSFS data points the current profile processes. See the <a href="../../devices/osc_device_user_guide/#map-game-telemetry">OSC telemetry setup and low-altitude warning example</a> and the <a href="../../obs_overlay/#bindings">overlay telemetry settings</a>.</p>
+<p>To add a reading to the current profile, select <strong>Add custom point…</strong> in <strong>Simconnect Options → Telemetry…</strong>. Enter a display name, an OSC path, and an SDK SimVar with its unit. For example, use <code>engine/rpm</code> as the path, <code>GENERAL ENG RPM:1</code> as the SimVar, and <code>RPM</code> as the unit. Select <strong>Boolean</strong> for an on/off reading. Click <strong>OK</strong> to apply your changes, then save the profile. The point appears in the MSFS telemetry picker at <code>/msfs/custom/engine/rpm</code>.</p>
+<h2 id="capture-and-recall-a-situation">Capture and recall a situation<a class="headerlink" href="#capture-and-recall-a-situation" title="Permanent link">¶</a></h2>
+<p>Connect to MSFS and start a flight. Open <strong>Simconnect Options → Situations…</strong>, enter a name, and click <strong>Capture Current Flight</strong>. GEX stores the simulator's native flight file under <code>simconnect/situations</code> in the GEX user data folder. It contains the aircraft and livery, location, heading, and the equipment state recorded by MSFS.</p>
+<p>Choose a saved situation and click <strong>Recall Situation</strong>, or add <strong>Map to SimConnect</strong> to a button, switch its mode to <strong>Situation</strong>, and select the saved flight. The action defaults to recall on press. GEX tries to connect automatically when you recall a situation. Recall asks MSFS to load the saved flight and replaces the current flight. The saved aircraft and livery must be available in the simulator.</p>
+<p>To add existing MSFS flight files, click <strong>Open Folder</strong> in <strong>Situations…</strong>, copy the <code>.FLT</code> files into that folder, and click <strong>Rescan</strong>. <strong>Situation</strong> mode in <strong>Map to SimConnect</strong> also has a <strong>Rescan</strong> button. GEX still reads captures in the older <code>simconnect-situations</code> folder.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <table>
 <thead>
