@@ -57,6 +57,21 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+
+
+### (m77T114A)
+- Fix: Simconnect API: exception in m77 when the aircraft catalog is empty.
+
+### (m77T114)
+- New: Telemetry API: this enables GEX to support game specific telemetry modules to read data from specific games.  Two modules are currently defined, one for MSFS and one for Star Citizen.  The purpose of the telemetry API is to be able to do something with the inbound telemetry data in a consistent manner outside of needing specific actions.
+- New: API: OSC support for telemetry. This leverages the existing OSC device to trigger actions based on received telemetry data in GEX or general OSC input sent to it.  When game data telemetry data point changes, the telemetry module for that game can be setup as input in the OSC device and specific telemetry enabled.  The input can be configured to trigger on certain conditions based on the received telemetry data.  A similar set to the gated axis triggers is used. This also enable GEX to trigger mappings based on inputs expected by the mapping, so for a button mapping, resolving the telemetry data to a 0 or 1 and pressed/released state.  The OSC input editor adds the ability to add these.  This augments the current capability of GEX to process any OSC data, received over the network or from an internal telemetry data source.
+- New: MSFS SimConnect documentation (how to guide).  
+- Change: Map to Simconnect action: added a connect button and test button to send the output to MSFS (if it is running).
+
+- Fix: API: Gated Axis: XML loader can change node tag type which can cause an exception with the load logic of subcomponents.
+- Fix: UI: added missing Simconnect MSFS module from the new modules tab in global options.
+- Fix: Simconnect: teardown of the C++ layer could run out of order causing some handles to not release.
+
 ### (m77T113)
 - New: Installer: added WASM installer for MSFS if detected.
 - Change: Added vscode support for Simconnect module.

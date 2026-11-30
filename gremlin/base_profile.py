@@ -1019,6 +1019,7 @@ class Settings:
         self.startup_remote_output_mode = OutputMode.LocalOnly
         self.default_delay = 0.05
         self.input_visible_map.clear()
+        self.disabled_telemetry = frozenset()
 
         self.loadFilterDefaults()  # loads the default input filter
         fname = self.profile.profile_file
@@ -1036,6 +1037,11 @@ class Settings:
         from gremlin.remote import ClientOperation, OutputMode, write_client_selection
 
         node = etree.Element("settings")
+
+        if self.disabled_telemetry:
+            telemetry = etree.SubElement(node, "telemetry")
+            for address in sorted(self.disabled_telemetry):
+                etree.SubElement(telemetry, "disabled", address=address)
 
         # Startup mode
         if self.startup_mode is not None:
@@ -1121,8 +1127,13 @@ class Settings:
         self.startup_remote_clients = None
         self.startup_remote_operation = ClientOperation.Select
         self.startup_remote_output_mode = OutputMode.Unchanged
+        self.disabled_telemetry = frozenset()
         if node is None:
             return
+
+        self.disabled_telemetry = frozenset(
+            address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address"))
+        )
 
         sd = gremlin.event_handler.JoystickState()
 
@@ -3485,6 +3496,18 @@ class Profile:
             self._removed_devices.append(id)
         elif not removed and id in self._removed_devices:
             self._removed_devices.remove(id)
+
+    def mapped_osc_telemetry_addresses(self) -> set[str]:
+        """Return telemetry addresses with OSC mappings in any profile mode."""
+        device = self.devices.get(gremlin.shared_state.osc_tab_guid)
+        if device is None:
+            return set()
+        return {
+            item.message
+            for mode in device.modes.values()
+            for item in mode.config.get(InputType.OpenSoundControl, {}).values()
+            if item and item.is_telemetry and item.message and item.containers
+        }
 
     def hasMapping(self, device_guid, any_mode=False) -> bool:
         """true if the device has mappings"""

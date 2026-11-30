@@ -2069,6 +2069,8 @@ Each merge axis action contains its own sets of sub-containers/sub-actions.
 
 ## Simconnect (MSFS)
 
+For module settings and aircraft mode assignments, see the [SimConnect Configuration User Guide](actions/simconnect_configuration_user_guide.md). For button and axis examples, see the [SimConnect User Guide](actions/map_to_simconnect_user_guide.md).
+
 GremlinEx uses Simconnect to interface with Microsoft Flight Simulator(R) 2020 and 2024.  Simconnect is the API provided by Microsoft/Asobo to interact with the simulator. GremlinEx implements a two-way interface to Simconnect, and provides one action that can be used to map a hardware input to a simulator control or axis via Simconnect.  The two-way functionality is accessible via user plugins if needed, and internally used to detect the active aircraft to handle profile mode changes based on the aicraft type.
 
 ### Concept

@@ -1550,6 +1550,12 @@ def normalize_stat_series(raw, fallback_stat: str = "time") -> list[dict[str, An
         entry.update({key: item[key] for key in entry.keys() if key in item})
         entry["stat"] = normalize_stat(entry.get("stat"))
         entry["label"] = str(entry.get("label") or "")
+        if entry["stat"] == "telemetry" or "telemetry_address" in item:
+            entry["telemetry_address"] = str(item.get("telemetry_address") or "").strip()
+            try:
+                entry["telemetry_argument"] = max(0, min(256, int(item.get("telemetry_argument") or 0)))
+            except (TypeError, ValueError):
+                entry["telemetry_argument"] = 0
         color = str(entry.get("color") or "").strip() or GRAPH_SERIES_COLORS[index % len(GRAPH_SERIES_COLORS)]
         entry["color"] = color
         try:
@@ -2659,6 +2665,17 @@ class OverlayScene(QtCore.QObject):
         if page is None:
             return [] if page_id else self.widgets
         return page["widgets"]
+
+    def mapped_telemetry_addresses(self) -> set[str]:
+        """Return telemetry addresses used by counters on any overlay page."""
+        return {
+            entry["telemetry_address"]
+            for page in self.pages
+            for widget in page["widgets"]
+            if widget["type"] == "sys_stats"
+            for entry in widget["stats"]
+            if entry["stat"] == "telemetry" and entry.get("telemetry_address")
+        }
 
     def set_active_page(self, page_id: str | None, emit: bool = True) -> bool:
         page = self.page_by_id(page_id)

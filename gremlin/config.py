@@ -61,11 +61,14 @@ VOICE_ENABLED = (
 )
 MIDI_ENABLED = "GEX_MIDI_ENABLED" in os.environ and os.environ["GEX_MIDI_ENABLED"].lower() in ("1", "true", "yes") if "GEX_MIDI_ENABLED" in os.environ else True
 OSC_ENABLED = "GEX_OSC_ENABLED" in os.environ and os.environ["GEX_OSC_ENABLED"].lower() in ("1", "true", "yes") if "GEX_OSC_ENABLED" in os.environ else True
-SIMCONNECT_ENABLED = "GEX_SIMCONNECT_ENABLED" in os.environ and os.environ["GEX_SIMCONNECT_ENABLED"].lower() in (
-    "1",
-    "true",
-    "yes",
+
+SIMCONNECT_ENABLED = (
+    "GEX_SIMCONNECT_ENABLED" in os.environ and os.environ["GEX_SIMCONNECT_ENABLED"].lower() in ("1", "true", "yes")
+    if "GEX_SIMCONNECT_ENABLED" in os.environ
+    else True
 )
+
+
 OVERLAY_ENABLED = (
     "GEX_OVERLAY_ENABLED" in os.environ and os.environ["GEX_OVERLAY_ENABLED"].lower() in ("1", "true", "yes") if "GEX_OVERLAY_ENABLED" in os.environ else True
 )
@@ -105,7 +108,6 @@ TOBII_ENABLED = (
     if "GEX_TOBII_ENABLED" in os.environ
     else False  # disable for now while testing is happening
 )
-
 
 @gremlin.singleton_decorator.SingletonDecorator
 class Configuration(QtCore.QObject):
@@ -3215,6 +3217,15 @@ class Configuration(QtCore.QObject):
     @osc_last_target_port.setter
     def osc_last_target_port(self, port: int):
         self._set_data("osc_last_target_port", port)
+
+    @property
+    def telemetry_last_module(self) -> str | None:
+        """Last module filter selected in a telemetry command picker."""
+        return self._get_data("telemetry_last_module")
+
+    @telemetry_last_module.setter
+    def telemetry_last_module(self, module: str | None):
+        self._set_data("telemetry_last_module", module)
 
     @property
     def mapping_rollover_mode(self):

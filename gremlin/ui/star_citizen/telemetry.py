@@ -34,6 +34,7 @@ import gremlin.config
 import gremlin.shared_state
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
 
 ADDRESS = "127.0.0.1:2942"
 ENVIRONMENT_FLAG = "GRPC_CLIENT_SERVER_ENABLED"
@@ -67,35 +68,61 @@ class TelemetryInput:
 DEPLOYMENT = {1: "retracted", 2: "deploying", 3: "deployed", 4: "retracting"}
 ANNUNCIATOR = {1: "nominal", 2: "off", 3: "minor-flashing", 4: "minor", 5: "major-flashing", 6: "major"}
 MASTER_MODE = {1: "navigation", 2: "scm", 3: "stealth"}
+ON_OFF = ("on", "off")
 
 # Button IDs are persisted in profiles. Append new groups after the existing groups.
 _STATES = (
     ("gear", "Landing gear", DEPLOYMENT.values()),
-    ("lights", "Lights", ("on", "off")),
-    ("shield-generators", "Shield generators", ("on", "off")),
-    ("shield-emitters", "Shield emitters", ("on", "off")),
+    ("lights", "Lights", ON_OFF),
+    ("shield-generators", "Shield generators", ON_OFF),
+    ("shield-emitters", "Shield emitters", ON_OFF),
     ("shield-status", "Shield status", ANNUNCIATOR.values()),
     ("quantum-drive", "Quantum drive status", ANNUNCIATOR.values()),
-    ("quantum-spool", "Quantum spool", ("on", "off")),
-    ("flight-ready", "Flight ready", ("on", "off")),
-    ("engines", "Engines", ("on", "off")),
+    ("quantum-spool", "Quantum spool", ON_OFF),
+    ("flight-ready", "Flight ready", ON_OFF),
+    ("engines", "Engines", ON_OFF),
     ("wings", "Wing transformation", DEPLOYMENT.values()),
     ("vtol", "VTOL", DEPLOYMENT.values()),
-    ("main-power", "Main power", ("on", "off")),
-    ("weapons-power", "Weapons power", ("on", "off")),
-    ("landed", "Landed", ("on", "off")),
+    ("main-power", "Main power", ON_OFF),
+    ("weapons-power", "Weapons power", ON_OFF),
+    ("landed", "Landed", ON_OFF),
     ("master-mode", "Master mode", MASTER_MODE.values()),
 )
 
 
 _ADDITIONAL_POWER_STATES = (
-    ("shields", "Shields", ("on", "off")),
-    ("coolers", "Coolers", ("on", "off")),
-    ("life-support", "Life support", ("on", "off")),
-    ("gravity-generators", "Gravity generators", ("on", "off")),
-    ("sensors", "Sensors", ("on", "off")),
+    ("shields", "Shields", ON_OFF),
+    ("coolers", "Coolers", ON_OFF),
+    ("life-support", "Life support", ON_OFF),
+    ("gravity-generators", "Gravity generators", ON_OFF),
+    ("sensors", "Sensors", ON_OFF),
 )
 
+_STATE_DESCRIPTIONS = {
+    "flight-ready": 'Reports "on" when main power and engines are both on.',
+    "landed": 'Reports "on" when the vehicle reports it has landed.',
+    "shields": 'Reports "on" when shield generators and shield emitters are both on.',
+    "quantum-spool": 'Reports "on" when the quantum drive reports that it is spooled.',
+}
+
+
+def _describe_state(field, values):
+    expected = ", ".join(f'"{value}"' for value in values)
+    detail = _STATE_DESCRIPTIONS.get(field, "")
+    return f"Expected values are {expected}. {detail}".rstrip()
+
+
+_TELEMETRY_COMMANDS = (
+    TelemetryCommand("vehicle/name", "Vehicle name", (TelemetryArgument("Name", "text"),),
+                     description="The vehicle name reported by the game. It can be blank."),
+    TelemetryCommand("vehicle/class", "Vehicle class", (TelemetryArgument("Class", "text"),),
+                     description="The vehicle class name reported by the game. It can be blank."),
+) + tuple(
+    TelemetryCommand(field, label, (TelemetryArgument("State", "text"),), description=_describe_state(field, values))
+    for field, label, values in chain(_STATES, _ADDITIONAL_POWER_STATES)
+)
+# Register vehicle commands before a client connects to the game.
+_telemetry_source = TelemetrySource("star-citizen", commands=_TELEMETRY_COMMANDS, module_name="Star Citizen")
 
 def _make_inputs(states):
     for field, label, values in states:
@@ -121,7 +148,7 @@ def _on_off(value):
     return "on" if value else "off"
 
 
-def vehicle_snapshot(frame):
+def vehicle_snapshot(frame, enabled=None):
     """Decode only states whose containing message is present."""
     if not frame.vehicle.HasField("state"):
         return None
@@ -129,37 +156,43 @@ def vehicle_snapshot(frame):
     # A frame with no vehicle identity or state subsystems is not a snapshot.
     if not state.ListFields():
         return None
-    values = {"lights": _on_off(state.lights)}
+    wanted = enabled.__contains__ if enabled is not None else lambda _name: True
+    values = {}
+    if wanted("lights"):
+        values["lights"] = _on_off(state.lights)
     if state.flight.HasField("state"):
         flight = state.flight.state
-        values["landed"] = _on_off(flight.landed)
-        for name, value in (("gear", flight.gear), ("vtol", flight.vtol), ("wings", flight.transformation)):
-            if value in DEPLOYMENT:
-                values[name] = DEPLOYMENT[value]
+        if wanted("landed"):
+            values["landed"] = _on_off(flight.landed)
+        for name, attribute in (("gear", "gear"), ("vtol", "vtol"), ("wings", "transformation")):
+            if wanted(name):
+                value = getattr(flight, attribute)
+                if value in DEPLOYMENT:
+                    values[name] = DEPLOYMENT[value]
     if state.HasField("power"):
         power = state.power
-        values.update(
-            {
-                "main-power": _on_off(power.main),
-                "engines": _on_off(power.engines),
-                "weapons-power": _on_off(power.weapons),
-                "shield-generators": _on_off(power.shield_generators),
-                "shield-emitters": _on_off(power.shield_emitters),
-                "shields": _on_off(power.shield_generators and power.shield_emitters),
-                "coolers": _on_off(power.coolers),
-                "life-support": _on_off(power.life_support),
-                "gravity-generators": _on_off(power.gravity_generators),
-                "sensors": _on_off(power.sensors),
-                "flight-ready": _on_off(power.main and power.engines),
-            }
-        )
+        for name, attribute in (
+            ("main-power", "main"), ("engines", "engines"), ("weapons-power", "weapons"),
+            ("shield-generators", "shield_generators"), ("shield-emitters", "shield_emitters"),
+            ("coolers", "coolers"), ("life-support", "life_support"),
+            ("gravity-generators", "gravity_generators"), ("sensors", "sensors"),
+        ):
+            if wanted(name):
+                values[name] = _on_off(getattr(power, attribute))
+        if wanted("shields"):
+            values["shields"] = _on_off(power.shield_generators and power.shield_emitters)
+        if wanted("flight-ready"):
+            values["flight-ready"] = _on_off(power.main and power.engines)
     if state.HasField("annunciators"):
-        for name, value in (("shield-status", state.annunciators.shields), ("quantum-drive", state.annunciators.quantum_drive)):
-            if value in ANNUNCIATOR:
-                values[name] = ANNUNCIATOR[value]
+        for name, attribute in (("shield-status", "shields"), ("quantum-drive", "quantum_drive")):
+            if wanted(name):
+                value = getattr(state.annunciators, attribute)
+                if value in ANNUNCIATOR:
+                    values[name] = ANNUNCIATOR[value]
     if state.HasField("master_mode"):
-        values["quantum-spool"] = _on_off(state.master_mode.spooled)
-        if state.master_mode.mode in MASTER_MODE:
+        if wanted("quantum-spool"):
+            values["quantum-spool"] = _on_off(state.master_mode.spooled)
+        if wanted("master-mode") and state.master_mode.mode in MASTER_MODE:
             values["master-mode"] = MASTER_MODE[state.master_mode.mode]
     return (state.name, state.class_name), values
 
@@ -170,6 +203,7 @@ class StateChanges:
         self._values = {}
         self._held_buttons = set()
         self._last_vehicle = None
+        self._enabled = None
 
     def snapshot(self):
         if self._identity is None:
@@ -180,8 +214,16 @@ class StateChanges:
     def held_buttons(self):
         return frozenset(self._held_buttons)
 
-    def update(self, frame, now):
-        snapshot = vehicle_snapshot(frame)
+    def update(self, frame, now, enabled=None):
+        if enabled != self._enabled:
+            self._enabled = enabled
+            if enabled is not None:
+                self._values = {field: value for field, value in self._values.items() if field in enabled}
+                self._held_buttons = {button for button in self._held_buttons if BUTTONS[button].field in enabled}
+        snapshot = vehicle_snapshot(frame, enabled) if enabled is None or enabled else None
+        if enabled is not None and not enabled:
+            self._identity = None
+            self._last_vehicle = None
         if self._last_vehicle is not None and now - self._last_vehicle > 2:
             self._identity = None
             self._values.clear()
@@ -238,6 +280,7 @@ class StarCitizenClient(QtCore.QObject):
         self.preview_held_buttons = frozenset()
         self.status = "Waiting for Star Citizen"
         self.snapshot = None
+        self._telemetry = _telemetry_source
         self._listener = EventListener()
         self._activation = None
         self._lock = threading.RLock()
@@ -249,6 +292,7 @@ class StarCitizenClient(QtCore.QObject):
         self._transition.connect(self._handle_telemetry_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
         self._snapshot_ready.connect(self._set_snapshot, QtCore.Qt.ConnectionType.QueuedConnection)
         self._frame_ready.connect(self._emit_frame_changed, QtCore.Qt.ConnectionType.QueuedConnection)
+        TelemetryHub.events().settings_changed.connect(self._telemetry_settings_changed)
         self._listener.profile_started.connect(self._profile_started)
         self._listener.profile_stopping.connect(self._profile_stopping)
         self._listener.profile_stop.connect(self._profile_stopping)
@@ -266,6 +310,10 @@ class StarCitizenClient(QtCore.QObject):
 
     @QtCore.Slot(object)
     def _set_snapshot(self, snapshot):
+        if snapshot is not None and TelemetryHub().disabled_addresses():
+            identity, values = snapshot
+            enabled = self._telemetry.enabled_paths()
+            snapshot = (identity, {field: value for field, value in values.items() if field in enabled}) if enabled else None
         if self.snapshot != snapshot:
             self.snapshot = snapshot
             self.snapshot_changed.emit(snapshot)
@@ -298,6 +346,20 @@ class StarCitizenClient(QtCore.QObject):
             channel.close()
         if self._worker is not None and self._worker is not threading.current_thread():
             self._worker.join(timeout=1.25)
+        self._telemetry.clear()
+
+    def _publish_vehicle_telemetry(self, snapshot):
+        if snapshot is None:
+            self._telemetry.clear()
+        else:
+            (name, class_name), states = snapshot
+            enabled = self._telemetry.enabled_paths()
+            frame = {field: (value,) for field, value in states.items() if field in enabled}
+            if "vehicle/name" in enabled:
+                frame["vehicle/name"] = (name,)
+            if "vehicle/class" in enabled:
+                frame["vehicle/class"] = (class_name,)
+            self._telemetry.publish_frame(frame)
 
     def _read_telemetry(self):
         try:
@@ -347,8 +409,9 @@ class StarCitizenClient(QtCore.QObject):
                         syslog.info("STAR CITIZEN: receiving telemetry frames")
                     with self._lock:
                         activation = self._activation
-                    transitions = changes.update(frame, time.monotonic())
+                    transitions = changes.update(frame, time.monotonic(), self._telemetry.enabled_paths())
                     snapshot = changes.snapshot()
+                    self._publish_vehicle_telemetry(snapshot)
                     if snapshot != previous_snapshot:
                         if verbose:
                             self._log_snapshot_change(previous_snapshot, snapshot)
@@ -369,6 +432,7 @@ class StarCitizenClient(QtCore.QObject):
                 if not self._closed.is_set():
                     self._set_status(f"Star Citizen telemetry: {error.code().name}")
             finally:
+                self._telemetry.clear()
                 channel.close()
                 with self._lock:
                     self._channel = None
@@ -404,6 +468,10 @@ class StarCitizenClient(QtCore.QObject):
 
     @QtCore.Slot(object, object, object)
     def _handle_telemetry_inputs(self, activation, transitions, held_buttons):
+        disabled = TelemetryHub().disabled_addresses()
+        if disabled:
+            transitions = [transition for transition in transitions if f"/star-citizen/{transition[0].field}" not in disabled]
+            held_buttons = frozenset(button for button in held_buttons if f"/star-citizen/{BUTTONS[button].field}" not in disabled)
         if transitions or held_buttons != self.preview_held_buttons:
             newly_pressed = held_buttons - self.preview_held_buttons
             self.preview_held_buttons = held_buttons
@@ -413,6 +481,11 @@ class StarCitizenClient(QtCore.QObject):
                 self._highlight_input(transitions, newly_pressed)
         if activation is not None:
             self._emit_inputs(activation, transitions, held_buttons)
+
+    @QtCore.Slot()
+    def _telemetry_settings_changed(self):
+        self._set_snapshot(self.snapshot)
+        self._handle_telemetry_inputs(self._activation, (), self.preview_held_buttons)
 
     def _highlight_input(self, transitions, newly_pressed):
 

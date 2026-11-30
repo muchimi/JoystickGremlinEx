@@ -709,6 +709,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#telemetry-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Telemetry support
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-an-osc-input" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -716,6 +727,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#map-game-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Map game telemetry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Map game telemetry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configure-triggers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure triggers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-low-altitude-announcement-in-msfs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example low-altitude announcement in MSFS
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1018,6 +1068,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1171,6 +1277,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#telemetry-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Telemetry support
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-an-osc-input" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1178,6 +1295,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#map-game-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Map game telemetry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Map game telemetry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configure-triggers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure triggers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-low-altitude-announcement-in-msfs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example low-altitude announcement in MSFS
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1293,7 +1449,7 @@
 
 
 <h1 id="osc-device-user-guide">OSC Device User Guide<a class="headerlink" href="#osc-device-user-guide" title="Permanent link">¶</a></h1>
-<p>Use the <strong>OSC</strong> device tab to map controls from a touch panel, another app, or a script. GremlinEx (GEX) receives Open Sound Control messages over UDP. A message has an address such as <code>/gex/test/button</code> and can carry arguments such as a button state or a fader position. <a href="https://opensoundcontrol.stanford.edu/spec-1_0.html">OSC 1.0 specification</a></p>
+<p>Use the <strong>OSC</strong> device tab to map controls from a touch panel, another app, script or GEX telemetry module. GremlinEx (GEX) receives Open Sound Control messages over UDP or from enabled telemetry modules specific to a particular game. A message has an address such as <code>/gex/test/button</code> and can carry arguments such as a button state or a fader position. <a href="https://opensoundcontrol.stanford.edu/spec-1_0.html">OSC 1.0 specification</a></p>
 <h2 id="connect-the-sender-to-gex">Connect the sender to GEX<a class="headerlink" href="#connect-the-sender-to-gex" title="Permanent link">¶</a></h2>
 <ol>
 <li>Open <strong>Options → Modules</strong> and enable <strong>OSC</strong>. Restart GEX if you changed the setting.</li>
@@ -1302,6 +1458,9 @@
 <li>If Windows Firewall blocks a sender on your LAN, allow inbound UDP to the selected input port on the private network.</li>
 </ol>
 <p><strong>Output IP</strong> and <strong>Output port</strong> are defaults for messages sent from GEX. The default output port is <code>8001</code>. Use the receiving app’s listen port when sending feedback.</p>
+<h2 id="telemetry-support">Telemetry support<a class="headerlink" href="#telemetry-support" title="Permanent link">¶</a></h2>
+<p>When you enable a module for a game that supports telemetry, telemetry OSC inputs become available to the OSC device for mapping.  These data points come from internal telemetry modules that receive data from supported games.
+These OSC entries are predefined.</p>
 <h2 id="add-an-osc-input">Add an OSC input<a class="headerlink" href="#add-an-osc-input" title="Permanent link">¶</a></h2>
 <ol>
 <li>Open your profile, select the edit mode, and open the <strong>OSC</strong> tab.</li>
@@ -1329,17 +1488,109 @@
 <td>GEX presses the button when the message arrives and releases it after the delay. <strong>Autorelease on no arg messages</strong> in <strong>Options → OSC/MIDI</strong> also enables this behavior for argument-free button messages.</td>
 </tr>
 <tr>
-<td>Fader or slider that sends a value from <code>0.0</code> to <code>1.0</code></td>
-<td>Select <strong>Axis</strong> and choose the numeric argument under <strong>Source</strong> if the message has more than one.</td>
-<td>GEX maps <code>0.0</code> to <code>−1.0</code>, <code>0.5</code> to center, and <code>1.0</code> to <code>+1.0</code>. Attach <strong>Virtual Remap</strong> to drive an output axis.</td>
+<td>Fader, slider, or numeric reading</td>
+<td>Select <strong>Axis</strong>, choose the argument, and set <strong>Min range</strong> and <strong>Max range</strong> to match the sender.</td>
+<td>GEX sends a value when the argument changes. The configured range maps to <code>−1.0…+1.0</code> and readings outside it clamp to the nearest end.</td>
 </tr>
 <tr>
 <td>Numeric update you want to handle as a press</td>
 <td>Select <strong>Change</strong>.</td>
 <td>GEX emits a press for each matching numeric message, including zero. Use a press-triggered action.</td>
 </tr>
+<tr>
+<td>Custom conditions on any argument</td>
+<td>Select <strong>Trigger</strong> and open <strong>Triggers…</strong>.</td>
+<td>Each rule chooses when the mapping fires and what value it receives.</td>
+</tr>
 </tbody>
 </table>
+<h2 id="map-game-telemetry">Map game telemetry<a class="headerlink" href="#map-game-telemetry" title="Permanent link">¶</a></h2>
+<p>On the <strong>OSC</strong> tab, use <strong>Add Telemetry</strong> for game data and <strong>Add</strong> for user-defined OSC messages. Choose a <strong>Module</strong> to filter the catalogue, then select a <strong>Command</strong>. The game module supplies its registered OSC address, such as an address under <code>/msfs/</code> or <code>/star-citizen/</code>. The same addresses and arguments are available to <a href="../../obs_overlay/#bindings">Overlay Counter datasets</a>. Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.</p>
+<p>The selected command's description shows its argument types and units, along with any expected values supplied by the module. Use these details to choose the argument and condition for a trigger or the argument for an overlay counter.</p>
+<p>Use <strong>Profile Options → Telemetry…</strong> or the <strong>Profile telemetry settings</strong> button on the OSC tab to choose which data points the profile processes. Settings apply when you confirm the dialog and are stored when you save the profile. Older profiles start with every point enabled. Points used by OSC mappings or overlay counters stay enabled, including mappings in other modes and on other overlay pages. Remove all mappings for a point before disabling it. MSFS omits disabled points from its SimConnect requests. Star Citizen uses its existing stream and filters decoded vehicle states in GEX.</p>
+<h3 id="configure-triggers">Configure triggers<a class="headerlink" href="#configure-triggers" title="Permanent link">¶</a></h3>
+<p>Select <strong>Trigger</strong> under <strong>Action mode</strong>, then open <strong>Triggers…</strong> and configure at least one rule. Each row selects an argument by its 1-based position in the message. The same editor works for UDP messages and game telemetry.</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>When it fires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Nonzero / zero</strong></td>
+<td>A nonzero value activates the condition. Zero deactivates it.</td>
+</tr>
+<tr>
+<td><strong>In range</strong> or <strong>Outside range</strong></td>
+<td>A numeric argument enters the selected region. In range includes both endpoints.</td>
+</tr>
+<tr>
+<td><strong>Range entered</strong> or <strong>Range exited</strong></td>
+<td>A numeric argument moves into or out of the range. Both endpoints are inside, and the first reading establishes where the value starts.</td>
+</tr>
+<tr>
+<td><strong>Greater than</strong> or <strong>Less than</strong></td>
+<td>A numeric argument crosses the target. An optional offset adds a rearm margin.</td>
+</tr>
+<tr>
+<td><strong>Gate crossed</strong>, <strong>Gate crossed (low to high)</strong>, or <strong>Gate crossed (high to low)</strong></td>
+<td>A numeric argument moves from one side of the target to the other in the selected direction. Landing exactly on the target waits for the next reading off the target. A gate crossing sends a momentary press with the selected output.</td>
+</tr>
+<tr>
+<td><strong>Numeric change</strong></td>
+<td>The first reading, then when the difference from the last emitted reading reaches the offset. Zero sends every distinct reading.</td>
+</tr>
+<tr>
+<td><strong>Text equals</strong> or <strong>Text differs</strong></td>
+<td>A text argument meets the comparison. Text comparisons ignore case.</td>
+</tr>
+<tr>
+<td><strong>Text changes</strong></td>
+<td>A text argument changes after GEX receives its initial value.</td>
+</tr>
+</tbody>
+</table>
+<p>Check <strong>Advanced output</strong> in the OSC input editor to show the output and pulse timing controls under <strong>Triggers…</strong>. The checkbox is off by default. New rules default to <strong>Condition state</strong>, and previously configured outputs stay active when the controls are hidden.</p>
+<p>Choose <strong>Condition state</strong>, <strong>Raw argument</strong>, <strong>Scaled argument</strong>, <strong>True</strong>, <strong>False</strong>, or <strong>Fixed number</strong> for each trigger’s output. Conditions using <strong>Condition state</strong> keep the button pressed while any of them match. Other outputs fire independently when their rule becomes true or detects a change. Scaled outputs use the input’s <strong>Min range</strong> and <strong>Max range</strong>. Use <strong>Axis</strong> for mappings that require a joystick axis input.</p>
+<table>
+<thead>
+<tr>
+<th>Button output</th>
+<th>What the mapping receives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pulse</strong></td>
+<td>A press (<code>1</code>), followed by a release (<code>0</code>) after <strong>Delay (ms)</strong>.</td>
+</tr>
+<tr>
+<td><strong>Hold</strong></td>
+<td>A press while the condition stays active. For <strong>Range entered</strong>, that means while the reading stays inside. For <strong>Range exited</strong>, it means while the reading stays outside after an exit. A directional gate holds on the destination side. A bidirectional gate or a change rule sends a momentary press and release.</td>
+</tr>
+<tr>
+<td><strong>Press</strong></td>
+<td>A single event with value <code>1</code> and <code>is_pressed=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Release</strong></td>
+<td>A single event with value <code>0</code> and <code>is_pressed=False</code>.</td>
+</tr>
+<tr>
+<td><strong>Pulse repeat</strong></td>
+<td>A series of pulses while the condition stays active. <strong>Delay (ms)</strong> is the press duration. <strong>Interval (ms)</strong> is the time from release to the next press. A bidirectional gate restarts the repeat on another crossing. A value or text change sends one pulse.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="example-low-altitude-announcement-in-msfs">Example low-altitude announcement in MSFS<a class="headerlink" href="#example-low-altitude-announcement-in-msfs" title="Permanent link">¶</a></h3>
+<ol>
+<li>On the <strong>OSC</strong> tab select <strong>Add Telemetry</strong>. Choose <strong>MSFS</strong>, <strong>Altitude above ground</strong> (<code>/msfs/altitude/agl-ft</code>), and <strong>Trigger</strong>.</li>
+<li>Open <strong>Triggers…</strong>. Set <strong>Argument</strong> to <code>1</code>, <strong>Condition</strong> to <strong>Less than</strong>, <strong>Target</strong> to <code>500</code>, <strong>Offset</strong> to <code>25</code>, and <strong>Output</strong> to <strong>Condition state</strong>. The input presses below 500 ft AGL and rearms at 525 ft AGL.</li>
+<li>Add <strong>Play Sound/TTS</strong> to a <strong>Basic</strong> container. Use **TTS (edgeAI) with the text “Warning, low altitude” and execute on press. <a href="../../actions/play_sound_user_guide/">Play Sound/TTS User Guide</a></li>
+</ol>
+<p>An active mapping can press as soon as MSFS reports a value below the threshold. Put the warning in an airborne profile mode if it should stay quiet on the ground.</p>
 <h2 id="bitfocus-companion-example">Bitfocus Companion example<a class="headerlink" href="#bitfocus-companion-example" title="Permanent link">¶</a></h2>
 <p>For Stream Deck setup and the full button walkthrough, see the <a href="../bitfocus_companion_setup_guide/">Bitfocus Companion Setup Guide</a>.</p>
 <p>In this setup, Companion and GEX run on the same Windows PC. Companion sends button events to GEX, and GEX uses the profile’s keyboard ex bindings to control Star Citizen.</p>
@@ -1465,7 +1716,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
 </tr>
 <tr>
 <td>The fader never reaches center or the endpoints</td>
-<td>Check the selected argument and configure the sender to output <code>0.0</code> through <code>1.0</code>.</td>
+<td>Check the selected argument and set <strong>Min range</strong> and <strong>Max range</strong> to the sender’s actual range.</td>
 </tr>
 </tbody>
 </table>

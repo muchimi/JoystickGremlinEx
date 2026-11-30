@@ -86,7 +86,8 @@ class InputItem:
             ElementTree.SubElement(node, "container", name=name)
         return node
 
-    def from_xml(self, node, data, extra_data=None):
+    def from_xml(self, node, data, extra_data=None, *, input_type_name=None):
+        self.input_type_name = input_type_name
         self.containers = [child.get("name") for child in node]
 
 
@@ -655,6 +656,28 @@ class GateHookTests(unittest.TestCase):
 class GateCreationTests(unittest.TestCase):
     def model(self, values=(-1.0, 0.2, 1.0)):
         return GateDataFixture(values, NS(get_input_item=InputItem))
+
+    def test_load_preserves_container_tags_and_reads_saved_input_type(self):
+        model = self.model()
+        gate_condition = UI["GateConditionType"].OnCross
+        range_condition = UI["GateConditionType"].InRange
+        model.getUsedGates()[1].itemData(gate_condition).containers = ["gate mapping"]
+        model.getUsedRanges()[0].itemData(range_condition).containers = ["range mapping"]
+        node = model.to_xml()
+        node.find(".//action_containers").set("type", "osc")
+        node.find(".//range_containers").set("type", "osc")
+        original_xml = ElementTree.tostring(node)
+
+        for _ in range(2):
+            restored = self.model()
+            restored.from_xml(node, InputItem())
+            gate_input = restored.getUsedGates()[1].item_data_map[gate_condition]
+            range_input = restored.getUsedRanges()[0].item_data_map[range_condition]
+            self.assertEqual(gate_input.input_type_name, "osc")
+            self.assertEqual(range_input.input_type_name, "osc")
+            self.assertEqual(gate_input.containers, ["gate mapping"])
+            self.assertEqual(range_input.containers, ["range mapping"])
+            self.assertEqual(ElementTree.tostring(node), original_xml)
 
     def test_curve_samples_and_keeps_existing_gate_ids_in_order(self):
         model = self.model()

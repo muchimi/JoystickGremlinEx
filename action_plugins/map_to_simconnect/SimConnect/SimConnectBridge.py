@@ -151,11 +151,14 @@ class SimConnectBridge(QtCore.QObject):
     def stop(self):
         if not self._started:
             return
-        if self.sm.is_connected and self._alive:
+        self._started = False
+        self._connect_in_progress = False
+        self._alive = False
+        self.sm.unregister_client_data_handler(self.client_data_callback_handler)
+        if self.sm.is_connected():
             # syslog = logging.getLogger("system")
             syslog.info("SIMCONNECT BRIDGE: stop")
             try:
-                self.sm.unregister_client_data_handler(self.client_data_callback_handler)
                 if self.sm._dll:
                     self.sm._dll.RequestClientData(
                         self.sm._hSimConnect,
@@ -170,9 +173,6 @@ class SimConnectBridge(QtCore.QObject):
                     )
             except Exception:
                 pass
-
-            self._started = False
-            self._connect_in_progress = False  # if we are aborting
 
     def _get_next_id(self):
         # gets the next packet ID
@@ -311,7 +311,7 @@ class SimConnectBridge(QtCore.QObject):
             if verbose:
                 syslog.info(f"SIMCONNECT BRIDGE: exec calculator code: [{command}]")
             self._wait_event.clear()
-            self.sm._dll.SetClientData(
+            result = self.sm._dll.SetClientData(
                 self.sm._hSimConnect,
                 kPublicUplinkArea,
                 kPacketDefinition,
@@ -326,8 +326,10 @@ class SimConnectBridge(QtCore.QObject):
             if verbose:
                 syslog.info(f"SIMCONNECT BRIDGE: {command} sent")
             # self._wait_event.clear()
+            return self.sm.IsHR(result, 0)
         except Exception:
             syslog.error(f"SIMCONNECT BRIDGE: error executing calculator code: {command}")
+            return False
 
     def get_variable(self, command):
         """gets a named variables"""

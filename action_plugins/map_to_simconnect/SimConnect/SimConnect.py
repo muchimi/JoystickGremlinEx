@@ -63,10 +63,13 @@ class Request(object):
         attempts=10,
         callback=None,
         is_client_data=False,
+        *,
+        additional_definitions=(),
     ):
         """request
 
-        :param definitions:  list of definitions as a tuple (command : str, datatype : SIMCONNECT_DATATYPE)
+        :param definitions: a tuple of a SimVar name and unit, both in bytes
+        :param additional_definitions: additional numeric SimVars for a read-only batch
         :callback : callback to call when the value of this request is set by the simulator
 
         """
@@ -78,6 +81,7 @@ class Request(object):
         self._name = None
         if definitions:
             self.definitions.append(definitions)
+        self.definitions.extend(additional_definitions)
         self.buffer = None
         self.attempts = attempts
         self._sm: SimConnect = sm
@@ -134,8 +138,9 @@ class Request(object):
 
     def transmit(self):
         """sends the data to simconnect"""
-        if self._ensure_def():
-            self._sm.set_data(self)
+        if self.settable and self._ensure_def():
+            return self._sm.set_data(self)
+        return False
 
     def setIndex(self, index):
         if not hasattr(self, "lastIndex"):
@@ -179,17 +184,9 @@ class Request(object):
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_simconnect
 
-        data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_FLOAT64  # noqa: F405
         if ":index" in str(self.definitions[0][0]):
             self.lastIndex = b":index"
             return False
-
-        rtype = self.definitions[0][1]
-        s_rtype = rtype.decode()
-
-        if s_rtype.casefold() == "string":
-            rtype = None
-            data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_STRINGV  # noqa: F405
 
         command = self.definitions[0][0]
 
@@ -214,16 +211,24 @@ class Request(object):
             )
 
         else:
-            # floating point definition
-            err = self._sm._dll.AddToDataDefinition(
-                self._sm._hSimConnect,
-                self.DATA_DEFINITION_ID.value,
-                command,
-                rtype,
-                data_type,
-                0,
-                SIMCONNECT_UNUSED,  # noqa: F405
-            )
+            for command, unit in self.definitions:
+                data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_FLOAT64  # noqa: F405
+                if unit.lower() == b"string":
+                    unit = None
+                    data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_STRINGV  # noqa: F405
+                err = self._sm._dll.AddToDataDefinition(
+                    self._sm._hSimConnect,
+                    self.DATA_DEFINITION_ID.value,
+                    command,
+                    unit,
+                    data_type,
+                    0,
+                    SIMCONNECT_UNUSED,  # noqa: F405
+                )
+                if not self._sm.IsHR(err, 0):
+                    if len(self.definitions) > 1:
+                        self._sm._dll.ClearDataDefinition(self._sm._hSimConnect, self.DATA_DEFINITION_ID.value)
+                    break
         if self._sm.IsHR(err, 0):
             self.defined = True
             temp = DWORD(0)  # noqa: F405
@@ -350,9 +355,11 @@ class SimConnect:
         self.verbose = gremlin.config.Configuration().verbose_mode_simconnect
         self.verbose_details = False
         self._connecting = False  # true if connecting
+        self._unloading = False
         self._hSimConnect = HANDLE()  # noqa: F405
         self._running = False
         self._ok = False
+        self._connection_ready = threading.Event()
         self._request_abort = False  # true if we're aborting and should stop running
         self.running = False
         self._is_loop_running = False  # true if the DLL event listen loop is running
@@ -387,22 +394,34 @@ class SimConnect:
         self._state_handled = {}
 
     def unload(self):
-        """unloads the simconnect DLL"""
-        self.exit()
-        if self._dll:
-            try:
-                syslog.info("SIMCONNECT: unload")
-                self._dll.close()
-            except Exception:
-                pass
+        """Close the session and release the DLL after dispatch has stopped."""
+        with self._thread_lock:
+            if self._connecting or self._unloading:
+                return False
+            self._unloading = True
+        try:
+            if not self.disconnect():
+                return False
+            if self._dll is not None and self._hSimConnect:
+                # A session can open before the dispatch thread is started.
+                self._dll.Close(self._hSimConnect)
+                self._hSimConnect = HANDLE()
             self._dll = None
-        if self._win_dll:
-            handle = self._win_dll._handle
-            del self._win_dll
-
-            ctypes.windll.kernel32.FreeLibrary.argtypes = [HMODULE]
-            ctypes.windll.kernel32.FreeLibrary(handle)
-            self._win_dll = None
+            self._ok = False
+            self._is_connected = False
+            self._my_dispatch_proc_rd = None
+            if self._win_dll:
+                syslog.info("SIMCONNECT: unload")
+                free_library = ctypes.windll.kernel32.FreeLibrary
+                free_library.argtypes = [HMODULE]
+                if not free_library(self._win_dll._handle):
+                    syslog.warning("SIMCONNECT: unable to unload DLL")
+                    return False
+                self._win_dll = None
+            return True
+        finally:
+            with self._thread_lock:
+                self._unloading = False
 
     @QtCore.Slot()
     def _shutdown(self):
@@ -601,14 +620,21 @@ class SimConnect:
     def handle_simobject_event(self, ObjData):
 
         dwRequestID = ObjData.dwRequestID
-        if dwRequestID in self.Requests:
-            _request = self.Requests[dwRequestID]
+        _request = self.Requests.get(dwRequestID)
+        if _request is not None:
             rtype = _request.definitions[0][1].decode()
             if "string" in rtype.lower():
                 pS = cast(ObjData.dwData, c_char_p)
                 _request.buffer = pS.value
             else:
-                _request.buffer = cast(ObjData.dwData, POINTER(c_double * len(_request.definitions))).contents[0]
+                count = len(_request.definitions)
+                if count > 1 and (
+                    ObjData.dwDefineCount != count
+                    or ObjData.dwSize < type(ObjData).dwData.offset + count * sizeof(c_double)
+                ):
+                    return False
+                values = cast(ObjData.dwData, POINTER(c_double * count)).contents
+                _request.buffer = values[0] if count == 1 else tuple(values)
 
             if _request.callback is not None:
                 """ run the request callback """
@@ -638,8 +664,7 @@ class SimConnect:
 
         # request exceptions
         # syslog = logging.getLogger("system")
-        for _reqin in self.Requests:
-            _request = self.Requests[_reqin]
+        for _request in list(self.Requests.values()):
             if _request.LastID == _unsendid:
                 syslog.warning(f"SIMCONNECT:error: {_exception} {_request.definitions[0]}")
                 return
@@ -701,6 +726,7 @@ class SimConnect:
             if verbose:
                 syslog.info("SIMCONNECT:SIM OPEN")
             self._ok = True
+            self._connection_ready.set()
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_EXCEPTION:
             exc = cast(pData, POINTER(SIMCONNECT_RECV_EXCEPTION)).contents
@@ -821,23 +847,22 @@ class SimConnect:
     def connect(self):
         from gremlin.util import display_error
 
-        if self._is_connected:
-            # already connected
-            if verbose:
-                syslog.info("\talready connected")
-            return True
-
-        if self._connecting:
-            if verbose:
-                syslog.info("\tconnecting...")
-            return True
+        verbose = gremlin.config.Configuration().verbose_mode_simconnect
+        with self._thread_lock:
+            if self._unloading:
+                return False
+            if self._is_connected:
+                return self._running
+            if self._connecting:
+                return True
+            if self._runThread is not None and self._runThread.is_alive():
+                return False
+            self._connecting = True
 
         # syslog = logging.getLogger("system")
-        verbose = gremlin.config.Configuration().verbose_mode_simconnect
         if verbose:
             syslog.info("SIMCONNECT: connect...")
 
-        self._connecting = True
         self._request_abort = False
 
         try:
@@ -948,7 +973,9 @@ class SimConnect:
                     )
 
                     syslog.info("\tinterface connected")
-                    self.run()
+                    if not self.run():
+                        return False
+                    self.handler.simconnect_connected.emit()
 
                 else:
                     # error
@@ -958,27 +985,30 @@ class SimConnect:
             el.module_state_change.emit("simconnect", True)
             return True
         finally:
-            self._connecting = False
+            with self._thread_lock:
+                self._connecting = False
 
     def run(self):
-        if not self._is_loop_running and self._runThread is None:
-            self._runThread = threading.Thread(target=self._run)
-            self._runThread.setName("Simconnect Run")
-            self._runThread.daemon = True
-            self._runThread.start()
-            while self.ok is False:
-                pass
+        with self._thread_lock:
+            starting = self._runThread is None or not self._runThread.is_alive()
+            if starting:
+                self._connection_ready.clear()
+                self._running = True
+                self._runThread = threading.Thread(target=self._run, name="Simconnect Run", daemon=True)
+                self._runThread.start()
+        if starting:
+            self._connection_ready.wait(3)
+            if not self.ok:
+                self.exit()
+        return self.ok
 
     def _run(self):
-        self.handler.simconnect_connected.emit()
         self._is_loop_running = True
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_simconnect
         if verbose:
             syslog.info("SIMCONNECT: run loop start")
         error_count = 5
-        with self._thread_lock:
-            self._running = True  # keep on running until stop
         while self._running:
             try:
                 self._dll.CallDispatch(self._hSimConnect, self._my_dispatch_proc_rd, None)
@@ -991,45 +1021,60 @@ class SimConnect:
 
         # close the connection
         try:
-            if self._dll:
+            if self._dll is not None and self._hSimConnect:
                 self._dll.Close(self._hSimConnect)
         except Exception:
             pass
+        self._hSimConnect = HANDLE()
         self._dll = None
+        self._ok = False
         self._my_dispatch_proc_rd = None
+        self._is_connected = False
+        for request in list(self.Requests.values()):
+            request.defined = False
+            request.DATA_DEFINITION_ID = None
+            request.CLIENT_DATA_ID = None
+            request.buffer = None
+            request.LastData = 0
+        self.Requests.clear()
+        self._connection_ready.set()
         try:
             self.handler.simconnect_disconnected.emit()
         except Exception:
             pass
 
-        self._is_connected = False
         if verbose:
             syslog.info("SIMCONNECT: run loop end")
         self._is_loop_running = False
 
     def disconnect(self):
         """disconnects from the sim"""
-        self.exit()
+        stopped = self.exit()
         self._last_loaded_aircraft = None
         self._last_loaded_aircraft_cfg = None
+        return stopped
 
     def exit(self):
         """disconnects from the sim"""
-        if self._is_loop_running:
-            # syslog = logging.getLogger("system")
-            verbose = gremlin.config.Configuration().verbose_mode_simconnect
-            if verbose:
-                syslog.info("SIMCONNECT: exit requested")
-            with self._thread_lock:
-                self._running = False  # kill the thread loop
-            if self._runThread and self._runThread != threading.current_thread():
-                gremlin.util.safeJoin(self._runThread)
-
-            # this also resets the flags
+        with self._thread_lock:
+            self._running = False
+            thread = self._runThread
+        if thread is None:
+            return True
+        if thread is threading.current_thread():
+            return False
+        # The dispatch thread is a daemon, which safeJoin skips.
+        thread.join(timeout=2.0)
+        if thread.is_alive():
+            syslog.warning("SIMCONNECT: dispatch thread has not stopped")
+            return False
+        with self._thread_lock:
+            if self._runThread is not thread:
+                return self._runThread is None
             self._runThread = None
-            self._is_loop_running = False
-            el = gremlin.event_handler.EventListener()
-            el.module_state_change.emit("simconnect", None)
+        el = gremlin.event_handler.EventListener()
+        el.module_state_change.emit("simconnect", None)
+        return True
 
     def is_connected(self, auto_connect=True):
         """determines if connected and optionally starts the connection"""
@@ -1056,11 +1101,12 @@ class SimConnect:
                     return m
 
             names = [m.name for m in self._dll.EventID] + [name.decode()]
-            self._dll.EventID = Enum(self._dll.EventID.__name__, names)
-            evnt = list(self._dll.EventID)[-1]
+            event_ids = Enum(self._dll.EventID.__name__, names)
+            evnt = list(event_ids)[-1]
             try:
                 err = self._dll.MapClientEventToSimEvent(self._hSimConnect, evnt.value, name)
                 if self.IsHR(err, 0):
+                    self._dll.EventID = event_ids
                     return evnt
             except Exception:
                 syslog.error(f"SIMCONNECT:Error: MapToSimEvent error: event: {err}")
@@ -1155,6 +1201,17 @@ class SimConnect:
         """clears a request"""
         if self._dll is not None and request and request.DATA_DEFINITION_ID:
             self._dll.ClearClientDataDefinition(self._hSimConnect, request.DATA_DEFINITION_ID.value)
+
+    def discard_data_request(self, request):
+        """Retire a polled SimVar definition and ignore any late replies."""
+        definition = request.DATA_DEFINITION_ID
+        if definition is None:
+            return
+        self.Requests.pop(request.DATA_REQUEST_ID.value, None)
+        request.defined = False
+        dll = self._dll
+        if dll is not None:
+            dll.ClearDataDefinition(self._hSimConnect, definition.value)
 
     def set_data(self, request: Request):
         if self._dll is None:

@@ -33,6 +33,8 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 import logging
+import json
+from math import isfinite
 
 from PySide6 import QtWidgets, QtCore, QtGui
 import threading
@@ -40,6 +42,12 @@ import threading
 import gremlin.config
 import gremlin.event_handler
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryHub
+from gremlin.osc_triggers import (
+    CONDITIONS, GATE_CONDITIONS, OUTPUTS, RANGE_CONDITIONS, TIMED_OUTPUTS,
+    OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number,
+)
+from gremlin.repeater import PulseWorker
 
 import gremlin.input_devices
 import gremlin.joystick_handling
@@ -78,6 +86,7 @@ import struct
 from datetime import datetime, timedelta
 
 import gremlin.ui.ui_common
+from gremlin.ui.telemetry_picker import TelemetryCommandPicker
 from shiboken6 import Shiboken
 from lxml import etree as ElementTree
 
@@ -94,6 +103,8 @@ from gremlin.ui.ui_common import (
     Icons,
     MessageBox,
     QDataCheckbox,
+    QDataComboBox,
+    QDataLabel,
     QDataLineEdit,
     QDataRadioButton,
     QDelayWidget,
@@ -102,6 +113,7 @@ from gremlin.ui.ui_common import (
     QInfoBox,
     QInputDialog,
     QInputLockWidget,
+    QIntLineEdit,
     QRememberDialog,
     QShowAtCursorDialog,
     getGridContainer,
@@ -2238,6 +2250,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
         Button = 1  # input is marked pressed if the value is in the upper range
         OnChange = 2  # input triggers pressed on any state change
         Encoder = 3  # input is an encoder - two ranges of valuel, triggers two actions
+        Trigger = 4  # custom conditions and outputs
 
     class CommandMode(enum.Enum):
         """OSC command mode = determines how the command key is derived"""
@@ -2269,6 +2282,9 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
         self._display_name = ""
         self._display_tooltip = "Input configuration not set"
         self._source_index = 0  # OSC parameter source index - used for multi-argument data
+        self.is_telemetry = False
+        self.triggers = ()
+        self.advanced_output = False
         self.setMessageKey(self._guid)
         self._min_range = 0.0
         self._max_range = 1.0
@@ -2300,6 +2316,21 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
     def _handle_input_id_callback(self):
         """input id is self for OSC"""
         return self
+
+    def _handle_content_changed(self, extra_data=None, force=False, operation=None):
+        super()._handle_content_changed(extra_data=extra_data, force=force, operation=operation)
+        self.keep_mapped_telemetry_enabled()
+
+    def keep_mapped_telemetry_enabled(self):
+        profile = gremlin.shared_state.current_profile
+        if (
+            profile is not None
+            and not gremlin.shared_state.profile_loading
+            and self.is_telemetry
+            and self.containers
+            and self.message in profile.settings.disabled_telemetry
+        ):
+            TelemetryHub.apply_profile(profile)
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""
@@ -2363,7 +2394,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
 
     def getOverrideInputType(self):
         match self._mode:
-            case OscInputItem.InputMode.Button | None:
+            case OscInputItem.InputMode.Button | OscInputItem.InputMode.Trigger | None:
                 return InputType.JoystickButton
             case OscInputItem.InputMode.Axis:
                 return InputType.JoystickAxis
@@ -2408,11 +2439,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
         """changes the input mode"""
         if self._mode != value:
             self._mode = value
-            match value:
-                case OscInputItem.InputMode.Axis:
-                    self._override_input_type = InputType.JoystickAxis
-                case OscInputItem.InputMode.Button:
-                    self._override_input_type = InputType.JoystickButton
+            self._override_input_type = InputType.JoystickAxis if value == OscInputItem.InputMode.Axis else InputType.JoystickButton
             self._update()
             self.input_type_changed.emit(self)
 
@@ -2468,6 +2495,8 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
 
             case OscInputItem.InputMode.Button:
                 return bool(value) if value is not None else False
+            case OscInputItem.InputMode.Trigger:
+                return self.button_value
         return None
 
     @property
@@ -2536,6 +2565,8 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
                 return "change"
             case OscInputItem.InputMode.Encoder:
                 return "encoder"
+            case OscInputItem.InputMode.Trigger:
+                return "trigger"
 
     def _mode_from_string(self, value):
         match value:
@@ -2547,6 +2578,8 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
                 self._mode = OscInputItem.InputMode.OnChange
             case "encoder":
                 self._mode = OscInputItem.InputMode.Encoder
+            case "trigger":
+                self._mode = OscInputItem.InputMode.Trigger
             case _:
                 raise ValueError(f"mode_from_string(): don't know how to handle {value}")
 
@@ -2577,7 +2610,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
     def message_key(self):
         """returns the sorting key for this message - includes the source parameter index"""
         if not self._message_key and self._message:
-            self._message_key = OscInputItem.toMessageKey(self._command_mode, self._message, self._source_index)
+            self._message_key = self._make_message_key()
         return self._message_key
 
     def _on_message_key_changed(self, old_key, new_key):
@@ -2611,11 +2644,28 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
             raise ValueError(f"_update(): don't know how to handle {command_mode}")
 
     def toSortKey(self):
-        return (self.command_mode, self._message.casefold() if self._message else "")
+        address = self._message.casefold() if self._message else ""
+        return (self.command_mode, address, self.message_key if self.is_telemetry or self.mode == self.InputMode.Trigger else "")
+
+    @staticmethod
+    def trigger_key(message, index, mode, telemetry, triggers, minimum, maximum, data=None):
+        data_key = OscInputItem.data_to_string(data) if data is not None else None
+        custom = mode == OscInputItem.InputMode.Trigger
+        rules = triggers if custom else (default_trigger(mode.name, index),)
+        fields = [telemetry, mode.name, minimum, maximum, data_key, [rule.fields() for rule in rules]]
+        return f"{message} triggers:{json.dumps(fields, separators=(',', ':'))}"
+
+    def _make_message_key(self):
+        data = (self._message_data or []) if self._command_mode == OscInputItem.CommandMode.Data else None
+        if self.is_telemetry or self.mode == self.InputMode.Trigger:
+            return self.trigger_key(self.message, self._source_index, self._mode, self.is_telemetry, self.triggers,
+                                    self._min_range, self._max_range, data)
+        args = data if data is not None else self._source_index
+        return OscInputItem.toMessageKey(self._command_mode, self.message, args)
 
     def _update(self):
         """updates the message key based on the current config"""
-        message_key = OscInputItem.toMessageKey(self._command_mode, self.message, self._source_index)
+        message_key = self._make_message_key()
         self.setMessageKey(message_key)
 
         # update data string from the raw data
@@ -2630,13 +2680,12 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
             if child.tag == "input":
                 self.parse_xml(child, data, extra_data)
 
+        if node.tag == "input":
+            self.parse_xml(node, data, extra_data)
         if self.is_axis:
             self.setOverrideInputType(InputType.JoystickAxis)
         else:
             self.setOverrideInputType(InputType.JoystickButton)
-        if node.tag == "input":
-            self.parse_xml(node, data, extra_data)
-
         super().from_xml(node, data, extra_data)
 
     def parse_xml(self, node, data=None, extra_data: dict = None):
@@ -2651,7 +2700,25 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
             self._command_mode = OscInputItem.command_mode_from_string(safe_read(node, "cmd_mode", str, ""))
             self._min_range = safe_read(node, "min", float, 0.0)
             self._max_range = safe_read(node, "max", float, 1.0)
-            self._source_index = safe_read(node, "source_index", int, 0)
+            self._source_index = max(0, safe_read(node, "source_index", int, 0))
+            self.is_telemetry = safe_read(node, "telemetry", bool, False)
+            self.advanced_output = self.mode == self.InputMode.Trigger and safe_read(node, "advanced_output", bool, False)
+            triggers = []
+            for child in node.findall("trigger") if self.mode == self.InputMode.Trigger else ():
+                trigger = OscTrigger(
+                    safe_read(child, "parameter", int, self._source_index),
+                    safe_read(child, "condition", str, "nonzero"),
+                    child.get("target", ""),
+                    child.get("upper", ""),
+                    safe_read(child, "offset", float, 0.0),
+                    safe_read(child, "output", str, "state"),
+                    safe_read(child, "output_value", float, 0.0),
+                    safe_read(child, "delay_ms", int, 250),
+                    safe_read(child, "interval_ms", int, 250),
+                )
+                if trigger.validate() is None:
+                    triggers.append(trigger)
+            self.triggers = tuple(triggers)
 
             if "autorelease" in node.attrib:
                 self._trigger_autorelease = safe_read(node, "autorelease", bool, False)
@@ -2677,6 +2744,13 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
         node.set("min", str(self._min_range))
         node.set("max", str(self._max_range))
         node.set("source_index", safe_format(self._source_index, int))
+        if self.is_telemetry:
+            node.set("telemetry", "True")
+        if self.mode == self.InputMode.Trigger and self.advanced_output:
+            node.set("advanced_output", "True")
+        for trigger in self.triggers if self.mode == self.InputMode.Trigger else ():
+            names = ("parameter", "condition", "target", "upper", "offset", "output", "output_value", "delay_ms", "interval_ms")
+            ElementTree.SubElement(node, "trigger", attrib=dict(zip(names, trigger.fields())))
         if self._trigger_autorelease is not None:
             node.set("autorelease", str(self._trigger_autorelease))
         node.set("autorelease_delay", str(self._autorelease_delay))
@@ -2692,6 +2766,8 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
             mode_stub = "Axis"
         elif self._mode == OscInputItem.InputMode.OnChange:
             mode_stub = "Change"
+        elif self._mode == OscInputItem.InputMode.Trigger:
+            mode_stub = "Trigger"
         else:
             mode_stub = f"Unknown: {self._mode}"
 
@@ -2704,6 +2780,10 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
                 self._display_name = f"{msg}/{self._message_data_string} (P{self._source_index + 1})"
             else:
                 self._display_name = f"{msg} (P{self._source_index + 1})"
+        if self.is_telemetry:
+            self._title_name = f"Telemetry ({mode_stub})"
+        if self.mode == self.InputMode.Trigger:
+            self._display_name = f"{msg} ({len(self.triggers)} {'trigger' if len(self.triggers) == 1 else 'triggers'})"
 
     def duplicate(self) -> OscInputItem:
         """duplicates an input item"""
@@ -2725,6 +2805,9 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
         target._min_range = source._min_range
         target._max_range = source._max_range
         target._source_index = source._source_index
+        target.is_telemetry = source.is_telemetry
+        target.triggers = source.triggers
+        target.advanced_output = source.advanced_output
         target._update_display_name()
         return target
 
@@ -2896,6 +2979,137 @@ class OscInputListenerWidget(QtWidgets.QFrame):
         self.close()
 
 
+class OscTriggerDialog(QRememberDialog):
+    """Edit the conditions and payloads for every OSC argument mapping."""
+
+    def __init__(self, triggers, default, parent=None, *, advanced_output=False):
+        super().__init__("OscTriggerDialog", width=1040, height=330, parent=parent)
+        self.setWindowTitle("OSC Triggers")
+        self.default = default
+        self.triggers = ()
+        layout = QtWidgets.QVBoxLayout(self)
+        hint = QInfoBox(
+            "Arguments start at 1. Numeric change uses distance from the last output. "
+            "Gate triggers fire when a numeric argument moves to the opposite side of the target. "
+            "Range entry and exit include the endpoints as part of the range. "
+            "For Greater/Less, the offset is the rearm margin. Condition state rules share one button state."
+        )
+        layout.addWidget(hint)
+        self.table = QtWidgets.QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels(["Argument", "Condition", "Target / min", "Max", "Offset", "Output", "Fixed number", "Pulse timing"])
+        self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        for column in (5, 6, 7):
+            self.table.setColumnHidden(column, not advanced_output)
+        layout.addWidget(self.table)
+        self.status = QDataLabel()
+        layout.addWidget(self.status)
+        add = Buttons.getAddWidget(label="Add trigger", callback=lambda: self._add_trigger(self.default))
+        remove = Buttons.getRemoveWidget(label="Remove selected", callback=self._remove_triggers)
+        ok = Buttons.getOkWidget(label="OK", callback=self._save)
+        cancel = Buttons.getCancelWidget(callback=self.reject)
+        layout.addWidget(getHContainer([add, remove, "||", ok, cancel], widget_only=True))
+        for trigger in triggers or (default,):
+            self._add_trigger(trigger)
+
+    def _add_trigger(self, rule):
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        parameter = QIntLineEdit(min_range=1, max_range=256, value=rule.parameter + 1, chars=4)
+        condition = QDataComboBox(auto_adjust=False)
+        for key, label in CONDITIONS:
+            condition.addItem(label, key)
+        condition.setCurrentIndex(condition.findData(rule.condition))
+        target = QDataLineEdit(rule.target, width=0)
+        upper = QDataLineEdit(rule.upper, width=0)
+        offset = QDataLineEdit(str(rule.offset), width=0)
+        output = QDataComboBox(auto_adjust=False)
+        for key, label in OUTPUTS:
+            output.addItem(label, key)
+        output.setCurrentIndex(output.findData(rule.output))
+        number = QDataLineEdit(str(rule.output_value), width=0)
+        timing = QtWidgets.QPushButton("Set timing…")
+        timing.setProperty("delay_ms", rule.delay_ms)
+        timing.setProperty("interval_ms", rule.interval_ms)
+        timing.clicked.connect(lambda: self._edit_timing(timing, output.currentData() == "pulse_repeat"))
+        for column, widget in enumerate((parameter, condition, target, upper, offset, output, number, timing)):
+            self.table.setCellWidget(row, column, widget)
+
+        def refresh():
+            kind = condition.currentData()
+            target.setEnabled(kind in GATE_CONDITIONS or kind in RANGE_CONDITIONS or kind in ("above", "below", "equals", "different"))
+            upper.setEnabled(kind in RANGE_CONDITIONS)
+            offset.setEnabled(kind in ("changed", "above", "below"))
+            number.setEnabled(output.currentData() == "number")
+            timing.setEnabled(output.currentData() in TIMED_OUTPUTS)
+
+        condition.currentIndexChanged.connect(refresh)
+        output.currentIndexChanged.connect(refresh)
+        refresh()
+
+    def _edit_timing(self, button, repeating):
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("OSC Pulse Timing")
+        layout = QtWidgets.QFormLayout(dialog)
+        delay = QDelayWidget(value=button.property("delay_ms"))
+        interval = QDelayWidget(value=button.property("interval_ms")) if repeating else None
+        layout.addRow("Delay (ms)", delay)
+        if interval is not None:
+            layout.addRow("Interval (ms)", interval)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        layout.addRow(buttons)
+
+        def validate():
+            valid = delay.isValid() and (interval is None or (interval.isValid() and (delay.value() or interval.value())))
+            buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setEnabled(bool(valid))
+
+        for timing in (delay, interval):
+            if timing is not None:
+                timing.valueChanged.connect(validate)
+                timing.invalid.connect(validate)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        validate()
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            button.setProperty("delay_ms", delay.value())
+            if interval is not None:
+                button.setProperty("interval_ms", interval.value())
+
+    def _remove_triggers(self):
+        for row in sorted({index.row() for index in self.table.selectedIndexes()}, reverse=True):
+            self.table.removeRow(row)
+
+    def _save(self):
+        if not self.table.rowCount():
+            self.status.setText("Add at least one custom trigger.")
+            return
+        rules = []
+        for row in range(self.table.rowCount()):
+            parameter, condition, target, upper, offset, output, number, timing = (
+                self.table.cellWidget(row, column) for column in range(self.table.columnCount())
+            )
+            if not parameter.hasAcceptableInput():
+                self.status.setText(f"Trigger {row + 1}: Enter an argument from 1 to 256.")
+                return
+            try:
+                rule = OscTrigger(
+                    parameter.value() - 1, condition.currentData(),
+                    target.text() if target.isEnabled() else "", upper.text() if upper.isEnabled() else "",
+                    float(offset.text()) if offset.isEnabled() else 0.0,
+                    output.currentData(), float(number.text()) if number.isEnabled() else 0.0,
+                    timing.property("delay_ms"), timing.property("interval_ms"),
+                )
+                error = rule.validate()
+            except ValueError:
+                error = "Enter a numeric offset or fixed output."
+            if error:
+                self.status.setText(f"Trigger {row + 1}: {error}")
+                return
+            rules.append(rule)
+        self.triggers = tuple(rules)
+        self.accept()
+
+
 class OscInputConfigDialog(QShowAtCursorDialog):
     """dialog showing the OSC input configuration options"""
 
@@ -2909,6 +3123,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
         # Disable ui input selection on joystick input
         gremlin.shared_state.push_suspend_highlighting()
+        self.finished.connect(self._resume_highlighting)
 
         main_layout = QtWidgets.QVBoxLayout()
         self.setWindowTitle("OSC Input Mapper")
@@ -2933,8 +3148,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._mode: OscInputItem = OscInputItem.InputMode.Button
         self._command_mode: OscInputItem = OscInputItem.CommandMode.Message
         self._mode_locked = False  # if set, prevents flipping input modes axis to a button mode
-        self._min_range = 0.0  # min value for axis mapping (maps to -1.0 in vjoy)
-        self._max_range = 1.0  # max value for axis mapping (maps to 1.0 in vjoy)
+        self._min_range = input_item.min_range
+        self._max_range = input_item.max_range
         self._trigger_autorelease = input_item._trigger_autorelease
         self._pulse_delay = input_item._autorelease_delay
         self._source_index = input_item._source_index
@@ -2948,10 +3163,26 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._command_data = []  # OSC arguments
 
         self._command_widget = QDataLineEdit()
+        self._command_widget.setReadOnly(input_item.is_telemetry)
         self._command_widget.valueChanged.connect(self._command_changed)
 
         self._config_layout.addWidget(QtWidgets.QLabel("Cmd:"))
         self._config_layout.addWidget(self._command_widget)
+
+        self.triggers = input_item.triggers
+        self._telemetry_picker = TelemetryCommandPicker(input_item.message if input_item.is_telemetry else "")
+        self._telemetry_arg = QIntLineEdit(min_range=1, max_range=256, value=self._source_index + 1, chars=4)
+        self._telemetry_form = QtWidgets.QWidget()
+        form = QtWidgets.QFormLayout(self._telemetry_form)
+        form.addRow(self._telemetry_picker)
+        form.addRow("Default argument", self._telemetry_arg)
+        self._triggers_button = Buttons.getEditWidget(label="Triggers…", callback=self._edit_triggers)
+        self._advanced_output_widget = QDataCheckbox(
+            "Advanced output", checked=input_item.advanced_output,
+            tooltip="Show output and pulse timing controls. Saved outputs stay active when these controls are hidden.",
+        )
+        self._advanced_output_widget.toggled.connect(self._update_display)
+        self._trigger_options_widget = getHContainer([self._triggers_button, self._advanced_output_widget, "||"], widget_only=True)
 
         widget, layout = getHContainer()
         self._data_container_widget = widget
@@ -2995,11 +3226,11 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._container_range_layout = QtWidgets.QHBoxLayout(self._container_range_widget)
 
         self._min_range_widget = DynamicDoubleSpinBox()
-        self._min_range_widget.setValue(0.0)  # default min range
+        self._min_range_widget.setValue(self._min_range)
         self._min_range_widget.valueChanged.connect(self._min_range_cb)
         self._max_range_widget = DynamicDoubleSpinBox()
-        self._max_range_widget.setValue(1.0)  # default min range
-        self._min_range_widget.valueChanged.connect(self._max_range_cb)
+        self._max_range_widget.setValue(self._max_range)
+        self._max_range_widget.valueChanged.connect(self._max_range_cb)
 
         self._container_range_layout.addWidget(QtWidgets.QLabel("Min range:"))
         self._container_range_layout.addWidget(self._min_range_widget)
@@ -3020,6 +3251,9 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._mode_on_change_widget = QtWidgets.QRadioButton("Change")
         self._mode_on_change_widget.setToolTip("The input will trigger as button press on any change in value")
         self._mode_on_change_widget.clicked.connect(self._mode_change_cb)
+        self._mode_trigger_widget = QtWidgets.QRadioButton("Trigger")
+        self._mode_trigger_widget.setToolTip("Use custom conditions and outputs for the message arguments")
+        self._mode_trigger_widget.clicked.connect(self._mode_trigger_cb)
         self._mode_locked_widget = QIconLabel()
 
         self._trigger_on_message_widget = QDataCheckbox(
@@ -3040,6 +3274,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._container_mode_radio_layout.addWidget(self._mode_on_change_widget)
         self._container_mode_radio_layout.addWidget(self._mode_button_widget)
         self._container_mode_radio_layout.addWidget(self._mode_axis_widget)
+        self._container_mode_radio_layout.addWidget(self._mode_trigger_widget)
         self._container_mode_radio_layout.addWidget(self._mode_locked_widget)
         self._container_mode_radio_layout.addStretch()
 
@@ -3072,11 +3307,12 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self.button_layout.addWidget(self.ok_widget)
         self.button_layout.addWidget(self.cancel_widget)
 
-        main_layout.addWidget(QtWidgets.QLabel("OSC message:"))
         main_layout.addWidget(self._config_widget)
+        main_layout.addWidget(self._telemetry_form)
         main_layout.addWidget(self._parameter_widget)
         main_layout.addWidget(self._source_widget)
         main_layout.addWidget(self._container_options_widget)
+        main_layout.addWidget(self._trigger_options_widget)
         main_layout.addWidget(self._container_trigger_widget)
         main_layout.addWidget(self._container_range_widget)
         main_layout.addWidget(self._container_mode_description_widget)
@@ -3097,6 +3333,12 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                 self._command = input_item.message
                 self._command_data = input_item.data
 
+        if self.is_telemetry:
+            self.setWindowTitle("OSC Telemetry Input Mapper")
+            self._command_mode = OscInputItem.CommandMode.Message
+            self._command = self._telemetry_picker.address
+            self._telemetry_picker.selection_changed.connect(self._telemetry_command_selected)
+            self._telemetry_arg.textChanged.connect(self._telemetry_options_changed)
         self._validate()
         self._update_parameters_from_command()
         self._update_display()
@@ -3104,6 +3346,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
     @QtCore.Slot()
     def _command_changed(self):
         """command text changed"""
+        if self.is_telemetry:
+            return
         self._command = self._command_widget.text()
         self._validate()
 
@@ -3120,20 +3364,25 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         valid = True
         try:
             self._validation_message_widget.setText("")
+            custom = self._mode == OscInputItem.InputMode.Trigger
+            error = self._trigger_validation_error(self._command)
+            if error:
+                self._validation_message_widget.setText(error)
+                valid = False
+                return
             if self._command is not None:
                 # get the list of all the other inputs
                 parent_widget = self._parent
                 model = parent_widget.inputItemListModel
                 message = self._command
 
-                input_item = OscInputItem(self._mode_object)
-                input_item._message = message
-                input_item._message_data = self._command_data
-                input_item._command_mode = self._command_mode
-                input_item._mode = self._mode
-                input_item._source_index = self._source_index
-                input_item._update()  # this updates the message key
-                key = input_item.message_key
+                source_index = self.source_index
+                data = (self._command_data or []) if not self.is_telemetry and self._command_mode == OscInputItem.CommandMode.Data else None
+                if self.is_telemetry or custom:
+                    key = OscInputItem.trigger_key(message, source_index, self._mode, self.is_telemetry,
+                                                   self.triggers, self._min_range, self._max_range, data)
+                else:
+                    key = OscInputItem.toMessageKey(self._command_mode, message, data if data is not None else source_index)
                 visible_indices = model.getFilteredIndices()
                 for index in range(len(visible_indices)):
                     input_item: OscInputItem = parent_widget.itemAt(index)
@@ -3150,7 +3399,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
                     other_key = other_input.message_key
                     if key == other_key:
-                        if self._source_index != other_input._source_index:
+                        if not custom and source_index != other_input._source_index:
                             # same key, different sources = ok
                             continue
 
@@ -3162,7 +3411,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                         valid = False
                         return
 
-                if self._mode == OscInputItem.InputMode.Axis:
+                if not self.is_telemetry and self._mode == OscInputItem.InputMode.Axis:
                     # cannot be an axis mode for sysex or program change
 
                     # valid = len(self._command_data) > 0 # in axis mode, data MUST be provided
@@ -3207,6 +3456,67 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
         return valid
 
+    @property
+    def is_telemetry(self):
+        return self.input_item.is_telemetry
+
+    def _trigger_validation_error(self, address):
+        custom = self._mode == OscInputItem.InputMode.Trigger
+        command = TelemetryHub().command(address) if self.is_telemetry else None
+        if self.is_telemetry:
+            if command is None or address != self._telemetry_picker.address:
+                return "Select a registered game command."
+            if not custom and not self._telemetry_arg.hasAcceptableInput():
+                return "Enter a default argument from 1 to 256."
+        elif custom and not (address or "").strip():
+            return "Enter an OSC command."
+        if custom and not self.triggers:
+            return "Configure at least one custom trigger."
+        rules = self.triggers if custom else (default_trigger(self._mode.name, self.source_index),)
+        for rule in rules:
+            if rule.output == "scaled" and not (
+                isfinite(self._min_range) and isfinite(self._max_range) and self._min_range < self._max_range
+            ):
+                return "Scaled output requires a finite minimum below the maximum."
+            if command and command.arguments:
+                index = 0 if command.repeated_argument else rule.parameter
+                if index >= len(command.arguments):
+                    return "The command does not define a selected argument."
+                kind = command.arguments[index].kind
+                numeric = (
+                    rule.condition in RANGE_CONDITIONS or rule.condition in ("above", "below", "changed")
+                    or rule.output == "scaled"
+                    or (self._mode == OscInputItem.InputMode.Axis and rule.output == "raw")
+                )
+                edge = rule.condition in GATE_CONDITIONS or rule.condition in ("range_enter", "range_exit")
+                if (edge and kind != "number") or (numeric and kind == "text"):
+                    return "A selected condition or output requires a numeric argument."
+        return None
+
+    def _edit_triggers(self):
+        if self._mode != OscInputItem.InputMode.Trigger:
+            return
+        default = default_trigger(self._mode.name, self.source_index)
+        dialog = OscTriggerDialog(self.triggers, default, self, advanced_output=self.advanced_output)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self.triggers = dialog.triggers
+            self._update_display()
+            self._validate()
+
+    @property
+    def advanced_output(self):
+        return self._advanced_output_widget.isChecked()
+
+    def _telemetry_command_selected(self, address):
+        self._command = address
+        if address:
+            self._telemetry_arg.setValue(1)
+        self._telemetry_options_changed()
+
+    def _telemetry_options_changed(self):
+        self._update_display()
+        self._validate()
+
     def _mode_axis_cb(self):
         if self._mode_axis_widget.isChecked():
             self._mode = OscInputItem.InputMode.Axis
@@ -3217,12 +3527,20 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         if self._mode_button_widget.isChecked():
             self._mode = OscInputItem.InputMode.Button
             self._update_display()
+            self._validate()
 
     @QtCore.Slot()
     def _mode_change_cb(self):
         if self._mode_on_change_widget.isChecked():
             self._mode = OscInputItem.InputMode.OnChange
             self._update_display()
+            self._validate()
+
+    @QtCore.Slot()
+    def _mode_trigger_cb(self):
+        self._mode = OscInputItem.InputMode.Trigger
+        self._update_display()
+        self._validate()
 
     @QtCore.Slot(bool)
     def _autorelease_change_cb(self, widget, checked):
@@ -3270,7 +3588,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
     @property
     def source_index(self) -> int:
-        return self._source_index
+        return (self._telemetry_arg.value() or 1) - 1 if self.is_telemetry else self._source_index
 
     @source_index.setter
     def source_index(self, value: int):
@@ -3375,6 +3693,12 @@ class OscInputConfigDialog(QShowAtCursorDialog):
             with QtCore.QSignalBlocker(self._mode_on_change_widget):
                 self._mode_on_change_widget.setChecked(True)
 
+        elif self._mode == OscInputItem.InputMode.Trigger:
+            self._container_mode_description_widget.setText("Custom conditions determine when the mapping fires and what value it receives.")
+            with QtCore.QSignalBlocker(self._mode_trigger_widget):
+                self._mode_trigger_widget.setChecked(True)
+            range_visible = self.advanced_output and any(rule.output == "scaled" for rule in self.triggers)
+
         if self._command_mode == OscInputItem.CommandMode.Message:
             self._container_command_mode_description_widget.setText("The OSC message is the primary input (data ignored)")
             with QtCore.QSignalBlocker(self._command_mode_message_widget):
@@ -3386,7 +3710,6 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                 self._command_mode_data_widget.setChecked(True)
             self._data_container_widget.setEnabled(True)  # enable the value area if in message + data mode
 
-        self._container_range_widget.setVisible(self._mode == OscInputItem.InputMode.Axis)
         with QtCore.QSignalBlocker(self._command_widget):
             self._command_widget.setText(self._command)
 
@@ -3396,6 +3719,28 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._trigger_on_message_delay_widget.setEnabled(delay_enabled)
         self._container_range_widget.setVisible(range_visible)
 
+        telemetry = self.is_telemetry
+        custom = self._mode == OscInputItem.InputMode.Trigger
+        self._config_widget.setVisible(not telemetry)
+        self._telemetry_form.setVisible(telemetry)
+        self._telemetry_form.layout().setRowVisible(self._telemetry_arg, not custom)
+        self._parameter_widget.setVisible(not telemetry)
+        self._source_widget.setVisible(not telemetry and not custom)
+        self._container_command_mode_radio_widget.setVisible(not telemetry)
+        self._container_command_mode_description_widget.setVisible(not telemetry)
+        self._container_trigger_widget.setVisible(autorelease_visible and not telemetry)
+        self.listen_widget.setEnabled(not telemetry)
+        self._trigger_options_widget.setVisible(custom)
+        self._triggers_button.setText(f"Triggers… ({len(self.triggers)})" if self.triggers else "Triggers…")
+        definition = TelemetryHub().command(self._command) if telemetry else None
+        hint = ""
+        if definition and definition.arguments:
+            index = 0 if definition.repeated_argument else self.source_index
+            if index < len(definition.arguments):
+                argument = definition.arguments[index]
+                hint = f"{argument.name} ({argument.unit or argument.kind})"
+        self._telemetry_arg.setToolTip(hint)
+
     def _update_message(self):
         """updates message data from UI"""
         if self._mode_button_widget.isChecked():
@@ -3404,6 +3749,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
             mode = OscInputItem.InputMode.Axis
         elif self._mode_on_change_widget.isChecked():
             mode = OscInputItem.InputMode.OnChange
+        elif self._mode_trigger_widget.isChecked():
+            mode = OscInputItem.InputMode.Trigger
 
         if self._command_mode_message_widget.isChecked():
             command_mode = OscInputItem.CommandMode.Message
@@ -3411,19 +3758,23 @@ class OscInputConfigDialog(QShowAtCursorDialog):
             command_mode = OscInputItem.CommandMode.Data
 
         self._mode = mode
-        self._command_mode = command_mode
-        self._command = self._command_widget.text()
+        self._command_mode = OscInputItem.CommandMode.Message if self.is_telemetry else command_mode
+        self._command = self._telemetry_picker.address if self.is_telemetry else self._command_widget.text()
 
     def _ok_button_cb(self):
         """ok button pressed"""
-        gremlin.shared_state.pop_suspend_highlighting()
         self._update_message()  # update data from UI
+        self._validate()
+        if not self._valid:
+            return
         self.accept()
 
     def _cancel_button_cb(self):
         """cancel button pressed"""
-        gremlin.shared_state.pop_suspend_highlighting()
         self.reject()
+
+    def _resume_highlighting(self):
+        gremlin.shared_state.pop_suspend_highlighting()
 
     def _listen_cb(self, current_port_only=False):
         """listens to an inbound message"""
@@ -3433,6 +3784,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         """listens to an inbound OSC message - runs on UI thread"""
 
         gremlin.util.assert_ui_thread()
+        if self.is_telemetry:
+            return
         _config = gremlin.config.Configuration()
         self.listener_dialog = OscInputListenerWidget(self._capture_message_ui)
 
@@ -3903,13 +4256,13 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         button_container_layout.addWidget(sort_button)
 
         # Key add button
-        add_button = QtWidgets.QPushButton("Add")
-        add_button.setToolTip("Adds a new OSC message input to the profile")
-        icon = Icons.addIcon()
-        add_button.setIcon(icon)
-        add_button.clicked.connect(self._add_input_cb)
-
+        add_button = Buttons.getAddWidget(label="Add", tooltip="Add a user-defined OSC input", callback=self._add_input_cb)
         button_container_layout.addWidget(add_button)
+        add_telemetry = Buttons.getAddWidget(label="Add Telemetry", tooltip="Add an input from a game telemetry module",
+                                             callback=self._add_telemetry_cb)
+        button_container_layout.addWidget(add_telemetry)
+        telemetry_settings = Buttons.getEditWidget(tooltip="Profile telemetry settings", callback=self._show_telemetry_settings)
+        button_container_layout.addWidget(telemetry_settings)
 
         # load from list button - load / edit from list
         load_button = QtWidgets.QPushButton("Import")
@@ -4437,12 +4790,23 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
 
     @QtCore.Slot()
     def _add_input_cb(self):
-        """Adds a new input to the inputs list"""
-        self.pushSuspended()  # prevent updates
+        self._add_input(telemetry=False)
+
+    @QtCore.Slot()
+    def _add_telemetry_cb(self):
+        self._add_input(telemetry=True)
+
+    def _show_telemetry_settings(self):
+        from gremlin.ui.telemetry_settings import show_telemetry_settings
+
+        show_telemetry_settings(self)
+
+    def _add_input(self, *, telemetry):
         profile: gremlin.base_profile.Profile = gremlin.shared_state.current_profile
         device_node = profile.getDeviceNode(self._device_guid)
         mode_node = device_node.getModeNode(gremlin.shared_state.current_mode)
         input_item = OscInputItem(mode_node)
+        input_item.is_telemetry = telemetry
         input_item.input_type_changed.connect(self._refresh_mappings)
         extra_data = {"input_item": input_item, "mode_node": mode_node, "operation": "add", "index": -1}
         self._handle_item_changed(input_item=input_item, extra_data=extra_data)
@@ -4465,8 +4829,6 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         """called when the ok button is pressed on the edit dialog"""
 
         try:
-            self.pushSuspended()
-
             message = self._edit_dialog.command
             data = self._edit_dialog.data
             extra_data = self._edit_dialog.extra_data
@@ -4481,14 +4843,21 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
             input_item: OscInputItem = self._edit_dialog.input_item
             input_item._message = message  # OSC command message as text
             input_item._message_data = data  # arguments as a list
-            input_item.setMode(mode)
             input_item._command_mode = command_mode
             input_item._min_range = min_range
             input_item._max_range = max_range
             input_item._trigger_autorelease = autorelease
             input_item._autorelease_delay = autorelease_delay
             input_item._source_index = self._edit_dialog.source_index
-            input_item._update()  # refresh other properties
+            input_item.is_telemetry = self._edit_dialog.is_telemetry
+            input_item.triggers = self._edit_dialog.triggers if mode == OscInputItem.InputMode.Trigger else ()
+            input_item.advanced_output = mode == OscInputItem.InputMode.Trigger and self._edit_dialog.advanced_output
+            if input_item.is_telemetry:
+                input_item._trigger_autorelease = False
+            if input_item.mode != mode:
+                input_item.setMode(mode)
+            else:
+                input_item._update()
 
             # add the item if not in the list
             if extra_data and "operation" in extra_data:
@@ -4499,14 +4868,15 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
                 mode_node = extra_data.get("mode_node")
                 self.inputItemListModel.add(input_item)
                 mode_node.addInputItem(input_item)
+            input_item.keep_mapped_telemetry_enabled()
 
         finally:
-            self.popSuspended(True)  # redraws the list view and creates the new entry
+            self.popSuspended()
 
     def _dialog_rejected_cb(self):
-        # input_item = self._edit_dialog.input_item
-        # self.inputItemListView.update_item(input_item)
-        pass
+        if self._edit_dialog.extra_data.get("operation") == "add":
+            InputOscClient().unregisterInput(self._edit_dialog.input_item)
+        self.popSuspended()
 
     def _index_for_key(self, input_id):
         """returns the index of the selected input id"""
@@ -4557,6 +4927,234 @@ class InputOscClient(QtCore.QObject):
         self._started = False
         self._state_data = {}  # holds the state data from received messages
         self._autorelease_tracker = {}
+        self._trigger_states = {}
+        self._trigger_lock = threading.RLock()
+        self._telemetry_timer = QtCore.QTimer(self, interval=500)
+        self._telemetry_timer.timeout.connect(self._expire_telemetry_inputs)
+        telemetry = TelemetryHub.events()
+        telemetry.message_received.connect(self._telemetry_message, QtCore.Qt.ConnectionType.QueuedConnection)
+        telemetry.address_cleared.connect(self._telemetry_cleared, QtCore.Qt.ConnectionType.QueuedConnection)
+        telemetry.settings_changed.connect(self._telemetry_settings_changed)
+        self._event_listener.profile_started.connect(self._start_telemetry_mappings)
+        self._event_listener.profile_stopping.connect(self._stop_telemetry_mappings)
+        self._event_listener.runtime_mode_changed.connect(self._telemetry_mode_changed)
+
+    def _mapped_inputs(self, address=None, *, telemetry):
+        mode = gremlin.shared_state.current_mode
+        inputs = []
+        for items in self._osc_map.values():
+            if not items:
+                continue
+            item = next((item for item in items if getattr(item, "profile_mode", None) == mode), items[0])
+            if bool(getattr(item, "is_telemetry", False)) != telemetry or not item.message:
+                continue
+            expected = item.message if telemetry else item.message.casefold()
+            if address is not None and expected != address:
+                continue
+            if telemetry and TelemetryHub().command(expected) is None:
+                continue
+            inputs.append(item)
+        return inputs
+
+    @QtCore.Slot()
+    def _start_telemetry_mappings(self):
+        if self._started:
+            self._request_telemetry_sources()
+            self._telemetry_mode_changed()
+
+    @QtCore.Slot()
+    def _telemetry_settings_changed(self):
+        if self._started and gremlin.shared_state.is_running:
+            self._request_telemetry_sources()
+
+    def _request_telemetry_sources(self):
+        hub = TelemetryHub()
+        games = {item.message.split("/")[1] for item in self._mapped_inputs(telemetry=True) if hub.is_enabled(item.message)}
+        if games:
+            if not self._telemetry_timer.isActive():
+                self._telemetry_timer.start()
+            for game in games:
+                hub.channel(game).requested.emit()
+        else:
+            self._telemetry_timer.stop()
+
+    @QtCore.Slot()
+    def _stop_telemetry_mappings(self):
+        self._telemetry_timer.stop()
+        for telemetry in (False, True):
+            for item in self._mapped_inputs(telemetry=telemetry):
+                self._clear_trigger_state(item, emit_release=False)
+
+    def _telemetry_mode_changed(self, *_args):
+        if self._started and gremlin.shared_state.is_running:
+            for item in self._mapped_inputs(telemetry=False):
+                state = self._trigger_states.get(item.message_key)
+                if state is not None and state.pulses:
+                    self._clear_trigger_state(item, emit_release=False)
+            hub = TelemetryHub()
+            for item in self._mapped_inputs(telemetry=True):
+                self._clear_trigger_state(item, emit_release=False)
+                try:
+                    args = hub.latest(item.message)
+                except ValueError:
+                    continue
+                if args is not None:
+                    self._process_triggers(item, args, telemetry=True)
+
+    @QtCore.Slot()
+    def _expire_telemetry_inputs(self):
+        hub = TelemetryHub()
+        for item in self._mapped_inputs(telemetry=True):
+            if item.message_key not in self._trigger_states:
+                continue
+            if hub.latest(item.message) is None:
+                self._clear_trigger_state(item, emit_release=True)
+
+    @QtCore.Slot(str)
+    def _telemetry_cleared(self, address):
+        for item in self._mapped_inputs(address, telemetry=True):
+            self._clear_trigger_state(item, emit_release=True)
+
+    def _clear_trigger_state(self, item, *, emit_release):
+        with self._trigger_lock:
+            state = self._trigger_states.pop(item.message_key, None)
+            if state is not None:
+                for _, worker in state.pulses.values():
+                    worker.stop(wait=False)
+            self._state_data.pop(item.message_key, None)
+            item._axis_values = []
+            if getattr(item, "autorelease_timer", None) is not None:
+                item.autorelease_timer = None
+            if item.mode != OscInputItem.InputMode.Axis:
+                if emit_release and state is not None and state.last_button_output is not None:
+                    telemetry = getattr(item, "is_telemetry", False)
+                    value = 0 if state.pressing_pulses else False
+                    self._emit_trigger_event(item, OscTriggerEvent(state.last_button_output, None, value, False), telemetry=telemetry)
+                    self._state_data.pop(item.message_key, None)
+                else:
+                    item.setButtonValue(False)
+
+    @QtCore.Slot(str, object)
+    def _telemetry_message(self, address, args):
+        if self._started and TelemetryHub().is_enabled(address):
+            for item in self._mapped_inputs(address, telemetry=True):
+                self._process_triggers(item, args, telemetry=True)
+
+    def _process_triggers(self, item, args, *, telemetry):
+        with self._trigger_lock:
+            self._process_trigger_sample(item, args, telemetry=telemetry)
+
+    def _process_trigger_sample(self, item, args, *, telemetry):
+        if item.mode == OscInputItem.InputMode.Trigger:
+            rules = item.triggers
+            if not rules:
+                return
+        else:
+            rules = (default_trigger(item.mode.name, item.source_index),)
+        legacy_button = not telemetry and item.mode == OscInputItem.InputMode.Button
+        implicit_change = item.mode == OscInputItem.InputMode.OnChange
+        autorelease = legacy_button and (
+            item.autoRelease or (not args and gremlin.config.Configuration().osc_no_arg_autorelease)
+        )
+        if legacy_button and not args:
+            # Existing argument-free OSC button commands act as a press.
+            args = (0,) * item.source_index + (True,)
+        state = self._trigger_states.setdefault(item.message_key, OscTriggerState())
+        minimum = getattr(item, "min_range", 0.0)
+        maximum = getattr(item, "max_range", 1.0)
+        if telemetry and not any(rule.parameter < len(args) for rule in rules):
+            self._clear_trigger_state(item, emit_release=True)
+            return
+        if implicit_change and not telemetry:
+            # Legacy OSC Change inputs press for each numeric message.
+            state.previous.clear()
+        priming_telemetry = implicit_change and telemetry and not state.previous
+        results = state.update(rules, args, minimum, maximum, repeat_press=autorelease)
+        for result in results if not priming_telemetry else ():
+            if isinstance(result, OscPulse):
+                self._update_trigger_pulse(item, state, result, telemetry)
+                continue
+            if item.mode == OscInputItem.InputMode.Axis:
+                if not is_number(result.value):
+                    continue
+            self._emit_trigger_event(item, result, telemetry=telemetry)
+            if legacy_button and not result.pressed and getattr(item, "autorelease_timer", None) is not None:
+                item.autorelease_timer = None
+            if autorelease and result.pressed:
+                timer = threading.Timer(item.autorelease_delay / 1000, self._autorelease_callback, args=(item, state, result.parameter))
+                timer.daemon = True
+                item.autorelease_timer = timer
+                timer.start()
+
+    def _update_trigger_pulse(self, item, state, pulse, telemetry):
+        current = state.pulses.pop(pulse.rule_index, None)
+        if current is not None:
+            current_pulse, worker = current
+            worker.stop(wait=False)
+            self._release_trigger_pulse(item, state, current_pulse, telemetry)
+        if pulse.delay_ms is None or self._trigger_states.get(item.message_key) is not state:
+            return
+        interval = -1 if pulse.interval_ms is None else pulse.interval_ms / 1000
+        worker = PulseWorker(
+            pulse.delay_ms / 1000, interval,
+            lambda: self._trigger_pulse_phase(item, state, pulse, telemetry, True),
+            lambda: self._trigger_pulse_phase(item, state, pulse, telemetry, False),
+        )
+        state.pulses[pulse.rule_index] = (pulse, worker)
+        worker.start()
+
+    def _trigger_pulse_phase(self, item, state, pulse, telemetry, pressed):
+        with self._trigger_lock:
+            current = state.pulses.get(pulse.rule_index)
+            if self._trigger_states.get(item.message_key) is not state or current is None or current[0] is not pulse:
+                return
+            if pressed:
+                state.pressing_pulses.add(pulse.rule_index)
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 1, True), telemetry=telemetry)
+            else:
+                if pulse.interval_ms is None:
+                    del state.pulses[pulse.rule_index]
+                self._release_trigger_pulse(item, state, pulse, telemetry)
+
+    def _release_trigger_pulse(self, item, state, pulse, telemetry):
+        if pulse.rule_index in state.pressing_pulses:
+            state.pressing_pulses.remove(pulse.rule_index)
+            if not state.held and not state.pressing_pulses:
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 0, False), telemetry=telemetry)
+
+    def _emit_trigger_event(self, item, result, *, telemetry):
+        is_axis = item.mode == OscInputItem.InputMode.Axis
+        pressed = result.pressed and not is_axis
+        self._state_data[item.message_key] = result.value
+        if is_axis:
+            item._axis_values = [0.0] * item.source_index + [result.value]
+        else:
+            state = self._trigger_states.get(item.message_key)
+            if state is not None:
+                state.last_button_output = result.parameter if pressed else None
+            item.setButtonValue(pressed)
+        extra_data = {"input_item": item, "osc_trigger_output": True}
+        if telemetry:
+            extra_data["telemetry_address"] = item.message
+        event = gremlin.event_handler.Event(
+            event_type=InputType.OpenSoundControl,
+            device_guid=OscDeviceTabWidget.device_guid,
+            override_input_type=InputType.JoystickAxis if is_axis else InputType.JoystickButton,
+            identifier=item,
+            value=result.value,
+            raw_value=result.raw,
+            data=result.parameter,
+            is_pressed=pressed,
+            is_virtual=True,
+            is_axis=is_axis,
+            extra_data=extra_data,
+            source=EventSourceType.OSC,
+        )
+        self._event_listener.osc_event.emit(event)
+        if not is_axis:
+            self._event_listener.joystick_event_ui.emit(event)
+        if not gremlin.shared_state.is_running:
+            self._event_listener.vjoy_output_event_ui.emit(event)
 
     @QtCore.Slot()
     def _options_changed(self):
@@ -4570,6 +5168,8 @@ class InputOscClient(QtCore.QObject):
         if osc_enabled:
             # restart
             self.start()
+            if gremlin.shared_state.is_running:
+                self._start_telemetry_mappings()
 
     @QtCore.Slot()
     def _profile_start(self):
@@ -4589,6 +5189,8 @@ class InputOscClient(QtCore.QObject):
         verbose = config.verbose_mode_osc
         # syslog = logging.getLogger("system")
         self._update_messages()
+        for item in self._mapped_inputs(telemetry=False):
+            self._clear_trigger_state(item, emit_release=False)
 
         if self._osc_map:
             if verbose:
@@ -4646,6 +5248,11 @@ class InputOscClient(QtCore.QObject):
             if message_key in self._osc_map:
                 if input_item in self._osc_map[message_key]:
                     self._osc_map[message_key].remove(input_item)
+                    state = self._trigger_states.get(message_key)
+                    if state is not None and state.pulses and (
+                        not self._osc_map[message_key] or input_item.profile_mode == gremlin.shared_state.current_mode
+                    ):
+                        self._clear_trigger_state(input_item, emit_release=True)
                     if verbose:
                         syslog.info(f"OSC: unregister trigger on: {input_item.display_name} mode: {input_item.mode_string} key: {message_key}")
 
@@ -4694,6 +5301,7 @@ class InputOscClient(QtCore.QObject):
 
     def stop(self):
         """stops the client"""
+        self._stop_telemetry_mappings()
         if self._started:
             self._interface.osc_message.disconnect(self._handle_osc_message_received)
             self._interface.stop()
@@ -4716,214 +5324,36 @@ class InputOscClient(QtCore.QObject):
             self._interface.send(address, v1, v2)
 
     def _handle_osc_message_received(self, message, args):
-        """called when an OSC message is received"""
-        from gremlin.ui.osc_device import OscInputItem, OscDeviceTabWidget
-        from gremlin.input_types import InputType
+        """Route UDP OSC through the same rule evaluator as game telemetry."""
+        matching = [
+            item for item in self._mapped_inputs(message, telemetry=False)
+            if getattr(item, "command_mode", None) != OscInputItem.CommandMode.Data or tuple(item.data or ()) == tuple(args)
+        ]
+        for item in matching:
+            self._process_triggers(item, args, telemetry=False)
 
-        # get the input items behind this message
-        config = gremlin.config.Configuration()
-        command = OscInputItem.CommandMode.Message
-        # look for the the message
-        message_key = OscInputItem.toMessageKey(command, message, args)
-        is_running = gremlin.shared_state.is_running
-        input_type = InputType.OpenSoundControl
-        verbose = gremlin.config.Configuration().verbose_mode_osc
-
-        normalized_args = [gremlin.util.scale_to_range(value, source_min=0, source_max=1.0) for value in args] if args else []
-        tokens = message.split(maxsplit=1)
-        primary_message = tokens[0]
-        # Message-mode keys include the configured parameter index after the
-        # address. Match that address as well as the first-parameter form.
-        hits = [key for key in self._osc_map if key.partition(" ")[0] == primary_message]
-        for hit_key in hits:
-            if message != hit_key:
-                # params
-                parameter = hit_key.partition(" ")[2]
-                if not parameter.isdecimal():
-                    continue
-                source_index = int(parameter)
-            else:
-                source_index = 0
-
-            if verbose:
-                syslog.info(f"OSC: runtime: processing {message_key}  hit key: {hit_key}  source index: {source_index}")
-            input_item: OscInputItem
-            for input_item in self._osc_map[hit_key]:
-                if input_item.source_index != source_index:
-                    # incorrect source
-                    continue
-
-                is_axis = False
-                input_item._axis_values = normalized_args
-                index = source_index  # input_item.source_index # source index of the param
-                raw_value = 0.0
-                value = 0.0
-                if args:
-                    if index < len(args):
-                        raw_value = args[input_item.source_index]
-                        value = normalized_args[input_item.source_index]
-                        if verbose:
-                            syslog.info(f"OSC: source index: {input_item.source_index}  value: {raw_value:0.3f}")
-                    else:
-                        syslog.error(
-                            f"OSC: command [{input_item.message}] : source index {index} specifies an invalid parameter index. Valid parameters received: {args}"
-                        )
-                        raw_value = args[0]
-                        value = normalized_args[0]
-
-                autorelease = False
-
-                if input_item.mode == OscInputItem.InputMode.Axis:
-                    # trigger an axis event
-                    is_pressed = False
-                    is_axis = True
-                    # update the current axis value for the input
-
-                    if len(args) == 0:
-                        # axis mode always requires at least a value parameter
-                        syslog.warning(
-                            f"OSC: no parameters received on OSC message for input set in axis mode.  Check mode and parameters for OSC input message [{input_item.message}]"
-                        )
-                        continue
-
-                    event = gremlin.event_handler.Event(
-                        event_type=InputType.OpenSoundControl,
-                        device_guid=OscDeviceTabWidget.device_guid,
-                        override_input_type=InputType.JoystickAxis,
-                        identifier=input_item,
-                        is_pressed=False,
-                        value=value,
-                        raw_value=raw_value,
-                        data=index,  # source index
-                        is_virtual=True,  # indicate we are not a hardware input
-                        is_axis=True,
-                        extra_data={"input_item": input_item},
-                        source=EventSourceType.OSC,
-                    )
-
-                    self._state_data[input_item.message_key] = normalized_args  # this can have multiple axis values returned
-
-                    self._event_listener.osc_event.emit(event)
-
-                    if not is_running:
-                        self._event_listener.vjoy_output_event_ui.emit(event)
-                        continue
-
-                elif input_item.mode == OscInputItem.InputMode.OnChange:
-                    if len(args) == 0:
-                        # axis mode always requires at least a value parameter
-                        syslog.warning(
-                            f"OSC: no parameters received on OSC message for input set to change mode.  Check mode and parameters for OSC input message [{input_item.message}]"
-                        )
-                        continue
-                    is_pressed = True
-                    value = raw_value
-                    input_item.setButtonValue(is_pressed)
-                    self._state_data[input_item.message_key] = raw_value
-
-                elif input_item.mode == OscInputItem.InputMode.Button:
-                    # trigger a button press event
-                    autorelease = input_item.autoRelease
-
-                    if len(args) == 0:
-                        is_pressed = True
-                        if not autorelease:
-                            if config.osc_no_arg_autorelease:
-                                # automatic autorelease mode for buttons on input with no args
-                                autorelease = True
-
-                            else:
-                                syslog.warning(
-                                    f"Autorelease not set on OSC no param button.  Thay may cause no trigger.  Check mode for [{input_item.message}]"
-                                )
-                                autorelease = False
-
-                    else:
-                        # first argument is pressed if non zero
-                        is_pressed = raw_value != 0.0  # for OSC pressed is any value except 0
-
-                    value = 1 if is_pressed else 0
-
-                    input_item.setButtonValue(is_pressed)
-
-                    self._state_data[input_item.message_key] = is_pressed
-
-                if input_item.mode in (OscInputItem.InputMode.Button, OscInputItem.InputMode.OnChange):
-                    if self._verbose:
-                        syslog.info(
-                            f"OSC: send event: is_pressed: {is_pressed} value: {value} raw value: {raw_value} is axis: {is_axis} mode: [{input_item.mode.name}]"
-                        )
-
-                    # Button and change-mode inputs share the same event path.
-                    event = gremlin.event_handler.Event(
-                        event_type=input_type,
-                        device_guid=OscDeviceTabWidget.device_guid,
-                        override_input_type=InputType.JoystickButton,
-                        identifier=input_item,
-                        is_pressed=is_pressed,
-                        value=value,
-                        raw_value=raw_value,
-                        data=index,  # source index
-                        is_virtual=True,  # indicate we are not a hardware input
-                        is_axis=is_axis,
-                        extra_data={"input_item": input_item},
-                        source=EventSourceType.OSC,
-                    )
-
-                    self._event_listener.osc_event.emit(event)
-                    self._event_listener.joystick_event_ui.emit(event)
-
-                    if not gremlin.shared_state.is_running:
-                        # fire UI event to update the button
-                        self._event_listener.vjoy_output_event_ui.emit(event)
-
-                    if autorelease:
-                        # schedule an autorelease event
-                        input_item.autoRelease = True
-                        delay = input_item.autorelease_delay / 1000  # ms to s
-                        release_event = event.clone()
-                        release_event.is_pressed = False
-                        release_event.value = 0
-                        timer = threading.Timer(delay, self._create_callback(input_item, release_event))
-                        input_item.autorelease_timer = timer  # auto cancels the prior timer when the new value is set
-                        timer.start()
-
-        # grab any defined callbacks
-        if is_running:
+        if gremlin.shared_state.is_running:
             callbacks = gremlin.input_devices.callback_registry.registry
-            device_guid = gremlin.shared_state.osc_tab_guid
-            current_mode = gremlin.shared_state.runtime_mode
-            if device_guid in callbacks:
-                if current_mode in callbacks[device_guid]:
-                    for event in callbacks[device_guid][current_mode]:
-                        input_item = event.identifier
-                        if input_item.message == message:
-                            index = input_item.source_index
-                            if index < len(args):
-                                raw_value = args[index]
-                                value = normalized_args[index]
-                                syslog.info(f"OSC: source index: {input_item.source_index}  value: {raw_value:0.3f}")
-                            else:
-                                syslog.error(
-                                    f"OSC: command [{input_item.command}] : source index {index} specifies an invalid parameter index. Valid parameters received: {args}"
-                                )
-                                raw_value = args[0]
-                                value = normalized_args[0]
+            device = gremlin.shared_state.osc_tab_guid
+            mode = gremlin.shared_state.runtime_mode
+            mapped_keys = {item.message_key for item in matching}
+            for template in callbacks.get(device, {}).get(mode, ()):
+                item = template.identifier
+                if (item.message == message and not getattr(item, "is_telemetry", False)
+                        and item.mode != OscInputItem.InputMode.Trigger
+                        and item.message_key not in mapped_keys and item.source_index < len(args)):
+                    event = template.clone()
+                    event.value = event.raw_value = args[item.source_index]
+                    event.data = [gremlin.util.scale_to_range(value, source_min=0, source_max=1)
+                                  if is_number(value) else value for value in args]
+                    self._event_listener.osc_event.emit(event)
 
-                            event.value = raw_value
-                            event.raw_value = raw_value
-                            event.data = normalized_args
-
-                            self._event_listener.osc_event.emit(event)
-
-    def _create_callback(self, input_item, event):
-        return lambda: self._autorelease_callback(input_item, event)
-
-    def _autorelease_callback(self, input_item, event):
-        """execute autorelease for an input"""
-        self._event_listener.osc_event.emit(event)
-        if not gremlin.shared_state.is_running:
-            self._event_listener.joystick_event_ui.emit(event)
+    def _autorelease_callback(self, item, state, parameter):
+        with self._trigger_lock:
+            if self._trigger_states.get(item.message_key) is state and item.autorelease_timer is threading.current_thread():
+                item.autorelease_timer = None
+                self._trigger_states.pop(item.message_key, None)
+                self._emit_trigger_event(item, OscTriggerEvent(parameter, None, False, False), telemetry=False)
 
 
 # listen to OSC input

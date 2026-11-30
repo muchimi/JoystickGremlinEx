@@ -2378,7 +2378,9 @@ class ContainerCallback:
                     # nothing to do
                     return
 
-        elif input_type == InputType.JoystickHat:
+        elif input_type == InputType.JoystickHat or (
+            event.event_type == InputType.OpenSoundControl and event.extra_data and event.extra_data.get("osc_trigger_output")
+        ):
             value = gremlin.actions.Value(event.value)
         elif input_type in [
             InputType.JoystickButton,

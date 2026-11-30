@@ -22,8 +22,10 @@ Exercises the production receiver and editor highlight handler without rendering
 """
 
 import ast
+import copy
 import enum
 import logging
+import json
 from pathlib import Path
 import threading
 import time
@@ -69,30 +71,40 @@ import sys
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from gremlin.input_types import InputType
+from gremlin.osc_triggers import OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number
+from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
 from gremlin.types import EventSourceType
 
 
 CONFIG = NS(verbose_mode_osc=False, highlight_enabled=True, highlight_input_buttons=True,
             highlight_input_axis=True, highlight_autoswitch=False,
-            osc_no_arg_autorelease=False)
-STATE = NS(is_running=False, runtime_mode="Default", osc_tab_guid="osc",
+            osc_no_arg_autorelease=False, verbose_mode_exec=False)
+STATE = NS(is_running=False, runtime_mode="Default", current_mode="Default", osc_tab_guid="osc",
            is_highlighting_suspended=Mock(return_value=False))
 SERVICES = NS(config=NS(Configuration=lambda: CONFIG), shared_state=STATE,
               base_classes=NS(PickleTarget=type("PickleTarget", (), {})),
               util=NS(get_guid=lambda: "event"))
 SERVICES.input_devices = NS(callback_registry=NS(registry={}))
-NSPACE = dict(QtCore=QtCore, enum=enum, InputType=InputType, EventSourceType=EventSourceType,
-              gremlin=SERVICES, time=time,
+NSPACE = dict(QtCore=QtCore, enum=enum, InputType=InputType, EventSourceType=EventSourceType, TelemetryHub=TelemetryHub,
+              OscPulse=OscPulse, OscTriggerEvent=OscTriggerEvent, OscTriggerState=OscTriggerState,
+              default_trigger=default_trigger, is_number=is_number,
+              gremlin=SERVICES, time=time, threading=threading, json=json, copy=copy,
               syslog=logging.getLogger("osc-input-checks"))
 SERVICES.util.scale_to_range = load_function("gremlin/util.py", "scale_to_range", NSPACE)
 Identifier = load_class("gremlin/ui/osc_device.py", "OscInputItem", {
-    "InputMode", "CommandMode", "toMessageKey",
+    "InputMode", "CommandMode", "toMessageKey", "trigger_key",
 }, NSPACE)
 Event = load_class("gremlin/event_handler.py", "Event", {"__init__", "identifier", "getInputType"}, NSPACE, qobject=False)
 AxisValues = load_class("gremlin/event_handler.py", "AxisValues", {"__init__"}, NSPACE, qobject=False)
 SERVICES.event_handler = NS(Event=Event, AxisValues=AxisValues)
 NSPACE["OscDeviceTabWidget"] = NS(device_guid="osc")
-Client = load_class("gremlin/ui/osc_device.py", "InputOscClient", {"_handle_osc_message_received"}, NSPACE)
+load_class("gremlin/repeater.py", "PulseWorker", {"__init__", "start", "stop", "_invoke_callback", "_run"}, NSPACE, qobject=False)
+Client = load_class("gremlin/ui/osc_device.py", "InputOscClient", {
+    "_handle_osc_message_received", "_mapped_inputs", "_telemetry_message", "_telemetry_cleared",
+    "_clear_trigger_state", "_process_triggers", "_emit_trigger_event", "_telemetry_mode_changed", "_expire_telemetry_inputs",
+    "_autorelease_callback", "_process_trigger_sample", "_update_trigger_pulse", "_trigger_pulse_phase", "_release_trigger_pulse",
+}, NSPACE)
+Callback = load_class("gremlin/execution_graph.py", "ContainerCallback", {"__call__"}, NSPACE, qobject=False)
 Editor = load_class("gremlinEx.py", "GremlinUi", {"_highlight_osc_input", "_input_id_matches"}, NSPACE)
 
 
@@ -100,6 +112,8 @@ class Bus(QtCore.QObject):
     osc_event = QtCore.Signal(object)
     joystick_event_ui = QtCore.Signal(object)
     vjoy_output_event_ui = QtCore.Signal(object)
+    profile_stop = QtCore.Signal()
+    shutdown = QtCore.Signal()
 
 
 class Input(Identifier):
@@ -128,6 +142,8 @@ class OscInputTests(unittest.TestCase):
         CONFIG.highlight_enabled = CONFIG.highlight_input_buttons = CONFIG.highlight_input_axis = True
         CONFIG.highlight_autoswitch = False
         self.bus = Bus()
+        SERVICES.event_handler.EventListener = lambda: self.bus
+        SERVICES.util.safeJoin = lambda thread: thread.join(timeout=1)
         self.editor = Editor()
         self.editor.config = CONFIG
         self.editor._tabswitch_needed = Mock(return_value=False)
@@ -143,8 +159,17 @@ class OscInputTests(unittest.TestCase):
         self.client._osc_map = {}
         self.client._state_data = {}
         self.client._verbose = False
+        self.client._started = True
+        self.client._trigger_states = {}
+        self.client._trigger_lock = threading.RLock()
 
     def tearDown(self):
+        workers = [worker for state in self.client._trigger_states.values() for _, worker in state.pulses.values()]
+        for items in self.client._osc_map.values():
+            for item in items:
+                self.client._clear_trigger_state(item, emit_release=False)
+        for worker in workers:
+            worker.stop()
         for obj in (self.client, self.editor, self.bus):
             obj.deleteLater()
         flush_deletes()
@@ -158,6 +183,232 @@ class OscInputTests(unittest.TestCase):
         identifier = Input(message, source_index=source_index, mode=mode)
         self.client._osc_map.setdefault(identifier.message_key, []).append(identifier)
         return identifier
+
+    def add_trigger_input(self, address, rules=(), source_index=0, mode=None, limits=(0.0, 1.0), *, telemetry=True, registered=True):
+        if mode is None and rules:
+            mode = Identifier.InputMode.Trigger
+        item = Input(address, source_index=source_index, mode=mode)
+        if telemetry and registered:
+            path = address[1:].partition("/")[2]
+            TelemetryHub().register_command(address, TelemetryCommand(path, path, (TelemetryArgument("Value", "number"),)))
+        item.profile_mode = STATE.current_mode
+        item.is_telemetry = telemetry
+        item.triggers = rules
+        item.min_range, item.max_range = limits
+        item.message_key = item.trigger_key(address, source_index, item.mode, telemetry, rules, *limits)
+        self.client._osc_map.setdefault(item.message_key, []).append(item)
+        return item
+
+    def test_unregistered_game_command_does_not_dispatch(self):
+        item = self.add_trigger_input("/test-flight/unregistered", registered=False)
+        self.client._telemetry_message(item.message, (1,))
+        APP.processEvents()
+        self.assertEqual(self.events, [])
+
+    def test_low_altitude_mapping_presses_once_and_rearms(self):
+        STATE.is_running = True
+        address = "/test-flight/altitude/agl-ft"
+        warning = self.add_trigger_input(address, (OscTrigger(0, "below", "500", offset=25),))
+        hub = TelemetryHub()
+        hub.events().message_received.connect(self.client._telemetry_message, QtCore.Qt.ConnectionType.QueuedConnection)
+        hub.events().address_cleared.connect(self.client._telemetry_cleared, QtCore.Qt.ConnectionType.QueuedConnection)
+        source = TelemetrySource("test-flight")
+        for altitude in (700, 499, 450, 501, 524, 525, 499):
+            source.send_message(address, altitude)
+        source.clear()
+        APP.processEvents()
+        APP.processEvents()
+        self.assertEqual([(event.is_pressed, event.raw_value) for event in self.events], [
+            (True, 499), (False, 525), (True, 499), (False, None),
+        ])
+        self.assertTrue(all(event.identifier is warning for event in self.events))
+        self.assertFalse(warning.button_value)
+        self.assertNotIn(warning.message_key, self.client._state_data)
+        self.events.clear()
+        self.receive(address, [1])
+        self.assertEqual(self.events, [])
+
+    def test_telemetry_axis_and_text_match_use_selected_argument(self):
+        axis = self.add_trigger_input("/test-flight/altitudes",
+                                      source_index=1, mode=Identifier.InputMode.Axis, limits=(0.0, 1000.0))
+        gear = self.add_trigger_input("/test-space/gear", (OscTrigger(0, "equals", "deployed"),))
+        self.client._telemetry_message(axis.message, (50, 750))
+        self.client._telemetry_message(gear.message, ("initializing",))
+        self.client._telemetry_message(gear.message, ("deployed",))
+        self.client._telemetry_message(gear.message, ("retracted",))
+        APP.processEvents()
+        self.assertEqual([(event.identifier, event.value) for event in self.events], [(axis, 0.5), (gear, True), (gear, False)])
+
+    def test_udp_conditions_combine_boolean_state_across_arguments(self):
+        item = self.add_trigger_input("/flight", (
+            OscTrigger(0, "inside", "100", "200"),
+            OscTrigger(1, "outside", "-10", "10"),
+            OscTrigger(2, "different", "ready"),
+        ), telemetry=False)
+        for args in ((90, 0, "ready"), (100, 0, "ready"), (201, 11, "ready"),
+                     (201, 0, "starting"), (201, 0, "ready")):
+            self.receive(item.message, args)
+        self.assertEqual([(event.data, event.value) for event in self.events], [(0, True), (2, False)])
+
+    def test_numeric_offset_and_text_change_can_send_custom_payloads(self):
+        item = self.add_trigger_input("/flight", (
+            OscTrigger(0, "changed", offset=5, output="raw"),
+            OscTrigger(1, "text_changed", output="number", output_value=42),
+            OscTrigger(2, "above", "20", output="false"),
+        ), telemetry=False)
+        for args in ((100, "gate A", 0), (102, "gate A", 0), (104, "gate B", 0), (105, "gate B", 25)):
+            self.receive(item.message, args)
+        self.assertEqual([(event.data, event.value, event.is_pressed) for event in self.events], [
+            (0, 100, True), (1, 42, True), (0, 105, True), (2, False, False),
+        ])
+        execute = Mock()
+        with patch.dict(NSPACE, {"ExecutionContext": lambda: NS(execute_node=execute)}):
+            with patch.object(SERVICES, "actions", NS(Value=lambda value: NS(current=value)), create=True):
+                callback = Callback()
+                callback.first_run = False
+                callback.container_node = NS(ExecutionPoint=lambda: "action")
+                callback(self.events[1])
+        self.assertEqual(execute.call_args.args[2].current, 42)
+
+    def test_udp_axis_uses_its_saved_range_and_ignores_identical_samples(self):
+        item = self.add_input("/altitude", mode=Identifier.InputMode.Axis)
+        item.min_range, item.max_range = -1000, 3000
+        for value in (-2000, 1000, 1000, 3000):
+            self.receive(item.message, (value,))
+        self.assertEqual([event.value for event in self.events], [-1.0, 0.0, 1.0])
+
+    def test_only_trigger_mode_uses_custom_rules(self):
+        rules = (OscTrigger(0, "above", "500"),)
+        button = self.add_trigger_input("/shared", rules, mode=Identifier.InputMode.Button, telemetry=False)
+        trigger = self.add_trigger_input("/shared", rules, telemetry=False)
+        for value in (1, 600, 1, 0):
+            self.receive("/shared", (value,))
+        self.assertEqual([(event.identifier, event.value) for event in self.events], [
+            (button, True), (trigger, True), (trigger, False), (button, False),
+        ])
+
+    def test_telemetry_gate_directions_and_threshold_contact(self):
+        address = "/test-flight/gate-height"
+        any_gate = self.add_trigger_input(address, (OscTrigger(0, "gate", "500"),))
+        rising = self.add_trigger_input(address, (OscTrigger(0, "gate_up", "500", output="raw"),))
+        falling = self.add_trigger_input(address, (OscTrigger(0, "gate_down", "500", output="number", output_value=42),))
+        for value in (480, 500, 500, 499, 500, 510, 520, 500, 490):
+            self.client._telemetry_message(address, (value,))
+        APP.processEvents()
+        self.assertEqual([(event.identifier, event.raw_value, event.value) for event in self.events], [
+            (any_gate, 510, True), (any_gate, 510, False), (rising, 510, 510), (rising, 510, False),
+            (any_gate, 490, True), (any_gate, 490, False), (falling, 490, 42), (falling, 490, False),
+        ])
+        self.assertFalse(any_gate.button_value or rising.button_value or falling.button_value)
+
+    def test_gate_resets_after_invalid_samples(self):
+        address = "/test-flight/gate-reset"
+        self.add_trigger_input(address, (OscTrigger(0, "gate", "0.5"),))
+        for args in ((0,), (True,), (1,), ("unknown",), (0,), (float("nan"),), (1,), (), (0,), (1,)):
+            self.client._telemetry_message(address, args)
+        APP.processEvents()
+        self.assertEqual([(event.raw_value, event.is_pressed) for event in self.events], [(1, True), (1, False)])
+        for target in ("", "text", "nan", "inf"):
+            self.assertIsNotNone(OscTrigger(0, "gate", target).validate())
+
+    def test_gate_does_not_release_an_active_condition_state(self):
+        item = self.add_trigger_input("/hold-and-gate", (
+            OscTrigger(0), OscTrigger(1, "gate_up", "500"),
+        ), telemetry=False)
+        for args in ((1, 490), (1, 510), (0, 520)):
+            self.receive(item.message, args)
+        self.assertEqual([(event.data, event.is_pressed) for event in self.events], [(0, True), (1, True), (0, False)])
+
+    def test_range_entries_and_exits_use_inclusive_bounds_and_explicit_outputs(self):
+        address = "/test-flight/range"
+        self.add_trigger_input(address, (
+            OscTrigger(0, "range_enter", "100", "200", output="press"),
+            OscTrigger(0, "range_exit", "100", "200", output="release"),
+        ))
+        for value in (150, 201, 200, 199, 100, 99, 98, 100):
+            self.client._telemetry_message(address, (value,))
+        APP.processEvents()
+        self.assertEqual([(event.raw_value, event.value, event.is_pressed) for event in self.events], [
+            (201, 0, False), (200, 1, True), (99, 0, False), (100, 1, True),
+        ])
+        self.assertTrue(all(type(event.value) is int for event in self.events))
+
+    def test_range_enter_hold_releases_on_exit(self):
+        address = "/test-flight/range-hold"
+        self.add_trigger_input(address, (OscTrigger(0, "range_enter", "100", "200", output="hold"),))
+        for value in (150, 99, 100, 200, 201):
+            self.client._telemetry_message(address, (value,))
+        APP.processEvents()
+        self.assertEqual([(event.raw_value, event.is_pressed) for event in self.events], [(100, True), (201, False)])
+
+    def test_gate_pulse_finishes_without_another_reading(self):
+        address = "/test-flight/gate-pulse"
+        self.add_trigger_input(address, (OscTrigger(0, "gate_up", "500", output="pulse", delay_ms=40),))
+        self.client._telemetry_message(address, (490,))
+        self.client._telemetry_message(address, (510,))
+        self.wait_for_events(2)
+        self.assertEqual([(event.value, event.is_pressed) for event in self.events], [(1, True), (0, False)])
+
+    def test_repeated_pulses_stop_when_the_reading_leaves_the_range(self):
+        address = "/test-flight/range-repeat"
+        self.add_trigger_input(address, (
+            OscTrigger(0, "range_enter", "100", "200", output="pulse_repeat", delay_ms=20, interval_ms=15),
+        ))
+        self.client._telemetry_message(address, (90,))
+        self.client._telemetry_message(address, (120,))
+        self.wait_for_events(3)
+        self.client._telemetry_message(address, (210,))
+        self.wait_for_events(4)
+        count = len(self.events)
+        time.sleep(0.060)
+        APP.processEvents()
+        self.assertEqual(len(self.events), count)
+        self.assertEqual([event.value for event in self.events[:4]], [1, 0, 1, 0])
+        self.assertFalse(self.events[-1].is_pressed)
+
+    def test_telemetry_clear_releases_an_active_repeat_and_resets_its_range(self):
+        address = "/test-flight/repeat-clear"
+        item = self.add_trigger_input(address, (
+            OscTrigger(0, "range_enter", "100", "200", output="pulse_repeat", delay_ms=500, interval_ms=15),
+        ))
+        self.client._telemetry_message(address, (90,))
+        self.client._telemetry_message(address, (120,))
+        self.wait_for_events(1)
+        _, worker = self.client._trigger_states[item.message_key].pulses[0]
+        self.client._telemetry_cleared(address)
+        worker.stop()
+        self.client._telemetry_message(address, (120,))
+        APP.processEvents()
+        self.assertEqual([(event.value, event.is_pressed) for event in self.events], [(1, True), (0, False)])
+        self.assertFalse(item.button_value)
+
+    def wait_for_events(self, count):
+        deadline = time.monotonic() + 1
+        while len(self.events) < count and time.monotonic() < deadline:
+            APP.processEvents()
+            time.sleep(0.002)
+        self.assertGreaterEqual(len(self.events), count)
+
+    def test_trigger_mode_without_rules_does_not_dispatch(self):
+        item = self.add_trigger_input("/empty", mode=Identifier.InputMode.Trigger, telemetry=False)
+        self.receive(item.message, (1,))
+        self.assertEqual(self.events, [])
+
+    def test_legacy_change_and_argument_free_autorelease(self):
+        self.add_input("/change", mode=Identifier.InputMode.OnChange)
+        self.receive("/change", (0,))
+        self.receive("/change", (0,))
+        self.assertEqual([event.value for event in self.events], [0, 0])
+        self.events.clear()
+        button = self.add_input("/pulse")
+        button.autoRelease = True
+        button.autorelease_delay = 10
+        self.receive("/pulse", ())
+        deadline = time.monotonic() + 0.5
+        while len(self.events) < 2 and time.monotonic() < deadline:
+            APP.processEvents()
+            time.sleep(0.005)
+        self.assertEqual([event.value for event in self.events], [True, False])
 
     def assert_selection(self, message_key):
         self.editor._select_input_handler.assert_called_once_with(
@@ -255,6 +506,7 @@ class OscInputTests(unittest.TestCase):
         self.editor._select_input_handler.assert_not_called()
 
         CONFIG.highlight_autoswitch = True
+        self.receive("/vtol_toggle", [0.0])
         self.receive("/vtol_toggle", [1.0])
         self.assert_selection("/vtol_toggle")
 

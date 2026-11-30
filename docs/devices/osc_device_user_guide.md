@@ -1,6 +1,6 @@
 # OSC Device User Guide
 
-Use the **OSC** device tab to map controls from a touch panel, another app, or a script. GremlinEx (GEX) receives Open Sound Control messages over UDP. A message has an address such as `/gex/test/button` and can carry arguments such as a button state or a fader position. [OSC 1.0 specification](https://opensoundcontrol.stanford.edu/spec-1_0.html)
+Use the **OSC** device tab to map controls from a touch panel, another app, script or GEX telemetry module. GremlinEx (GEX) receives Open Sound Control messages over UDP or from enabled telemetry modules specific to a particular game. A message has an address such as `/gex/test/button` and can carry arguments such as a button state or a fader position. [OSC 1.0 specification](https://opensoundcontrol.stanford.edu/spec-1_0.html)
 
 ## Connect the sender to GEX
 
@@ -10,6 +10,11 @@ Use the **OSC** device tab to map controls from a touch panel, another app, or a
 4. If Windows Firewall blocks a sender on your LAN, allow inbound UDP to the selected input port on the private network.
 
 **Output IP** and **Output port** are defaults for messages sent from GEX. The default output port is `8001`. Use the receiving app’s listen port when sending feedback.
+
+## Telemetry support
+
+When you enable a module for a game that supports telemetry, telemetry OSC inputs become available to the OSC device for mapping.  These data points come from internal telemetry modules that receive data from supported games.
+These OSC entries are predefined.
 
 ## Add an OSC input
 
@@ -22,8 +27,52 @@ Use the **OSC** device tab to map controls from a touch panel, another app, or a
 | --- | --- | --- |
 | Momentary button or switch that sends `1` and `0` | Select **Button** and leave **Trigger on message** off. | A nonzero value presses the button. Zero releases it. |
 | Command with no arguments | Select **Button** and enable **Trigger on message**. Set the release delay. | GEX presses the button when the message arrives and releases it after the delay. **Autorelease on no arg messages** in **Options → OSC/MIDI** also enables this behavior for argument-free button messages. |
-| Fader or slider that sends a value from `0.0` to `1.0` | Select **Axis** and choose the numeric argument under **Source** if the message has more than one. | GEX maps `0.0` to `−1.0`, `0.5` to center, and `1.0` to `+1.0`. Attach **Virtual Remap** to drive an output axis. |
+| Fader, slider, or numeric reading | Select **Axis**, choose the argument, and set **Min range** and **Max range** to match the sender. | GEX sends a value when the argument changes. The configured range maps to `−1.0…+1.0` and readings outside it clamp to the nearest end. |
 | Numeric update you want to handle as a press | Select **Change**. | GEX emits a press for each matching numeric message, including zero. Use a press-triggered action. |
+| Custom conditions on any argument | Select **Trigger** and open **Triggers…**. | Each rule chooses when the mapping fires and what value it receives. |
+
+## Map game telemetry
+
+On the **OSC** tab, use **Add Telemetry** for game data and **Add** for user-defined OSC messages. Choose a **Module** to filter the catalogue, then select a **Command**. The game module supplies its registered OSC address, such as an address under `/msfs/` or `/star-citizen/`. The same addresses and arguments are available to [Overlay Counter datasets](../obs_overlay.md#bindings). Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.
+
+The selected command's description shows its argument types and units, along with any expected values supplied by the module. Use these details to choose the argument and condition for a trigger or the argument for an overlay counter.
+
+Use **Profile Options → Telemetry…** or the **Profile telemetry settings** button on the OSC tab to choose which data points the profile processes. Settings apply when you confirm the dialog and are stored when you save the profile. Older profiles start with every point enabled. Points used by OSC mappings or overlay counters stay enabled, including mappings in other modes and on other overlay pages. Remove all mappings for a point before disabling it. MSFS omits disabled points from its SimConnect requests. Star Citizen uses its existing stream and filters decoded vehicle states in GEX.
+
+### Configure triggers
+
+Select **Trigger** under **Action mode**, then open **Triggers…** and configure at least one rule. Each row selects an argument by its 1-based position in the message. The same editor works for UDP messages and game telemetry.
+
+| Condition | When it fires |
+| --- | --- |
+| **Nonzero / zero** | A nonzero value activates the condition. Zero deactivates it. |
+| **In range** or **Outside range** | A numeric argument enters the selected region. In range includes both endpoints. |
+| **Range entered** or **Range exited** | A numeric argument moves into or out of the range. Both endpoints are inside, and the first reading establishes where the value starts. |
+| **Greater than** or **Less than** | A numeric argument crosses the target. An optional offset adds a rearm margin. |
+| **Gate crossed**, **Gate crossed (low to high)**, or **Gate crossed (high to low)** | A numeric argument moves from one side of the target to the other in the selected direction. Landing exactly on the target waits for the next reading off the target. A gate crossing sends a momentary press with the selected output. |
+| **Numeric change** | The first reading, then when the difference from the last emitted reading reaches the offset. Zero sends every distinct reading. |
+| **Text equals** or **Text differs** | A text argument meets the comparison. Text comparisons ignore case. |
+| **Text changes** | A text argument changes after GEX receives its initial value. |
+
+Check **Advanced output** in the OSC input editor to show the output and pulse timing controls under **Triggers…**. The checkbox is off by default. New rules default to **Condition state**, and previously configured outputs stay active when the controls are hidden.
+
+Choose **Condition state**, **Raw argument**, **Scaled argument**, **True**, **False**, or **Fixed number** for each trigger’s output. Conditions using **Condition state** keep the button pressed while any of them match. Other outputs fire independently when their rule becomes true or detects a change. Scaled outputs use the input’s **Min range** and **Max range**. Use **Axis** for mappings that require a joystick axis input.
+
+| Button output | What the mapping receives |
+| --- | --- |
+| **Pulse** | A press (`1`), followed by a release (`0`) after **Delay (ms)**. |
+| **Hold** | A press while the condition stays active. For **Range entered**, that means while the reading stays inside. For **Range exited**, it means while the reading stays outside after an exit. A directional gate holds on the destination side. A bidirectional gate or a change rule sends a momentary press and release. |
+| **Press** | A single event with value `1` and `is_pressed=True`. |
+| **Release** | A single event with value `0` and `is_pressed=False`. |
+| **Pulse repeat** | A series of pulses while the condition stays active. **Delay (ms)** is the press duration. **Interval (ms)** is the time from release to the next press. A bidirectional gate restarts the repeat on another crossing. A value or text change sends one pulse. |
+
+### Example low-altitude announcement in MSFS
+
+1. On the **OSC** tab select **Add Telemetry**. Choose **MSFS**, **Altitude above ground** (`/msfs/altitude/agl-ft`), and **Trigger**.
+2. Open **Triggers…**. Set **Argument** to `1`, **Condition** to **Less than**, **Target** to `500`, **Offset** to `25`, and **Output** to **Condition state**. The input presses below 500 ft AGL and rearms at 525 ft AGL.
+3. Add **Play Sound/TTS** to a **Basic** container. Use **TTS (edgeAI) with the text “Warning, low altitude” and execute on press. [Play Sound/TTS User Guide](../actions/play_sound_user_guide.md)
+
+An active mapping can press as soon as MSFS reports a value below the threshold. Put the warning in an airborne profile mode if it should stay quiet on the ground.
 
 ## Bitfocus Companion example
 
@@ -112,6 +161,6 @@ To drive a panel indicator from a GEX mapping, add **Map to OSC Ex** to the sour
 | The listener captures nothing | Check the sender’s destination against the IP and port shown by the listener. Use UDP, check the firewall for a LAN sender, and make sure another program has not taken that IP and port. |
 | Capture works but the action does nothing | Activate the profile in the mode containing the mapping. Check the address, selected argument, action mode, and press/release settings. |
 | A button stays pressed | Send a zero value to release it, or use autorelease for a sender that only sends pulses. |
-| The fader never reaches center or the endpoints | Check the selected argument and configure the sender to output `0.0` through `1.0`. |
+| The fader never reaches center or the endpoints | Check the selected argument and set **Min range** and **Max range** to the sender’s actual range. |
 
 To log incoming addresses and arguments, turn on **Enable Verbose Log Mode** and **OSC** under **Options → Verbosity**, then restart GEX and check `system.log`. [Log file location](../usage.md#log-file)

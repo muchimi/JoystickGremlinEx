@@ -1,0 +1,103 @@
+# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+#
+# Written for Gremlin Ex by Muchimi
+# Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+"""Select an OSC address from registered game telemetry commands.
+
+Each telemetry module specifies a set of commands that can be selected through this picker specific to the module
+
+"""
+
+from PySide6 import QtCore, QtWidgets
+
+from gremlin.config import Configuration
+from gremlin.telemetry import TelemetryHub
+from gremlin.ui.ui_common import QDataComboBox, QDataLabel
+
+
+class TelemetryCommandPicker(QtWidgets.QWidget):
+    selection_changed = QtCore.Signal(str)
+
+    def __init__(self, address="", parent=None):
+        super().__init__(parent)
+        hub = TelemetryHub()
+        self.module_combo = QDataComboBox(parent=self, auto_adjust=False)
+        self.module_combo.addItem("All modules", None)
+        for prefix, name in hub.modules().items():
+            self.module_combo.addItem(f"{name} (/{prefix}/)", prefix)
+
+        self.command_combo = QDataComboBox(parent=self, auto_adjust=False)
+        self.command_combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.command_combo.setMinimumContentsLength(32)
+        self._details = QDataLabel(parent=self)
+        self._details.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self._details.setWordWrap(True)
+        form = QtWidgets.QFormLayout(self)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.addRow("Module", self.module_combo)
+        form.addRow("Command", self.command_combo)
+        form.addRow(self._details)
+
+        module = Configuration().telemetry_last_module
+        if address and address.startswith("/"):
+            module = address[1:].partition("/")[0]
+        self.module_combo.setCurrentIndex(max(0, self.module_combo.findData(module)))
+        self._populate_commands(address)
+        self._update_details()
+        self.module_combo.currentIndexChanged.connect(self._module_changed)
+        self.module_combo.activated.connect(self._remember_module)
+        self.command_combo.currentIndexChanged.connect(self._command_changed)
+
+    @property
+    def address(self):
+        return self.command_combo.currentData() or ""
+
+    def _populate_commands(self, address):
+        with QtCore.QSignalBlocker(self.command_combo):
+            self.command_combo.clear()
+            self.command_combo.addItem("Select a game command…", None)
+            hub = TelemetryHub()
+            for path, definition in hub.commands(self.module_combo.currentData()).items():
+                suffix = " — disabled in this profile" if not hub.is_enabled(path) else ""
+                self.command_combo.addItem(f"{definition.label} ({path}){suffix}", path)
+            self.command_combo.setCurrentIndex(max(0, self.command_combo.findData(address)))
+
+    def _module_changed(self):
+        previous = self.address
+        self._populate_commands(previous)
+        if self.address != previous:
+            self._command_changed()
+
+    def _remember_module(self):
+        Configuration().telemetry_last_module = self.module_combo.currentData()
+
+    def _command_changed(self):
+        self._update_details()
+        self.selection_changed.emit(self.address)
+
+    def _update_details(self):
+        command = TelemetryHub().command(self.address)
+        lines = []
+        if command is not None:
+            if command.description:
+                lines.append(command.description)
+            for index, argument in enumerate(command.arguments, 1):
+                position = "Each argument" if command.repeated_argument else f"Argument {index}"
+                value_type = f"{argument.kind}, {argument.unit}" if argument.unit else argument.kind
+                lines.append(f"{position} · {argument.name} ({value_type})")
+        self._details.setText("\n".join(lines))
+        self._details.setVisible(bool(lines))

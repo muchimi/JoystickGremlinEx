@@ -39,6 +39,8 @@ nav:
   - Actions:
       - Action Reference: actions.md
       - Map to Keyboard/Mouse Ex User Guide: actions/keyboard_ex_user_guide.md
+      - SimConnect User Guide: actions/map_to_simconnect_user_guide.md
+      - SimConnect Configuration User Guide: actions/simconnect_configuration_user_guide.md
   - Mapping Guide: mapping.md
   - Resources: resources.md
   - Scripting: scripting.md

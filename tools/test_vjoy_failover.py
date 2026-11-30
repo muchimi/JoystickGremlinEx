@@ -20,6 +20,7 @@
 import ast
 from pathlib import Path
 import re
+import sys
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import Mock
@@ -32,6 +33,8 @@ from test_qt_marshalling import flush_deletes
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 def load_class(path, name, namespace, methods=None):
@@ -99,6 +102,7 @@ class VJoyFailoverChecks(unittest.TestCase):
             '<vjoyremap device-type="Maestro" virtual-id="1"/></device></devices>'
             '<settings><maestro-input id="1"/></settings>',
             '<devices><device type="maestro" name="VJoy (1)"/></devices>',
+            '<settings><input-filter><device name="VJoy 8/128/4 (2)"/></input-filter></settings>',
             '<condition condition-type="vjoy" vjoy-id="00000000-0000-0000-0000-000000000002"/>',
             '<vjoyremap virtual-id="0"/><remap vjoy="17"/>',
         ):
@@ -112,7 +116,6 @@ class VJoyFailoverChecks(unittest.TestCase):
         for content in (
             '<devices><device type="vjoy" name="VJoy (2)"/></devices>',
             '<devices><vjoy-device name="Custom name" vjoy-id="2"/></devices>',
-            '<settings><input-filter><device name="VJoy 8/128/4 (2)"/></input-filter></settings>',
             '<settings><vjoy-input id="2"/></settings>',
             '<settings><vjoy id="2"/></settings>',
             '<merge-axis><vjoy vjoy-id="2"/></merge-axis>',
@@ -178,6 +181,26 @@ class VJoyFailoverChecks(unittest.TestCase):
         self.events.profile_loaded.emit()
         self.assertTrue(widget.isHidden())
 
+    def test_profile_settings_hide_failover_without_vjoy_references(self):
+        self.devices.get_native_vjoy_devices = Mock(return_value=[])
+        panel = load_class(
+            "gremlin/ui/profile_settings.py", "VirtualAsInputWidget",
+            dict(gremlin=self.services, QtCore=QtCore), {"_needs_device_mapping", "_refresh_device_mapping_button"},
+        )()
+        panel._device_mapping_button = QtWidgets.QPushButton()
+        self.addCleanup(panel._device_mapping_button.deleteLater)
+        self.configure("")
+        widget = self.widget(visibility_provider=panel._needs_device_mapping)
+        self.events.profile_loaded.connect(panel._refresh_device_mapping_button)
+        self.addCleanup(self.events.profile_loaded.disconnect, panel._refresh_device_mapping_button)
+
+        for content, visible in (("", False), ('<vjoyremap virtual-id="2"/>', True), ("", False)):
+            with self.subTest(content=content):
+                self.configure(content)
+                self.events.profile_loaded.emit()
+                self.assertEqual(not widget.isHidden(), visible)
+                self.assertEqual(not panel._device_mapping_button.isHidden(), visible)
+
     def test_remap_indicator_follows_selection_and_device_mapping(self):
         vjoy = NS(key=1, device_type="vJoy")
         maestro = NS(key="maestro-guid", device_type="Maestro")
@@ -186,7 +209,7 @@ class VJoyFailoverChecks(unittest.TestCase):
         self.devices.get_output_target = targets.get
         remap = load_class(
             "action_plugins/map_to_vjoy/__init__.py", "VJoyRemapWidget",
-            dict(gremlin=self.services), {"_selected_output_uses_failover"},
+            dict(gremlin=self.services, Shiboken=Shiboken), {"_selected_output_uses_failover"},
         )()
         combo = QtWidgets.QComboBox()
         self.addCleanup(combo.deleteLater)
@@ -221,7 +244,7 @@ class VJoyFailoverChecks(unittest.TestCase):
         self.devices.physical_devices = Mock(return_value=[])
         self.services.base_profile = NS(Profile=Mock(return_value=profile))
         worker = load_class(
-            "gremlinEx.py", "GremlinUi", dict(gremlin=self.services), {"_new_profile_worker"}
+            "gremlinEx.py", "GremlinUi", dict(gremlin=self.services, TelemetryHub=Mock()), {"_new_profile_worker"}
         )
         ui = Mock(getTabCount=Mock(return_value=0))
         worker._new_profile_worker(ui, None)

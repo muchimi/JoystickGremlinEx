@@ -30,6 +30,7 @@ from .SimConnect.Enum import *
 
 # from .SimConnect.MobiFlight import *
 from .SimConnect.SimConnectBridge import *
+from .telemetry import SimConnectTelemetry
 from gremlin.singleton_decorator import SingletonDecorator
 import enum
 import time
@@ -437,6 +438,8 @@ _simconnect_event_category_to_enum_lookup = {
 class SimConnectManager(QtCore.QObject):
     """holds simconnect data and manages simconnect"""
 
+    connection_changed = QtCore.Signal()
+    aircraft_title_changed = QtCore.Signal()
     sim_start = Signal()  # fires when the sim starts
     sim_stop = Signal()  # fires when the sim stops
     sim_running = Signal(bool)  # fires when the sim is running
@@ -537,6 +540,7 @@ class SimConnectManager(QtCore.QObject):
 
         # load internal commands
         self.load_internal()
+        self.telemetry = SimConnectTelemetry(self)
 
     def _reset_aircraft(self):
         self._ar_aircraft_title = None
@@ -775,7 +779,23 @@ class SimConnectManager(QtCore.QObject):
 
     def calculate(self, command):
         if self.bridge.connected:
-            self.bridge.execute_calculator_code(command)
+            return self.bridge.execute_calculator_code(command)
+        return False
+
+    def write_catalog_simvar(self, command, value, *, toggle=False):
+        """Send a write using the simulator variable's catalog definition."""
+        request = self._aircraft_requests.find(command)
+        if request is None or not request.settable:
+            return False
+        if toggle:
+            request.buffer = None
+            request.LastData = 0
+            current = request.get()
+            if current is None:
+                return False
+            value = int(not current)
+        request.value = value
+        return request.transmit()
 
     def refreshLvars(self):
         """refreshes the list of lvars from the sim"""
@@ -854,14 +874,20 @@ class SimConnectManager(QtCore.QObject):
     @QtCore.Slot()
     def _connected_cb(self):
         self._is_connected = True
+        self.connection_changed.emit()
         if self.verbose:
             syslog.info("Simconnect Event: connected")
 
         self.setFeedEnabled(True)
+        self.request_loaded_aircraft()
 
     @QtCore.Slot()
     def _disconnected_cb(self):
         self._is_connected = False
+        self._aircraft_title = None
+        self._bridge_alive = False
+        self.bridge.stop()
+        self.connection_changed.emit()
         if self.verbose:
             syslog.info("Simconnect Event: disconnected")
 
@@ -984,12 +1010,15 @@ class SimConnectManager(QtCore.QObject):
         return self._aircraft_title  # use title as the name is meaningless in MSFS 2024 due to streaming AC
 
     def request_aircraft_title(self, callback=None):
+        if not self._sm.ok:
+            return
         if self.verbose:
             syslog.info("SIMCONNECT: request aircraft title")
         self._callback_on_title = callback
         if not self._ar_aircraft_title:
             self._ar_aircraft_title = self._get_aicraft_title_request(self._aircraft_title_changed)
-        self._ar_aircraft_title.trigger()
+        if self._ar_aircraft_title._ensure_def():
+            self._sm._request_data(self._ar_aircraft_title)
 
     def request_aircraft_atc_id(self):
         """get the ATC ID for the loaded aircraft"""
@@ -1016,12 +1045,13 @@ class SimConnectManager(QtCore.QObject):
         self._ar_aircraft_atc_type.trigger()
 
     def _aircraft_title_changed(self, request: Request):
-        title = request.buffer
+        title = request.buffer.decode(errors="replace").strip() if request.buffer else None
         if self.verbose:
-            syslog.info(f"SIMCONNECT: received new aircraft title: {title.decode() if title else ansiFail()}")
-        if title:
-            title = title.decode()
+            syslog.info(f"SIMCONNECT: received new aircraft title: {title or ansiFail()}")
+        if self._aircraft_title != title:
             self._aircraft_title = title
+            self.aircraft_title_changed.emit()
+        if title:
             if self._callback_on_title:
                 # run specific callback
                 self._callback_on_title(title)
@@ -1088,7 +1118,6 @@ class SimConnectManager(QtCore.QObject):
         # atc_id = self.request_aircraft_atc_id()
         # atc_model = self.request_aircraft_atc_model()
         # atc_type =  self.request_aircraft_atc_type()
-        self._aircraft_title = title
         self._aircraft_folder = folder
         self._aircraft_name = name
         # self._aircraft_atc_id = atc_id
@@ -1135,7 +1164,7 @@ class SimConnectManager(QtCore.QObject):
         """true if simconnect is enabled in GremlinEx"""
         return gremlin.config.Configuration().simconnect_enabled
 
-    def activate(self, force_retry=False):
+    def activate(self, force_retry=False, *, stop_profile_on_failure=True):
         """connect to simconnect if not connected"""
         if not self.simconnect_enabled:
             # not enabled
@@ -1183,7 +1212,7 @@ class SimConnectManager(QtCore.QObject):
                 if not self._sm.ok:
                     syslog.error(f"SIMCONNECT: connect {ansiFail()}")
                     el = gremlin.event_handler.EventListener()
-                    if gremlin.shared_state.is_running:
+                    if stop_profile_on_failure and gremlin.shared_state.is_running:
                         if not self._connect_warning_issued:
                             msg = "Simconnect: failed to connect to simulator - terminating profile"
                             syslog.error(msg)
@@ -1231,14 +1260,11 @@ class SimConnectManager(QtCore.QObject):
 
     def sim_disconnect(self):
         """disconnect request"""
-        if self.bridge.connect:
-            self.bridge.stop()
-
+        self.bridge.stop()
         if self._sm.ok:
             for request in self._registered_requests.values():
                 self._sm.clear(request)
-            self._sm.unload()
-        self._sm.disconnect()
+        return self._sm.unload()
 
     @property
     def valid(self):
@@ -1316,7 +1342,7 @@ class SimConnectManager(QtCore.QObject):
         """gets the aircraft aircraft title"""
 
         # definitions = [("TITLE", "String", SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_STRING128)]
-        request = self.registerRequest("title", "string", False, callback=callback)
+        request = self.registerRequest("title", "string", False, callback=callback, key=("aircraft_title", "string"))
         return request
 
     def _get_aicraft_atc_id_request(self, callback=None):
@@ -1901,9 +1927,9 @@ class SimConnectBlock:
         return self._command_type
 
     @command_type.setter
-    def command_type(self, value: SimConnectCommandType):
+    def command_type(self, value: SimConnectCommandType | str | int):
         if isinstance(value, str):
-            value = SimConnectCommandType.to_string(value)
+            value = SimConnectCommandType.to_enum(value)
         elif isinstance(value, int):
             value = SimConnectCommandType(value)
         self._command_type = value
@@ -2227,12 +2253,11 @@ class SimConnectBlock:
                         # no param to set
                         if verbose:
                             syslog.info("\ttrigger event (single) readonly")
-                        trigger()
+                        return trigger()
                     else:
                         if verbose:
                             syslog.info("\ttrigger event value")
-                        trigger(value)
-                    return True
+                        return trigger(value)
                 else:
                     syslog.error(f"SIMCONNECT: event: '{self._command}' not found")
             elif self._command_type == SimConnectCommandType.SimVar:
@@ -2248,12 +2273,11 @@ class SimConnectBlock:
                             # no param to set
                             if verbose:
                                 syslog.info(f"\ttrigger event (single): {self._command}")
-                            trigger()
+                            return trigger()
                         else:
                             if verbose:
                                 syslog.info(f"\ttrigger event value: {self._command} {value}")
-                            trigger(value)
-                        return True
+                            return trigger(value)
 
                 if not request:
                     # register it

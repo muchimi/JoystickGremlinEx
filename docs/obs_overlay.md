@@ -136,6 +136,29 @@ A **Bar graph** uses the same Datasets list. **Orientation** is vertical (bars g
 
 A **Counter** has no joystick binding on the widget itself. **Datasets** list the values to show (time, in-game FPS, CPU usage/clock/temperature, GPU usage/temperature, memory, or a **Manual counter**). Each row has its own color and optional caption. **Orientation** stacks rows or places them side by side. FPS is the foreground game’s frame rate when **MSI Afterburner / RTSS** is running; otherwise it shows n/a. CPU/GPU temperature and GPU usage come from Libre Hardware Monitor, NVIDIA NVML, or Windows GPU Engine counters when those are available.
 
+For live game data, choose **Game telemetry (OSC)** in a Counter dataset. Choose a **Module** and select one of its registered **Commands**. **Argument** selects which value to display, starting at 1. **All** displays every argument. A disconnected or stale feed shows **n/a**.
+
+The game adapters define the available commands and their arguments. You can map those arguments to profile actions with **Add Telemetry** in the [OSC device](devices/osc_device_user_guide.md#map-game-telemetry).
+
+MSFS telemetry uses the existing SimConnect session. Enable SimConnect in GremlinEx and connect to the running simulator from **Map to SimConnect** or **SimConnect Options**.
+
+| OSC address | Reading |
+|---|---|
+| `/msfs/airspeed/indicated-kt` | Indicated airspeed in knots |
+| `/msfs/altitude/indicated-ft` | Indicated altitude in feet |
+| `/msfs/altitude/msl-ft` | Altitude above mean sea level in feet |
+| `/msfs/altitude/agl-ft` | Altitude above the surface in feet |
+| `/msfs/wind/direction-deg-true` | Wind direction in degrees true |
+| `/msfs/wind/speed-kt` | Wind speed in knots |
+| `/msfs/temperature/oat-c` | Outside air temperature in °C |
+| `/msfs/pressure/ambient-inhg` | Ambient pressure in inches of mercury |
+| `/msfs/pressure/altimeter-inhg` | Altimeter setting in inches of mercury |
+| `/msfs/engine/running` | One On/Off argument per installed engine, in engine order |
+
+Star Citizen uses its existing telemetry connection. Example addresses include `/star-citizen/vehicle/name`, `/star-citizen/engines`, `/star-citizen/gear`, `/star-citizen/master-mode`, and `/star-citizen/shield-status`.
+
+Widgets and modules can use `TelemetryHub().channel("msfs").message_received.connect(callback)` with a callback that accepts `(address, args)`. Use `TelemetryHub().latest(address)` for the current argument tuple, and `address_cleared` for explicit removals. Game adapters publish through `TelemetrySource.send_message(address, *args)` or `publish_frame()`. The harness routes these OSC-style messages within GremlinEx.
+
 A **Manual counter** (for deaths, kills, and similar tallies) lives in Datasets. Bind **Increment** and optional **Decrement** / **Reset** the same way as other overlay buttons (keyboard/mouse, physical, vJoy, state, or mode). A press adds or subtracts **Step**; the value does not go below zero.
 
 A **Stopwatch** binds **Start / stop** like a button (physical, vJoy, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. **Reset** is an optional second binding. **Display** is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.

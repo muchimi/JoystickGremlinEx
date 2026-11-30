@@ -269,13 +269,13 @@ class PulseWorker:
             )
             self._thread.start()
 
-    def stop(self):
+    def stop(self, *, wait=True):
         """Wake the worker immediately; it releases an active pulse once."""
         with self._state_lock:
             thread = self._thread
             self._keep_running = False
             self._abort_event.set()
-        if thread and thread is not threading.current_thread():
+        if wait and thread and thread is not threading.current_thread():
             gremlin.util.safeJoin(thread)
         with self._state_lock:
             if self._thread is thread and thread and not thread.is_alive():

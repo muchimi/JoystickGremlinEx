@@ -93,6 +93,7 @@ import gremlin.remote
 import gremlin.repeater
 import gremlin.reporting
 import gremlin.shared_state
+from gremlin.telemetry import TelemetryHub
 import gremlin.sound
 import gremlin.startup
 import gremlin.tabstate
@@ -1841,6 +1842,7 @@ class GremlinUi(QRememberMainWindow):
 
             if activate:
                 # Generate the code for the profile and run it
+                TelemetryHub.apply_profile(self.profile)
                 el.profile_activating.emit()  # starting profile
 
                 if verbose:
@@ -2160,6 +2162,7 @@ class GremlinUi(QRememberMainWindow):
         # Match file-load: modules (overlay, Stream Deck, AFCS, …) listen for
         # profile_loaded. Without this, File → New only emits unload and the
         # Overlay tab can keep showing the previous profile's layout.
+        TelemetryHub.apply_profile(new_profile)
         el.profile_loaded.emit()
 
     def save_profile(self):
@@ -6180,6 +6183,7 @@ class GremlinUi(QRememberMainWindow):
 
             # indicate profile was loaded
             new_profile.setLoaded(True)
+            TelemetryHub.apply_profile(new_profile)
 
             # update the hash value
             self._profile_hash = new_profile.getMappingHash()

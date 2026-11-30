@@ -1499,6 +1499,7 @@ def get_xml_input_data(node, extra_data=None):
     from gremlin.input_types import InputType
 
     device_guid = None
+    device_type = None
     input_id = None
     mode = None
     input_type = None
@@ -1509,6 +1510,7 @@ def get_xml_input_data(node, extra_data=None):
 
     if device_node is not None:
         device_guid = parse_guid(device_node.get("device-guid"))
+        device_type = device_node.get("type")
 
     # grab the mode
     mode_node = node
@@ -1520,30 +1522,32 @@ def get_xml_input_data(node, extra_data=None):
 
     # grab the input type and input id this applies to
     input_node = node
-    tags = ["axis", "button", "hat", "osc", "midi"]
+    tags = ["axis", "button", "hat", "osc", "midi", ]
 
-    while input_node is not None and input_node.tag not in tags:
-        input_node = input_node.getparent()
+    n = input_node
+    while n is not None and n.tag  not in tags:
+        n = n.getparent()
 
-    if input_node is not None:
-        match input_node.tag:
+    if n is not None:
+        match n.tag:
             case "axis":
                 input_type = InputType.JoystickAxis
-                input_id = safe_read(input_node, "id", int, 0)
+                input_id = safe_read(n, "id", int, 0)
             case "button":
                 input_type = InputType.JoystickButton
-                input_id = safe_read(input_node, "id", int, 0)
+                input_id = safe_read(n, "id", int, 0)
             case "hat":
                 input_type = InputType.JoystickHat
-                input_id = safe_read(input_node, "id", int, 0)
+                input_id = safe_read(n, "id", int, 0)
             case "osc":
-                child = get_xml_child(input_node, "input")
+                child = get_xml_child(n, "input")
                 input_type = InputType.OpenSoundControl
                 input_id = str(parse_guid(child.get("guid")))
             case "midi":
-                child = get_xml_child(input_node, "input")
+                child = get_xml_child(n, "input")
                 input_type = InputType.Midi
                 input_id = str(parse_guid(child.get("guid")))
+
 
     return (device_guid, input_type, input_id, mode)
 

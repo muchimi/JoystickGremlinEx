@@ -32,6 +32,7 @@ import gremlin.event_handler
 import gremlin.shared_state
 import gremlin.util
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryHub
 
 from .bindings import binding_is_configured, read_toggle_active, toggle_follows_level
 from .designer import OverlayDesignerWidget
@@ -75,6 +76,7 @@ class OverlayManager:
         self._stream_page_id: str | None = None
         self._bind_profile_hooks()
         self.scene.load_for_profile()
+        self._sync_telemetry_settings()
         self._apply_all_onscreen()
         self._refresh_page_chrome()
         self.scene.changed.connect(self._on_scene_changed)
@@ -130,6 +132,7 @@ class OverlayManager:
 
     def _load_current_profile_scene(self):
         self.scene.load_for_profile()
+        self._sync_telemetry_settings()
         self._apply_all_onscreen()
         self._refresh_page_chrome()
 
@@ -503,6 +506,7 @@ class OverlayManager:
         gremlin.util.InvokeUiMethod(self._on_scene_changed_ui)
 
     def _on_scene_changed_ui(self):
+        self._sync_telemetry_settings()
         live_ids = {page["id"] for page in self.scene.pages}
         for page_id in list(self._overlays):
             if page_id not in live_ids:
@@ -529,6 +533,13 @@ class OverlayManager:
             self._recreate_pending.add(page_id)
             QtCore.QTimer.singleShot(0, lambda pid=page_id: gremlin.util.InvokeUiMethod(self._recreate_page_ui, pid))
         self._sync_stream_to_active_page()
+
+    def _sync_telemetry_settings(self):
+        profile = gremlin.shared_state.current_profile
+        if profile is not None and profile.settings.disabled_telemetry and self.scene.belongs_to_profile(profile):
+            addresses = self.scene.mapped_telemetry_addresses()
+            if not profile.settings.disabled_telemetry.isdisjoint(addresses):
+                TelemetryHub.apply_profile(profile, overlay_addresses=addresses)
 
     def _recreate_page_ui(self, page_id: str):
         self._recreate_pending.discard(page_id)
@@ -873,3 +884,13 @@ def persist_for_profile(profile, dest_xml: str | None = None) -> bool:
 
 def current_scene() -> OverlayScene:
     return OverlayManager().scene
+
+
+def mapped_telemetry_addresses(profile) -> set[str]:
+    """Return telemetry dependencies from the current profile's live overlay."""
+    manager = OverlayManager()
+    if profile is gremlin.shared_state.current_profile:
+        manager._ensure_current_profile_scene()
+    if manager.scene.belongs_to_profile(profile):
+        return manager.scene.mapped_telemetry_addresses()
+    return set()

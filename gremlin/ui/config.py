@@ -34,13 +34,12 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional  # noqa: UP035
 
 from PySide6 import QtCore, QtQml
 
 import gremlin.config
 from gremlin.types import PropertyType
-
 
 QML_IMPORT_NAME = "Gremlin.Config"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -55,12 +54,12 @@ class ConfigSectionModel(QtCore.QAbstractListModel):
         QtCore.Qt.UserRole + 2: QtCore.QByteArray("groupModel".encode()),
     }
 
-    def __init__(self, parent: Optional[QtCore.QObject] = None) -> None:
+    def __init__(self, parent: QtCore.QObject | None = None) -> None:
         super().__init__(parent)
 
         self._config = gremlin.config.Configuration()
 
-    def rowCount(self, parent: Optional[QtCore.QModelIndex]) -> int:
+    def rowCount(self, parent: QtCore.QModelIndex | None) -> int:
         return len(self._config.sections())
 
     def data(self, index: QtCore.QModelIndex, role: int) -> Any:
@@ -77,7 +76,7 @@ class ConfigSectionModel(QtCore.QAbstractListModel):
         elif role_name == "groupModel":
             return ConfigGroupModel(sections[index.row()])
 
-    def roleNames(self) -> Dict[int, QtCore.QByteArray]:
+    def roleNames(self) -> dict[int, QtCore.QByteArray]:
         return ConfigSectionModel.roles
 
 
@@ -98,7 +97,7 @@ class ConfigGroupModel(QtCore.QAbstractListModel):
         self._config = gremlin.config.Configuration()
         self._section_name = section
 
-    def rowCount(self, parent: Optional[QtCore.QModelIndex]) -> int:
+    def rowCount(self, parent: QtCore.QModelIndex | None) -> int:
         return len(self._config.groups(self._section_name))
 
     def data(self, index: QtCore.QModelIndex, role: int) -> Any:
@@ -112,7 +111,7 @@ class ConfigGroupModel(QtCore.QAbstractListModel):
         else:
             return None
 
-    def roleNames(self) -> Dict[int, QtCore.QByteArray]:
+    def roleNames(self) -> dict[int, QtCore.QByteArray]:
         return ConfigGroupModel.roles
 
 

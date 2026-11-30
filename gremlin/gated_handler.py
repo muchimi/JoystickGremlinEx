@@ -3662,8 +3662,7 @@ class GateData:
                     input_context = dict(extra_data or {})
                     input_context["override_input_type"] = new_input_type
 
-                    item_node.tag = item_node.get("type")
-                    new_input_item.from_xml(item_node, data, extra_data=input_context)
+                    new_input_item.from_xml(item_node, data, extra_data=input_context, input_type_name=item_node.get("type"))
                     if regenerate_ids:
                         new_input_item.generateGuids()
 
@@ -3778,7 +3777,6 @@ class GateData:
             range_info.item_data_map = {}
             for item_node in item_nodes:
                 if item_node is not None:
-                    item_node.tag = item_node.get("type")
                     if "condition" not in item_node.attrib:
                         condition = range_condition
                     else:
@@ -3792,7 +3790,7 @@ class GateData:
                     new_input_item.setOverrideInputType(input_type)
                     input_context = dict(extra_data or {})
                     input_context["override_input_type"] = input_type
-                    new_input_item.from_xml(item_node, data, input_context)
+                    new_input_item.from_xml(item_node, data, extra_data=input_context, input_type_name=item_node.get("type"))
                     range_info.item_data_map[condition] = new_input_item
 
             # remember the created range

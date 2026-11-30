@@ -714,7 +714,8 @@ class VirtualAsInputWidget(QtWidgets.QGroupBox):
 
     @staticmethod
     def _needs_device_mapping():
-        return gremlin.config.Configuration().virtual_output_failover and not any(
+        config = gremlin.config.Configuration()
+        return config.virtual_output_failover and config.vjoy_failover and not any(
             not device.disabled and not device.data.get("failover", False)
             for device in gremlin.joystick_handling.get_native_vjoy_devices()
         )

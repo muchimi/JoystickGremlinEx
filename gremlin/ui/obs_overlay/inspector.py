@@ -4315,6 +4315,25 @@ class OverlayInspector(QtWidgets.QWidget):
         )
         label.editingFinished.connect(lambda wid=item["id"], ident=sid, w=label: self._set_stat_entry(wid, ident, label=w.text()))
         form.addRow("Caption", label)
+        if kind == "telemetry":
+            from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+
+            picker = TelemetryCommandPicker(str(entry.get("telemetry_address") or ""), box)
+
+            def select_command(address):
+                if address:
+                    self._set_stat_entry(item["id"], sid, telemetry_address=address)
+
+            picker.selection_changed.connect(select_command)
+            form.addRow(picker)
+            argument = QtWidgets.QSpinBox(box)
+            argument.setRange(0, 256)
+            argument.setSpecialValueText("All")
+            argument.setValue(entry.get("telemetry_argument") or 0)
+            argument.valueChanged.connect(
+                lambda value, wid=item["id"], ident=sid: self._set_stat_entry(wid, ident, telemetry_argument=value)
+            )
+            form.addRow("Argument", argument)
         if kind == "manual":
             from .sys_stats import ManualCounterTracker
 

@@ -27,6 +27,7 @@ from ctypes import wintypes
 from typing import Any
 
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryHub
 
 syslog = logging.getLogger("system")
 
@@ -42,6 +43,7 @@ STAT_CHOICES = (
     ("gpu", "GPU usage"),
     ("gpu_temp", "GPU temperature"),
     ("manual", "Manual counter"),
+    ("telemetry", "Game telemetry (OSC)"),
 )
 
 STAT_LABELS = {key: label for key, label in STAT_CHOICES}
@@ -87,6 +89,32 @@ def stat_caption(key: str) -> str:
     if kind == "manual":
         return "Count"
     return STAT_LABELS.get(kind, "Counter")
+
+
+def _format_telemetry(entry):
+    address = entry.get("telemetry_address") or ""
+    if not address or TelemetryHub().command(address) is None:
+        return "n/a"
+    try:
+        args = TelemetryHub().latest(address)
+    except ValueError:
+        return "n/a"
+    if args is None:
+        return "n/a"
+    index = entry.get("telemetry_argument") or 0
+    if index:
+        if index > len(args):
+            return "n/a"
+        args = args[index - 1:index]
+    readings = []
+    for value in args:
+        if isinstance(value, bool):
+            readings.append("On" if value else "Off")
+        elif isinstance(value, float):
+            readings.append(f"{value:.2f}".rstrip("0").rstrip("."))
+        else:
+            readings.append(str(value))
+    return " / ".join(readings) or "—"
 
 
 def _use_12h(style: dict[str, Any] | None) -> bool:
@@ -730,9 +758,13 @@ def sample_counter_widget(item: dict[str, Any] | None) -> tuple:
         kind = normalize_stat(entry.get("stat"))
         if kind == "manual":
             text = str(tracker.sample(item, entry))
+        elif kind == "telemetry":
+            text = _format_telemetry(entry)
         else:
             text = sampler.format(kind, style)
         color = str(entry.get("color") or style.get("font_color") or "#f4efe4")
-        caption = str(entry.get("label") or "").strip() or stat_caption(kind)
+        address = entry.get("telemetry_address") if kind == "telemetry" else None
+        definition = TelemetryHub().command(address) if address else None
+        caption = str(entry.get("label") or "").strip() or (definition.label if definition else address) or stat_caption(kind)
         rows.append((str(entry.get("id") or ""), text, color, caption))
     return tuple(rows)

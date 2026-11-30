@@ -319,6 +319,8 @@ This action maps to a Gamepad (VIGEM) output.
 
 ### Map to SimConnect
 
+See the [SimConnect User Guide](actions/map_to_simconnect_user_guide.md) for setup, command testing, aircraft modes, and telemetry.
+
 ![map to simconnect action](assets/action_map_to_simconnect.png)
 
 

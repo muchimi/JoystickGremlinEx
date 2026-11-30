@@ -178,10 +178,17 @@ class ProfileOptionsUi(QRememberDialog):
         self.main_layout.addWidget(self.numlock_on_widget)
         self.main_layout.addWidget(self.activate_restore_mode)
         self.main_layout.addWidget(self.container_start_mode_widget)
+        telemetry_button = Buttons.getEditWidget(label="Telemetry…", callback=self._show_telemetry_settings)
+        self.main_layout.addWidget(getHContainer([telemetry_button, "||"], widget_only=True))
         self.main_layout.addWidget(close_button_widget)
 
         self.populate_selector(mode)
         self._update_ui()
+
+    def _show_telemetry_settings(self):
+        from gremlin.ui.telemetry_settings import show_telemetry_settings
+
+        show_telemetry_settings(self)
 
     def populate_selector(self, mode=None):
 
@@ -2725,6 +2732,12 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 "When set, GremlinEx enables the Maestro bridge module for interacting with HID Maestro virtual controllers.",
                 "GEX_MAESTRO_ENABLED",
             ),
+            (
+                "simconnect",
+                "SimConnect (MSFS)",
+                "Enable the SimConnect connection to Microsoft Flight Simulator and the Map to SimConnect action after restarting GremlinEx.",
+                "GEX_SIMCONNECT_ENABLED",
+            )
         ]
 
         self._module_visible_map = {
@@ -2738,6 +2751,7 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
             "star_citizen": self.config.isDeviceVisible(gremlin.shared_state.star_citizen_tab_guid),
             "loopback": self.config.isDeviceVisible(gremlin.shared_state.loopback_tab_guid),
             "maestro": self.config.maestro_enabled,
+            "simconnect": self.config.simconnect_enabled,
         }
 
         widgets = []
@@ -2774,8 +2788,15 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 case "maestro":
                     value = self.config.maestro_enabled
                     enabled = False
+                case "simconnect":
+                    value = self.config.simconnect_enabled
+                    enabled = gremlin.config.SIMCONNECT_ENABLED
+                    if not enabled:
+                        description = f"Disabled by {env_var}."
             checkbox = QDataCheckbox(name, value=value, data=data, tooltip=description, callbackEx=self._handle_module_enabled_changed)
             checkbox.setEnabled(enabled)
+            if data == "simconnect":
+                self._simconnect_module_checkbox = checkbox
             if env_var and env_var in os.environ and os.environ[env_var].lower() in ("1", "true", "yes"):
                 var_widget = QtWidgets.QLabel(f"({env_var} set)")
                 widget = getHContainer([checkbox, var_widget, "||"], widget_only=True)
@@ -2864,6 +2885,8 @@ Enabled modules may not show until the device filter is updated.
                 # update visibility of tool
                 self.config.maestro_enabled = checked
                 gremlin.shared_state.ui.setMaestroEnabled(checked)
+            case "simconnect":
+                self._handle_simconnect_enabled_changed(checked)
             case "osc":
                 self.config.osc_enabled = checked
                 if checked and not self._module_visible_map[data]:
@@ -2945,11 +2968,14 @@ Enabled modules may not show until the device filter is updated.
 
         page_layout.addWidget(QtWidgets.QLabel("MSFS SimConnect options:"))
 
-        enabled = gremlin.config.Configuration().simconnect_enabled
-        widget = QtWidgets.QCheckBox("Enable SimConnect")
-        widget.setChecked(enabled)
-        widget.clicked.connect(self._handle_simconnect_enabled_changed)
-        page_layout.addWidget(widget)
+        checkbox = QtWidgets.QCheckBox("Enable SimConnect")
+        checkbox.setChecked(self.config.simconnect_enabled)
+        checkbox.setEnabled(gremlin.config.SIMCONNECT_ENABLED)
+        if not checkbox.isEnabled():
+            checkbox.setToolTip("Disabled by GEX_SIMCONNECT_ENABLED.")
+        checkbox.clicked.connect(self._handle_simconnect_enabled_changed)
+        self._simconnect_options_checkbox = checkbox
+        page_layout.addWidget(checkbox)
 
         widget = QtWidgets.QCheckBox("Show options button on toolbar")
         widget.setToolTip("Displays the Simconnect options icon on the toolbar for quick access")
@@ -2992,7 +3018,10 @@ Enabled modules may not show until the device filter is updated.
 
     @QtCore.Slot(bool)
     def _handle_simconnect_enabled_changed(self, checked: bool):
-        gremlin.config.Configuration().simconnect_enabled = checked
+        self.config.simconnect_enabled = checked
+        with QtCore.QSignalBlocker(self._simconnect_module_checkbox):
+            self._simconnect_module_checkbox.setChecked(checked)
+        self._simconnect_options_checkbox.setChecked(checked)
 
     @QtCore.Slot(bool)
     def _auto_mode_select_cb(self, checked: bool):

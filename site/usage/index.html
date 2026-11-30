@@ -3437,6 +3437,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -6156,10 +6212,10 @@
 <p>Each device (non special) has a number of available inputs.  An input for a joystick can be a hat, button or axis.  Some devices, like keyboard/mouse and OSC, do not have defined inputs because inputs are customizable for each profile for these devices.  If you want to trigger an action on a keys or a mouse button, an input mut be defined for the specific key(s) or mouse buttons in the keyboard device.  Similarly, if you want to trigger on receiving an OSC network message, an OSC input must defined in the OSC device.</p>
 <p>If you would like to define a new state in the profile, that state needs to be defined as an input in the state device.</p>
 <p>To use vJoy or Maestro joysticks as inputs, select them under <strong>Profile Settings &gt; Virtual as Input &gt; Configure...</strong>. Each enabled device appears in its own input tab. Maestro inputs must be local joysticks available through DirectInput. These selections are saved in the profile.</p>
-<p>To use Tobii Eye Tracker 5 head tracking, calibrate the tracker in Tobii Experience and run Tobii Game Hub with a game profile that sends head tracking over UDP. In GEX, enable <strong>Tobii Head Tracking</strong> under <strong>Options → Modules</strong>, match <strong>Tobii UDP port</strong> to the Game Hub port (default <strong>4242</strong>), and restart GEX. The receiver listens on this computer at <code>127.0.0.1</code>. The <strong>Tobii Head Tracking</strong> tab appears on receipt of the first valid packet. <a href="https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub">Tobii Game Hub setup</a></p>
+<p>To use Tobii Eye Tracker 5 head tracking, calibrate the tracker in Tobii Experience and run Tobii Game Hub with an active game profile that sends head tracking over UDP. In GEX, enable <strong>Tobii Head Tracking</strong> under <strong>Options → Modules</strong>, match <strong>Tobii UDP port</strong> to the Game Hub port (default <strong>4242</strong>), and restart GEX. The <strong>Tobii Head Tracking</strong> tab opens with six mappable axes and shows whether GEX is waiting for packets on <code>127.0.0.1</code> or receiving tracking. GEX receives the UDP stream directly. <a href="https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub">Tobii Game Hub setup</a></p>
 <p>Map <strong>X</strong>, <strong>Y</strong>, <strong>Z</strong>, <strong>Yaw</strong>, <strong>Pitch</strong>, and <strong>Roll</strong> using the same controls as other joystick axes. GEX scales translation over ±50 cm and rotation over ±180° before applying the configured input filters and curves. If the stream stops, the axes return to center after 750 ms. The Game Hub stream carries head pose. Eye-gaze coordinates are a separate stream.</p>
 <p>To monitor all six axes, choose the current-axis view or the axis timeline under <strong>Tobii Head Tracking</strong> in <strong>Tools → Input Viewer</strong>. Tobii appears in the list when Game Hub begins sending tracking data, including when the viewer is already open.</p>
-<p>For eye gaze, calibrate the tracker for your primary Windows display. Run GEX Bridge <strong>0.1.4</strong> or later in your signed-in desktop session with <code>--Osc:TobiiGazeEnabled true</code>. GEX Bridge reads Tobii.Interaction from the local Tobii installation. In GEX, configure the local bridge address and receive port, enable <strong>Tobii Eye Gaze</strong> under <strong>Options → Modules</strong>, then restart GEX. The <strong>Tobii Eye Gaze</strong> tab and its Input Viewer panels appear after the first valid gaze point. <strong>Gaze X</strong> increases to the right and <strong>Gaze Y</strong> increases upward. The axes return to center when the bridge stops reporting valid gaze.</p>
+<p>For eye gaze, calibrate the tracker for your primary Windows display. Run GEX Bridge <strong>0.1.4</strong> or later in your signed-in desktop session with <code>--Osc:TobiiGazeEnabled true</code>. GEX Bridge reads Tobii.Interaction from the local Tobii installation. In GEX, configure the local bridge address and receive port, enable <strong>Tobii Eye Gaze</strong> under <strong>Options → Modules</strong>, then restart GEX. The <strong>Tobii Eye Gaze</strong> tab shows the bridge status. Its Input Viewer panels become available after the first valid gaze point. <strong>Gaze X</strong> increases to the right and <strong>Gaze Y</strong> increases upward. The axes return to center when the bridge stops reporting valid gaze.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/warning.png" data-desc-position="bottom"><img alt="warning" src="../assets/warning.png"></a> It is generally not recommended to use the same VJOY device both as input and output concurrently in the same profile.  Outside of a performance degradation versus using, for example, states (for virtual input needs) due to the overhead involved, it becomes exceedingly easy to create loops and race conditions when using the same VJOY device both as input and output from the same process.  This is known in extreme cases to cause VJOY API issues due to the internal locking of the VJOY software, for example, making the device unavailable.  The virtual input feature for vJoy is meant to be used when the writing is done via another software that sends to VJOY is needed, to trigger something from GremlinEx as a result.  Generally speaking, only one process should write to VJOY, and another process read from VJOY.  These limitations are external to GremlinEx.  This said, with careful planning and understanding of the above limitations, it is possible to use the same VJOY device for input and output in the same profile.  This is an advanced feature and in general the preference is to use an alternative setup where possible using one of the other GrmelinEx features, such as states.</p>
 <h3 id="input-filter">Input Filter<a class="headerlink" href="#input-filter" title="Permanent link">¶</a></h3>
 <p>Use input visibility filters to show the joystick axes, buttons, and hats relevant to the profile. Hiding unused inputs reduces UI clutter and the resources needed to display large devices, especially vJoy devices used as input.</p>
@@ -8048,6 +8104,7 @@ We would define a third state, called a_or_b, defined as:</p>
 <p>The actions defined in this dialog are only executed for this action and will not be visible to other actions defined in the profile.</p>
 <p>Each merge axis action contains its own sets of sub-containers/sub-actions.</p>
 <h2 id="simconnect-msfs">Simconnect (MSFS)<a class="headerlink" href="#simconnect-msfs" title="Permanent link">¶</a></h2>
+<p>For module settings and aircraft mode assignments, see the <a href="../actions/simconnect_configuration_user_guide/">SimConnect Configuration User Guide</a>. For button and axis examples, see the <a href="../actions/map_to_simconnect_user_guide/">SimConnect User Guide</a>.</p>
 <p>GremlinEx uses Simconnect to interface with Microsoft Flight Simulator(R) 2020 and 2024.  Simconnect is the API provided by Microsoft/Asobo to interact with the simulator. GremlinEx implements a two-way interface to Simconnect, and provides one action that can be used to map a hardware input to a simulator control or axis via Simconnect.  The two-way functionality is accessible via user plugins if needed, and internally used to detect the active aircraft to handle profile mode changes based on the aicraft type.</p>
 <h3 id="concept">Concept<a class="headerlink" href="#concept" title="Permanent link">¶</a></h3>
 <p>The GremlinEx concept for working with MSFS is to setup a (single) profile for MSFS that contains as the default mode all generic mappings for controls that are commmon to every aircraft aircraft (example, a gear handle, pause/unpause, lights).  The profile can then have a submode for each mapping specific to an aicraft (example, throttles or condition levers).  This allows a single profile to be used for all aircraft and have different configurations for each, such as curves, gates, and simvars specific to the aircraft being flown.</p>

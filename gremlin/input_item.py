@@ -1585,7 +1585,9 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         else:
             self._input_name = f"{InputType.to_string(self._input_type).capitalize()} {input_id}"
 
-    def from_xml(self, node: etree._Element, data, extra_data: dict | None = None, skip_root=False, *, defer_containers=False):
+    def from_xml(
+        self, node: etree._Element, data, extra_data: dict | None = None, skip_root=False, *, defer_containers=False, input_type_name: str | None = None
+    ):
         """Parses an InputItem node.
 
         :param node: xml element node to parse
@@ -1593,6 +1595,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         :param extra_data: map object (context sensitive)
         :param skip_root: true if the child node should be processed only for containers (subclass dependent)
         :param defer_containers: load input metadata now and read the containers later
+        :param input_type_name: input type stored separately from the element name
         """
 
         # assert data is not None, "InputItem must be provided"
@@ -1604,10 +1607,11 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         if extra_data and "input_type" in extra_data:
             self.setInputType(extra_data["input_type"])
         else:
+            input_type_name = node.tag if input_type_name is None else input_type_name
             try:
-                self.setInputType(InputType.to_enum(node.tag))
+                self.setInputType(InputType.to_enum(input_type_name))
             except Exception:  # noqa: BLE001
-                syslog.error(f"XML: unknown input type: [{node.tag}]")
+                syslog.error(f"XML: unknown input type: [{input_type_name}]")
 
         # ensure this is an input item
         valid = False
