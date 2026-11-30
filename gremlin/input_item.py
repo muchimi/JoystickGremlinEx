@@ -13482,17 +13482,17 @@ class FilterControlWidget(QWidget):
     categoryChanged = QtCore.Signal(object)  # None means all categories
     attributesChanged = QtCore.Signal(list)
 
-    def __init__(self, input_items=None, parent=None):
+    def __init__(self, input_items=None, parent=None, *, show_presets=True):
         super().__init__(parent)
         self.input_items = []
         self.profile_path = None
         self.active_chips = {}
         self.attribute_actions = {}
-        self._build_ui()
+        self._build_ui(show_presets)
         if input_items is not None:
             self.setInputItems(input_items)
 
-    def _build_ui(self):
+    def _build_ui(self, show_presets):
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         controls = QHBoxLayout()
@@ -13543,6 +13543,7 @@ class FilterControlWidget(QWidget):
 
         presets_row = getHContainer(widgets, widget_only=True)
         main_layout.addWidget(presets_row)
+        presets_row.setVisible(show_presets)
 
         self.search_input.textChanged.connect(self._on_search)
         self.category_combo.currentIndexChanged.connect(self._on_category)

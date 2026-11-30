@@ -12,3 +12,8 @@
   data-files:
     patterns:
       - 'devices.toml'
+
+- module-name: 'action_plugins.map_to_simconnect'
+  data-files:
+    patterns:
+      - 'simconnect_catalog.jsonl.gz'

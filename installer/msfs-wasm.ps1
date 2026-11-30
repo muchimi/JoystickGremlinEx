@@ -66,7 +66,14 @@ function Install-Package($Community, $PackageZip, $Candidate, $CandidateVersion)
         throw "Cannot replace a linked or non-directory package at $destination."
     }
     $decision = Test-WasmUpdate (Join-Path $destination 'modules\GremlinExModule.wasm') $Candidate $CandidateVersion
-    if ($decision -ne 0) { return }
+    if ($decision -eq 4) {
+        Write-Output "Skipped $destination because the installed WASM timestamp is the same or newer."
+        return
+    }
+    if ($decision -eq 5) {
+        Write-Output "Skipped $destination because the installed WASM version is newer."
+        return
+    }
 
     $stage = Join-Path $Community ('.gremlinex-install-' + [guid]::NewGuid().ToString('N'))
     $backup = Join-Path $stage 'previous-package'
@@ -111,6 +118,7 @@ function Install-Package($Community, $PackageZip, $Candidate, $CandidateVersion)
         try {
             [IO.Directory]::Move($source, $destination)
             $preserveBackup = $false
+            Write-Output "Installed GremlinEx WASM $CandidateVersion in $destination"
         } catch {
             if ($existing) {
                 [IO.Directory]::Move($backup, $destination)

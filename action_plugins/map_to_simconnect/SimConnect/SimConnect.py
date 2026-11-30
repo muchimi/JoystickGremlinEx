@@ -75,6 +75,7 @@ class Request(object):
         """
         self.is_client_data = is_client_data
         self.DATA_DEFINITION_ID = None
+        self.DATA_REQUEST_ID = None
         self.CLIENT_DATA_ID = None
         self.definitions = []
         self.description = dec
@@ -156,15 +157,8 @@ class Request(object):
         return True
 
     def redefine(self):
-        if self.DATA_DEFINITION_ID is not None:
-            self._sm._dll.ClearDataDefinition(
-                self._sm._hSimConnect,
-                self.DATA_DEFINITION_ID.value,
-            )
-            self.defined = False
-            # self.sm.run()
+        self._sm.discard_data_request(self)
         if self._ensure_def():
-            # self.sm.run()
             self._sm.get_data(self)
 
     def Register(self):
@@ -175,9 +169,12 @@ class Request(object):
         if not self._sm.ok:
             # auto connect
             self._sm.connect()
-        if not self._sm.ok:
-            return False
+        with self._sm._sdk_lock:
+            if not self._sm.ok:
+                return False
+            return self._register_definition()
 
+    def _register_definition(self):
         if self.defined is True:
             return True
 
@@ -194,11 +191,14 @@ class Request(object):
             self.CLIENT_DATA_ID = self._sm.new_client_data_id()
 
         if self.DATA_DEFINITION_ID is None:
-            self.DATA_DEFINITION_ID = self._sm.new_def_id()
+            self.DATA_DEFINITION_ID = (
+                self._sm.new_client_data_definition_id() if self.is_client_data else self._sm.new_def_id()
+            )
             self.DATA_REQUEST_ID = self._sm.new_request_id()
             self.buffer = None
             self._sm.Requests[self.DATA_REQUEST_ID.value] = self
 
+        registered_count = 0
         if self.is_client_data:
             # string definition
             err = self._sm._dll.AddToClientDataDefinition(
@@ -226,19 +226,19 @@ class Request(object):
                     SIMCONNECT_UNUSED,  # noqa: F405
                 )
                 if not self._sm.IsHR(err, 0):
-                    if len(self.definitions) > 1:
-                        self._sm._dll.ClearDataDefinition(self._sm._hSimConnect, self.DATA_DEFINITION_ID.value)
                     break
+                registered_count += 1
         if self._sm.IsHR(err, 0):
             self.defined = True
             temp = DWORD(0)  # noqa: F405
             self._sm._dll.GetLastSentPacketID(self._sm._hSimConnect, temp)
             self.LastID = temp.value
             if verbose:
-                syslog.info(f"SIMCONNECT: created request defintion OK: {command}  definition ID: {self.DATA_DEFINITION_ID.value}")
+                syslog.info(f"SIMCONNECT: created request definition OK: {command}  definition ID: {self.DATA_DEFINITION_ID.value}")
             return True
         else:
-            syslog.error(f"SIMCONNECT:request defintion error: {command} ")
+            self._sm.discard_data_request(self, clear_definition=bool(registered_count))
+            syslog.error(f"SIMCONNECT:request definition error: {command}")
             return False
 
 
@@ -326,6 +326,7 @@ class SimConnectEventHandler:
     simconnect_sim_stop = Signal()  # sim stopped
     simconnect_sim_paused = Signal(bool)  # sim pause (state)
     simconnect_sim_running = Signal(bool)  # sim running (state)
+    simconnect_flight_saved = Signal(str)
     simconnect_aircraft_loaded = Signal(str, str)  # sim aircraft loaded (folder, name)
     simconnect_event = Signal(SimConnectEvent)  # fires when we get a Simconnect data value notice
     simconnect_state_changed = Signal(int, float, str)  # state change data (int, float, str)
@@ -351,6 +352,7 @@ class SimConnect:
 
         self.Requests = {}
         self.Facilities = []
+        self._livery_request_id = None
         self.AicraftLiveries = {}  # data returned for user flyable aicraft livery pairs  [sim_name] = list[str] (liveries)
         self.verbose = gremlin.config.Configuration().verbose_mode_simconnect
         self.verbose_details = False
@@ -368,7 +370,6 @@ class SimConnect:
         self.paused = False
         self.DEFINITION_POS = None
         self.DEFINITION_WAYPOINT = None
-        self._my_dispatch_proc_rd = None
         self._aircraft_loaded_event = threading.Event()  # locks the aircraft process thread in case we get multiple concurrent calls
         self._last_loaded_aircraft = None
         self._last_loaded_aircraft_cfg = None
@@ -380,6 +381,7 @@ class SimConnect:
         self._dll = None  # simconnect class
         self._dll_path = None  # path to the dll located in the distribution
         self._thread_lock = threading.Lock()
+        self._sdk_lock = threading.RLock()
         self._runThread = None
         self._library_path = None
         self._critical = False
@@ -409,7 +411,6 @@ class SimConnect:
             self._dll = None
             self._ok = False
             self._is_connected = False
-            self._my_dispatch_proc_rd = None
             if self._win_dll:
                 syslog.info("SIMCONNECT: unload")
                 free_library = ctypes.windll.kernel32.FreeLibrary
@@ -647,29 +648,23 @@ class SimConnect:
         # # syslog = logging.getLogger("system")
         # syslog.warning(f"SIMCONNECT:Event ID: {dwRequestID} is not handled")
 
-    def handle_clientdata_event(self, pData):
+    def handle_clientdata_event(self, pData, cbData):
         """handles client data receipt"""
         # pObjData = cast(pData, POINTER(SIMCONNECT_RECV_CLIENT_DATA)).contents
         # if not self.handle_simobject_event(pObjData):
         # 	# handle non requests
-        for handle in self.client_data_handlers:
-            handle(pData)
+        for handle in tuple(self.client_data_handlers):
+            handle(pData, cbData)
 
     def handle_exception_event(self, exc):
-        _exception = SIMCONNECT_EXCEPTION(exc.dwException).name
-        _unsendid = exc.UNKNOWN_SENDID
-        # _sendid = exc.dwSendID
-        # _unindex = exc.UNKNOWN_INDEX
-        # _index = exc.dwIndex
-
-        # request exceptions
-        # syslog = logging.getLogger("system")
-        for _request in list(self.Requests.values()):
-            if _request.LastID == _unsendid:
-                syslog.warning(f"SIMCONNECT:error: {_exception} {_request.definitions[0]}")
+        exception = SIMCONNECT_EXCEPTION(exc.dwException).name
+        for request in list(self.Requests.values()):
+            if exc.dwSendID and request.LastID == exc.dwSendID:
+                syslog.warning("SIMCONNECT: %s for %s (packet %d, parameter %d)",
+                               exception, request.definitions[0], exc.dwSendID, exc.dwIndex)
                 return
 
-        syslog.warning(_exception)
+        syslog.warning("SIMCONNECT: %s (packet %d, parameter %d)", exception, exc.dwSendID, exc.dwIndex)
 
     def handle_state_event(self, pData: SIMCONNECT_RECV_SYSTEM_STATE):
         """handles simconnect state changes - this receives the aicraft data"""
@@ -723,10 +718,11 @@ class SimConnect:
             self.handle_simobject_event(pObjData)
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_OPEN.value:
-            if verbose:
-                syslog.info("SIMCONNECT:SIM OPEN")
-            self._ok = True
-            self._connection_ready.set()
+            if not self._ok and self._running:
+                self._subscribe_system_events()
+                self._is_connected = True
+                self._ok = True
+                self._connection_ready.set()
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_EXCEPTION:
             exc = cast(pData, POINTER(SIMCONNECT_RECV_EXCEPTION)).contents
@@ -760,27 +756,22 @@ class SimConnect:
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_ENUMERATE_SIMOBJECT_AND_LIVERY_LIST:
             pObjData = cast(pData, POINTER(SIMCONNECT_RECV_ENUMERATE_SIMOBJECT_AND_LIVERY_LIST)).contents
-            _dwRequestID = pObjData.dwRequestID
-            dwEntryNumber = pObjData.dwEntryNumber
-            dwOutof = pObjData.dwOutOf
-            count = pObjData.dwArraySize
-            if verbose:
-                syslog.info(f"dispatch: received {count} aicraft livery item(s)")
-            items = SIMCONNECT_RECV_ENUMERATE_SIMOBJECT_AND_LIVERY_LIST_FACTORY(count)
-            pObjData = cast(pData, POINTER(items)).contents
-            for item in pObjData.rgData:
+            with self._sdk_lock:
+                if pObjData.dwRequestID != self._livery_request_id:
+                    return
+                # A newer request replaces this dictionary, so its results stay separate.
+                liveries = self.AicraftLiveries
+            complete = pObjData.dwEntryNumber + 1 == pObjData.dwOutOf
+            items = SIMCONNECT_RECV_ENUMERATE_SIMOBJECT_AND_LIVERY_LIST_FACTORY(pObjData.dwArraySize)
+            for item in cast(pData, POINTER(items)).contents.rgData:
                 aircraft = item.AircraftTitle.decode()
                 livery = item.LiveryName.decode()
-                if aircraft not in self.AicraftLiveries:
-                    self.AicraftLiveries[aircraft] = []
-                self.AicraftLiveries[aircraft].append(livery)
+                liveries.setdefault(aircraft, []).append(livery)
                 if verbose:
                     syslog.info(f"\t{aircraft} / {livery}")
 
-            # fire an update event new data was received
-            if dwEntryNumber + 1 == dwOutof:
-                # all items received - fire the update
-                self.handler.simconnect_AircraftLiveriesReceived.emit(self.AicraftLiveries)
+            if complete and liveries is self.AicraftLiveries:
+                self.handler.simconnect_AircraftLiveriesReceived.emit(liveries)
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_QUIT:
             with self._thread_lock:
@@ -789,7 +780,10 @@ class SimConnect:
             # file name
 
             pObjData = cast(pData, POINTER(SIMCONNECT_RECV_EVENT_FILENAME)).contents
-            file = pObjData.zFileName.decode()
+            file = os.fsdecode(pObjData.zFileName)
+            if pObjData.uEventID == self._dll.EventID.EVENT_SIM_FLIGHT_SAVED.value:
+                self.handler.simconnect_flight_saved.emit(file)
+                return
             folder = os.path.dirname(file)
             if verbose:
                 syslog.info(f"dispatch: receive filename: {folder}")
@@ -807,7 +801,7 @@ class SimConnect:
             # syslog.info("dispatch: received client data")
             pObjData = cast(pData, POINTER(SIMCONNECT_RECV_CLIENT_DATA)).contents
             # syslog.info(f"received client data: request ID: {pObjData.dwRequestID} define ID: {pObjData.dwDefineID} ")
-            self.handle_clientdata_event(pData)
+            self.handle_clientdata_event(pData, cbData)
 
         else:
             if verbose:
@@ -852,9 +846,9 @@ class SimConnect:
             if self._unloading:
                 return False
             if self._is_connected:
-                return self._running
+                return self.ok
             if self._connecting:
-                return True
+                return False
             if self._runThread is not None and self._runThread.is_alive():
                 return False
             self._connecting = True
@@ -873,7 +867,7 @@ class SimConnect:
                 if not self._library_path:
                     # locate the simconnect dll file based on the distro
                     self._dll_path = self._find_dll()
-                    if not os.path.isfile(self._dll_path):
+                    if not self._dll_path or not os.path.isfile(self._dll_path):
                         msg = f"Unable to continue - missing dll: {self._dll_path}"
                         display_error(msg)
                         syslog.critical(msg)  # issue a critical error because the DLL should be with the distribution
@@ -892,7 +886,7 @@ class SimConnect:
 
                 try:
                     self._win_dll = windll.LoadLibrary(self._dll_path)
-                    syslog.error("\tDLL load: ok")
+                    syslog.debug("SIMCONNECT: loaded SDK DLL %s", self._dll_path)
                 except Exception as err:
                     self._request_abort = True
                     syslog.error(f"SIMCONNECT:DLL load error: {err}")
@@ -902,86 +896,10 @@ class SimConnect:
                     el.request_profile_stop.emit("Error loading DLL")
                     return False
 
-            if self._win_dll:
-                if verbose:
-                    syslog.info(f"\tUsing win dll : {self._win_dll}")
-
-                self._dll = SimConnectDll(self._win_dll)
-
-                self._my_dispatch_proc_rd = self._dll.DispatchProc(self.simconnect_dispatch_proc)
-                try:
-                    if verbose:
-                        syslog.info("\tloading dll...")
-                    err = self._dll.Open(byref(self._hSimConnect), LPCSTR(b"GremlinEx"), None, 0, 0, 0)
-                except Exception:
-                    # likely not running
-                    syslog.warning("SIMCONNECT: MSFS not running or missing DLL")
-                    err = 1
-                if self.IsHR(err, 0):
-                    syslog.info("\tConnected to MSFS - hr code 0")
-                    # Request an event when the simulation starts
-
-                    self._is_connected = True
-
-                    # The user is in control of the aircraft
-                    self._dll.SubscribeToSystemEvent(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_START.value,
-                        b"SimStart",
-                    )
-                    self._dll.SetSystemEventState(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_START,
-                        SIMCONNECT_STATE.SIMCONNECT_STATE_ON,
-                    )
-
-                    # The user is navigating the UI.
-                    self._dll.SubscribeToSystemEvent(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_STOP.value,
-                        b"SimStop",
-                    )
-                    self._dll.SetSystemEventState(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_STOP.value,
-                        SIMCONNECT_STATE.SIMCONNECT_STATE_ON,
-                    )
-
-                    # Request a notification when the flight is paused
-                    self._dll.SubscribeToSystemEvent(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_PAUSE_STATE.value,
-                        b"Pause",
-                    )
-                    self._dll.SetSystemEventState(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_PAUSE_STATE.value,
-                        SIMCONNECT_STATE.SIMCONNECT_STATE_ON,
-                    )
-
-                    # Request a notification when the flight is un-paused.
-                    self._dll.SubscribeToSystemEvent(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_RUNNING.value,
-                        b"Sim",
-                    )
-                    # aircraft loaded data
-                    self._dll.SubscribeToSystemEvent(
-                        self._hSimConnect,
-                        self._dll.EventID.EVENT_SIM_REQUEST_AIRCRAFT.value,
-                        b"AircraftLoaded",
-                    )
-
-                    syslog.info("\tinterface connected")
-                    if not self.run():
-                        return False
-                    self.handler.simconnect_connected.emit()
-
-                else:
-                    # error
-                    self._request_abort = True
-                    return False
-
+            self._dll = SimConnectDll(self._win_dll, self._sdk_lock)
+            if not self.run():
+                return False
+            self.handler.simconnect_connected.emit()
             el.module_state_change.emit("simconnect", True)
             return True
         finally:
@@ -997,55 +915,101 @@ class SimConnect:
                 self._runThread = threading.Thread(target=self._run, name="Simconnect Run", daemon=True)
                 self._runThread.start()
         if starting:
-            self._connection_ready.wait(3)
+            dispatch_signaled = self._connection_ready.wait(5)
             if not self.ok:
+                if dispatch_signaled:
+                    syslog.warning("SIMCONNECT: session closed before it was ready.")
+                else:
+                    syslog.warning("SIMCONNECT: timed out waiting for the OPEN confirmation.")
                 self.exit()
         return self.ok
 
+    def _subscribe_system_events(self):
+        dll = self._dll
+        subscriptions = (
+            (dll.EventID.EVENT_SIM_START, b"SimStart"),
+            (dll.EventID.EVENT_SIM_STOP, b"SimStop"),
+            (dll.EventID.EVENT_SIM_PAUSE_STATE, b"Pause"),
+            (dll.EventID.EVENT_SIM_RUNNING, b"Sim"),
+            (dll.EventID.EVENT_SIM_REQUEST_AIRCRAFT, b"AircraftLoaded"),
+            (dll.EventID.EVENT_SIM_FLIGHT_SAVED, b"FlightSaved"),
+        )
+        for event_id, event_name in subscriptions:
+            hr = dll.SubscribeToSystemEvent(self._hSimConnect, event_id.value, event_name)
+            if not self.IsHR(hr, 0):
+                syslog.warning("SIMCONNECT: could not subscribe to %s (HRESULT %#010x).", event_name, hr & 0xffffffff)
+
+    def _poll_dispatch(self):
+        data = POINTER(SIMCONNECT_RECV)()
+        size = DWORD()
+        # The SDK owns this buffer and can reuse it on a later call.
+        with self._sdk_lock:
+            hr = self._dll.GetNextDispatch(self._hSimConnect, byref(data), byref(size))
+            if self.IsHR(hr, 0) and data and size.value >= sizeof(SIMCONNECT_RECV):
+                if data.contents.dwID != SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_NULL.value:
+                    return string_at(data, size.value)
+        return None
+
     def _run(self):
         self._is_loop_running = True
-        # syslog = logging.getLogger("system")
-        verbose = gremlin.config.Configuration().verbose_mode_simconnect
-        if verbose:
-            syslog.info("SIMCONNECT: run loop start")
-        error_count = 5
+        try:
+            self._run_session()
+        except Exception:
+            syslog.exception("SIMCONNECT: SDK session failed")
+        finally:
+            self._close_session()
+
+    def _run_session(self):
+        # Open, receive and close on the same thread.
+        hr = self._dll.Open(byref(self._hSimConnect), LPCSTR(b"GremlinEx"), None, 0, 0, 0)
+        if not self.IsHR(hr, 0):
+            syslog.debug("SIMCONNECT: SimConnect_Open failed (HRESULT %#010x).", hr & 0xffffffff)
+            return
+        syslog.debug("SIMCONNECT: SimConnect_Open succeeded. Waiting for session confirmation.")
+        remaining_errors = 5
         while self._running:
             try:
-                self._dll.CallDispatch(self._hSimConnect, self._my_dispatch_proc_rd, None)
-                time.sleep(0.002)
+                # Limit each batch so a busy simulator cannot monopolize the SDK lock.
+                for _ in range(32):
+                    if not self._running or (packet := self._poll_dispatch()) is None:
+                        break
+                    try:
+                        self.simconnect_dispatch_proc(cast(packet, POINTER(SIMCONNECT_RECV)), len(packet), None)
+                    except Exception:
+                        syslog.exception("SIMCONNECT: error processing received packet")
+                remaining_errors = 5
             except Exception:
-                error_count -= 1
-                if error_count == 0:
-                    with self._thread_lock:
-                        self._running = False
+                remaining_errors -= 1
+                if not remaining_errors:
+                    syslog.exception("SIMCONNECT: error receiving packets from the SDK")
+                    return
+            time.sleep(0.002)
 
-        # close the connection
-        try:
-            if self._dll is not None and self._hSimConnect:
-                self._dll.Close(self._hSimConnect)
-        except Exception:
-            pass
-        self._hSimConnect = HANDLE()
-        self._dll = None
-        self._ok = False
-        self._my_dispatch_proc_rd = None
-        self._is_connected = False
-        for request in list(self.Requests.values()):
-            request.defined = False
-            request.DATA_DEFINITION_ID = None
-            request.CLIENT_DATA_ID = None
-            request.buffer = None
-            request.LastData = 0
-        self.Requests.clear()
-        self._connection_ready.set()
-        try:
-            self.handler.simconnect_disconnected.emit()
-        except Exception:
-            pass
-
-        if verbose:
-            syslog.info("SIMCONNECT: run loop end")
+    def _close_session(self):
+        with self._thread_lock:
+            self._running = False
+        was_connected = self._is_connected
+        # Reconnects get a fresh set of native definitions and request IDs.
+        with self._sdk_lock:
+            self._ok = False
+            try:
+                if self._dll is not None and self._hSimConnect:
+                    self._dll.Close(self._hSimConnect)
+            except Exception:
+                pass
+            self._hSimConnect = HANDLE()
+            self._dll = None
+            self._is_connected = False
+            self.DEFINITION_POS = None
+            self.DEFINITION_WAYPOINT = None
+            self._livery_request_id = None
+            for request in self.Requests.values():
+                self._reset_request_definition(request)
+            self.Requests.clear()
         self._is_loop_running = False
+        self._connection_ready.set()
+        if was_connected:
+            self.handler.simconnect_disconnected.emit()
 
     def disconnect(self):
         """disconnects from the sim"""
@@ -1092,27 +1056,24 @@ class SimConnect:
         return self._is_loop_running
 
     def map_to_sim_event(self, name):
-        # syslog = logging.getLogger("system")
-        if self._dll is not None:
-            for m in self._dll.EventID:
-                if name.decode() == m.name:
-                    if self.verbose_details:
-                        syslog.info(f"SIMCONNECT: already have event: {name} {m}")
-                    return m
-
-            names = [m.name for m in self._dll.EventID] + [name.decode()]
-            event_ids = Enum(self._dll.EventID.__name__, names)
-            evnt = list(event_ids)[-1]
-            try:
-                err = self._dll.MapClientEventToSimEvent(self._hSimConnect, evnt.value, name)
-                if self.IsHR(err, 0):
-                    self._dll.EventID = event_ids
-                    return evnt
-            except Exception:
-                syslog.error(f"SIMCONNECT:Error: MapToSimEvent error: event: {err}")
-                pass
-
-        syslog.error(f"SIMCONNECT:Error: MapToSimEvent: not connected event: {name}")
+        event_name = name.decode()
+        with self._sdk_lock:
+            dll = self._dll
+            if self.ok and dll is not None:
+                if event_name in dll.EventID.__members__:
+                    return dll.EventID[event_name]
+                members = {member.name: member.value for member in dll.EventID}
+                members[event_name] = max(members.values()) + 1
+                event_ids = Enum(dll.EventID.__name__, members)
+                event = event_ids[event_name]
+                try:
+                    if self.IsHR(dll.MapClientEventToSimEvent(self._hSimConnect, event.value, name), 0):
+                        dll.EventID = event_ids
+                        return event
+                except Exception:
+                    syslog.exception("SIMCONNECT: failed to map event %s", name)
+                return None
+        syslog.error("SIMCONNECT: cannot map event %s while disconnected", name)
         return None
 
     def add_to_notification_group(self, group, event, maskable: bool = False):
@@ -1120,7 +1081,9 @@ class SimConnect:
             self._dll.AddClientEventToNotificationGroup(self._hSimConnect, group, event, maskable)
 
     def _request_data(self, request: Request):
-        if self._dll is not None:
+        with self._sdk_lock:
+            if not self.ok or not request.defined:
+                return
             request.buffer = None
             if request.is_client_data:
                 self._dll.RequestClientData(
@@ -1143,8 +1106,12 @@ class SimConnect:
             self._dll.GetLastSentPacketID(self._hSimConnect, temp)
             request.LastID = temp.value
 
-    def _request_periodic_data(self, request: Request):
-        if self._dll is not None:
+    def _request_periodic_data(
+        self, request: Request, *, period=SIMCONNECT_PERIOD.SIMCONNECT_PERIOD_VISUAL_FRAME, changed=True,
+    ):
+        with self._sdk_lock:
+            if not self.ok or not request.defined:
+                return
             request.buffer = None
             if request.is_client_data:
                 self._dll.RequestClientData(
@@ -1164,8 +1131,8 @@ class SimConnect:
                     request.DATA_REQUEST_ID.value,
                     request.DATA_DEFINITION_ID.value,
                     0,  # object ID 0 = aircraft
-                    SIMCONNECT_PERIOD.SIMCONNECT_PERIOD_VISUAL_FRAME,  #  specifies how often the data is to be sent by the server and received by the client
-                    SIMCONNECT_DATA_REQUEST_FLAG.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED,  # 0 or changed or tagged
+                    period,
+                    SIMCONNECT_DATA_REQUEST_FLAG.SIMCONNECT_DATA_REQUEST_FLAG_CHANGED if changed else 0,
                     0,  # origin The number of times the data should be transmitted before this communication is ended. The default is zero, which means the data should be transmitted endlessly.
                     0,  # interval The number of times the data should be transmitted before this communication is ended. The default is zero, which means the data should be transmitted endlessly.
                     0,  # limit The number of times the data should be transmitted before this communication is ended. The default is zero, which means the data should be transmitted endlessly.
@@ -1176,7 +1143,9 @@ class SimConnect:
 
     def stop_periodic_data(self, request):
         """stops a request for periodic data setup with request_periodic_data"""
-        if self._dll is not None:
+        with self._sdk_lock:
+            if not self.ok or not request.defined:
+                return
             request.buffer = None
             if request.is_client_data:
                 self._dll.RequestClientData(
@@ -1195,23 +1164,36 @@ class SimConnect:
                     request.DATA_DEFINITION_ID.value,
                     0,
                     SIMCONNECT_PERIOD.SIMCONNECT_PERIOD_NEVER,
+                    0, 0, 0, 0,
                 )
 
     def clear(self, request):
-        """clears a request"""
-        if self._dll is not None and request and request.DATA_DEFINITION_ID:
-            self._dll.ClearClientDataDefinition(self._hSimConnect, request.DATA_DEFINITION_ID.value)
+        """Remove the native definition and retire its request ID."""
+        if request is not None:
+            self.discard_data_request(request)
 
-    def discard_data_request(self, request):
-        """Retire a polled SimVar definition and ignore any late replies."""
-        definition = request.DATA_DEFINITION_ID
-        if definition is None:
-            return
-        self.Requests.pop(request.DATA_REQUEST_ID.value, None)
+    @staticmethod
+    def _reset_request_definition(request):
         request.defined = False
-        dll = self._dll
-        if dll is not None:
-            dll.ClearDataDefinition(self._hSimConnect, definition.value)
+        request.DATA_DEFINITION_ID = None
+        request.DATA_REQUEST_ID = None
+        request.CLIENT_DATA_ID = None
+        request.buffer = None
+        request.LastData = 0
+        request.LastID = 0
+
+    def discard_data_request(self, request, *, clear_definition=True):
+        """Retire a definition and ignore any late replies."""
+        with self._sdk_lock:
+            definition = request.DATA_DEFINITION_ID
+            if definition is None:
+                return
+            self.Requests.pop(request.DATA_REQUEST_ID.value, None)
+            self._reset_request_definition(request)
+            dll = self._dll
+            if clear_definition and dll is not None:
+                clear = dll.ClearClientDataDefinition if request.is_client_data else dll.ClearDataDefinition
+                clear(self._hSimConnect, definition.value)
 
     def set_data(self, request: Request):
         if self._dll is None:
@@ -1283,48 +1265,34 @@ class SimConnect:
             pass
         return False
 
-    def new_client_data_definition_id(self):
-        if self._dll is None:
-            return None
+    def _new_id(self, namespace, prefix):
+        with self._sdk_lock:
+            dll = self._dll
+            if dll is None:
+                return None
+            existing = getattr(dll, namespace)
+            members = {member.name: member.value for member in existing}
+            value = max(members.values(), default=0) + 1
+            # The WASM bridge registers these IDs directly on the same connection.
+            if value in range(6124, 6127):
+                value = 6127
+            name = f"{prefix}_{value}"
+            members[name] = value
+            ids = Enum(existing.__name__, members)
+            setattr(dll, namespace, ids)
+            return ids[name]
 
-        _name = "ClientDataDef_" + str(len(list(self._dll.CLIENT_DATA_DEFINITION_ID)))
-        names = [m.name for m in self._dll.CLIENT_DATA_DEFINITION_ID] + [_name]
-        self._dll.CLIENT_DATA_DEFINITION_ID = Enum(self._dll.CLIENT_DATA_DEFINITION_ID.__name__, names)
-        CLIENT_DATA_DEFINITION_ID = list(self._dll.CLIENT_DATA_DEFINITION_ID)[-1]
-        return CLIENT_DATA_DEFINITION_ID
+    def new_client_data_definition_id(self):
+        return self._new_id("CLIENT_DATA_DEFINITION_ID", "ClientDataDef")
 
     def new_def_id(self):
-        if self._dll is None:
-            return None
-
-        _name = "Definition_" + str(len(list(self._dll.DATA_DEFINITION_ID)))
-        names = [m.name for m in self._dll.DATA_DEFINITION_ID] + [_name]
-
-        self._dll.DATA_DEFINITION_ID = Enum(self._dll.DATA_DEFINITION_ID.__name__, names)
-        DEFINITION_ID = list(self._dll.DATA_DEFINITION_ID)[-1]
-        return DEFINITION_ID
+        return self._new_id("DATA_DEFINITION_ID", "Definition")
 
     def new_client_data_id(self):
-        if self._dll is None:
-            return None
-
-        _name = "ClientData_" + str(len(list(self._dll.CLIENT_DATA_ID)))
-        names = [m.name for m in self._dll.CLIENT_DATA_ID] + [_name]
-
-        self._dll.CLIENT_DATA_ID = Enum(self._dll.CLIENT_DATA_ID.__name__, names)
-        CLIENT_ID = list(self._dll.CLIENT_DATA_ID)[-1]
-        return CLIENT_ID
+        return self._new_id("CLIENT_DATA_ID", "ClientData")
 
     def new_request_id(self):
-        if self._dll is None:
-            return None
-
-        name = "Request_" + str(len(self._dll.DATA_REQUEST_ID))
-        names = [m.name for m in self._dll.DATA_REQUEST_ID] + [name]
-        self._dll.DATA_REQUEST_ID = Enum(self._dll.DATA_REQUEST_ID.__name__, names)
-        REQUEST_ID = list(self._dll.DATA_REQUEST_ID)[-1]
-
-        return REQUEST_ID
+        return self._new_id("DATA_REQUEST_ID", "Request")
 
     def add_waypoints(self, _waypointlist):
         if self._dll is None:
@@ -1442,9 +1410,10 @@ class SimConnect:
     # 	return False
 
     def get_paused(self):
-        if self._dll is None:
-            return False
-        _hr = self._dll.RequestSystemState(self._hSimConnect, self._dll.EventID.EVENT_SIM_PAUSED, b"Sim")
+        with self._sdk_lock:
+            if not self.ok:
+                return False
+            self._dll.RequestSystemState(self._hSimConnect, self.new_request_id().value, b"Sim")
 
     def dic_to_flight(self, dic, fpath):
         with open(fpath, "w") as tempfile:
@@ -1524,54 +1493,49 @@ class SimConnect:
         return True
 
     def requestAircraftLoaded(self):
-        """makes a request for the current loaded aircraft"""
-        if self._dll:
-            hr = self._dll.RequestSystemState(
-                self._hSimConnect,
-                self._dll.EventID.EVENT_SIM_REQUEST_AIRCRAFT.value,
-                b"AircraftLoaded",
-            )
-            if not self.IsHR(hr, 0):
+        """Request the currently loaded aircraft."""
+        with self._sdk_lock:
+            if not self.ok:
                 return False
-            return True
-        return False
+            hr = self._dll.RequestSystemState(
+                self._hSimConnect, self.new_request_id().value, b"AircraftLoaded"
+            )
+            return self.IsHR(hr, 0)
 
     def requestSimObjectsAndLiveries(self):
-        """makes a request for the user flyable aircraft list"""
-        if self._dll:
-            self.AicraftLiveries.clear()
+        """Request the list of aircraft and liveries."""
+        with self._sdk_lock:
+            if not self.ok:
+                return False
+            request_id = self.new_request_id().value
             hr = self._dll.EnumerateSimObjectsAndLiveries(
                 self._hSimConnect,
-                self._dll.EventID.EVENT_SIM_REQUEST_ENUMERATE_SIM_OBJECTS_AND_LIVERIES.value,
+                request_id,
                 SIMCONNECT_SIMOBJECT_TYPE.SIMCONNECT_SIMOBJECT_TYPE_USER,
             )
             if not self.IsHR(hr, 0):
                 return False
+            self.AicraftLiveries = {}
+            self._livery_request_id = request_id
             return True
-        return False
 
     def getSimObjects(self) -> list[str]:
         """gets the current list of aircraft - gets the results of  requestSimObjectsAndLiveries()"""
         return list(self.AicraftLiveries.keys())
 
     def save_flight(self, the_path: str, title: str = "", description: str = ""):
-        """save the current flight"""
-        if self._dll:
-            b_the_path = the_path.encode()
-            b_title = title.encode()
-            b_description = description.encode()
-            hr = self._dll.FlightSave(self._hSimConnect, b_title, b_the_path, b_description, 0)
-            if not self.IsHR(hr, 0):
+        """Ask MSFS to write the current flight to a native flight file."""
+        with self._sdk_lock:
+            if not self.ok:
                 return False
-            return True
-        return False
+            hr = self._dll.FlightSave(
+                self._hSimConnect, os.fsencode(the_path), title.encode("utf-8"), description.encode("utf-8"), 0,
+            )
+            return self.IsHR(hr, 0)
 
     def load_flight(self, the_path: str):
-        """loads a saved flight"""
-        if self._dll:
-            b_the_path = the_path.encode()
-            hr = self._dll.FlightLoad(self._hSimConnect, b_the_path)
-            if not self.IsHR(hr, 0):
+        """Submit a native flight file to MSFS."""
+        with self._sdk_lock:
+            if not self.ok:
                 return False
-            return True
-        return False
+            return self.IsHR(self._dll.FlightLoad(self._hSimConnect, os.fsencode(the_path)), 0)

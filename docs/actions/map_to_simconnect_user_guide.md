@@ -11,6 +11,21 @@ GremlinEx (GEX) uses SimConnect to send commands to Microsoft Flight Simulator 2
 
 Standard SimConnect events and writable simulator variables work with this setup. Install the [GremlinEx WASM bridge](#install-the-wasm-bridge-for-calculator-code) to run calculator expressions.
 
+## Browse and edit the command catalog
+
+In **Map to SimConnect**, open **Command Catalog**. Search by command name, expression text, or aircraft. Narrow the results by aircraft, system, direction, or command type. **Input to MSFS** includes SDK events and calculator commands that control the simulator. **Output from MSFS** includes telemetry, and **Both** shows entries that support reads and writes.
+
+- Select **Use command** to fill the action with a writable SimVar, an SDK event, or a calculator expression. For an indexed SimVar, enter the index or component name first. Use **Browse Release Commands** to select a separate calculator expression for release.
+- Choose **Refresh HubHop** to download or update community presets for MSFS. GEX saves them for offline use in the plugin catalog when running from source and in the user catalog in a packaged build. HubHop potentiometer presets use the 0–1023 input range. [HubHop](https://hubhop.mobiflight.com/)
+- With MSFS connected, select **Read from MSFS** to preview a SimVar or a calculator preset that reads a single A: or L: variable. Compound output expressions and SDK events that require multiple parameters are available to browse and copy. Use **Open reference** to view the source and any parameter details.
+- Open **Edit Catalog** and select a built-in or HubHop entry. **Create override** fills in its settings and saves your version in the local catalog. Removing an override of a bundled entry brings the original back. **Duplicate selected** creates a separate entry from the same settings. Use **Export mine** to share your entries and **Import** to add a shared catalog. Imports update matching entries by ID.
+
+### Maintain the GEX distribution catalog
+
+When running GEX from source, **Rebuild SDK catalog** scans the official MSFS 2024 SimVar and key event tables and updates the plugin catalog. **Refresh HubHop** updates the HubHop entries in the same file. Include the resulting `simconnect_catalog.jsonl.gz` with the release source. [SimVars](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simvars/simulation-variables/) [Key events](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/key-events/key-events-index/)
+
+GEX loads the plugin catalog and overlays matching entries from the user catalog. Both files use gzip-compressed, versioned JSON Lines. Shared catalogs can also use plain UTF-8 JSON Lines.
+
 ## Map a button to the landing gear
 
 1. Select a button and add **Map to SimConnect**. Select **SimVar**, then **Block**.
@@ -44,9 +59,19 @@ Use **Simconnect Options** to assign a profile mode to each aircraft. The config
 
 ## Use MSFS telemetry
 
-For flight data such as indicated airspeed, altitude above ground, or engine running state, enable the **OSC** module and open **OSC → Add Telemetry**. Choose **MSFS**, pick a command, and configure the input as an axis, button, or trigger as appropriate. Telemetry uses the SimConnect session inside GEX. Connect from **Map to SimConnect** or **Simconnect Options** to check that MSFS is reachable.
+For flight data such as airspeed, position, heading, autopilot modes, lights, brakes, or steering angle, enable the **OSC** module and open **OSC → Add Telemetry**. Choose **MSFS**, pick a command, and configure the input as an axis, button, or trigger as appropriate. Telemetry uses the SimConnect session inside GEX. Connect from **Map to SimConnect** or **Simconnect Options** to check that MSFS is reachable.
 
-You can also display telemetry in an overlay **Counter** with a **Game telemetry (OSC)** dataset. Use **Profile Options → Telemetry…** to choose which data points the profile processes. See the [OSC telemetry setup and low-altitude warning example](../devices/osc_device_user_guide.md#map-game-telemetry) and the [overlay telemetry settings](../obs_overlay.md#bindings).
+You can also display telemetry in an overlay **Counter** with a **Game telemetry (OSC)** dataset. Use **Simconnect Options → Telemetry…** to choose which MSFS data points the current profile processes. See the [OSC telemetry setup and low-altitude warning example](../devices/osc_device_user_guide.md#map-game-telemetry) and the [overlay telemetry settings](../obs_overlay.md#bindings).
+
+To add a reading to the current profile, select **Add custom point…** in **Simconnect Options → Telemetry…**. Enter a display name, an OSC path, and an SDK SimVar with its unit. For example, use `engine/rpm` as the path, `GENERAL ENG RPM:1` as the SimVar, and `RPM` as the unit. Select **Boolean** for an on/off reading. Click **OK** to apply your changes, then save the profile. The point appears in the MSFS telemetry picker at `/msfs/custom/engine/rpm`.
+
+## Capture and recall a situation
+
+Connect to MSFS and start a flight. Open **Simconnect Options → Situations…**, enter a name, and click **Capture Current Flight**. GEX stores the simulator's native flight file under `simconnect/situations` in the GEX user data folder. It contains the aircraft and livery, location, heading, and the equipment state recorded by MSFS.
+
+Choose a saved situation and click **Recall Situation**, or add **Map to SimConnect** to a button, switch its mode to **Situation**, and select the saved flight. The action defaults to recall on press. GEX tries to connect automatically when you recall a situation. Recall asks MSFS to load the saved flight and replaces the current flight. The saved aircraft and livery must be available in the simulator.
+
+To add existing MSFS flight files, click **Open Folder** in **Situations…**, copy the `.FLT` files into that folder, and click **Rescan**. **Situation** mode in **Map to SimConnect** also has a **Rescan** button. GEX still reads captures in the older `simconnect-situations` folder.
 
 ## Troubleshooting
 

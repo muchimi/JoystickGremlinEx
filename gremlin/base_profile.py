@@ -1020,6 +1020,7 @@ class Settings:
         self.default_delay = 0.05
         self.input_visible_map.clear()
         self.disabled_telemetry = frozenset()
+        self.msfs_telemetry_points = ()
 
         self.loadFilterDefaults()  # loads the default input filter
         fname = self.profile.profile_file
@@ -1038,10 +1039,15 @@ class Settings:
 
         node = etree.Element("settings")
 
-        if self.disabled_telemetry:
+        if self.disabled_telemetry or self.msfs_telemetry_points:
             telemetry = etree.SubElement(node, "telemetry")
             for address in sorted(self.disabled_telemetry):
                 etree.SubElement(telemetry, "disabled", address=address)
+            for point in self.msfs_telemetry_points:
+                etree.SubElement(
+                    telemetry, "msfs-point", name=point.name, label=point.label,
+                    simvar=point.simvar, unit=point.unit, kind=point.kind,
+                )
 
         # Startup mode
         if self.startup_mode is not None:
@@ -1128,12 +1134,27 @@ class Settings:
         self.startup_remote_operation = ClientOperation.Select
         self.startup_remote_output_mode = OutputMode.Unchanged
         self.disabled_telemetry = frozenset()
+        self.msfs_telemetry_points = ()
         if node is None:
             return
 
         self.disabled_telemetry = frozenset(
             address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address"))
         )
+
+        from gremlin.telemetry import MsfsTelemetryPoint
+
+        points = {}
+        for entry in node.findall("./telemetry/msfs-point"):
+            try:
+                point = MsfsTelemetryPoint(
+                    entry.get("name", ""), entry.get("label", ""), entry.get("simvar", ""),
+                    entry.get("unit", ""), entry.get("kind", "number"),
+                )
+                points[point.name] = point
+            except ValueError as error:
+                syslog.warning("Skipping invalid MSFS telemetry point %r: %s", entry.get("name"), error)
+        self.msfs_telemetry_points = tuple(points.values())
 
         sd = gremlin.event_handler.JoystickState()
 

@@ -137,7 +137,7 @@ class Configuration(QtCore.QObject):
     def get_profile_config(self):
         """profile specific config file"""
         if self._profile_fname:
-            fname, ext = os.path.splitext(self._profile_fname)
+            fname, _ = os.path.splitext(self._profile_fname)
             return fname + ".json"
         return None
 
@@ -661,7 +661,7 @@ class Configuration(QtCore.QObject):
                 shutil.copy2(fname, backup)
                 os.unlink(fname)
                 syslog.warning(f"CONFIG: copied broken config file {fname} to {backup} ({reason})")
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001
                 syslog.error(f"CONFIG: could not archive broken config {fname}: {ex}")
 
     def _write_json_atomic(
@@ -715,7 +715,7 @@ class Configuration(QtCore.QObject):
 
             return False
 
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             syslog.error(f"CONFIG: unable to write atomically to {fname_abs}: {ex}")
             if os.path.exists(tmp):
                 try:
@@ -727,11 +727,11 @@ class Configuration(QtCore.QObject):
                 with open(fname_abs, "w", encoding="utf-8") as hdl:
                     json.dump(payload, hdl, sort_keys=True, indent=4)
                 return True
-            except Exception as ex2:
+            except Exception as ex2:  # noqa: BLE001
                 syslog.error(f"CONFIG: direct write to {fname_abs} failed: {ex2}")
             return False
 
-    def _save_ui(self, fname: str = None, save_profile: bool = False):
+    def _save_ui(self, fname: str | None = None, save_profile: bool = False):
         """Write the version-specific configuration and report whether it persisted."""
         if not self._lock.acquire(blocking=False):
             return False
@@ -744,7 +744,7 @@ class Configuration(QtCore.QObject):
             saved = self._write_json_atomic(fname, self._data)
             if saved:
                 self.saveVersion()
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             syslog.error(f"CONFIG: unable to save file: {fname}")
             syslog.error(ex)
         finally:
@@ -810,7 +810,7 @@ class Configuration(QtCore.QObject):
                         loaded = json.load(hdl)
                     if isinstance(loaded, dict):
                         merged = loaded
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.warning(f"CONFIG: could not merge profile sidecar before save: {err}")
 
             disk_pages = merged.get("streamdeck_pages") if isinstance(merged, dict) else None
@@ -853,7 +853,7 @@ class Configuration(QtCore.QObject):
                         mem_custom = self._streamdeck_pages_custom_count(merged.get("streamdeck_pages"))
                         if latest_custom > mem_custom:
                             merged["streamdeck_pages"] = latest_pages
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.warning(f"CONFIG: could not refresh foreign sidecar keys before save: {err}")
 
             self._profile_data = merged
@@ -1118,7 +1118,7 @@ class Configuration(QtCore.QObject):
     def last_options_tab(self):
         """index of the last option tab selected"""
         key = "last_options_tab"
-        if key in self._data.keys():
+        if key in self._data:
             index = self._data[key]
         else:
             index = 0
@@ -1134,7 +1134,7 @@ class Configuration(QtCore.QObject):
 
         :return list of executable paths
         """
-        return list(sorted(self._data["profiles"].keys(), key=lambda x: x.lower()))
+        return sorted(self._data["profiles"].keys(), key=lambda x: x.lower())
 
     def remove_profile(self, exec_path):
         """Removes the executable from the configuration.
@@ -1567,9 +1567,7 @@ class Configuration(QtCore.QObject):
 
     @server_port.setter
     def server_port(self, value):
-        if isinstance(value, float):
-            value = int(value)
-        elif isinstance(value, str) and value.isnumeric():
+        if isinstance(value, float) or isinstance(value, str) and value.isnumeric():
             value = int(value)
 
         if isinstance(value, int):
@@ -2713,9 +2711,7 @@ class Configuration(QtCore.QObject):
         elif input_id is None:
             # no data is ok
             pass
-        elif isinstance(input_id, int):
-            pass
-        elif isinstance(input_id, str):
+        elif isinstance(input_id, (int, str)):
             pass
 
         elif isinstance(input_id, gremlin.keyboard.Key):
@@ -2970,7 +2966,7 @@ class Configuration(QtCore.QObject):
 
             try:
                 input_type = InputType.to_enum(input_type)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 syslog.error(f"CONFIG: GetLastInput(): unable to convert input type {input_type} to a known type")
                 input_type = InputType.NotSet
 
@@ -3001,7 +2997,7 @@ class Configuration(QtCore.QObject):
 
                 try:
                     input_type = InputType.to_enum(input_type)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     syslog.error(f"CONFIG: GetLastInput(): unable to convert input type {input_type} to a known type")
                     input_type = InputType.NotSet
                 if return_mode:
@@ -3498,11 +3494,12 @@ class Configuration(QtCore.QObject):
     def _get_registry(self, field, type_cast, default_value=None):
         """gets a value from the windows registry for the app"""
         import winreg
+
         import gremlin.util
 
         key = self._get_key()
         try:
-            str_value, type = winreg.QueryValueEx(key, field)  # @IgnoreException
+            str_value, _type = winreg.QueryValueEx(key, field)  # @IgnoreException
             if str_value:
                 if type_cast is bool:
                     value = gremlin.util.str_to_bool(str_value)
@@ -3510,7 +3507,7 @@ class Configuration(QtCore.QObject):
                     value = type_cast(str_value)
                 return value
             return default_value
-        except Exception:
+        except Exception:  # noqa: BLE001
             # not found
             return default_value
         finally:
@@ -3662,6 +3659,18 @@ class Configuration(QtCore.QObject):
     def state_last_search_term(self, value: str):
         self._data["state_last_search_term"] = value
         self.save()
+
+    @property
+    def map_to_state_picker_filter(self) -> dict:
+        """Most recent advanced filter in the Map to State picker."""
+        value = self._get_data("map_to_state_picker_filter", {})
+        return value if isinstance(value, dict) else {}
+
+    @map_to_state_picker_filter.setter
+    def map_to_state_picker_filter(self, value: dict):
+        if self.map_to_state_picker_filter != value:
+            self._data["map_to_state_picker_filter"] = value
+            self.save()
 
     @property
     def osc_filter(self) -> str:
@@ -4025,7 +4034,7 @@ class Configuration(QtCore.QObject):
 
     @device_filter_max_hat.setter
     def device_filter_max_hat(self, value: int):
-        self._set_data("device_filter_max_hat", value)
+        self._set_data("device_filter_max_hat", value) 
 
     @property
     def axis_spam_delay(self) -> float:
@@ -4034,8 +4043,7 @@ class Configuration(QtCore.QObject):
 
     @axis_spam_delay.setter
     def axis_spam_delay(self, value: float):
-        if value < 0:
-            value = 0
+        value = max(value, 0)
         self._set_data("axis_spam_delay", value)
 
     @property
@@ -4045,8 +4053,7 @@ class Configuration(QtCore.QObject):
 
     @axis_spam_delta.setter
     def axis_spam_delta(self, value: float):
-        if value < 0:
-            value = 0
+        value = max(value, 0)
         self._set_data("axis_spam_delta", value)
 
     @property

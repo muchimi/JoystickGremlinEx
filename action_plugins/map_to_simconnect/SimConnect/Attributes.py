@@ -18,6 +18,7 @@
 from .Enum import *
 from .Constants import *
 from ctypes import *
+from ctypes import _CFuncPtr
 from ctypes.wintypes import *
 
 
@@ -38,7 +39,7 @@ from ctypes.wintypes import *
 
 class SimConnectDll(object):
 
-	def __init__(self, simconnect_dll):
+	def __init__(self, simconnect_dll, call_lock):
 		self.EventID = SIMCONNECT_CLIENT_EVENT_ID
 		self.DATA_DEFINITION_ID = SIMCONNECT_DATA_DEFINITION_ID
 		self.DATA_REQUEST_ID = SIMCONNECT_DATA_REQUEST_ID
@@ -716,7 +717,7 @@ class SimConnectDll(object):
 		#   DWORD * pcbData);
 		self.GetNextDispatch = self.SimConnect.SimConnect_GetNextDispatch
 		self.GetNextDispatch.restype = HRESULT
-		self.GetNextDispatch.argtypes = []
+		self.GetNextDispatch.argtypes = [HANDLE, POINTER(POINTER(SIMCONNECT_RECV)), POINTER(DWORD)]
 
 		# SIMCONNECTAPI SimConnect_RequestResponseTimes(
 		#   HANDLE hSimConnect,
@@ -1025,3 +1026,15 @@ class SimConnectDll(object):
 			SIMCONNECT_SIMOBJECT_TYPE, 
 		]
 
+		# SimConnect clients are not thread-safe. This also covers the WASM
+		# transport and other callers that use the bound SDK functions directly.
+		for name, function in vars(self).copy().items():
+			if isinstance(function, _CFuncPtr):
+				setattr(self, name, self._serialize_call(call_lock, function))
+
+	@staticmethod
+	def _serialize_call(call_lock, function):
+		def call(*args):
+			with call_lock:
+				return function(*args)
+		return call

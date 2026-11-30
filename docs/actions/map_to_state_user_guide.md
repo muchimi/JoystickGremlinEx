@@ -52,7 +52,7 @@ The action offers button, hat, and keyboard input types according to the surroun
 
 ### One state
 
-Choose State (single), then select the state by name. The Description field helps identify its purpose.
+Choose **State (single)**, then select a state by name or click **Select…** to search by name or description and narrow the results by category and attributes. By default, a state must have all selected attributes. Turn on **Match any selected attribute** to see states with at least one of them. GEX remembers the last search and filters the next time you open the picker.
 
 The adjacent add control creates a state without leaving the action. In **Add State**, enter a unique name, optional description, and an On or Off default. Confirm, then check the action's selected state. Use the full State Editor for expressions, categories, attributes, autorelease, or exclusive groups.
 

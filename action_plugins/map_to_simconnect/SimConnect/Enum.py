@@ -408,6 +408,7 @@ class SIMCONNECT_CLIENT_EVENT_ID(AutoName):  # client-defined client event ID
 	EVENT_SIM_REQUEST_AIRCRAFT = auto()
 	EVENT_SIM_PAUSE_STATE = auto()
 	EVENT_SIM_REQUEST_ENUMERATE_SIM_OBJECTS_AND_LIVERIES = auto()
+	EVENT_SIM_FLIGHT_SAVED = auto()
 	
 	pass
 
@@ -436,9 +437,7 @@ class SIMCONNECT_RECV_EXCEPTION(
 ):  # when dwID == SIMCONNECT_RECV_ID_EXCEPTION
 	_fields_ = [
 		("dwException", DWORD),  # see SIMCONNECT_EXCEPTION
-		("UNKNOWN_SENDID", DWORD),  #
 		("dwSendID", DWORD),  # see SimConnect_GetLastSentPacketID
-		("UNKNOWN_INDEX", DWORD),  #
 		("dwIndex", DWORD),  # index of parameter that was source of error
 	]
 

@@ -18,12 +18,14 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
+import json
 import logging
 import os
 import re
 import threading
 import time
 import traceback
+from dataclasses import asdict
 from enum import Enum, IntEnum, auto
 
 from lxml import etree
@@ -57,7 +59,6 @@ from gremlin.ui.ui_common import (
     MessageBox,
     ModeSelectorWidget,
     QAxisRepeaterProgressbar,
-    QContentWidget,
     QDataCheckBox,
     QDataCheckbox,
     QDataComboBox,
@@ -88,6 +89,8 @@ from gremlin.util import safe_format, safe_read
 from gremlin.worker import WorkManager
 
 from . import SimConnect
+from .catalog import CatalogEntry, ensure_user_catalog
+from .situations import get_situation, queue_situation_recall
 from .SimConnect.SimConnect import SimConnectEventHandler
 from .SimConnectManager import (
     RangeEvent,
@@ -172,6 +175,7 @@ class SimConnectCommandMode(Enum):
     Simvar = 0  # simvar command mode
     Calculator = 1  # lvar command mode
     CalculatorParam = 2  # expression with parameter (axis)
+    Situation = 3
 
     @staticmethod
     def to_string(value) -> str:
@@ -194,18 +198,21 @@ _simconnect_command_mode_to_display = {
     SimConnectCommandMode.Simvar: "SimVar",
     SimConnectCommandMode.Calculator: "Calculator",
     SimConnectCommandMode.CalculatorParam: "Calculator (value)",
+    SimConnectCommandMode.Situation: "Situation",
 }
 
 _simconnect_command_mode_to_description = {
     SimConnectCommandMode.Simvar: "Regular simVar",
     SimConnectCommandMode.Calculator: "Evaluated RPN expression and calculator code",
     SimConnectCommandMode.CalculatorParam: "Evaluated RPN expression and calculator code with axis parameter - use {#} to specify where the value is substituted.\nIf not using {#}, the value is prepended to the output expression.",
+    SimConnectCommandMode.Situation: "Recall a saved MSFS flight.",
 }
 
 _simconnect_command_mode_to_string = {
     SimConnectCommandMode.Simvar: "simvar",
     SimConnectCommandMode.Calculator: "rpn",
     SimConnectCommandMode.CalculatorParam: "rpnparam",
+    SimConnectCommandMode.Situation: "situation",
 }
 
 _simconnect_command_mode_to_enum = {
@@ -213,6 +220,7 @@ _simconnect_command_mode_to_enum = {
     "lvar": SimConnectCommandMode.Calculator,
     "rpn": SimConnectCommandMode.Calculator,
     "rpnparam": SimConnectCommandMode.CalculatorParam,
+    "situation": SimConnectCommandMode.Situation,
 }
 
 
@@ -378,17 +386,16 @@ class SimconnectOptions:
             sim_names.append(item.sim_name)
         return True
 
-    @QtCore.Slot(dict)
     def _aircraft_list_loaded(self, data):
-        """triggered when simconnect sends aircraft data"""
-        name_list = [name for name in data.keys()]
-        name_list.sort(key=lambda x: x.casefold().strip())  # sort case insensitive
-        emit = False
-        model = None  # not yet supported by the SDK as the return data
-        for aircraft in name_list:
-            emit = emit or self.ensure_definition(aircraft, model, emit=False)
-        if emit:
-            # fire the event the data changed
+        """Move the aircraft list off the SimConnect dispatch thread."""
+        gremlin.util.InvokeUiMethod(self._merge_aircraft_list, tuple(data))
+
+    def _merge_aircraft_list(self, names):
+        changed = False
+        for aircraft in sorted(names, key=lambda name: name.casefold().strip()):
+            if self.ensure_definition(aircraft, emit=False):
+                changed = True
+        if changed:
             self._handler.AircraftDefinitionsChanged.emit()
 
     def ensure_definition(self, name: str, model: str = None, emit=True) -> bool:
@@ -1297,6 +1304,8 @@ class SimConnectMonitor:
                 # not found - add an entry for it
                 self._options.ensure_definition(name, model)
                 item = self._options.find_definition_by_sim_name(name)
+                if item is None:
+                    return None
 
             # found the aicraft entry
             key = item.key
@@ -1518,7 +1527,10 @@ class SimConnectMonitor:
         self._last_mode = mode
 
     def _update_status_bar(self, name: str = None):
-        # updates or clears UI status bar with the aicraft name
+        gremlin.util.InvokeUiMethod(self._update_status_bar_ui, name)
+
+    def _update_status_bar_ui(self, name):
+        # Create the aircraft icon on the UI thread.
         el = gremlin.event_handler.EventListener()
         if name:
             icon = Icons.aircraftIcon()
@@ -1659,6 +1671,69 @@ Please select the mode for this aicraft:
         self.close()
 
 
+class SimConnectConnectionButton(QtWidgets.QPushButton):
+    """Connect to MSFS and show the shared session state."""
+
+    state_changed = QtCore.Signal()
+    attempt_finished = QtCore.Signal(bool)
+
+    def __init__(self, manager, parent=None):
+        super().__init__(parent)
+        self._manager = manager
+        self.pending = False
+        self.clicked.connect(self.connect_or_refresh)
+        manager.connection_changed.connect(self.update_status)
+        self.update_status()
+
+    @QtCore.Slot()
+    def update_status(self):
+        enabled = self._manager.simconnect_enabled
+        connected = self._manager.connected
+        if connected:
+            label = "MSFS Connected"
+        elif self.pending:
+            label = "Connecting to MSFS…"
+        elif not enabled:
+            label = "SimConnect Disabled"
+        else:
+            label = "Connect to MSFS"
+        self.setText(label)
+        self.setEnabled(enabled and not self.pending)
+        self.setToolTip("Refresh the current aircraft" if connected else "")
+        color = "#187444" if connected else "#5d636b"
+        self.setStyleSheet(f"QPushButton {{ background-color: {color}; color: white; }}")
+        self.state_changed.emit()
+
+    @QtCore.Slot()
+    def connect_or_refresh(self):
+        manager = self._manager
+        if self.pending or not manager.simconnect_enabled:
+            return
+        if manager.connected:
+            manager.request_aircraft_title()
+            return
+        self.pending = True
+        self.update_status()
+
+        def connect(_):
+            try:
+                manager.activate(
+                    force_retry=True, stop_profile_on_failure=False, wait_for_existing=True,
+                )
+            except Exception:
+                syslog.exception("SIMCONNECT: connection attempt failed")
+
+        def complete(_result, _args):
+            gremlin.util.InvokeUiMethod(self._connection_attempt_finished)
+
+        WorkManager().submit(connect, complete)
+
+    def _connection_attempt_finished(self):
+        self.pending = False
+        self.update_status()
+        self.attempt_finished.emit(self._manager.connected)
+
+
 class SimconnectOptionsUi(QRememberDialog):
     """UI to set individual simconnect  settings"""
 
@@ -1678,7 +1753,6 @@ class SimconnectOptionsUi(QRememberDialog):
         enabled = self._manager.simconnect_enabled
 
         self._monitor = SimConnectMonitor()
-        self._manager.sim_state.connect(self._sim_state)
 
         self._verbose = self.config.verbose_mode_simconnect
 
@@ -1699,36 +1773,7 @@ class SimconnectOptionsUi(QRememberDialog):
         self._manual_mode_selector_map = {}
         self._manual_selected_cb_map = {}
 
-        self._content_widget = QContentWidget()
-        self._content_widget.resized.connect(self._content_resized)
-        self._content_widget.setContentsMargins(0, 0, 0, 0)
-
-        self._splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical, self._content_widget)
-
-        self._top_panel_widget = QtWidgets.QWidget()
-        self._top_panel_widget.setContentsMargins(0, 0, 0, 0)
-        self._top_panel_widget.setMinimumWidth(200)
-
-        self._bottom_panel_widget = QtWidgets.QWidget()
-        self._bottom_panel_widget.setContentsMargins(0, 0, 0, 0)
-
-        self._top_panel_layout = QtWidgets.QVBoxLayout(self._top_panel_widget)
-        self._top_panel_layout.setContentsMargins(0, 0, 0, 0)
-
-        self._bottom_panel_layout = QtWidgets.QVBoxLayout(self._bottom_panel_widget)
-        self._bottom_panel_layout.setContentsMargins(0, 0, 0, 0)
-
-        self._splitter.addWidget(self._top_panel_widget)
-        self._splitter.addWidget(self._bottom_panel_widget)
-        self._splitter.setStretchFactor(0, 1)
-        self._splitter.setStretchFactor(1, 1)
-
-        self._splitter.setCollapsible(0, False)
-        self._splitter.setCollapsible(1, False)
-
         # Actual configuration object being managed
-
-        self.setMinimumWidth(600)
 
         self.mode_list = []
         self.profile: gremlin.base_profile.Profile = gremlin.shared_state.current_profile
@@ -1774,7 +1819,21 @@ class SimconnectOptionsUi(QRememberDialog):
         self._simconnect_enabled_widget = QDataCheckBox("Enable SimConnect")
         self._simconnect_enabled_widget.setChecked(enabled)
         self._simconnect_enabled_widget.clicked.connect(self._handle_simconnect_enabled_changed)
-        self.main_layout.addWidget(self._simconnect_enabled_widget)
+        self._connection_button = SimConnectConnectionButton(self._manager, self)
+        self._connection_status = QtWidgets.QLabel()
+        self._connection_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self._connection_button.state_changed.connect(self._connection_status.clear)
+        self._connection_button.attempt_finished.connect(self._connection_attempt_finished)
+        telemetry_button = Buttons.getEditWidget(
+            label="Telemetry…", tooltip="Choose the MSFS telemetry data points for this profile",
+            callback=self._show_telemetry_settings,
+        )
+        situations_button = QDataPushButton("Situations…", clicked=self._show_situations)
+        self.main_layout.addWidget(getHContainer(
+            [self._simconnect_enabled_widget, self._connection_button, telemetry_button,
+             situations_button, self._connection_status, "||"],
+            widget_only=True,
+        ))
 
         # toolbar for map
         self.container_bar_widget, self.container_bar_layout = getHContainer()
@@ -1796,18 +1855,11 @@ class SimconnectOptionsUi(QRememberDialog):
         self.current_aircraft_widget = QDataLineEdit()
         self.current_aircraft_widget.setReadOnly(True)
         self.current_aircraft_widget.setMinimumWidth(line_entry_width)
-        current_aircraft = self._monitor.getCurrentAircraft()  # inline aircraft request
-        self.current_aircraft_widget.setText(current_aircraft or "")
-
         self._mode_selector_widget = ModeSelectorWidget()
 
         el = gremlin.event_handler.EventListener()
         el.profile_modes_changed.connect(self._handle_profile_modes_modified)
 
-        mode = self._monitor.getStartupMode(current_aircraft) if current_aircraft else None
-        if not mode:
-            mode = gremlin.shared_state.current_profile.get_default_mode()
-        self._mode_selector_widget.setMode(mode)
         self._mode_selector_widget.modeChanged.connect(self._handle_mode_changed)
 
         self.current_aircraft_folder = None  # holds the active aircraft data folder (from the sim)
@@ -1840,7 +1892,7 @@ class SimconnectOptionsUi(QRememberDialog):
             self.refresh_current_aircraft_widget,
         ]
 
-        widget = getGridContainer(row_widgets, widget_only=True)
+        widget = getHContainer(row_widgets, widget_only=True)
         self.main_layout.addWidget(widget)
 
         self.filter_widget = QtWidgets.QLineEdit()
@@ -1895,10 +1947,6 @@ class SimconnectOptionsUi(QRememberDialog):
 
         # start scrolling container widget definition
 
-        self.container_map_widget = QtWidgets.QWidget()
-        self.container_map_layout = QtWidgets.QVBoxLayout(self.container_map_widget)
-        self.container_map_layout.setContentsMargins(0, 0, 0, 0)
-
         # add aircraft map items
         self.scroll_area = QtWidgets.QScrollArea()
         self.scroll_widget = QtWidgets.QWidget()
@@ -1911,7 +1959,6 @@ class SimconnectOptionsUi(QRememberDialog):
         self.scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
 
         # Configure the scroll area
-        # self.scroll_area.setMinimumWidth(300)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setWidget(self.scroll_widget)
 
@@ -1926,8 +1973,6 @@ class SimconnectOptionsUi(QRememberDialog):
         self.scroll_layout.addWidget(self.map_widget)
         self.scroll_layout.setContentsMargins(6, 0, 6, 0)
         self.scroll_layout.addStretch()
-
-        self.container_map_layout.addWidget(self.scroll_area)
 
         # end scrolling container widget definition
 
@@ -1956,10 +2001,6 @@ class SimconnectOptionsUi(QRememberDialog):
         top_bar_container_layout.addWidget(self._auto_mode_lock)
         top_bar_container_layout.addStretch()
 
-        self._top_panel_layout.addWidget(self.container_map_widget)
-        self._top_panel_layout.addWidget(self.container_paginator_widget)
-        # self._bottom_panel_layout.addWidget(self.manual_container_map_widget)
-
         warning_container = QtWidgets.QWidget()
         warning_layout = QtWidgets.QHBoxLayout(warning_container)
         warning_color = Color().warningColor()
@@ -1979,11 +2020,13 @@ class SimconnectOptionsUi(QRememberDialog):
             self._msfs_path_widget,
             self.container_bar_widget,
             self.container_navigation_widget,
-            self._content_widget,
+            self.scroll_area,
+            self.container_paginator_widget,
         ]
 
-        self._containers_widget = getVContainer(widgets, widget_only=True)
-        self.main_layout.addWidget(self._containers_widget)
+        self._containers_widget, containers_layout = getVContainer(widgets)
+        containers_layout.setStretchFactor(self.scroll_area, 1)
+        self.main_layout.addWidget(self._containers_widget, 1)
 
         self.main_layout.addWidget(warning_container)
 
@@ -2000,19 +2043,32 @@ class SimconnectOptionsUi(QRememberDialog):
         self._width = width
         self._char_width = char_width
 
-        if self._manager.connected:
-            self._update_current_aircraft()  # refresh sim data
+        self._manager.aircraft_title_changed.connect(self._aircraft_title_changed)
+        self._manager.connection_changed.connect(self._aircraft_title_changed)
         self._handler.AircraftDefinitionsChanged.connect(self._aircraft_list_loaded)
-        self._update_data()  # update display
-
+        self._aircraft_title_changed()
+        self._update_data()
         self._update_ui()
+        self._update_current_aircraft()
+
+    def _show_situations(self):
+        from .situations_ui import SimConnectSituationsDialog
+
+        SimConnectSituationsDialog(self._manager, self).exec()
+
+    def _show_telemetry_settings(self):
+        from gremlin.ui.telemetry_settings import show_telemetry_settings
+
+        show_telemetry_settings(self, module="msfs")
 
     @QtCore.Slot(bool)
     def _handle_simconnect_enabled_changed(self, checked: bool):
         self.config.simconnect_enabled = checked
-        if checked:
-            self._manager.activate()
+        self._connection_button.update_status()
         self._update_ui()
+        self._aircraft_title_changed()
+        if checked:
+            self._update_current_aircraft()
 
     def _update_ui(self):
         enabled = self._manager.simconnect_enabled
@@ -2061,17 +2117,6 @@ class SimconnectOptionsUi(QRememberDialog):
             self.warning_widget.setVisible(True)
         else:
             self.warning_widget.setVisible(False)
-
-    @QtCore.Slot(QtCore.QSize)
-    def _content_resized(self, size: QtCore.QSize):
-        """called when the container object is resized"""
-
-        # resize the splitter to the container's size as it doesn't happen by itself for some reason
-        width = self._content_widget.frameGeometry().width()
-        height = self._content_widget.frameGeometry().height()
-        if width > 0:
-            self._splitter.setFixedWidth(width)
-            self._splitter.setFixedHeight(height)
 
     @QtCore.Slot()
     def _manage_modes_cb(self):
@@ -2126,19 +2171,12 @@ class SimconnectOptionsUi(QRememberDialog):
         self._manager.request_aircraft_list()  # get aircraft list
 
     def _update_current_aircraft(self):
-        """request an update from simconnect on the current aircraft"""
-        if not self._manager.simconnect_enabled:
-            # disabled
-            return
-        if not self._manager.connected:
-            self._manager.activate()
-        QtWidgets.QApplication.processEvents()
+        self._connection_button.connect_or_refresh()
 
-        if not self._manager.connected:
-            MessageBox(prompt="Unable to attach to Simconnect")
-            return
-
-        self._manager.request_aircraft_title()  # request_loaded_aircraft() # will trigger the aircraft loaded callback
+    @QtCore.Slot(bool)
+    def _connection_attempt_finished(self, connected):
+        if not connected and self._manager.simconnect_enabled:
+            self._connection_status.setText("Could not connect to MSFS.")
 
     def _update_aircraft_list(self):
         if not self._manager.connected:
@@ -2196,38 +2234,25 @@ class SimconnectOptionsUi(QRememberDialog):
         else:
             self._set_warning()
 
-    @QtCore.Slot(str)
-    def _aircraft_title_changed(self, title: str):
-        """triggered when aircraft title changed (loaded aircraft )"""
-        if self._verbose:
-            syslog.info(f"SCUI: got title change: {title}")
-        self._update_title(title)
-        self.current_aircraft_folder = None
-        self.current_aircraft_name = None
-
-    @QtCore.Slot(str, str, str)
-    def _aircraft_loaded(self, folder, name, title):
-        """triggered when simconnect sends aircraft data"""
-        if title:
-            self._update_title(title)
-            self.current_aircraft_folder = folder
-            self.current_aircraft_title = title
-            self.current_aircraft_name = name
-
-            add_enabled = bool(title)
-            self.add_current_aircraft_widget.setEnabled(add_enabled)
-
-    def _update_title(self, title):
-        self.current_aircraft_widget.setText(title)
-        self.current_aircraft_widget.setToolTip(title)
+    @QtCore.Slot()
+    def _aircraft_title_changed(self):
+        """Show the simulator's reported title and its assigned profile mode."""
+        manager = self._manager
+        title = manager.current_aircraft_title if manager.connected else None
+        self.current_aircraft_widget.setText(title or "")
+        self.current_aircraft_widget.setToolTip(title or "")
         self.current_aircraft_title = title
-        add_enabled = True if title else False
-        self.add_current_aircraft_widget.setEnabled(add_enabled)
+        self.current_aircraft_folder = manager.current_aircraft_folder if title else None
+        self.current_aircraft_name = manager.current_aircraft_sim_name if title else None
+
+        mode = self._monitor.getStartupMode(title) if title else None
+        with QtCore.QSignalBlocker(self._mode_selector_widget):
+            self._mode_selector_widget.setMode(mode or self.profile.get_default_mode())
 
     @QtCore.Slot()
     def _aircraft_list_loaded(self):
-        """triggered when simconnect sends aircraft data"""
-        self._update_data()
+        """Refresh the aircraft widgets when definitions change."""
+        gremlin.util.InvokeUiMethod(self._update_data)
 
     @QtCore.Slot()
     def _handle_page_size(self):
@@ -2249,15 +2274,6 @@ class SimconnectOptionsUi(QRememberDialog):
         data.sort(key=lambda x: x.sim_name)
         self._data = data
         self._populate_ui()
-
-    @QtCore.Slot(int, float, str)
-    def _sim_state(self, int_data, float_data_, str_data):
-        """triggered on state requests"""
-        # the data will be returned as a partial subfolder so we need to match it to the actual aircraft
-
-        item = self.options.find_definition_by_state(str_data)
-        if item:
-            self._aircraft_loaded(item.path, item.display_name)
 
     @QtCore.Slot()
     def add_entry_cb(self):
@@ -2615,11 +2631,22 @@ class SimconnectOptionsUi(QRememberDialog):
 
         self._update_scanned_list()
 
+        # Let Qt lay out the newly added rows before measuring their width.
+        QtCore.QTimer.singleShot(0, self, self._update_aircraft_list_minimum_width)
+
         # mode locking is only enabled if auto mode change enabled
         self._auto_mode_lock.setEnabled(self._auto_mode_switch.isChecked())
 
         # sync the grids
         synchronize_grids(self.grid_sync_widgets)
+
+    def _update_aircraft_list_minimum_width(self):
+        # A scroll area's minimum hint omits the width of its contents.
+        self.scroll_area.setMinimumWidth(
+            self.scroll_layout.minimumSize().width()
+            + self.scroll_area.verticalScrollBar().sizeHint().width()
+            + 2 * self.scroll_area.frameWidth()
+        )
 
     @QtCore.Slot()
     def _sort_display_up_cb(self):
@@ -2846,6 +2873,7 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
                 SimConnectCommandMode.to_description(mode),
             )
             for mode in SimConnectCommandMode
+            if not self._is_axis or mode is not SimConnectCommandMode.Situation
         ]
 
         self._mode_container_widget, self._mode_container_layout = getRadioContainer(
@@ -2986,6 +3014,9 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
 
         self._calculator_release_container_layout.addWidget(QtWidgets.QLabel("RPN Expression on release:"))
         self._calculator_release_container_layout.addWidget(self._calculator_release_entry_widget)
+        self._calculator_release_container_layout.addWidget(
+            QDataPushButton("Browse Release Commands", clicked=lambda: self._browse_catalog(release=True))
+        )
 
         self._autorepeat_container_widget = QtWidgets.QWidget()
         self._autorepeat_container_layout = QtWidgets.QHBoxLayout(self._autorepeat_container_widget)
@@ -3203,10 +3234,12 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         self.command_header_container_layout = QtWidgets.QVBoxLayout(self.command_header_container_widget)
 
         self.command_text_widget = QtWidgets.QLabel()
+        self.command_text_widget.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.command_header_container_layout.addWidget(QtWidgets.QLabel("<b>Command:</b>"))
         self.command_header_container_layout.addWidget(self.command_text_widget)
 
         self.description_text_widget = QtWidgets.QLabel()
+        self.description_text_widget.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.command_header_container_layout.addWidget(QtWidgets.QLabel("<b>Description</b>"))
         self.command_header_container_layout.addWidget(self.description_text_widget)
         self.command_header_container_layout.setContentsMargins(0, 0, 0, 0)
@@ -3275,18 +3308,38 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         )
         self.main_layout.addWidget(warning_widget)
 
+        from .situations_ui import SituationPicker
+
+        self._situation_selector = SituationPicker()
+        situations_button = QDataPushButton("Situations…", clicked=self._manage_situations)
+        rescan_button = Buttons.getRefreshWidget(
+            label="Rescan", tooltip="Rescan saved MSFS flight files", callback=self._rescan_situations,
+        )
+        situation_controls = getHContainer(
+            [QtWidgets.QLabel("Situation"), self._situation_selector, rescan_button, situations_button, "||"],
+            widget_only=True,
+        )
+        self._situation_row, _ = getVContainer([situation_controls, self._situation_selector.details_label])
         self.main_layout.addWidget(self._mode_container_widget)
         self.main_layout.addWidget(QHLine())
-        self.main_layout.addWidget(self._command_container_widget)
-        self.main_layout.addWidget(self._calculator_container_widget)
-        self.main_layout.addWidget(self._calculator_release_container_widget)
-        self.main_layout.addWidget(self._warning_widget)
-        self.main_layout.addWidget(self._lvar_lookup_container_widget)
-        self.main_layout.addWidget(self._type_container_widget)
-        self.main_layout.addWidget(self._output_container_widget)
-        self.main_layout.addWidget(self._autorepeat_container_widget)
+        self.main_layout.addWidget(self._situation_row)
+        if not self._is_axis:
+            self.manager.situations_changed.connect(self._refresh_situations)
+        self._situation_selector.currentIndexChanged.connect(self._situation_changed)
+
+        self._command_settings = QtWidgets.QWidget()
+        command_layout = QtWidgets.QVBoxLayout(self._command_settings)
+        command_layout.setContentsMargins(0, 0, 0, 0)
+        for widget in (
+            self._command_container_widget,
+            self._calculator_container_widget, self._calculator_release_container_widget,
+            self._warning_widget, self._lvar_lookup_container_widget,
+            self._type_container_widget, self._output_container_widget, self._autorepeat_container_widget,
+            self.container_repeater_widget,
+        ):
+            command_layout.addWidget(widget)
+        self.main_layout.addWidget(self._command_settings)
         self.main_layout.addWidget(self._button_mode_container_widget)
-        self.main_layout.addWidget(self.container_repeater_widget)
 
         # hook the inputs and profile
         el = gremlin.event_handler.EventListener()
@@ -3299,12 +3352,75 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         el.edit_mode_changed.connect(self._handle_edit_mode_changed)
 
         # update from ui
+        self._refresh_situations()
+        self._update_ui()
+
+    @QtCore.Slot()
+    def _refresh_situations(self):
+        if self._is_axis or not self.action_data.is_situation_mode:
+            return
+        self._situation_selector.refresh(self.action_data.situation_id, keep_missing=True)
+
+    def _rescan_situations(self):
+        self.manager.situations_changed.emit()
+        self._command_test_status.setText("Situation list refreshed.")
+
+    @QtCore.Slot()
+    def _situation_changed(self):
+        self.action_data.situation_id = self._situation_selector.currentData() or ""
+        self._command_test_status.clear()
+        self._update_ui()
+        self.action_modified.emit()
+
+    def _manage_situations(self):
+        from .situations_ui import SimConnectSituationsDialog
+
+        SimConnectSituationsDialog(self.manager, self).exec()
+        self._refresh_situations()
+
+    def _browse_catalog(self, *, manage=False, release=False):
+        from .catalog_ui import SimConnectCatalogDialog
+
+        dialog = SimConnectCatalogDialog(self.manager, self, manage=manage, release=release)
+        if not dialog.exec() or dialog.selected_entry is None:
+            return
+        entry = dialog.selected_entry
+        action = self.action_data
+        command = entry.command
+        if entry.kind == "calculator":
+            command = entry.action_expression
+            if entry.id.startswith("hubhop:") and entry.parameterized and not release:
+                action.command_min_range = 0
+                action.command_max_range = 1023
+                action._update_from_normalized()
+            mode = SimConnectCommandMode.CalculatorParam if "{#}" in command else SimConnectCommandMode.Calculator
+            if release:
+                action.command_release = command
+            else:
+                action.command = command
+            if action._is_value_command():
+                mode = SimConnectCommandMode.CalculatorParam
+            action.command_mode = mode
+            widget = self._calculator_release_entry_widget if release else self._calculator_entry_widget
+            with QtCore.QSignalBlocker(widget):
+                widget.setPlainText(command)
+        else:
+            action.command_mode = SimConnectCommandMode.Simvar
+            action.command_type = SimConnectCommandType.SimVar
+            action.select_sdk_entry(entry)
+            self._populate_ui()
+        for container, value in ((self._mode_container_widget, action.command_mode),
+                                 (self._simvar_mode_container_widget, action.command_type)):
+            for button in container.findChildren(QtWidgets.QRadioButton):
+                if button.data == value:
+                    button.setChecked(True)
+                    break
+        SimconnectOptions().last_command_mode = action.command_mode
         self._update_ui()
 
     def _create_connection_controls(self):
-        self._connection_pending = False
-        self._connection_button = QtWidgets.QPushButton()
-        self._connection_button.clicked.connect(self._connect_to_simulator)
+        self._recalling_situation = False
+        self._connection_button = SimConnectConnectionButton(self.manager, self)
         self._test_command_button = QtWidgets.QPushButton("Test Command")
         self._test_command_button.clicked.connect(self._test_command)
         self._command_test_status = QtWidgets.QLabel()
@@ -3314,6 +3430,10 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self._connection_button)
         row.addWidget(self._test_command_button)
+        self._catalog_button = QDataPushButton("Command Catalog", clicked=lambda: self._browse_catalog())
+        row.addWidget(self._catalog_button)
+        self._edit_catalog_button = QDataPushButton("Edit Catalog", clicked=lambda: self._browse_catalog(manage=True))
+        row.addWidget(self._edit_catalog_button)
         row.addWidget(self._command_test_status, 1)
         self.main_layout.addLayout(row)
 
@@ -3322,7 +3442,9 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         self._aircraft_status.setWordWrap(True)
         self.main_layout.addWidget(self._aircraft_status)
 
-        self.manager.connection_changed.connect(self._update_connection_controls)
+        self._connection_button.state_changed.connect(self._update_connection_controls)
+        self._connection_button.clicked.connect(self._command_test_status.clear)
+        self._connection_button.attempt_finished.connect(self._connection_attempt_finished)
         self.manager.aircraft_title_changed.connect(self._update_aircraft_status)
         listener = gremlin.event_handler.EventListener()
         listener.profile_start.connect(self._update_connection_controls)
@@ -3331,25 +3453,24 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
 
     @QtCore.Slot()
     def _update_connection_controls(self):
-        enabled = self.manager.simconnect_enabled
         connected = self.manager.connected
-        if connected:
-            label = "MSFS Connected"
-        elif self._connection_pending:
-            label = "Connecting to MSFS…"
-        elif not enabled:
-            label = "SimConnect Disabled"
-        else:
-            label = "Connect to MSFS"
-        self._connection_button.setText(label)
-        self._connection_button.setEnabled(enabled and not self._connection_pending)
-        color = "#187444" if connected else "#5d636b"
-        self._connection_button.setStyleSheet(f"QPushButton {{ background-color: {color}; color: white; }}")
         running = gremlin.shared_state.is_running
-        self._test_command_button.setEnabled(connected and not self._connection_pending and not running)
+        situation_mode = self.action_data.is_situation_mode
+        if situation_mode:
+            can_test = (
+                self.manager.simconnect_enabled and not self._is_axis and bool(self.action_data.situation_id)
+                and not self._recalling_situation
+            )
+        else:
+            can_test = connected and not self._connection_button.pending
+        self._test_command_button.setText("Recall Situation" if situation_mode else "Test Command")
+        self._catalog_button.setVisible(not situation_mode)
+        self._edit_catalog_button.setVisible(not situation_mode)
+        self._test_command_button.setEnabled(can_test and not running)
         self._test_command_button.setToolTip(
             "Stop the profile to test this command."
             if running
+            else "Load the selected flight in MSFS." if situation_mode
             else "Send the current command once using the configured output or current axis position."
         )
         self._update_aircraft_status()
@@ -3361,40 +3482,28 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         self._aircraft_status.setText(f"Aircraft: {title or 'Unavailable'}" if connected else "")
         self._aircraft_status.setVisible(connected)
 
-    @QtCore.Slot()
-    def _connect_to_simulator(self):
-        if self._connection_pending or self.manager.connected or not self.manager.simconnect_enabled:
-            return
-        self._connection_pending = True
-        self._command_test_status.clear()
-        self._update_connection_controls()
-        manager = self.manager
-
-        def connect(_):
-            try:
-                manager.activate(force_retry=True, stop_profile_on_failure=False)
-            except Exception:
-                syslog.exception("SIMCONNECT: connection attempt failed")
-
-        def complete(_result, _args):
-            gremlin.util.InvokeUiMethod(self._connection_attempt_finished)
-
-        WorkManager().submit(connect, complete)
-
-    def _connection_attempt_finished(self):
-        if not Shiboken.isValid(self):
-            return
-        self._connection_pending = False
-        self._update_connection_controls()
-        if not self.manager.connected:
+    @QtCore.Slot(bool)
+    def _connection_attempt_finished(self, connected):
+        if not connected:
             self._command_test_status.setText("Could not connect to MSFS.")
 
     @QtCore.Slot()
     def _test_command(self):
-        if gremlin.shared_state.is_running or self._connection_pending or not self.manager.connected:
+        if gremlin.shared_state.is_running or not self._test_command_button.isEnabled():
             self._update_connection_controls()
             return
         action = self.action_data
+        if action.is_situation_mode:
+            self._recalling_situation = queue_situation_recall(
+                self.manager, action.situation_id, complete=self._situation_recall_finished,
+            )
+            if self._recalling_situation:
+                status = "Requesting situation…" if self.manager.connected else "Connecting to MSFS to recall the situation…"
+            else:
+                status = "A situation recall is already in progress."
+            self._command_test_status.setText(status)
+            self._update_connection_controls()
+            return
         command = action.command.strip() if action.command else ""
         if not command:
             self._command_test_status.setText("Select a command to test.")
@@ -3424,13 +3533,15 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
                 if not self.manager.bridge.connected:
                     self._command_test_status.setText("The GremlinEx Bridge is required for calculator commands.")
                     return
-                if action.command_mode == SimConnectCommandMode.CalculatorParam:
+                if action.command_mode == SimConnectCommandMode.CalculatorParam and (self._is_axis or "{#}" in command):
                     command = action._get_value_command(value)
                 sent = self.manager.calculate(command)
             elif action.command_type == SimConnectCommandType.LVar:
                 request = self.manager.registerRequest(command, "number", settable=True)
                 request.value = value
                 sent = request.transmit()
+            elif action.catalog_entry:
+                sent = action.execute_sdk_entry(value)
             else:
                 command = command.upper()
                 block = self.manager.block(command)
@@ -3449,6 +3560,13 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         self._command_test_status.setText(
             "Command sent. Check its effect in MSFS." if sent else "Command could not be sent."
         )
+
+    def _situation_recall_finished(self, message):
+        if Shiboken.isValid(self):
+            self._recalling_situation = False
+            if self.action_data.is_situation_mode:
+                self._command_test_status.setText(message)
+            self._update_connection_controls()
 
     def _handle_edit_mode_changed(self):
         gremlin.util.InvokeUiMethod(self._populate_ui)  # ensure on UI thread
@@ -3498,9 +3616,13 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         widget = self.sender()
         mode = widget.data
         self.action_data.command_mode = mode
-        SimconnectOptions().last_command_mode = mode  # remember for next time
+        if not self.action_data.is_situation_mode:
+            SimconnectOptions().last_command_mode = mode  # remember the last command mode
 
+        self._command_test_status.clear()
+        self._refresh_situations()
         self._update_visible()
+        self.action_modified.emit()
 
     @QtCore.Slot()
     def _lvar_selected_cb(self):
@@ -3881,7 +4003,7 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         # self._output_mode_container_widget.setEnabled(enabled)
 
         command = self.action_data.command
-        block = self.manager.block(command)
+        block = self.action_data.block if self.action_data.catalog_entry else self.manager.block(command)
         self.command_text_widget.setText(command)
         if block:
             # self.action_data.command_min_range = block.command_min_range
@@ -4036,6 +4158,12 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         """updates the UI based on the output mode selected"""
 
         mode = self.action_data.command_mode
+        self._situation_row.setVisible(self.action_data.is_situation_mode and not self._is_axis)
+        self._command_settings.setVisible(not self.action_data.is_situation_mode)
+        self._update_connection_controls()
+        if self.action_data.is_situation_mode:
+            return
+
         calc_visible = mode != SimConnectCommandMode.Simvar
         simvar_visible = not calc_visible
         warning_visible = mode == SimConnectCommandMode.CalculatorParam and not self.action_data._is_value_command()
@@ -4182,12 +4310,15 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         """Populates the UI components."""
         if not Shiboken.isValid(self):
             return
-        command = self._command_selector_widget.currentText()
-
-        if self.action_data.command != command:
-            with QtCore.QSignalBlocker(self._command_selector_widget):
-                index = self._command_selector_widget.findText(self.action_data.command)
-                self._command_selector_widget.setCurrentIndex(index)
+        selector = self._command_selector_widget
+        command = self.action_data.command
+        if command != selector.currentText():
+            with QtCore.QSignalBlocker(selector):
+                index = selector.findText(command)
+                if index < 0 and self.action_data.catalog_entry:
+                    selector.addItem(command)
+                    index = selector.count() - 1
+                selector.setCurrentIndex(index)
 
 
 class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor):
@@ -4211,7 +4342,7 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
         self.last_reconnect_time = None
 
         # self.action_data.gate_data.process_callback = self.process_gated_event
-        if not self.command:
+        if not self.command and not self.action_data.is_situation_mode:
             syslog.error(f"Simconnect: invalid block: {self.command}")
             self.valid = False
             return
@@ -4232,7 +4363,8 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
             self.reconnect_timeout = 5
             self.last_reconnect_time = None
 
-            self.manager.activate()
+            if not self.action_data.is_situation_mode:
+                self.manager.activate()
             self.pulse_worker_map = {}
 
     def profile_stop(self):
@@ -4263,6 +4395,21 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
         # if self._last_event and self._last_event == event:
         #     return False
         # self._last_event = event
+
+        if self.action_data.is_situation_mode:
+            if not self.action_data.situation_id or event.is_axis or self.action_data.input_is_axis():
+                return True
+            super().process_event(event, action_value)
+            trigger = (
+                self.action_data.trigger_on_press if event.is_pressed else self.action_data.trigger_on_release
+            )
+            if trigger:
+                queue_situation_recall(
+                    self.manager, self.action_data.situation_id,
+                    still_requested=lambda: self._profile_started
+                    and gremlin.shared_state.is_running and not gremlin.shared_state.abort,
+                )
+            return True
 
         if not self.manager.is_running:
             # sim is not running - attempt to reconnect every few seconds
@@ -4295,7 +4442,7 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
                 syslog.warning("Simconnect Functor: event ignored, simconnect not connected")
             return False
 
-        if not self.manager.is_bridge_alive:
+        if not self.manager.is_bridge_alive and not self.action_data.catalog_entry:
             # sim is not running
             if verbose:
                 syslog.warning("Simconnect Functor: event ignored, simconnect bridge not connected")
@@ -4368,10 +4515,18 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
                 return True
 
             else:
-                # non axis command
+                # Non-axis calculator commands can use the same placeholder as axis commands.
+                command = self.action_data.command
+                release_command = self.action_data.command_release or ""
+                if command_mode == SimConnectCommandMode.CalculatorParam:
+                    value = self.action_data.value if self.action_data.mode == SimConnectActionMode.SetValue else int(event.is_pressed)
+                    if command and "{#}" in command:
+                        command = self.action_data._get_value_command(value, command)
+                    if "{#}" in release_command:
+                        release_command = self.action_data._get_value_command(0, release_command)
                 if self.action_data.auto_repeat:
                     pulse_data = {}
-                    pulse_data["command"] = self.action_data.command
+                    pulse_data["command"] = command
                     self.pulse_start(
                         "calc",
                         -1,
@@ -4393,7 +4548,6 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
 
                 if trigger:
                     # regular calculate
-                    command = self.action_data.command
                     if command:
                         if verbose_details:
                             syslog.info(f"Simconnect: {comment} calc: execute press command: {command}")
@@ -4411,11 +4565,10 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
 
                     if self.action_data.is_release_command:
                         # execute release command
-                        command = self.action_data.command_release
-                        if command:
+                        if release_command:
                             if verbose_details:
-                                syslog.info(f"Simconnect: {comment} calc: execute release command: {command}")
-                            manager.calculate(command)  # run RPN script
+                                syslog.info(f"Simconnect: {comment} calc: execute release command: {release_command}")
+                            manager.calculate(release_command)  # run RPN script
 
         else:  # command_mode == SimConnectCommandMode.Simvar
             # non calc modes
@@ -4497,8 +4650,12 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
                         else:
                             if verbose:
                                 syslog.info(f"SIMCONNECT: {comment} Trigger singleton {block.command}")
-                            block.execute(value)
-                            pulse_data["block"] = block
+                            if self.action_data.catalog_entry:
+                                self.action_data.execute_sdk_entry(value)
+                                pulse_data["sdk_action"] = self.action_data
+                            else:
+                                block.execute(value)
+                                pulse_data["block"] = block
 
                         if self.action_data.auto_repeat:
                             self.pulse_start(
@@ -4596,8 +4753,10 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
                     request.value = value
                     request.transmit()
                 else:
-                    block = pulse_data["block"]
-                    block.execute(value)
+                    if "sdk_action" in pulse_data:
+                        pulse_data["sdk_action"].execute_sdk_entry(value)
+                    else:
+                        pulse_data["block"].execute(value)
 
                 if self.action_data.auto_repeat:
                     self.pulse_start(
@@ -4706,6 +4865,10 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         from .SimConnectManager import SimConnectManager
 
         self._manager = SimConnectManager()
+        try:
+            ensure_user_catalog()
+        except OSError as error:
+            syslog.warning("SIMCONNECT: could not initialize the user catalog: %s", error)
 
         options = SimconnectOptions()
 
@@ -4720,6 +4883,7 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         self.category = SimConnectEventCategory.NotSet
 
         # the current command name
+        self.situation_id = ""
         self._command = None
         self._command_release = None  # command on release if any provided
         self._command_mode = options.last_command_mode
@@ -4752,6 +4916,7 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         self.curve_data = None  # present if curve data is needed
 
         self._block = None  # block loaded based on the command
+        self._catalog_entry = None
 
         # output mode
         if self.input_type == InputType.JoystickAxis:
@@ -4764,9 +4929,9 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         # readonly mode
         self.is_readonly = False
 
-    def _get_value_command(self, value):
+    def _get_value_command(self, value, command=None):
         """gets a value expression for the current command"""
-        command = self.command
+        command = self.command if command is None else command
         if command:
             if "{#}" in command:
                 command = command.replace("{#}", f"{value:0.3f}")
@@ -4779,10 +4944,8 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         command = self.command
         if command:
             result = "{#}" in command
-            if self.is_release_command:
-                release_command = self._command_release
-                if release_command:
-                    result = result and "{#}" in release_command
+            if self.is_release_command and self._command_release:
+                result = result or "{#}" in self._command_release
             return result
         return False
 
@@ -4815,6 +4978,10 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         self._command_mode = value
 
     @property
+    def is_situation_mode(self):
+        return self.command_mode is SimConnectCommandMode.Situation
+
+    @property
     def command_type(self) -> SimConnectCommandType:
         return self._command_type
 
@@ -4832,6 +4999,7 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         if value != self._command:
             # update command and associated block
 
+            self._catalog_entry = None
             self._command = value
             self.update_block()
 
@@ -4885,6 +5053,9 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
 
     def display_name(self):
         """returns a string for this action for display purposes"""
+        if self.is_situation_mode:
+            situation = get_situation(self.situation_id)
+            return f"Recall situation · {situation.name}" if situation else "Saved situation unavailable"
         return f"Simconnect: ({self.command_mode.name}) command: [{self._command}] range: [{self._command_min_range}, {self._command_max_range}"
 
     def icon(self):
@@ -4894,14 +5065,49 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         """
         return "mdi.airplane"
 
+    @property
+    def catalog_entry(self):
+        if self.command_mode == SimConnectCommandMode.Simvar and self.command_type == SimConnectCommandType.SimVar:
+            return self._catalog_entry
+        return None
+
+    def select_sdk_entry(self, entry):
+        # Keep the selected definition with the profile so it travels with the action.
+        self._command = entry.command
+        self._catalog_entry = None if entry.source == "GEX legacy" else entry
+        self.update_block()
+        if self.block and self.block.is_axis:
+            self.command_min_range = self.block.command_min_range
+            self.command_max_range = self.block.command_max_range
+
+    def execute_sdk_entry(self, value):
+        entry = self.catalog_entry
+        toggle = False
+        if self.mode == SimConnectActionMode.Trigger:
+            if self.trigger_mode == SimConnectTriggerMode.TurnOff:
+                value = 0
+            elif entry.kind == "simvar" and self.trigger_mode == SimConnectTriggerMode.Toggle:
+                toggle = True
+        return self._manager.send_catalog_entry(entry, value, toggle=toggle)
+
     def update_block(self):
         """updates the data block with the current command"""
         if self._command is None:
             self._command = self._default_command()
-        block: SimConnectBlock = self._manager.block(self._command)
+        entry = self.catalog_entry
+        block = self._manager.block(self._command)
+        if entry:
+            block = block or SimConnectBlock()
+            block.command = entry.command
+            block.catalog_entry = entry
+            block.command_type = SimConnectCommandType.Event if entry.kind == "event" else SimConnectCommandType.SimVar
+            block.description = entry.description or entry.url or entry.label
+            block.category = entry.system
+            block.units = entry.units
+            block.is_readonly = not entry.can_send
         self._block = block
         if block:
-            if self.command_type not in (None, SimConnectCommandType.NotSet):
+            if not entry and self.command_type not in (None, SimConnectCommandType.NotSet):
                 block.command_type = self.command_type
             # set data
             # self.command = block.command
@@ -5069,11 +5275,20 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
             instance
         """
 
+        self.situation_id = node.get("situation_id", "")
         default_command = self._default_command()
         self._command = safe_read(node, "command", str, default_command)
         self._command_release = safe_read(node, "command_release", str, "")
         self.is_release_command = safe_read(node, "has_release", bool, False)
         self._block = SimConnectManager().block(self._command)
+        self._catalog_entry = None
+        if "catalog_entry" in node.attrib:
+            try:
+                entry = CatalogEntry(**json.loads(node.get("catalog_entry")))
+                if entry.kind in {"event", "simvar"} and entry.command == self._command and entry.can_send:
+                    self._catalog_entry = entry
+            except (TypeError, ValueError):
+                syslog.warning("SIMCONNECT: malformed catalog entry in action profile.")
 
         update_from_output = False
         if "min_range" in node.attrib:
@@ -5118,6 +5333,9 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
 
         if "command_mode" in node.attrib:
             self._command_mode = SimConnectCommandMode.to_enum(node.get("command_mode"))
+        # Older profiles used a situation ID to override the selected command mode.
+        if self.situation_id:
+            self._command_mode = SimConnectCommandMode.Situation
 
         if "type" in node.attrib:
             self._command_type = SimConnectCommandType.to_enum(node.get("type"))
@@ -5174,10 +5392,15 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
             node_block = self.block.to_xml()
             node.append(node_block)
 
+        if self.is_situation_mode and self.situation_id:
+            node.set("situation_id", self.situation_id)
+
         command = self._command if self._command else ""
         command_release = self._command_release if self._command_release else ""
 
         node.set("command", safe_format(command, str))
+        if self.catalog_entry:
+            node.set("catalog_entry", json.dumps(asdict(self.catalog_entry), ensure_ascii=True))
         node.set("command_release", safe_format(command_release, str))
         node.set("mode", SimConnectActionMode.to_string(self.mode))
         node.set("command_mode", SimConnectCommandMode.to_string(self._command_mode))
@@ -5242,8 +5465,12 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
         import html
 
         table = ReportTable(cellpadding=4)
-        table.addField("Type", self._command_type.name)
-        table.addField("Command", html.escape(self.command))  # ensure the text does not interfere with DOT commands
+        if self.is_situation_mode:
+            saved = get_situation(self.situation_id)
+            table.addField("Situation", html.escape(saved.label) if saved else "Saved situation unavailable")
+        else:
+            table.addField("Type", self._command_type.name)
+            table.addField("Command", html.escape(self.command or ""))
 
         if self.trigger_on_press:
             table.addField("Exec (press)", "Yes")

@@ -57,7 +57,11 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
-
+### (m77T115)
+- New: UI: Map to State action: add a select dialog to more easily search for defined states by multiple attributes, category, name and partial matches.
+- New: UI: (SimConnect): polish pass, new command catalog and reworked command database and situation save/recall (experimental).  Note: in testing, rapid recall of a situation while a recall is still loading can lead to unpredictable behavior in MSFS.
+- Fix: API (WASM): fixed a potential bug in the packet encoding on the C++ WASM side and added ability to batch LVARS.
+- Fix: API (SimConnect): fixed a duplicate SDK request ID.
 
 ### (m77T114A)
 - Fix: Simconnect API: exception in m77 when the aircraft catalog is empty.

@@ -919,9 +919,9 @@ def find_icon(icon_file):
 
 def get_root_folder() -> str:
     """gets the root folder"""
-    import sys
-    import pathlib
     import os
+    import pathlib
+    import sys
 
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         # as exe via pyinstallaler

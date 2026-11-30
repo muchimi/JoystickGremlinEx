@@ -444,13 +444,15 @@ class SimConnectManager(QtCore.QObject):
     sim_stop = Signal()  # fires when the sim stops
     sim_running = Signal(bool)  # fires when the sim is running
     sim_paused = Signal(bool)  # fires when sim is paused or unpaused (state = pause state)
-    lvars_updated = Signal(object)  # triggers when LVARs are updated (after the request to get LVARs)
+    lvars_updated = QtCore.Signal(object)  # triggers when LVARs are updated (after the request to get LVARs)
     alive = Signal()  # fires when the bridge is connected and alive
-    sim_state = Signal(int, float, str)  # fires when sim state data changes (depends on the state )
+    sim_state = QtCore.Signal(int, float, str)  # fires when sim state data changes (depends on the state )
     sim_aircraft_changed = Signal(str)  # fires when the aircraft title changes
     sim_aircraft_loaded = Signal(str, str, str)  # fires when aircraft title changes (folder, name, title)
     _aircraft_loaded_internal = Signal(str, str)  # fires when aircraft (folder, name)
     sim_aircraft_info_changed = Signal()  # fires when aircraft info changes
+
+    situations_changed = QtCore.Signal()
 
     def __init__(self) -> None:
         """manages simconnect connections and interactions
@@ -471,6 +473,7 @@ class SimConnectManager(QtCore.QObject):
         self.verbose = gremlin.config.Configuration().verbose_mode_simconnect
         self._aircraft_change_callbacks = []
 
+        self._connect_condition = threading.Condition()
         self._connect_in_progress = False
         self._sm = None
 
@@ -483,6 +486,7 @@ class SimConnectManager(QtCore.QObject):
         self._bridge_alive = False
         self.bridge = SimConnectBridge(sm)
         self.bridge.alive.connect(self._bridge_alive_cb)
+        self.bridge.lvars_loaded.connect(self._lvars_updated_cb, QtCore.Qt.ConnectionType.QueuedConnection)
 
         self._lvars = []  # list of lvars
         self._ar_title = None
@@ -529,7 +533,7 @@ class SimConnectManager(QtCore.QObject):
 
         self._registered_feed_blocks = {}
         self._registered_requests = {}
-        self._registered_events = {}
+        self._registered_requests_lock = threading.Lock()
 
         self._reset_aircraft()
 
@@ -543,6 +547,7 @@ class SimConnectManager(QtCore.QObject):
         self.telemetry = SimConnectTelemetry(self)
 
     def _reset_aircraft(self):
+        self._callback_on_title = None
         self._ar_aircraft_title = None
         self._ar_aircraft_atc_id = None
         self._ar_aircraft_atc_model = None
@@ -575,7 +580,7 @@ class SimConnectManager(QtCore.QObject):
     def _bridge_alive_cb(self):
         # indicates the simconnect bridge is connected and responding to commands
         # syslog = logging.getLogger("system")
-        syslog.info("Simconnect Event: bridge alive")
+        syslog.info("SIMCONNECT: WASM bridge connected (version %s)", self.bridge.version or "unknown")
         self._bridge_alive = True
         self.alive.emit()
 
@@ -598,17 +603,19 @@ class SimConnectManager(QtCore.QObject):
     def _profile_start(self):
         """occurs on profile start"""
 
-        enabled = gremlin.shared_state.getSimConnectEnabled()
-        if not enabled:
-            # simconnect is not enabled
-            syslog.info("SIMCONNECT: disabled or not used ")
+        from gremlin.execution_graph import ExecutionContext
+        from . import MapToSimConnect
+
+        if not self.simconnect_enabled:
+            return False
+        actions = ExecutionContext().findActionPlugin(MapToSimConnect.name)
+        if not actions:
             return False
 
-        # reset loaded aircraft data
         self._reset_aircraft()
-        # reset abort code to try again
         self._request_abort = False
-        self.activate()
+        if any(not node.action.is_situation_mode for node in actions):
+            self.activate()
 
     @QtCore.Slot()
     def _abort(self):
@@ -749,17 +756,18 @@ class SimConnectManager(QtCore.QObject):
         _, b_datatype = gremlin.util.to_byte_string(datatype)
         if not key:
             key = s_command.casefold()
-        if key not in self._registered_requests:
-            request = Request(
-                definitions=(b_command, b_datatype),
-                sm=self.sm,
-                settable=settable,
-                callback=callback,
-            )
-            request._ensure_def()
-            self._registered_requests[key] = request
-
-        return self._registered_requests[key]
+        with self._registered_requests_lock:
+            request = self._registered_requests.get(key)
+            if request is None:
+                request = Request(
+                    definitions=(b_command, b_datatype),
+                    sm=self.sm,
+                    settable=settable,
+                    callback=callback,
+                )
+                self._registered_requests[key] = request
+        request._ensure_def()
+        return request
 
     def setSimvar(self, command, datatype, value):
         """sets a simvar without using a data block"""
@@ -781,6 +789,55 @@ class SimConnectManager(QtCore.QObject):
         if self.bridge.connected:
             return self.bridge.execute_calculator_code(command)
         return False
+
+    def legacy_catalog_entries(self):
+        """Expose the existing XML command list in the catalog browser."""
+        from .catalog import CatalogEntry
+
+        for block in self._block_map.values():
+            if not block.command or not (block.is_event or block.command_type == SimConnectCommandType.SimVar or block.is_request):
+                continue
+            kind = "event" if block.is_event else "simvar"
+            direction = "input" if block.is_event else "output" if block.is_readonly else "both"
+            try:
+                yield CatalogEntry(
+                    f"legacy:{kind}:{block.command}", kind, direction, block.command, block.command,
+                    system=block.category or "", units=block.units or "Number", description=block.description or "",
+                    source="GEX legacy", indexed=block.is_indexed,
+                    parameterized=block.is_event and not block.is_readonly,
+                )
+            except ValueError:
+                continue
+
+    def _catalog_request(self, command, units, settable):
+        return self.registerRequest(command, units, settable, key=("catalog", command.casefold(), units.casefold(), settable))
+
+    def read_catalog_entry(self, entry):
+        if not self.connected or not entry.read_definition:
+            return None
+        command, units = entry.read_definition
+        request = self._catalog_request(command, units, False)
+        request.LastData = 0
+        value = request.get()
+        return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+    def send_catalog_entry(self, entry, value, *, toggle=False):
+        """Send an SDK catalog command directly through SimConnect."""
+        if not self.connected or not entry.can_send:
+            return False
+        if entry.kind == "event":
+            event = self.sm.map_to_sim_event(entry.command.encode("ascii"))
+            return event is not None and self.sm.send_event(event, DWORD(int(value) if entry.parameterized else 0))
+        if entry.kind != "simvar":
+            return False
+        if toggle:
+            current = self.read_catalog_entry(entry)
+            if current is None:
+                return False
+            value = int(not current)
+        request = self._catalog_request(entry.command, entry.units, True)
+        request.value = value
+        return request.transmit()
 
     def write_catalog_simvar(self, command, value, *, toggle=False):
         """Send a write using the simulator variable's catalog definition."""
@@ -830,14 +887,13 @@ class SimConnectManager(QtCore.QObject):
                 if "value" not in node.attrib:
                     root.remove(node)
 
+            commands = {node.get("value"): node for node in root.iter("command")}
             for lvar in self._lvars:
-                lvar_name = lvar
-                nodes = root.xpath(f"//command[@value='{lvar_name}']")
-                if nodes is not None and len(nodes) > 0:
-                    node = nodes[0]
-                else:
-                    node = etree.Element("command")  # rpn
-
+                node = commands.get(lvar)
+                if node is not None:
+                    continue
+                node = etree.SubElement(root, "command")
+                commands[lvar] = node
                 node.set("value", lvar)
                 node.set(
                     "type",
@@ -849,8 +905,6 @@ class SimConnectManager(QtCore.QObject):
                 node.set("settable", str(True))
                 node.set("axis", str(False))
                 node.set("indexed", str(False))
-
-                root.append(node)
 
             tree = etree.ElementTree(root)
             tree.write(xml_source, pretty_print=True, xml_declaration=True, encoding="utf-8")
@@ -884,6 +938,7 @@ class SimConnectManager(QtCore.QObject):
     @QtCore.Slot()
     def _disconnected_cb(self):
         self._is_connected = False
+        self._callback_on_title = None
         self._aircraft_title = None
         self._bridge_alive = False
         self.bridge.stop()
@@ -1014,7 +1069,8 @@ class SimConnectManager(QtCore.QObject):
             return
         if self.verbose:
             syslog.info("SIMCONNECT: request aircraft title")
-        self._callback_on_title = callback
+        if callback is not None:
+            self._callback_on_title = callback
         if not self._ar_aircraft_title:
             self._ar_aircraft_title = self._get_aicraft_title_request(self._aircraft_title_changed)
         if self._ar_aircraft_title._ensure_def():
@@ -1052,9 +1108,9 @@ class SimConnectManager(QtCore.QObject):
             self._aircraft_title = title
             self.aircraft_title_changed.emit()
         if title:
-            if self._callback_on_title:
-                # run specific callback
-                self._callback_on_title(title)
+            callback, self._callback_on_title = self._callback_on_title, None
+            if callback:
+                callback(title)
             else:
                 # fire regular events
                 self.sim_aircraft_changed.emit(title)
@@ -1164,22 +1220,20 @@ class SimConnectManager(QtCore.QObject):
         """true if simconnect is enabled in GremlinEx"""
         return gremlin.config.Configuration().simconnect_enabled
 
-    def activate(self, force_retry=False, *, stop_profile_on_failure=True):
-        """connect to simconnect if not connected"""
-        if not self.simconnect_enabled:
-            # not enabled
-            return
-        if self.connected:
-            # already connected
-            return
-        if self._connect_in_progress:
-            # already connecting
-            return
-        if self._request_abort and not force_retry:
-            # abort requested
-            return
-
-        self._connect_in_progress = True
+    def activate(self, force_retry=False, *, stop_profile_on_failure=True, wait_for_existing=False):
+        """Connect to SimConnect, optionally waiting for an active attempt on a worker."""
+        with self._connect_condition:
+            if not self.simconnect_enabled:
+                return False
+            if self.connected:
+                return True
+            if self._connect_in_progress:
+                if wait_for_existing:
+                    self._connect_condition.wait_for(lambda: not self._connect_in_progress)
+                return self.connected
+            if self._request_abort and not force_retry:
+                return False
+            self._connect_in_progress = True
 
         verbose = gremlin.config.Configuration().verbose_mode_simconnect
 
@@ -1193,21 +1247,15 @@ class SimConnectManager(QtCore.QObject):
             self._request_abort = False
 
             if not self._sm.ok:
-                try:
-                    attempt_count = 1
-                    if force_retry or self._connect_attempts > 0:
-                        while self._connect_attempts > 0 and not self._request_abort:
-                            self._connect_attempts -= 1
-                            self._sm.connect()
-                            if self._sm.ok:
-                                # connect is ok
-                                break
-                            time.sleep(0.5)
-                            if verbose:
-                                syslog.info(f"SIMCONNECT: connect attempt {attempt_count}")
-
-                except Exception:
-                    pass
+                while self._connect_attempts > 0 and not self._request_abort:
+                    self._connect_attempts -= 1
+                    try:
+                        if self._sm.connect():
+                            break
+                    except Exception:
+                        syslog.exception("SIMCONNECT: SDK connection attempt failed")
+                    if self._connect_attempts > 0 and not self._request_abort:
+                        time.sleep(0.5)
 
                 if not self._sm.ok:
                     syslog.error(f"SIMCONNECT: connect {ansiFail()}")
@@ -1236,15 +1284,18 @@ class SimConnectManager(QtCore.QObject):
 
             return False
         finally:
-            self._connect_in_progress = False
-            self._request_abort = False
+            with self._connect_condition:
+                self._request_abort = False
+                self._connect_in_progress = False
+                self._connect_condition.notify_all()
 
     def clearRequests(self):
         """unregisters all requests"""
-        if self._sm.ok:
-            for request in self._registered_requests.values():
-                self._sm.clear(request)
-        self._registered_requests.clear()
+        with self._registered_requests_lock:
+            requests = tuple(self._registered_requests.values())
+            self._registered_requests.clear()
+        for request in requests:
+            self._sm.clear(request)
 
     def sim_connect(self):
         """connects to the sim (has to be different from connect() due to event processing )"""
@@ -1261,9 +1312,7 @@ class SimConnectManager(QtCore.QObject):
     def sim_disconnect(self):
         """disconnect request"""
         self.bridge.stop()
-        if self._sm.ok:
-            for request in self._registered_requests.values():
-                self._sm.clear(request)
+        self.clearRequests()
         return self._sm.unload()
 
     @property
@@ -1364,15 +1413,10 @@ class SimConnectManager(QtCore.QObject):
         return request
 
     def save_flight(self, the_path: str, title: str = "", description: str = ""):
-        """requests to save the flight data"""
-        if self._sm.ok:
-            # get the current aircraft position
-
-            self._sm.save_flight(the_path, title, description)
+        return self._sm.save_flight(the_path, title, description)
 
     def load_flight(self, the_path: str):
-        if self._sm.ok:
-            self._sm.load_flight(the_path)
+        return self._sm.load_flight(the_path)
 
     def _write_default_xml(self, xml_file):
         """writes a default XML file from the base data in the simconnect module"""
@@ -1753,15 +1797,10 @@ class SimConnectManager(QtCore.QObject):
         s_command, b_command = gremlin.util.to_byte_string(command)
         _, b_readback = gremlin.util.to_byte_string(readback_command)
 
-        key = s_command.casefold()
-        if key not in self._registered_events:
-            self._registered_events[key] = self._sm.map_to_sim_event(b_command)
-
-        if key in self._registered_events:
-            event_id = self._registered_events[key]
-            if event_id == 0:
-                syslog.error(f"Simconnect: unable to register event for {s_command}")
-                return False  # bad event
+        event_id = self._sm.map_to_sim_event(b_command)
+        if event_id is None:
+            syslog.error(f"Simconnect: unable to register event for {s_command}")
+            return False
 
         # send event and wait for readback value or a timeout
         event = DataThreadingEvent()
@@ -1850,6 +1889,7 @@ class SimConnectBlock:
         self._is_periodic = False  # true if we're requesting period data from the sim when the data changes
         self.is_lvar = False  # true if the entry is an lvar entry
         self._request: Request = None  # holds any current aircraft request (request commands only )
+        self.catalog_entry = None
         config = gremlin.config.Configuration()
         self.verbose = config.verbose_mode_simconnect
         self.verbose_detailed = config.verbose_mode_detailed
@@ -2226,6 +2266,8 @@ class SimConnectBlock:
         if not self.sm.is_connected():
             # not connected
             return None
+        if self.catalog_entry:
+            return SimConnectManager().read_catalog_entry(self.catalog_entry)
         return self.execute(mode=SimConnectActionMode.GetValue)
 
     def execute(self, value=None, mode: SimConnectActionMode = None):
@@ -2237,6 +2279,9 @@ class SimConnectBlock:
             return False
 
         mgr = SimConnectManager()
+        if self.catalog_entry:
+            return mgr.send_catalog_entry(self.catalog_entry, value)
+
         verbose = gremlin.config.Configuration().verbose_mode_details
 
         if verbose:

@@ -16,61 +16,56 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-# MaptoState - maps to a state
+"""MaptoState - maps to a state"""
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
-from lxml import etree as ElementTree
 
-from PySide6 import QtCore, QtWidgets, QtGui
+import html
+import logging
+import random
+import threading
+import time
+from enum import Enum
+
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
 import gremlin.execution_graph
-from gremlin.input_types import InputType
-from gremlin.types import SyncMode
-from gremlin.util import safe_read, safe_format
+import gremlin.input_item
 import gremlin.ui.state_device
 import gremlin.ui.ui_common
-import gremlin.input_item
-
-
-from gremlin.types import ButtonOutputMode
-import vjoy.vjoy
-import random
 import gremlin.util
-import gremlin.ui.state_device
-import html
-from shiboken6 import Shiboken
-import threading
-import time
+import vjoy.vjoy
+from gremlin.input_types import InputType
+from gremlin.types import ButtonOutputMode, SyncMode
 from gremlin.ui.ui_common import (
-    QDataCheckbox,
-    QDataLineEdit,
-    QDataRadioButton,
-    getHContainer,
-    getVContainer,
-    getGridContainer,
-    synchronize_grids,
-    QDelayWidget,
-    Buttons,
-    QDataPushButton,
     AutoSize,
-)
-from enum import Enum
-from gremlin.ui.ui_common import (
+    Buttons,
     Color,
     ConfirmBox,
     MessageBox,
+    QDataCheckbox,
     QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
+    QDataRadioButton,
     QDataRadioButtonGroup,
+    QDelayWidget,
     QExecuteWidget,
     QIconLabel,
     QInfoBox,
     QIntLineEdit,
     QRememberDialog,
     QSyncModeWidget,
+    getGridContainer,
+    getHContainer,
+    getVContainer,
+    synchronize_grids,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -172,6 +167,120 @@ class StateAddDialog(QRememberDialog):
         return self.description_widget.text()
 
 
+class StateSelectDialog(QRememberDialog):
+    """Find a writable state by text, category, and attributes."""
+
+    def __init__(self, states, current_key=None, parent=None):
+        super().__init__("MapToStateSelect", width=780, height=480, parent=parent)
+        self.setWindowTitle("Select State")
+        self.state = None
+        self._states = {state.key: state for state in states if not state.isExpression}
+        self._config = gremlin.config.Configuration()
+
+        self._filters = gremlin.input_item.FilterControlWidget(self._states.values(), show_presets=False)
+        self._filters.search_input.setPlaceholderText("Search by state name or description…")
+        self._match_any = QDataCheckbox("Match any selected attribute")
+        self._match_any.setToolTip("By default, a state must have all selected attributes.")
+        self._match_any.setVisible(bool(self._filters.attribute_actions))
+
+        options = self._config.map_to_state_picker_filter
+        try:
+            self._filters.setFilterOptions(options)
+        except ValueError:
+            self._filters.clearFilters()
+        self._match_any.setChecked(options.get("match_any") is True)
+
+        self._results = QtWidgets.QTreeWidget()
+        self._results.setRootIsDecorated(False)
+        self._results.setUniformRowHeights(True)
+        self._results.setHeaderLabels(["State", "Description", "Category", "Attributes"])
+        header = self._results.header()
+        header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self._count = QtWidgets.QLabel()
+        self._select = Buttons.getOkWidget(label="Select", callback=self._accept_selection)
+        clear = QDataPushButton("Clear Filters", clicked=self._clear_filters)
+        cancel = Buttons.getCancelWidget(callback=self.reject)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self._filters)
+        layout.addWidget(self._match_any)
+        layout.addWidget(self._results, 1)
+        layout.addWidget(getHContainer([self._count, clear, "||", self._select, cancel], widget_only=True))
+
+        self._filters.searchChanged.connect(self._update_results)
+        self._filters.categoryChanged.connect(self._update_results)
+        self._filters.attributesChanged.connect(self._update_results)
+        self._match_any.toggled.connect(self._update_results)
+        self._results.itemSelectionChanged.connect(self._update_select_button)
+        self._results.itemDoubleClicked.connect(self._accept_selection)
+        self.finished.connect(self._save_filter)
+        self._update_results(current_key=current_key)
+        self._filters.search_input.setFocus()
+
+    def _clear_filters(self):
+        self._match_any.setChecked(False)
+        self._filters.clearFilters()
+
+    def _update_results(self, *_args, current_key=None):
+        if current_key is None and (current := self._results.currentItem()) is not None:
+            current_key = current.text(0)
+        options = self._filters.getFilterOptions()
+        search = options["search"].strip().casefold()
+        category = options["category"]
+        attributes = {attribute.casefold() for attribute in options["attributes"]}
+        match_any = self._match_any.isChecked()
+
+        selected = None
+        rows = []
+        for state in self._states.values():
+            description = state.description or ""
+            if search not in state.key.casefold() and search not in description.casefold():
+                continue
+            if category is not None and state.category_name != category:
+                continue
+            state_attributes = state.getAttributes()
+            if attributes:
+                keys = {attribute.casefold() for attribute in state_attributes}
+                matches = bool(attributes & keys) if match_any else attributes <= keys
+                if not matches:
+                    continue
+            row = QtWidgets.QTreeWidgetItem(
+                [
+                    state.key,
+                    description,
+                    state.category_name,
+                    ", ".join(sorted(state_attributes, key=str.casefold)),
+                ]
+            )
+            rows.append(row)
+            if state.key == current_key:
+                selected = row
+
+        with QtCore.QSignalBlocker(self._results):
+            self._results.clear()
+            self._results.addTopLevelItems(rows)
+            if selected is not None:
+                self._results.setCurrentItem(selected)
+        self._count.setText(f"{len(rows):,} of {len(self._states):,} states")
+        self._update_select_button()
+
+    def _update_select_button(self):
+        self._select.setEnabled(bool(self._results.selectedItems()))
+
+    def _accept_selection(self):
+        selected = self._results.selectedItems()
+        if selected:
+            self.state = self._states[selected[0].text(0)]
+            self.accept()
+
+    def _save_filter(self):
+        self._config.map_to_state_picker_filter = {
+            **self._filters.getFilterOptions(),
+            "match_any": self._match_any.isChecked(),
+        }
+
+
 class StringPickListWidget(QtWidgets.QWidget):
     """sorted list of strings the user fills by picking from the available names"""
 
@@ -262,6 +371,11 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         self.state_description_widget = QtWidgets.QLabel()
 
         self.add_widget = Buttons.getAddWidget(tooltip="Add a new state", callback=self._add_state)
+        select_widget = Buttons.getSearchWidget(
+            label="Select…",
+            tooltip="Find a state by name, category, or attributes",
+            callback=self._select_state,
+        )
 
         target_options = [
             ("State (single)", "state", "Apply the action to the selected state"),
@@ -318,7 +432,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         AutoSize([w1, w2, w3])
 
         # state selector
-        self.state_selector_widget = getHContainer(["State:", self.state_selector, self.add_widget], widget_only=True)
+        self.state_selector_widget = getHContainer(["State:", self.state_selector, select_widget, self.add_widget], widget_only=True)
         self.main_layout.addWidget(self.state_selector_widget)
 
         widget = getHContainer(["Description:", self.state_description_widget], widget_only=True)
@@ -548,6 +662,14 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
     def _handle_pulse_toggles_changed(self, checked: bool):
         self.action_data.pulse_toggles = checked
 
+    def _select_state(self):
+        states = gremlin.ui.state_device.StateData().getStates().values()
+        dialog = StateSelectDialog(states, self.action_data.key, self)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted and dialog.state is not None:
+            self.action_data.state = dialog.state
+            self.populate_selector()
+            self.action_modified.emit()
+
     @QtCore.Slot()
     def _add_state(self):
         """adds a new state"""
@@ -755,9 +877,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
 
             name = vjoy.vjoy.Hat.direction_to_name[position]
             icon = vjoy.vjoy.Hat.direction_to_icon[position]
-            lbl = QIconLabel(
-                icon_path=icon, text=f"{name}:", use_wrap=False, icon_color=QtGui.QColor(Color().activeColor()), icon_size=32, use_qta=True
-            )
+            lbl = QIconLabel(icon_path=icon, text=f"{name}:", use_wrap=False, icon_color=QtGui.QColor(Color().activeColor()), icon_size=32, use_qta=True)
 
             lbl.setIcon(icon)
             self.container_hat_grid_layout.addWidget(lbl, row, 0)

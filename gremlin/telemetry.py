@@ -20,6 +20,7 @@
 """In-process game telemetry using OSC addresses and ordered arguments."""
 
 from dataclasses import dataclass
+import re
 from threading import Lock
 from time import monotonic
 
@@ -40,6 +41,50 @@ class TelemetryCommand:
     arguments: tuple[TelemetryArgument, ...]
     repeated_argument: bool = False
     description: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MsfsTelemetryPoint:
+    """A profile-defined scalar SimVar published under /msfs/custom/."""
+
+    name: str
+    label: str
+    simvar: str
+    unit: str
+    kind: str = "number"
+
+    def __post_init__(self):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)*", self.name):
+            raise ValueError("Use lowercase letters, numbers, dashes or underscores in the OSC path.")
+        if not self.label.strip() or not self.label.isprintable():
+            raise ValueError("Enter a display name.")
+        if not re.fullmatch(r"(?:L:)?[A-Za-z][A-Za-z0-9_ -]*(?::[A-Za-z0-9_ -]+)?", self.simvar):
+            raise ValueError("Enter a SimVar name, optionally followed by an index such as :1.")
+        if self.kind not in ("number", "boolean"):
+            raise ValueError("Choose a number or a boolean.")
+        if self.kind == "number" and (
+            not re.fullmatch(r"[ -~]+", self.unit) or not self.unit.strip()
+            or self.unit.casefold().startswith("string") or self.unit.casefold() in {"bool", "boolean"}
+        ):
+            raise ValueError("Enter a numeric SimVar unit, such as Knots, Percent, or Number.")
+        if self.kind == "boolean" and self.unit != "Bool":
+            raise ValueError("Boolean points use the Bool unit.")
+
+    @property
+    def path(self):
+        return f"custom/{self.name}"
+
+    @property
+    def address(self):
+        return f"/msfs/{self.path}"
+
+    @property
+    def command(self):
+        unit = self.unit if self.kind == "number" else ""
+        return TelemetryCommand(
+            self.path, self.label, (TelemetryArgument(self.label, self.kind, unit),),
+            description=f"SimVar {self.simvar}",
+        )
 
 
 class _TelemetryEvents(QtCore.QObject):
@@ -106,7 +151,7 @@ class TelemetryChannel(QtCore.QObject):
                 self.message_received.emit(address, args)
                 hub.events().message_received.emit(address, args)
 
-    def _discard_disabled(self, addresses):
+    def _discard(self, addresses):
         with self._lock:
             removed = self._messages.keys() & addresses
             for address in removed:
@@ -125,6 +170,7 @@ class TelemetryHub:
     _module_names = {}
     _events = None
     _disabled = frozenset()
+    _msfs_points = ()
 
     @classmethod
     def events(cls):
@@ -160,17 +206,38 @@ class TelemetryHub:
     @classmethod
     def apply_profile(cls, profile, *, overlay_addresses=()):
         disabled = profile.settings.disabled_telemetry if profile is not None else frozenset()
+        points = tuple(getattr(profile.settings, "msfs_telemetry_points", ())) if profile is not None else ()
         if disabled:
             disabled = disabled.difference(profile.mapped_osc_telemetry_addresses(), overlay_addresses)
             profile.settings.disabled_telemetry = disabled
         with cls._lock:
-            if cls._disabled == disabled:
+            if cls._disabled == disabled and cls._msfs_points == points:
                 return
             cls._disabled = disabled
+            cls._msfs_points = points
             channels = tuple(cls._channels.values())
         for channel in channels:
-            channel._discard_disabled(disabled)
+            channel._discard(disabled)
         cls.events().settings_changed.emit()
+
+    def msfs_points(self):
+        with self._lock:
+            return self._msfs_points
+
+    def replace_commands(self, module, commands, *, remove=()):
+        """Update profile-defined commands belonging to a registered source."""
+        prefix = f"/{module}/"
+        addresses = {prefix + command.path: command for command in commands}
+        for address in addresses:
+            _check_address(address)
+        with self._lock:
+            removed = {prefix + path for path in remove} - addresses.keys()
+            changed = {address for address, command in addresses.items() if self._commands.get(address) != command}
+            for address in removed:
+                self._commands.pop(address, None)
+            self._commands.update(addresses)
+            channel = self._channels[module]
+        channel._discard(removed | changed)
 
     def modules(self):
         """Return the names of modules with registered telemetry commands."""
@@ -239,10 +306,10 @@ class TelemetrySource:
             raise ValueError(f"Telemetry address must start with {self._prefix}")
         self.channel._publish({address: args}, self._max_age, complete=False)
 
-    def publish_frame(self, messages):
-        """Publish a complete snapshot, removing addresses absent from the frame."""
+    def publish_frame(self, messages, *, complete=True):
+        """Publish a snapshot, removing absent addresses when the snapshot is complete."""
         frame = {self._address(path): tuple(args) for path, args in messages.items()}
-        self.channel._publish(frame, self._max_age, complete=True)
+        self.channel._publish(frame, self._max_age, complete=complete)
 
     def clear(self):
         self.publish_frame({})

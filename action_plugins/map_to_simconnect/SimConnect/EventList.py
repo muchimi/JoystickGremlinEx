@@ -22,15 +22,13 @@ syslog = logging.getLogger("system")
 class Event(object):
 
 	def __call__(self, value=0):
-		if self.event is None:
-			self.event = self.sm.map_to_sim_event(self.deff)
-		if self.event is not None:
-			return self.sm.send_event(self.event, DWORD(int(value)))
+		event = self.sm.map_to_sim_event(self.deff)
+		if event is not None:
+			return self.sm.send_event(event, DWORD(int(value)))
 		return False
 
 	def __init__(self, definition, sm, description=''):
 		self.deff = definition
-		self.event = None
 		self.description = description
 		self.sm = sm
 
