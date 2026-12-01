@@ -1576,8 +1576,8 @@
 <table>
 <thead>
 <tr>
-<th>Output</th>
-<th>What GremlinEx can send</th>
+<th>Input</th>
+<th>What GremlinEx can receive</th>
 </tr>
 </thead>
 <tbody>
@@ -1598,8 +1598,16 @@
 <td>GEX lets you design overlay pages that function as interactive graphical panels that let you input commands via sliders, buttons or knobs to the game from any touch screen device like a phone or a tablet.  The panels will update in real time.</td>
 </tr>
 <tr>
+<td>Input from web clients</td>
+<td>GEX accepts inputs from overlay web panels designed within GEX.  These inputs support button, faders, knobx and other surfaces like an X/Y pad.</td>
+</tr>
+<tr>
 <td>Input from a master GEX instance on the network</td>
 <td>Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network.</td>
+</tr>
+<tr>
+<td>Input from telemetry modules</td>
+<td>These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft FLight Simulator.</td>
 </tr>
 </tbody>
 </table>
