@@ -44,6 +44,8 @@
       
     
     
+      <link rel="stylesheet" href="../../assets/made-with-gex.css">
+    
     <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
@@ -256,6 +258,26 @@
 
       </a>
     </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../obs_overlay/" class="md-tabs__link">
+          
+  
+  
+  Overlays
+
+        </a>
+      </li>
+    
   
 
       
@@ -542,7 +564,7 @@
   <span class="md-ellipsis">
     
   
-    Devices
+    Overlays
   
 
     
@@ -555,6 +577,119 @@
         
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../obs_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -756,10 +891,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -777,8 +912,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1580,7 +1715,7 @@
 
 
 <h1 id="virtual-remap-user-guide">Virtual Remap User Guide<a class="headerlink" href="#virtual-remap-user-guide" title="Permanent link">¶</a></h1>
-<p><strong>Virtual Remap</strong> sends input to a virtual axis, button, or hat on a <strong>vJoy</strong> or <strong>HIDMaestro</strong> device. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.</p>
+<p><strong>Virtual Remap</strong> drives axes, buttons, and hats on a virtual joystick from <strong>vJoy</strong> or <strong>HIDMaestro</strong>, or the corresponding sticks, triggers, buttons, and D-pad on a Maestro XInput gamepad. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.</p>
 <p>The purpose of Virtual Remap is to take an input and when the input is changed (called a trigger such as, moving an input axis, pressing a keyboard sequence, receiving an OSC message, pressing a button or hearing a voice command), the action will update one of the virtual output devices based on the options selected.</p>
 <p>Older versions called this action <strong>Map to vJoy</strong> or <strong>Vjoy Remap</strong>. The available controls depend on the source input and the mode you select.</p>
 <p>This guide applies to GEX m77 and later.</p>
@@ -1658,7 +1793,7 @@
 <p>For the first test, use one source input and one virtual output. Add curves, merging, or remote output after the basic mapping works.</p>
 <p>You can test output values in the GEX <strong>input viewer</strong>. For vJoy devices, you can also use the <strong>vJoy Monitor</strong> utility included with your vJoy installation. For HIDMaestro, use a joystick monitor on the computer hosting the controller. This is often faster and easier than testing in the game directly.</p>
 <h3 id="choose-a-virtual-output-device">Choose a virtual output device<a class="headerlink" href="#choose-a-virtual-output-device" title="Permanent link">¶</a></h3>
-<p>The <strong>Device</strong> list includes available vJoy devices and HIDMaestro devices included in GremlinEx. Select the device by name, then choose an output that it actually exposes. Devices with different axis, button, or hat counts offer different output choices.</p>
+<p>The <strong>Device</strong> list includes available vJoy joysticks and HIDMaestro joysticks and gamepads configured in GremlinEx. Select the device by name, then choose the output to control. The choices depend on the selected controller.</p>
 <p>For <strong>vJoy</strong>, configure and enable the virtual controller with your vJoy installation before selecting it in the action.</p>
 <p>For <strong>HIDMaestro</strong>:</p>
 <ol>
@@ -1700,8 +1835,8 @@
 <li>Select the profile mode and source input you want to map.</li>
 <li>Add <strong>Virtual Remap</strong> to the input's action container.</li>
 <li>In <strong>Mode</strong>, select the required mapping behavior. For a simple test, use direct axis, button, or hat mapping to match the source control.</li>
-<li>In <strong>Device</strong>, select the destination virtual joystick.</li>
-<li>In <strong>Output</strong>, select its axis, button, or hat.</li>
+<li>In <strong>Device</strong>, select the destination virtual joystick or Maestro gamepad.</li>
+<li>In <strong>Output</strong>, select the control you want to drive.</li>
 <li>Save the profile and start it.</li>
 <li>Operate the source control and observe the virtual output.</li>
 <li>Bind that virtual output in the target game or application.</li>
@@ -2546,6 +2681,7 @@
         
       </main>
       
+  
         <footer class="md-footer">
   
   <div class="md-footer-meta md-typeset">
@@ -2564,6 +2700,8 @@
   </div>
 </footer>
       
+  <img class="gex-watermark" src="../../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>

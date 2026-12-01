@@ -8,6 +8,10 @@
         <link rel="canonical" href="https://github.com/muchimi/JoystickGremlinEx/obs_overlay/">
       
       
+        <link rel="prev" href="../usage/">
+      
+      
+        <link rel="next" href="../web_overlay_user_guide/">
       
       
         
@@ -18,7 +22,7 @@
     
     
       
-        <title>Overlay - GremlinEx</title>
+        <title>Overlay Designer - GremlinEx</title>
       
     
     
@@ -43,6 +47,8 @@
         <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
       
     
+    
+      <link rel="stylesheet" href="../assets/made-with-gex.css">
     
     <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
@@ -79,7 +85,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#overlay" class="md-skip">
+        <a href="#overlay-web" class="md-skip">
           Skip to content
         </a>
       
@@ -115,7 +121,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Overlay
+              Overlay Designer
             
           </span>
         </div>
@@ -256,6 +262,28 @@
 
       </a>
     </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+  Overlays
+
+        </a>
+      </li>
+    
   
 
       
@@ -518,6 +546,342 @@
       
   
   
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlays
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#enable-it-on-a-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enable it on a profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#share-an-overlay-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Share an overlay package
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#background-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Background modes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Background modes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#chroma-image-obs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chroma / image (OBS)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-screen-hud" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On-screen HUD
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discord-application-share" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discord / application share
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#interactive-touch-virtual-devices-and-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interactive (touch → virtual devices and states)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#profile-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Profile start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#designer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Designer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#led-status-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED status lights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hud-tapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HUD tapes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bindings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bindings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ocr-widgets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OCR widgets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
   
   
     
@@ -532,10 +896,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5">
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -553,8 +917,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -756,10 +1120,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -777,8 +1141,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1053,6 +1417,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#share-an-overlay-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Share an overlay package
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1114,10 +1489,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#interactive-touch-vjoy-states" class="md-nav__link">
+  <a href="#interactive-touch-virtual-devices-and-states" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Interactive (touch → vJoy / states)
+        Interactive (touch → virtual devices and states)
       
     </span>
   </a>
@@ -1140,6 +1515,28 @@
     <span class="md-ellipsis">
       
         Designer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#led-status-lights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED status lights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hud-tapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HUD tapes
       
     </span>
   </a>
@@ -1196,12 +1593,23 @@
 
 
 
-<h1 id="overlay">Overlay<a class="headerlink" href="#overlay" title="Permanent link">¶</a></h1>
-<p>The Overlay tab draws live physical, vJoy, and GEX state inputs on either a chromakey (or image) window for OBS, or a transparent on-screen HUD. It replaces a Touch OSC + OSC round-trip when you only need a joystick overlay.</p>
+<h1 id="overlay-web">Overlay / Web<a class="headerlink" href="#overlay-web" title="Permanent link">¶</a></h1>
+<p>The Overlay tab draws interactive widgets corresponding, for example, to live physical or virtual devices, GEX states, telemetry and other data.  The graphical elements can be drawn on either a chromakey (or image) window for OBS, or a transparent on-screen HUD. It complements other mechanisms in GEX such as support for Open Stage Control or Hexler Touch OSC and OSC round-trip.</p>
+<p>It also supports input through interactive web clients through the integrated GEX web server (if enabled).  Web clients only require a browser, and this enables tablets and phones, including non-Windows devices, to be used as input or displays part of a simpit setup.</p>
+<p>To display or operate a page on web enabled clients, such as phones or tablets, see the <a href="../web_overlay_user_guide/">Web Overlay User Guide</a>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_web_overlay_example.png" data-desc-position="bottom"><img alt="Example" src="../assets/sc_web_overlay_example.png"></a></p>
 <h2 id="enable-it-on-a-profile">Enable it on a profile<a class="headerlink" href="#enable-it-on-a-profile" title="Permanent link">¶</a></h2>
 <p>Open the <strong>Overlay</strong> tab (next to Settings and Plugins). Each GEX profile has its own overlay; switching profiles loads that profile’s layout. The tab title shows the active profile name.</p>
-<p>Layouts are stored in the profile companion JSON (<code>&lt;profile&gt;.json</code>, key <code>obs_overlay</code>) next to the profile XML. Saving the GEX profile (including Save As into another folder) writes the overlay into that same file. <strong>Export overlay...</strong> copies the current layout to a JSON file you choose. <strong>Import overlay...</strong> replaces this profile’s overlay with a JSON file.</p>
+<p>Layouts are stored in the profile companion JSON (<code>&lt;profile&gt;.json</code>, key <code>obs_overlay</code>) next to the profile XML. Saving the GEX profile writes the overlay into that same file.</p>
 <p>A user plugin is <strong>not</strong> required. <a href="../user_plugins/obs_overlay.py"><code>user_plugins/obs_overlay.py</code></a> only adds a Plugins-tab button that jumps to Overlay.</p>
+<h2 id="share-an-overlay-package">Share an overlay package<a class="headerlink" href="#share-an-overlay-package" title="Permanent link">¶</a></h2>
+<ol>
+<li>Stop the profile and click <strong>Export overlay...</strong> (the yellow save icon). Choose <strong>Overlay package</strong> to save a <code>.gexoverlay</code> file with the profile's overlay pages, settings, and local media.</li>
+<li>In the receiving profile, stop the profile, click <strong>Import overlay...</strong>, and select the package. The review dialog shows the page count, physical and virtual device assignments, and any missing named states.</li>
+<li>Review the device assignments. GremlinEx suggests matches by device identity or a unique device name. Choose <strong>Leave unbound</strong> if you want to assign an input later in the inspector. Telemetry bindings keep their original command and argument. Loopback bindings match existing controls by name when the package includes control names.</li>
+<li>Check the missing states you want to create. Each starts off. Click <strong>Import</strong> to replace the profile's overlay layout, then save the profile.</li>
+</ol>
+<p>Packages include canvas and widget artwork, local images linked inside SVGs, audio used by overlay button and OCR mappings, and JPEG plates under a configured EFB folder. They also include supported local media files opened directly by a Web browser widget. Missing referenced files are reported during export. Sites, live application views, device connections, and installed fonts still depend on the receiving setup. Choose <strong>Overlay JSON</strong> for layout-only exchange.</p>
 <h2 id="pages">Pages<a class="headerlink" href="#pages" title="Permanent link">¶</a></h2>
 <p>The Overlay tab can hold several independent <strong>pages</strong> (sub-tabs under the toolbar). Each page has its own widgets, background, Interactive flag, and live window.</p>
 <ul>
@@ -1232,10 +1640,10 @@
 <h3 id="discord-application-share">Discord / application share<a class="headerlink" href="#discord-application-share" title="Permanent link">¶</a></h3>
 <p>A separate overlay window is composed into a <strong>screen</strong> share, but Discord <strong>application</strong> share only captures that one program. Enable <strong>Include in app share</strong> on Canvas and pick the game (or other) window, then share that same application in Discord. GEX parents the live overlay into that window so window capture can see it.</p>
 <p>This is best-effort: use <strong>windowed or borderless</strong>. Exclusive full-screen and many DirectX/Vulkan game captures still omit a foreign overlay. If the game is not running, the overlay stays a normal window (screen share still works). OBS window capture of the GEX overlay is unchanged.</p>
-<h2 id="interactive-touch-vjoy-states">Interactive (touch → vJoy / states)<a class="headerlink" href="#interactive-touch-vjoy-states" title="Permanent link">¶</a></h2>
+<h2 id="interactive-touch-virtual-devices-and-states">Interactive (touch → virtual devices and states)<a class="headerlink" href="#interactive-touch-virtual-devices-and-states" title="Permanent link">¶</a></h2>
 <p>Check <strong>Interactive</strong> on the Overlay toolbar (or Canvas when nothing is selected). It applies to the selected page only. Touch or click a widget on that page’s live overlay window — not the designer canvas, and not an OBS preview. Physical device bindings stay display-only.</p>
 <ul>
-<li><strong>vJoy button:</strong> held while pressed, released on lift.</li>
+<li><strong>Virtual button</strong> stays held until you lift.</li>
 <li><strong>State button:</strong> tap inverts the state.</li>
 <li><strong>Mode button:</strong> tap switches to that mode; tap again leaves it (previous / Default).</li>
 <li><strong>4-way switch:</strong> press a direction; lift returns to center (and the Center button if bound).</li>
@@ -1245,16 +1653,16 @@
 <li><strong>Bar / fader / radio / radial / encoder:</strong> drag; lift keeps the value.</li>
 <li>Multi-touch is supported (one finger per widget). Empty space is click-through so the desktop or game keeps the mouse.</li>
 </ul>
-<p>vJoy writes go straight to that device; the profile does not have to be running. Hide overlay to release any held vJoy buttons.</p>
+<p>Interactive output is sent to the virtual device. Hide the overlay to release held buttons. Loopback controls can drive GremlinEx mappings while the profile is active.</p>
 <h2 id="profile-start">Profile start<a class="headerlink" href="#profile-start" title="Permanent link">¶</a></h2>
 <p>Check <strong>Show at profile start</strong> on a page (Canvas). Activating the profile opens that page automatically if <strong>Visible</strong> is also on, and hides live windows when the profile stops.</p>
-<p><strong>Toggle overlay</strong> (Canvas) is per page: assign a physical, vJoy, GEX state, <strong>mode</strong>, or <strong>keyboard/mouse</strong> the same way widget bindings do. Keyboard/mouse uses the Map to Keyboard/Mouse Ex layout: the current combination is shown in the inspector; <strong>Select...</strong> opens the virtual keyboard popup, and <strong>Listen</strong> / <strong>Listen (multi)</strong> capture keys or mouse buttons. A physical, vJoy, or keyboard/mouse <strong>press</strong> shows or hides <strong>that page’s</strong> window. A <strong>state</strong> or <strong>mode</strong> assignment follows the value instead: the window is shown while the state is pressed / that mode is active, and hidden when it is not. This works whether or not Show at profile start is on.</p>
+<p><strong>Toggle overlay</strong> (Canvas) is per page: assign a physical, virtual, GEX state, <strong>mode</strong>, or <strong>keyboard/mouse</strong> the same way widget bindings do. Keyboard/mouse uses the Map to Keyboard/Mouse Ex layout: the current combination is shown in the inspector; <strong>Select...</strong> opens the virtual keyboard popup, and <strong>Listen</strong> / <strong>Listen (multi)</strong> capture keys or mouse buttons. A physical, virtual, or keyboard/mouse <strong>press</strong> shows or hides <strong>that page’s</strong> window. A <strong>state</strong> or <strong>mode</strong> assignment follows the value instead: the window is shown while the state is pressed / that mode is active, and hidden when it is not. This works whether or not Show at profile start is on.</p>
 <h2 id="designer">Designer<a class="headerlink" href="#designer" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong>Palette:</strong> click to add a widget at the center of the current canvas view. If a widget is already selected, the click changes it to this type and keeps compatible settings (geometry, colors, fonts, and bindings when they still apply).</li>
 <li><strong>Templates:</strong> dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (<code>overlay_templates/</code>), not in the profile. Use <strong>+</strong> next to <strong>Saved templates</strong> to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a <strong>saved</strong> template to overwrite it with the current widgets and properties, or to delete it.</li>
 <li>Drag, resize, snap-to-grid, Shift+click multi-select. Hold the <strong>middle mouse button</strong> to pan the designer canvas. Hold <strong>Shift</strong> while resizing to keep the aspect ratio (widgets and groups). Right-click selected widgets to duplicate, <strong>copy/paste properties</strong> (position, size, visibility, label, appearance), delete, bring forward, send backward, group, or ungroup. A grouped (or multi-selected) set resizes together from the dashed bounding-box handles. Delete, Ctrl+D, Ctrl+G / Ctrl+Shift+G, Ctrl+Z, and arrow-key nudge still work. After a widget snaps to a guide, further arrow keys move it off the guide instead of sticking. Widgets that sit outside a smaller canvas (after a resize or leaving on-screen mode) stay visible in the dark overflow area and can be dragged back; the live overlay still only shows what is on the canvas. The <strong>Hints</strong> banner at the top of the canvas lists the mouse and key actions that apply to the current selection (or the canvas when nothing is selected). Uncheck <strong>Hints</strong> on the toolbar, or close the banner, to hide it. <strong>Selection pane</strong> (toolbar, off by default) lists widgets on this page: sort by <strong>Name</strong> or <strong>Type</strong>, click the eye to show/hide, the lock to freeze position, a row to select and center the canvas, and Group / Ungroup for a multi-selection.</li>
-<li>Inspector <strong>Geometry</strong> includes <strong>Name</strong> (selection pane), <strong>Lock position</strong>, and <strong>Scale font with size</strong>. <strong>Visibility</strong> (right pane) has the master <strong>Visible</strong> checkbox plus live conditions: mode, GEX state, physical button, vJoy button, or <strong>keyboard/mouse</strong>. Each condition is assigned a letter (A, B, C…). Type a boolean <strong>Expression</strong> such as <code>A AND (B OR C)</code> or <code>A XOR B</code> (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). <strong>Preview</strong> opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. <strong>Boolean operators</strong> shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (<strong>Select...</strong> opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts <strong>Opacity</strong> (percent slider) above fill color, then widget-specific fill/dot controls. A fill with <strong>alpha 0</strong> draws outline only (the border stays visible). <strong>Blinking</strong> is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. <strong>Grid</strong>, <strong>Crosshairs</strong>, <strong>Axis</strong> (N/S/E/W labels, distance, font), and <strong>Border</strong> (color, width, corner radius) are separate groups. Grids reach the widget border; <strong>Fade at border</strong> tapers them toward the edge.</li>
+<li>Inspector <strong>Geometry</strong> includes <strong>Name</strong> (selection pane), <strong>Lock position</strong>, and <strong>Scale font with size</strong>. <strong>Visibility</strong> (right pane) has the master <strong>Visible</strong> checkbox plus live conditions: mode, GEX state, physical button, virtual button, or <strong>keyboard/mouse</strong>. Each condition is assigned a letter (A, B, C…). Type a boolean <strong>Expression</strong> such as <code>A AND (B OR C)</code> or <code>A XOR B</code> (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). <strong>Preview</strong> opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. <strong>Boolean operators</strong> shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (<strong>Select...</strong> opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts <strong>Opacity</strong> (percent slider) above fill color, then widget-specific fill/dot controls. A fill with <strong>alpha 0</strong> draws outline only (the border stays visible). <strong>Blinking</strong> is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. <strong>Grid</strong>, <strong>Crosshairs</strong>, <strong>Axis</strong> (N/S/E/W labels, distance, font), and <strong>Border</strong> (color, width, corner radius) are separate groups. Grids reach the widget border; <strong>Fade at border</strong> tapers them toward the edge.</li>
 <li><strong>Shape</strong> replaces Panel: rectangle, circle, triangle, diamond, line, freeform, or a <strong>custom</strong> shape you saved. Freeform points are added by double-clicking the outline; drag a point, then drag its yellow handles to Bézier-curve that corner. Hold <strong>Ctrl</strong> while dragging a handle to snap it to 15° steps. Dragging a handle (or point) past the widget edge grows the bounding box so the curve stays inside. Uncheck <strong>Closed</strong> for an open path. Right-click a shape to <strong>Turn into button</strong> (same outline, bind and press like a button) or <strong>Save as custom shape</strong> (adds it to the Shape list for this machine, stored as <code>overlay_custom_shapes.json</code> in the GEX data folder).</li>
 <li><strong>Image</strong> is a separate palette widget. Browse to a PNG, WebP, GIF, JPEG, or BMP. Formats with an alpha channel keep their transparency; Fill is only a backdrop behind those pixels. <strong>Keep aspect ratio</strong> (on by default) fits the picture in the widget instead of stretching it. Right-click an image to <strong>Turn into button</strong> (no label, the picture is the released/off background) or <strong>Turn into paddle</strong> (the picture rotates around its center).</li>
 <li><strong>Application</strong> shows a live picture of a running window. Pick it from the inspector list (Refresh windows if it was started later). The choice is stored by window title and process name so it can reconnect after a restart. This widget has no joystick binding.</li>
@@ -1275,6 +1683,14 @@
 <tr>
 <td>Button</td>
 <td>Momentary / state / mode / keyboard button</td>
+</tr>
+<tr>
+<td>LED Status Light</td>
+<td>Single, dual, or triple round indicator for telemetry, states, or device buttons</td>
+</tr>
+<tr>
+<td>Speed Tape, Altitude Tape, Heading Tape</td>
+<td>Scrolling HUD scales for an axis or numeric telemetry</td>
 </tr>
 <tr>
 <td>Hat</td>
@@ -1314,11 +1730,11 @@
 </tr>
 <tr>
 <td>Temporal graph</td>
-<td>One or more physical / vJoy axes over time (Input Viewer–style). Add or remove datasets, set period, min/max, and unit</td>
+<td>One or more physical or virtual axes over time (Input Viewer–style). Add or remove datasets, set period, min/max, and unit</td>
 </tr>
 <tr>
 <td>Bar graph</td>
-<td>One or more physical / vJoy axes as moving bars. Horizontal or vertical. Auto range is −100…+100 if any axis is centered, otherwise 0…100. Per-axis color and range</td>
+<td>One or more physical or virtual axes as moving bars. Horizontal or vertical. Auto range is −100…+100 if any axis is centered, otherwise 0…100. Per-axis color and range</td>
 </tr>
 <tr>
 <td>Counter</td>
@@ -1346,7 +1762,7 @@
 </tr>
 <tr>
 <td>Mouse</td>
-<td>Live mouse: <strong>VJoy</strong> draws an arrow from rest (length = displacement, <strong>Max displacement</strong> sets full scale); <strong>Standard</strong> shows a top-down mouse that recenters after idle</td>
+<td>Live mouse: <strong>Displacement</strong> draws an arrow from rest (length = displacement, <strong>Max displacement</strong> sets full scale); <strong>Standard</strong> shows a top-down mouse that recenters after idle</td>
 </tr>
 <tr>
 <td>Shape</td>
@@ -1366,20 +1782,50 @@
 </tr>
 </tbody>
 </table>
+<h2 id="led-status-lights">LED status lights<a class="headerlink" href="#led-status-lights" title="Permanent link">¶</a></h2>
+<p>Add <strong>LED Status Light</strong> from the <strong>Meters</strong> palette. Pick <strong>Single</strong>, <strong>Dual</strong>, or <strong>Triple</strong> in the inspector. Set <strong>Orientation</strong> to <strong>Horizontal</strong> or <strong>Vertical</strong>. A vertical stack keeps the same lamp order from top to bottom, with the left lamp becoming the top lamp. Under <strong>Appearance</strong>, choose a lens color from red, amber, orange, green, and blue, or click the color swatch for a custom color. Toggle <strong>Round bezel</strong> to show or hide the housing. A dim lamp keeps its lens color. You can resize the widget and the lenses stay round.</p>
+<ul>
+<li><strong>Single</strong> has one lamp. Add its bindings under <strong>Lamp</strong>.</li>
+<li><strong>Dual</strong> starts with red on the left and green on the right. With a <strong>Shared input</strong>, red lights when the input is off and green lights when it is on. <strong>Reverse shared input</strong> swaps those roles. Add inputs to <strong>Left lamp</strong> or <strong>Right lamp</strong> to control that lamp independently of the shared input.</li>
+<li><strong>Triple</strong> starts with red, amber, and green. Configure each lamp independently.</li>
+</ul>
+<p>Use <strong>Add input (OR)</strong> to add a device button, GEX state, or <strong>Game telemetry</strong> reading. Choose <strong>Virtual</strong> and then <strong>Loopback</strong> to read one of its named buttons. A lamp lights when any of its input rows is active. For telemetry, select the command and its argument, starting at <strong>1</strong>. Leave <strong>Match value</strong> blank for an on/off or numeric signal, or enter the exact value to match a named state. A missing telemetry reading leaves the lamp dim. With a missing shared telemetry reading, both dual lamps stay dim unless they have independent inputs.</p>
+<p>For Star Citizen landing gear, select <strong>Triple</strong> and use <strong>Landing gear</strong> (<code>/star-citizen/gear</code>), argument <strong>1</strong>, for each row. Set the left lamp to <code>retracted</code>, add two rows to the middle lamp for <code>deploying</code> and <code>retracting</code>, and set the right lamp to <code>deployed</code>.</p>
+<h2 id="hud-tapes">HUD tapes<a class="headerlink" href="#hud-tapes" title="Permanent link">¶</a></h2>
+<p>Add <strong>Speed Tape</strong>, <strong>Altitude Tape</strong>, or <strong>Heading Tape</strong> from <strong>Meters</strong>.
+The scale scrolls past a fixed index and a live readout. Choose <strong>Horizontal</strong>
+or <strong>Vertical</strong> under <strong>Appearance</strong> and resize the widget to set the tape's
+length and thickness.</p>
+<p>Choose a physical or virtual axis under <strong>Bindings</strong> to map its full travel
+to the configured minimum and maximum. For <strong>Game telemetry</strong>, pick a numeric
+command and argument. The tape uses the number as received, so set <strong>Units</strong>
+to match the source. Speed and altitude are limited to their configured
+range. Heading telemetry is expressed in degrees and wraps through north.
+The heading minimum and maximum apply to axis inputs.</p>
+<p>Set <strong>Visible span</strong> to control how much of the scale appears at once. Adjust
+the tick interval, major tick frequency, length and width, show or hide ticks
+and labels, and choose colors for the background, border, scale, and readout.</p>
 <h2 id="bindings">Bindings<a class="headerlink" href="#bindings" title="Permanent link">¶</a></h2>
+<p>Choose <strong>Virtual</strong> to use a Maestro device, the profile's Loopback controls,
+or a vJoy device. The picker shows controls the selected device provides.
+Loopback axes and buttons use the names defined in the profile. Virtual devices
+configured as profile inputs can drive displays and conditions. Interactive
+widgets send to devices available for output.</p>
 <p>Each widget (except labels, shapes, images, Application widgets, Stream Deck widgets, <strong>Mouse</strong> widgets, <strong>Temporal graph</strong> widgets, <strong>Bar graph</strong> widgets, <strong>Counter</strong> widgets, and <strong>Keyboard / Mouse</strong> widgets) can bind to:</p>
 <ul>
 <li>a <strong>physical</strong> device axis, button, or hat (use <strong>Listen...</strong> or pick from the lists)</li>
-<li>a <strong>vJoy</strong> axis, button, or hat</li>
+<li>a <strong>Virtual</strong> axis, button, or hat</li>
 <li>a named GEX <strong>state</strong></li>
 <li>a GEX <strong>mode</strong> (buttons and Stopwatch): the button uses Pressed fill while that mode is current (unless <strong>Appearance from</strong> is set to a GEX state); a Stopwatch runs while that mode is current</li>
 <li>a <strong>keyboard/mouse</strong> combination (buttons, Toggle overlay, Stopwatch, and Counter increment/decrement/reset): <strong>Select...</strong> opens the Keyboard &amp; Mouse Input Mapper; the inspector shows the current key combination</li>
+<li>telemetry data (axis or button): inbound telemetry data from telemetry modules can be mapped here to adjust visuals on the canvas.</li>
+<li>OSC events: events received from other devices on the network including things like Bitfocus or other stage control equipment can be mapped here as well.</li>
 </ul>
 <p>Button widgets also have <strong>Appearance from</strong>: <strong>Pressed / released</strong> (default) uses the binding above for Released/Pressed fill and border, or <strong>GEX state</strong> to drive State OFF / State ON colors from a state you pick (independent of the binding used for touch/output).</p>
 <p>A <strong>4-way switch</strong> binds five buttons (North, East, South, West, Center). Use this when a hat is exposed as discrete buttons instead of a POV hat. Center is optional. A <strong>2-way toggle</strong> binds Position 1 and Position 2. A <strong>3-way switch</strong> binds Up, Center, and Down; if the hardware has no center button, leave Center empty and the widget sits in the middle when neither end is pressed.</p>
 <p>A <strong>Label</strong> can check <strong>Show current mode</strong> to display the active profile mode name. The text updates live when you change edit mode, or when the runtime mode changes while the profile is running. The Text field then shows the live mode name and is not edited by hand.</p>
-<p>2D sticks and the radar widget have <strong>two independent bindings</strong> (Axis X and Axis Y). Each axis has its own device and axis picker (or Listen). You can mix devices — for example physical X on a stick and vJoy Y on another device.</p>
-<p>A <strong>Temporal graph</strong> has a <strong>Datasets</strong> list instead of a single binding. Each dataset is a physical or vJoy axis (Listen or pick). <strong>Period</strong> is how many seconds of history are shown. <strong>Min</strong> / <strong>Max</strong> set the vertical scale; <strong>Unit</strong> is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.</p>
+<p>2D sticks and the radar widget have <strong>two independent bindings</strong> (Axis X and Axis Y). Each axis has its own device and axis picker (or Listen). You can mix devices — for example physical X on a stick and virtual Y on another device.</p>
+<p>A <strong>Temporal graph</strong> has a <strong>Datasets</strong> list instead of a single binding. Each dataset is a physical or virtual axis (Listen or pick). <strong>Period</strong> is how many seconds of history are shown. <strong>Min</strong> / <strong>Max</strong> set the vertical scale; <strong>Unit</strong> is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.</p>
 <p>A <strong>Bar graph</strong> uses the same Datasets list. <strong>Orientation</strong> is vertical (bars grow up) or horizontal (bars grow right). Each dataset has a <strong>Range</strong>: Auto, Centered (−100 to +100), or 0 to 100%. Auto treats sliders/throttles as 0–100 and stick axes as centered. If any selected axis is centered, the scale includes negatives; if every axis is 0–100, there is no negative region. Uncheck <strong>Auto range</strong> to type Min / Max. Bar color is per dataset.</p>
 <p>A <strong>Counter</strong> has no joystick binding on the widget itself. <strong>Datasets</strong> list the values to show (time, in-game FPS, CPU usage/clock/temperature, GPU usage/temperature, memory, or a <strong>Manual counter</strong>). Each row has its own color and optional caption. <strong>Orientation</strong> stacks rows or places them side by side. FPS is the foreground game’s frame rate when <strong>MSI Afterburner / RTSS</strong> is running; otherwise it shows n/a. CPU/GPU temperature and GPU usage come from Libre Hardware Monitor, NVIDIA NVML, or Windows GPU Engine counters when those are available.</p>
 <p>For live game data, choose <strong>Game telemetry (OSC)</strong> in a Counter dataset. Choose a <strong>Module</strong> and select one of its registered <strong>Commands</strong>. <strong>Argument</strong> selects which value to display, starting at 1. <strong>All</strong> displays every argument. A disconnected or stale feed shows <strong>n/a</strong>.</p>
@@ -1437,8 +1883,8 @@
 </table>
 <p>Star Citizen uses its existing telemetry connection. Example addresses include <code>/star-citizen/vehicle/name</code>, <code>/star-citizen/engines</code>, <code>/star-citizen/gear</code>, <code>/star-citizen/master-mode</code>, and <code>/star-citizen/shield-status</code>.</p>
 <p>Widgets and modules can use <code>TelemetryHub().channel("msfs").message_received.connect(callback)</code> with a callback that accepts <code>(address, args)</code>. Use <code>TelemetryHub().latest(address)</code> for the current argument tuple, and <code>address_cleared</code> for explicit removals. Game adapters publish through <code>TelemetrySource.send_message(address, *args)</code> or <code>publish_frame()</code>. The harness routes these OSC-style messages within GremlinEx.</p>
-<p>A <strong>Manual counter</strong> (for deaths, kills, and similar tallies) lives in Datasets. Bind <strong>Increment</strong> and optional <strong>Decrement</strong> / <strong>Reset</strong> the same way as other overlay buttons (keyboard/mouse, physical, vJoy, state, or mode). A press adds or subtracts <strong>Step</strong>; the value does not go below zero.</p>
-<p>A <strong>Stopwatch</strong> binds <strong>Start / stop</strong> like a button (physical, vJoy, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. <strong>Reset</strong> is an optional second binding. <strong>Display</strong> is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.</p>
+<p>A <strong>Manual counter</strong> (for deaths, kills, and similar tallies) lives in Datasets. Bind <strong>Increment</strong> and optional <strong>Decrement</strong> / <strong>Reset</strong> the same way as other overlay buttons (keyboard/mouse, physical, virtual, state, or mode). A press adds or subtracts <strong>Step</strong>; the value does not go below zero.</p>
+<p>A <strong>Stopwatch</strong> binds <strong>Start / stop</strong> like a button (physical, virtual, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. <strong>Reset</strong> is an optional second binding. <strong>Display</strong> is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.</p>
 <p>A <strong>Keyboard / Mouse</strong> widget has no joystick binding. Pick a <strong>Preset</strong> (WASD + mouse, WASD + extra mouse, full keyboard, full keyboard + mouse, mouse only, or all picker keys) or <strong>Select keys…</strong> to choose keys on the same virtual keyboard as Map to Keyboard/Mouse Ex. <strong>Select all</strong> / <strong>Deselect all</strong> apply to that picker. Off/On fill, border, and font follow the other overlay widgets. <strong>Mouse graphic</strong> is a top-down silhouette or a labeled button map (M1–M5, wheel up/down, tilt, double-click). Only selected keys and mouse buttons light when pressed.</p>
 <h2 id="ocr-widgets">OCR widgets<a class="headerlink" href="#ocr-widgets" title="Permanent link">¶</a></h2>
 <p>An <strong>OCR</strong> widget marks a capture region on the chosen monitor. While <strong>armed</strong> (Arming binding), it scans and treats each <strong>rule</strong> as a virtual overlay button: pressed while the text matches, released when it does not.</p>
@@ -1457,7 +1903,6 @@
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">¶</a></h2>
 <ul>
 <li>For OBS, capture <strong>GEX Overlay — {page name}</strong>, not the Overlay tab. Each page is a separate window.</li>
-<li>Layouts are per profile. Saving the GEX profile writes the overlay into <code>&lt;profile&gt;.json</code> (key <code>obs_overlay</code>) next to that profile XML. <strong>Export overlay...</strong> copies the layout to another file. <strong>Import overlay...</strong> loads a JSON file into the current profile.</li>
 <li>Axis labels (N/S/E/W) have their own font, size, weight, color, and <strong>Distance from center</strong> slider in the inspector (100 = near the border with even padding; 0 = stacked at the center). 2D sticks and hats use all four; bars show North/South when vertical and East/West when horizontal.</li>
 <li><strong>Deadzone display</strong> is overlay-only. Axis values inside that range around center are drawn as zero; it does not change GEX mappings.</li>
 <li>Photoreal HOTAS meshes, DJ decks, and an OBS Browser Source path are not in this version.</li>
@@ -1484,6 +1929,7 @@
         
       </main>
       
+  
         <footer class="md-footer">
   
   <div class="md-footer-meta md-typeset">
@@ -1502,6 +1948,8 @@
   </div>
 </footer>
       
+  <img class="gex-watermark" src="../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>
