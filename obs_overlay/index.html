@@ -1808,9 +1808,13 @@ and labels, and choose colors for the background, border, scale, and readout.</p
 <h2 id="bindings">Bindings<a class="headerlink" href="#bindings" title="Permanent link">¶</a></h2>
 <p>Choose <strong>Virtual</strong> to use a Maestro device, the profile's Loopback controls,
 or a vJoy device. The picker shows controls the selected device provides.
-Loopback axes and buttons use the names defined in the profile. Virtual devices
-configured as profile inputs can drive displays and conditions. Interactive
-widgets send to devices available for output.</p>
+Loopback appears for axis and button bindings when its module is enabled. If
+the control list is empty, use <strong>Add Axis</strong> or <strong>Add Button</strong> on the <strong>Loopback</strong>
+tab. The Overlay Designer lists these controls by name and updates the list
+when you add or rename one. Virtual devices configured as profile inputs can
+drive displays and conditions. Interactive widgets can also write to a named
+Loopback button or axis. Add a mapping on the <strong>Loopback</strong> tab if that
+control should trigger another action while the profile runs.</p>
 <p>Each widget (except labels, shapes, images, Application widgets, Stream Deck widgets, <strong>Mouse</strong> widgets, <strong>Temporal graph</strong> widgets, <strong>Bar graph</strong> widgets, <strong>Counter</strong> widgets, and <strong>Keyboard / Mouse</strong> widgets) can bind to:</p>
 <ul>
 <li>a <strong>physical</strong> device axis, button, or hat (use <strong>Listen...</strong> or pick from the lists)</li>

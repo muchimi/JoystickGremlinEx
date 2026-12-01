@@ -805,6 +805,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#choose-loopback-as-an-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose Loopback as an output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#contents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1362,6 +1373,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#choose-loopback-as-an-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose Loopback as an output
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#contents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1508,8 +1530,14 @@
 <h1 id="loopback-device-user-guide">Loopback Device — User Guide<a class="headerlink" href="#loopback-device-user-guide" title="Permanent link">¶</a></h1>
 <p>Use <strong>Loopback</strong> to pass named axes and buttons between mappings inside a GremlinEx profile. A physical control can write to a Loopback input, and a second mapping can react to it. A joystick condition can also read its current value.</p>
 <p>Loopback works without a virtual joystick driver and stays inside GEX. To send a Loopback value to a game, add a mapping from the Loopback input to an output the game can see, such as a vJoy or Maestro controller.</p>
+<h2 id="choose-loopback-as-an-output">Choose Loopback as an output<a class="headerlink" href="#choose-loopback-as-an-output" title="Permanent link">¶</a></h2>
+<p>Create a named axis or button on the <strong>Loopback</strong> tab, then select <strong>Loopback</strong> in the virtual device picker. You can write to it from Virtual Remap, Macro, Merge Axis, Split Axis, AFCS output nodes, the 1:1 mapper, Python plugin inputs, and interactive desktop or Web overlays. The picker shows controls that match the requested type. Loopback provides axes and buttons.</p>
+<p>For example, target a Loopback button named <code>gear-command</code> from both a physical switch and a Web button. Add the action that sends the gear command to the game on the <strong>Loopback</strong> tab. Either source can then trigger the same action.</p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
+<li><a href="#loopback-device-user-guide">Loopback Device — User Guide</a></li>
+<li><a href="#choose-loopback-as-an-output">Choose Loopback as an output</a></li>
+<li><a href="#contents">Contents</a></li>
 <li><a href="#open-the-loopback-tab">Open the Loopback tab</a></li>
 <li><a href="#create-and-name-inputs">Create and name inputs</a></li>
 <li><a href="#write-to-a-loopback-input">Write to a Loopback input</a></li>
@@ -1517,7 +1545,11 @@
 <li><a href="#monitor-loopback-in-the-input-viewer">Monitor Loopback in the Input Viewer</a></li>
 <li><a href="#set-startup-values">Set startup values</a></li>
 <li><a href="#rename-or-delete-inputs">Rename or delete inputs</a></li>
-<li><a href="#worked-examples">Worked examples</a></li>
+<li><a href="#worked-examples">Worked examples</a><ul>
+<li><a href="#share-one-command-between-two-buttons">Share one command between two buttons</a></li>
+<li><a href="#enable-a-mapping-within-a-lever-range">Enable a mapping within a lever range</a></li>
+</ul>
+</li>
 </ul>
 <h2 id="open-the-loopback-tab">Open the Loopback tab<a class="headerlink" href="#open-the-loopback-tab" title="Permanent link">¶</a></h2>
 <p>Loopback is enabled by default. Open the <strong>Loopback</strong> device tab in the current profile. If the module is disabled, open <strong>Options → Modules</strong>, enable <strong>Loopback</strong>, and restart GEX. If the tab is still hidden, check the device visibility filter.</p>

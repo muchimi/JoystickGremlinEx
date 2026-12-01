@@ -692,6 +692,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#try-the-star-citizen-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try the Star Citizen example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-and-open-a-web-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1312,6 +1323,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#try-the-star-citizen-example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try the Star Citizen example
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-and-open-a-web-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1407,6 +1429,9 @@
 
 <h1 id="web-overlay-user-guide">Web Overlay User Guide<a class="headerlink" href="#web-overlay-user-guide" title="Permanent link">¶</a></h1>
 <p>Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the <strong>Overlay</strong> tab on the Windows computer running GremlinEx, then open the page's <strong>LAN URL</strong> on a device connected to the same local network.</p>
+<h2 id="try-the-star-citizen-example">Try the Star Citizen example<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
+<p>GremlinEx Setup copies <strong>SC Ex Example.gexoverlay</strong> into your GremlinEx profile folder, normally <code>%USERPROFILE%\Joystick Gremlin Ex</code>. In the portable ZIP, look in <code>_internal\examples</code>.</p>
+<p>Open a profile, stop it if it is running, and select <strong>Overlay → Import overlay…</strong>. Choose the example package and save the profile. Importing replaces the profile's current overlay layout, so use a new profile if you want to keep your layout. The example shows gear, wings, engines, flight readiness, power, lights, and shields on a Web page. Enable <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen telemetry</a> and check the button shortcuts against your game bindings.</p>
 <h2 id="create-and-open-a-web-page">Create and open a web page<a class="headerlink" href="#create-and-open-a-web-page" title="Permanent link">¶</a></h2>
 <ol>
 <li>Open the profile you want to use. If the <strong>Overlay</strong> tab is missing, enable <strong>Overlay</strong> under <strong>Options → Modules</strong>. In <strong>Options → Overlay</strong>, make sure <strong>Enable web services</strong> is checked.</li>
@@ -1431,6 +1456,10 @@
 <li>With <strong>Interactive</strong> enabled, press and hold the button in the browser. Check the virtual device in GremlinEx's Input Viewer. The button should press while held and release when you lift your finger.</li>
 <li>Assign a Maestro or vJoy button in the game or simulator. For Loopback, map the button to a GremlinEx action and activate the profile.</li>
 </ol>
+<p>To use Loopback for output, create a named button or axis on the <strong>Loopback</strong>
+tab. In an overlay button or fader, choose <strong>Bindings → Virtual → Loopback</strong>
+and select the control by name. A button writes its press and release to
+Loopback. A fader writes its position and keeps that value when released.</p>
 <p>A button bound to an ordinary GEX state toggles that state on each tap. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the <a href="../obs_overlay/">Overlay guide</a>.</p>
 <p>To display game data or incoming OSC on a Web overlay, choose <strong>Game telemetry</strong>
 or <strong>OSC</strong> under <strong>Bindings</strong>. Configure the command or address and argument
