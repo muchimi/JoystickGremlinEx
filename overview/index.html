@@ -1669,7 +1669,9 @@
 <li><strong>GremlinEx WASM for Microsoft Flight Simulator</strong> supports calculator expressions and custom simulator variables. Setup offers it when it finds an MSFS 2020 or 2024 Community folder.</li>
 <li><strong>Overlay and Web services</strong> are enabled by default in Setup. It checks the configured HTTP port and adds a firewall rule for the local subnet on Private networks if needed.</li>
 </ul>
-<p>The online installer can also download FFmpeg. In GremlinEx, enable any additional integrations you need under <strong>Options → Modules</strong> and restart if prompted. Keyboard, mouse, OSC, and direct simulator outputs can run without a virtual controller provider.</p>
+<p>The online installer can also download additional dependencies if not located on your device. In GremlinEx, enable any additional integrations you need under <strong>Options → Modules</strong> and restart if prompted. Keyboard, mouse, OSC, and direct simulator outputs can run without a virtual controller provider.</p>
+<p>The installer is version aware and can check for updates, and will download and install GEX components or optional modules as needed based on your selection.</p>
+<p>Of importance, VJOY and VIGEM are no longer required components and new installs should instead use the new bridge module that implements new virtual devices.  Support for old profiles is automatic so no change from vJoy to the new bridge module is needed, although the profiles can be converted automatically if needed.</p>
 <p>Follow <a href="../usage/#set-up-an-m77-profile">Set up an m77 profile</a> for your first mapping. Use the <a href="../actions/">Actions</a> and <a href="../containers/">Containers</a> references when configuring a specific tool.</p>
 
 
