@@ -17,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-"""Runtime overlay control keybinds dialog (physical / vJoy / keyboard-mouse)."""
+"""Runtime overlay control keybinds dialog (physical / virtual / keyboard-mouse)."""
 
 from __future__ import annotations
 
@@ -36,11 +36,14 @@ from .bindings import (
     overlay_virtual_key,
     overlay_device_label,
     overlay_physical_devices,
-    overlay_vjoy_devices,
+    overlay_virtual_devices,
+    overlay_virtual_device,
+    overlay_button_choices,
 )
-from .inspector import OverlayKeyCombinationWidget, _enum_radios
+from .inspector import OverlayKeyCombinationWidget, _enum_radios, add_message_binding_fields
 from .model import (
     OverlayScene,
+    MESSAGE_INPUT_SOURCES,
     RUNTIME_BINDING_GROUPS,
     RUNTIME_BINDING_LABELS,
     RUNTIME_HOLD_ACTIONS,
@@ -62,13 +65,8 @@ def _alive(widget) -> bool:
         return False
 
 
-def _button_choices(device) -> list[tuple[int, str]]:
-    count = int(getattr(device, "button_count", 0) or 0) if device else 0
-    return [(i, f"Button {i}") for i in range(1, count + 1)]
-
-
 class RuntimeActionBindingEditor(QtWidgets.QWidget):
-    """One action row: Physical / vJoy / Keyboard-mouse + device/button dropdowns."""
+    """One action row: Physical / virtual / Keyboard-mouse + device/button dropdowns."""
 
     changed = QtCore.Signal()
 
@@ -133,24 +131,26 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
             device_name="",
             vjoy_id=0,
             input_id=0,
+            telemetry_address="",
+            osc_address="",
             keys=[],
             input_type="button",
         )
 
-    def _listen(self):
+    def _listen(self, virtual_only=False):
         def _captured(event):
             if not _alive(self):
                 return
             device = gremlin.joystick_handling.getDevice(event.device_guid, show_error=False)
             if device is not None and getattr(device, "disabled", False):
                 return
-            if device is not None and getattr(device, "is_virtual", False):
+            if bool(getattr(device, "is_virtual", False)) != virtual_only:
                 return
             payload = {
-                "source": "physical",
+                "source": "vjoy" if virtual_only else "physical",
                 "device_guid": str(event.device_guid),
                 "device_name": overlay_device_label(device) if device else str(event.device_guid),
-                "vjoy_id": 0,
+                "vjoy_id": int(getattr(device, "vjoy_id", 0) or 0) if virtual_only else 0,
                 "input_type": "button",
                 "input_id": int(event.identifier),
                 "keys": [],
@@ -168,7 +168,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
         listener = InputListenerWidget(
             [InputType.JoystickButton],
             callback=_captured,
-            virtual_only=False,
+            virtual_only=virtual_only,
             parent=self,
         )
         self._listen_dialog = listener
@@ -183,14 +183,16 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
         source = (binding.get("source") or "physical").casefold()
         if source in ("keyboard/mouse", "mouse"):
             source = "keyboard"
-        if source not in ("physical", "vjoy", "keyboard"):
+        if source not in ("physical", "vjoy", "keyboard", *MESSAGE_INPUT_SOURCES):
             source = "physical"
 
         source_group = _enum_radios(
             [
                 ("Physical", "physical"),
-                ("Virtual Device", "vjoy"),
+                ("Virtual", "vjoy"),
                 ("Keyboard/mouse", "keyboard"),
+                ("Game telemetry", "telemetry"),
+                ("OSC", "osc"),
             ],
             source,
             lambda v: self._save(
@@ -214,11 +216,13 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
                 )
             )
             self._form.addRow(picker)
+        elif source in MESSAGE_INPUT_SOURCES:
+            add_message_binding_fields(self._form, self, binding, source, self._save)
         else:
             device_box = QDataComboBox(self)
             device_box.addItem("(none)", 0 if source == "vjoy" else "")
             if source == "vjoy":
-                for dev in overlay_vjoy_devices("button"):
+                for dev in overlay_virtual_devices("button"):
                     device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
                 current = overlay_virtual_key(binding)
                 selected = 0
@@ -227,7 +231,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
                         selected = i
                         break
                 if selected == 0 and bool(current):
-                    missing = binding.get("device_name") or f"vJoy {current}"
+                    missing = binding.get("device_name") or f"Virtual device {current}"
                     device_box.addItem(f"{missing} (missing)", current)
                     selected = device_box.count() - 1
                 device_box.setCurrentIndex(selected)
@@ -267,7 +271,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
                             keys=[],
                         )
                         return
-                    dev = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                    dev = overlay_virtual_device(vjoy_id)
                 else:
                     guid = str(device_box.currentData() or "").strip()
                     if not guid:
@@ -297,13 +301,11 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
             device_box.currentIndexChanged.connect(_device_changed)
             self._form.addRow("Device", device_box)
 
-            listen = None
-            if source == "physical":
-                listen = Buttons.getListenWidget(
-                    label="Listen...",
-                    tooltip="Assign from the next physical button",
-                    callback=self._listen,
-                )
+            listen = Buttons.getListenWidget(
+                label="Listen...",
+                tooltip="Assign from the next matching button",
+                callback=lambda: self._listen(virtual_only=source == "vjoy"),
+            )
 
             device = None
             if source == "vjoy":
@@ -312,7 +314,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
                 except (TypeError, ValueError):
                     vjoy_id = 0
                 if bool(vjoy_id):
-                    device = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                    device = overlay_virtual_device(vjoy_id)
             else:
                 guid = str(device_box.currentData() or "").strip()
                 if guid:
@@ -327,7 +329,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
             if device is None:
                 current_id = 0
             found = False
-            for bid, label in _button_choices(device):
+            for bid, label in overlay_button_choices(device):
                 id_box.addItem(label, bid)
                 if int(bid) == current_id and current_id > 0:
                     id_box.setCurrentIndex(id_box.count() - 1)
@@ -375,7 +377,7 @@ class OverlayRuntimeKeybindsDialog(QtWidgets.QDialog):
         root.setSpacing(8)
 
         hint = QtWidgets.QLabel(
-            "Assign physical, vJoy, or keyboard/mouse inputs to overlay control actions. "
+            "Assign physical, virtual, or keyboard/mouse inputs to overlay control actions. "
             "Bindings are stored on the selected page and fire while the profile is running. "
             "Nudge binds repeat while held.",
             self,

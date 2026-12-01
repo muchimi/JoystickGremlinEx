@@ -1774,13 +1774,23 @@ class VJoyMacroAction(MacroAbstractAction):
 
         is_local, is_remote = self._update_flags(is_local, is_remote, force_remote)
         key = self.device_guid if self.device_guid is not None else self.vjoy_id
+        loopback_output = gremlin.joystick_handling.is_loopback_output(key)
+        if loopback_output:
+            is_local, is_remote = True, False
         target = gremlin.joystick_handling.get_output_target(key) if is_local else None
+        loopback = None
         if is_local and target is None:
             syslog.warning("MACRO: virtual output device unavailable: %s", key)
             is_local = False
         if is_local:
             device = target.device
-            if self.input_type == InputType.JoystickAxis:
+            if loopback_output:
+                loopback = gremlin.joystick_handling.get_output_device(key, target=target)
+                valid = loopback is not None and (
+                    self.input_type == InputType.JoystickAxis and loopback.is_axis_valid(self.input_id)
+                    or self.input_type == InputType.JoystickButton and loopback.is_button_valid(self.input_id)
+                )
+            elif self.input_type == InputType.JoystickAxis:
                 axis_ids = getattr(device, "axis_id_map", None)
                 valid = self.input_id in axis_ids if axis_ids else 0 < self.input_id <= device.axis_count
             else:
@@ -1798,7 +1808,7 @@ class VJoyMacroAction(MacroAbstractAction):
             if is_local:
                 local_value = value
                 if self.axis_type == "relative":
-                    output = target.maestro if target.kind == "maestro" else gremlin.joystick_handling.VJoyProxy()[target.out_id]
+                    output = loopback or (target.maestro if target.kind == "maestro" else gremlin.joystick_handling.VJoyProxy()[target.out_id])
                     local_value = max(-1.0, min(1.0, output.axis(self.input_id).value + value))
                 gremlin.joystick_handling.set_axis(key, self.input_id, local_value)
             if is_remote:
@@ -1808,7 +1818,7 @@ class VJoyMacroAction(MacroAbstractAction):
         elif self.input_type == InputType.JoystickButton:
             if self.value == "toggle":
                 if is_local:
-                    output = target.maestro if target.kind == "maestro" else gremlin.joystick_handling.VJoyProxy()[target.out_id]
+                    output = loopback or (target.maestro if target.kind == "maestro" else gremlin.joystick_handling.VJoyProxy()[target.out_id])
                     gremlin.joystick_handling.set_button(key, self.input_id, not output.button(self.input_id).is_pressed)
                 if is_remote:
                     gremlin.remote.remote_client.toggle_button(key, self.input_id, client_list, force_remote)

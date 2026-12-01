@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+
+{% block footer %}
+  {{ super() }}
+  <img class="gex-watermark" src="{{ 'assets/made-with-gex.png' | url }}" alt="Made with GEX" width="360" height="144">
+{% endblock %}

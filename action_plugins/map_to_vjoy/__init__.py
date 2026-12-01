@@ -2975,10 +2975,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             self.virtual_device_selector_widget.clear()
             config = gremlin.config.Configuration()
             connected_only = not config.vjoy_show_disconnected
-            device_list = gremlin.joystick_handling.virtual_devices(connected_only)
-            loopback = gremlin.joystick_handling.active_loopback()
-            if loopback is not None:
-                device_list.append(loopback.device)
+            device_list = gremlin.joystick_handling.virtual_output_devices(connected_only)
             for dev in device_list:
                 self.virtual_device_selector_widget.addItem(dev.name, dev)
 

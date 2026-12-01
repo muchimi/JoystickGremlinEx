@@ -21,17 +21,16 @@ from __future__ import annotations
 
 import logging
 import threading
-from lxml import etree as ElementTree
 
+from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
-from gremlin.input_types import InputType
-from gremlin.util import safe_read, safe_format
-import gremlin.ui.ui_common
 import gremlin.input_item
-from shiboken6 import Shiboken
+import gremlin.ui.ui_common
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     MessageBoxInfo,
     MessageBoxWarning,
@@ -39,6 +38,7 @@ from gremlin.ui.ui_common import (
     QExecuteWidget,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -298,7 +298,7 @@ class MapToStreamDeckWidget(gremlin.input_item.AbstractActionWidget):
         self.page_widget.setMinimumWidth(220)
         self.page_widget.setToolTip(
             "GEX virtual page (Companion-style bank). Unlimited — not limited by Elgato's ~10 profile pages. "
-            "Populate one Elgato page with JG Ex Buttons as the hardware viewport."
+            "Populate one Elgato page with GEX Buttons as the hardware viewport."
         )
         self.page_widget.currentIndexChanged.connect(self._page_changed)
         self.page_row = getHContainer(self.page_widget, "Page:", widget_only=True)
@@ -339,7 +339,7 @@ class MapToStreamDeckWidget(gremlin.input_item.AbstractActionWidget):
             press_callback=self._press_changed,
             release_callback=self._release_changed,
         )
-        
+
         if not self.action_data.execute_on_press and not self.action_data.execute_on_release:
             self.action_data.execute_on_press = True
             self._execute_widget.execute_on_press = True
@@ -519,7 +519,7 @@ class MapToStreamDeckWidget(gremlin.input_item.AbstractActionWidget):
             detail = (
                 "Returned to the previously displayed page."
                 if cmd == "returnToLast"
-                else ("Live JG Ex keys should show that bank's titles. Presses now run mappings for that page.")
+                else ("Live GEX keys should show that bank's titles. Presses now run mappings for that page.")
             )
             MessageBoxInfo(
                 title="Map to Stream Deck",

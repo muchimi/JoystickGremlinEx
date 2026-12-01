@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -31,6 +32,7 @@ from typing import Any
 from PySide6 import QtCore
 from psygnal import Signal
 
+import gremlin.config
 import gremlin.event_handler
 import gremlin.shared_state
 import gremlin.util
@@ -161,8 +163,36 @@ def _optional_int(value) -> int | None:
         return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
+
+
+TAPE_PRESETS = {
+    "speed_tape": {"tape_min": 0, "tape_max": 600, "tape_span": 100, "tape_step": 10, "tape_units": "kt"},
+    "altitude_tape": {"tape_min": -1000, "tape_max": 50000, "tape_span": 1000, "tape_step": 100, "tape_units": "ft"},
+    "heading_tape": {"tape_min": 0, "tape_max": 360, "tape_span": 100, "tape_step": 5, "tape_units": "°"},
+}
+TAPE_WIDGET_TYPES = tuple(TAPE_PRESETS)
+
+
+def tape_scale(widget_type: str, style: dict) -> tuple[float, float, float, float]:
+    """Return safe axis limits, visible span and tick interval."""
+    defaults = TAPE_PRESETS[widget_type]
+
+    def number(key):
+        try:
+            value = float(style.get(key, defaults[key]))
+        except (TypeError, ValueError, OverflowError):
+            return defaults[key]
+        return value if math.isfinite(value) and abs(value) <= 1e9 else defaults[key]
+
+    low, high = number("tape_min"), number("tape_max")
+    if high - low < 0.01:
+        low, high = defaults["tape_min"], defaults["tape_max"]
+    span_limit = 360 if widget_type == "heading_tape" else high - low
+    span = max(0.01, min(span_limit, number("tape_span")))
+    return low, high, span, max(0.01, number("tape_step"))
+
 
 WIDGET_TYPES = (
     "axis_bar",
@@ -182,6 +212,8 @@ WIDGET_TYPES = (
     "axis_ternary",
     "axis_radar",
     "button",
+    "led",
+    *TAPE_WIDGET_TYPES,
     "hat",
     "switch_4way",
     "switch_2way",
@@ -205,6 +237,8 @@ WIDGET_TYPES = (
 
 PALETTE_TYPES = (
     "button",
+    "led",
+    *TAPE_WIDGET_TYPES,
     "hat",
     "switch_4way",
     "switch_2way",
@@ -245,11 +279,14 @@ PALETTE_GROUPS = (
     ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_encoder", "axis_paddle")),
     ("Double axis", ("axis_stick_square", "axis_crosshair", "axis_stick_circle", "axis_mouse")),
     ("3 Axis", ("axis_xyz", "axis_polar", "axis_ternary", "axis_radar")),
-    ("Meters", ("sys_stats", "stopwatch")),
+    ("Meters", ("led", *TAPE_WIDGET_TYPES, "sys_stats", "stopwatch")),
     ("Other", ("axis_graph", "axis_bars", "label", "input_display", "shape", "image", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
 )
 
 DEFAULT_SIZES = {
+    "speed_tape": (100, 250),
+    "altitude_tape": (100, 250),
+    "heading_tape": (300, 84),
     "axis_bar": (48, 180),
     "axis_radio": (220, 36),
     "axis_fader": (40, 180),
@@ -268,6 +305,7 @@ DEFAULT_SIZES = {
     "axis_ternary": (300, 280),
     "axis_radar": (240, 240),
     "button": (88, 32),
+    "led": (72, 72),
     "toggle": (88, 32),
     "hat": (108, 108),
     "switch_4way": (120, 120),
@@ -326,6 +364,34 @@ DEFAULT_LABELS = {
     "ocr": "OCR",
     "panel": "",
 }
+
+
+LED_COLOR_PRESETS = {
+    "Red": "#ff383d",
+    "Amber": "#ffbf25",
+    "Orange": "#ff771c",
+    "Green": "#40f87a",
+    "Blue": "#389bff",
+}
+LED_DEFAULT_COLORS = {"left": "Red", "middle": "Amber", "right": "Green"}
+LED_VARIANTS = {
+    "single": ("left",),
+    "dual": ("left", "right"),
+    "triple": ("left", "middle", "right"),
+}
+
+
+def led_lamp_slots(style: dict) -> tuple[str, ...]:
+    return LED_VARIANTS.get(str(style.get("led_variant")), LED_VARIANTS["single"])
+
+
+def led_is_vertical(style: dict) -> bool:
+    return style.get("led_orientation") == "vertical"
+
+
+def led_input_slots(style: dict) -> tuple[str, ...]:
+    lamps = led_lamp_slots(style)
+    return ("shared", *lamps) if len(lamps) == 2 else lamps
 
 
 def widget_display_name(item: dict[str, Any] | None) -> str:
@@ -423,7 +489,7 @@ def normalize_overlay_variable(raw) -> dict[str, Any] | None:
         return None
     try:
         reset_seconds = float(raw.get("reset_seconds") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         reset_seconds = 0.0
     reset_seconds = max(0.0, reset_seconds)
     if "reset_timer" in raw:
@@ -798,6 +864,30 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "mouse_max": 250,
                 "mouse_idle_s": 1.0,
             }
+        )
+    elif widget_type in TAPE_WIDGET_TYPES:
+        style.update(
+            TAPE_PRESETS[widget_type],
+            orientation="horizontal" if widget_type == "heading_tape" else "vertical",
+            fill="#bd0c1720",
+            border="#775d9a9d",
+            font_color="#dafbf2",
+            tape_tick_color="#92c7c1",
+            tape_marker_color="#b9ff91",
+            tape_major_every=2,
+            tape_tick_length=18,
+            tape_tick_width=1.0,
+            tape_font_size=12,
+            tape_show_ticks=True,
+            tape_show_labels=True,
+        )
+    elif widget_type == "led":
+        style.update(
+            led_variant="single",
+            led_orientation="horizontal",
+            led_reverse=False,
+            led_bezel=True,
+            **{f"led_{slot}_color": LED_COLOR_PRESETS[name] for slot, name in LED_DEFAULT_COLORS.items()},
         )
     elif widget_type == "button":
         style.update(
@@ -1194,6 +1284,8 @@ def merge_converted_style(widget_type: str, old_style: dict[str, Any] | None) ->
         if key in fresh:
             merged[key] = copy.deepcopy(fresh[key])
     return merged
+
+
 NO_CORNER_RADIUS_TYPES = (
     "axis_radio",
     "axis_radial",
@@ -1206,6 +1298,7 @@ NO_CORNER_RADIUS_TYPES = (
     "axis_radar",
 )
 SINGLE_AXIS_TYPES = (
+    *TAPE_WIDGET_TYPES,
     "axis_bar",
     "axis_radio",
     "axis_fader",
@@ -1216,6 +1309,7 @@ SINGLE_AXIS_TYPES = (
 )
 SERIES_WIDGET_TYPES = ("axis_graph", "axis_bars")
 NO_BINDING_WIDGET_TYPES = (
+    "led",
     "label",
     "panel",
     "shape",
@@ -1232,6 +1326,7 @@ NO_BINDING_WIDGET_TYPES = (
     "input_display",
 )
 NO_DEADZONE_WIDGET_TYPES = NO_BINDING_WIDGET_TYPES + (
+    *TAPE_WIDGET_TYPES,
     "stopwatch",
     "ocr",
     "toggle",
@@ -1388,7 +1483,7 @@ def serialize_overlay_key(key) -> dict[str, Any]:
     """JSON-safe keyboard/mouse key for overlay bindings."""
     try:
         scan_code = int(getattr(key, "scan_code", 0) or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         scan_code = 0
     return {
         "scan_code": scan_code,
@@ -1413,7 +1508,7 @@ def deserialize_overlay_key(raw) -> Any:
         return None
     try:
         scan_code = int(raw.get("scan_code") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         scan_code = 0
     is_mouse = bool(raw.get("is_mouse") or scan_code >= 0x1000)
     try:
@@ -1440,6 +1535,13 @@ def normalize_overlay_keys(raw) -> list[dict[str, Any]]:
         seen.add(ident)
         keys.append(serialize_overlay_key(key))
     return keys
+
+
+MESSAGE_INPUT_SOURCES = ("telemetry", "osc")
+MESSAGE_INPUT_FIELDS = (
+    "telemetry_address", "telemetry_argument", "telemetry_match",
+    "osc_address", "osc_argument", "osc_match", "signal_min", "signal_max",
+)
 
 
 def default_binding(axis_id: int = 0) -> dict[str, Any]:
@@ -1488,6 +1590,15 @@ def default_graph_series(index: int = 0) -> dict[str, Any]:
     }
 
 
+def normalize_overlay_device_source(source, device_guid=None) -> str:
+    source = str(source or "physical").casefold()
+    if source == "virtual" or (
+        source == "physical" and device_guid and gremlin.util.compare_guid(device_guid, gremlin.shared_state.loopback_tab_guid)
+    ):
+        return "vjoy"  # Keep the serialized token compatible with older overlay packages.
+    return source
+
+
 def normalize_graph_series(raw) -> list[dict[str, Any]]:
     series: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -1496,8 +1607,9 @@ def normalize_graph_series(raw) -> list[dict[str, Any]]:
             continue
         entry = default_graph_series(index)
         entry.update({key: item[key] for key in entry.keys() if key in item})
-        source = str(entry.get("source") or "physical").casefold()
-        entry["source"] = "vjoy" if source == "vjoy" else "physical"
+        entry.update({key: item[key] for key in MESSAGE_INPUT_FIELDS if key in item})
+        source = normalize_overlay_device_source(entry.get("source"), entry.get("device_guid"))
+        entry["source"] = source if source in ("physical", "vjoy", *MESSAGE_INPUT_SOURCES) else "physical"
         entry["device_guid"] = str(entry.get("device_guid") or "")
         entry["device_name"] = str(entry.get("device_name") or "")
         entry["label"] = str(entry.get("label") or "")
@@ -1505,11 +1617,11 @@ def normalize_graph_series(raw) -> list[dict[str, Any]]:
         entry["color"] = color
         try:
             entry["vjoy_id"] = int(entry.get("vjoy_id") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             entry["vjoy_id"] = 0
         try:
             entry["input_id"] = int(entry.get("input_id") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             entry["input_id"] = 0
         entry["invert"] = bool(entry.get("invert"))
         entry["range_mode"] = normalize_series_range_mode(entry.get("range_mode") or entry.get("centered"))
@@ -1554,17 +1666,17 @@ def normalize_stat_series(raw, fallback_stat: str = "time") -> list[dict[str, An
             entry["telemetry_address"] = str(item.get("telemetry_address") or "").strip()
             try:
                 entry["telemetry_argument"] = max(0, min(256, int(item.get("telemetry_argument") or 0)))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 entry["telemetry_argument"] = 0
         color = str(entry.get("color") or "").strip() or GRAPH_SERIES_COLORS[index % len(GRAPH_SERIES_COLORS)]
         entry["color"] = color
         try:
             entry["step"] = max(1, int(entry.get("step") or 1))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             entry["step"] = 1
         try:
             entry["value"] = int(entry.get("value") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             entry["value"] = 0
         entry["binding"] = normalize_toggle_binding(entry.get("binding"))
         entry["binding_y"] = normalize_toggle_binding(entry.get("binding_y"))
@@ -1611,7 +1723,7 @@ def series_is_centered(series: dict[str, Any] | None) -> bool:
         return False
     try:
         input_id = int(series.get("input_id") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         input_id = 0
     names: list[str] = []
     try:
@@ -1638,7 +1750,7 @@ def axis_display_percent(raw_value: float, centered: bool) -> float:
     """Map a GEX axis (−1..+1) to percent for bar-graph display."""
     try:
         value = max(-1.0, min(1.0, float(raw_value)))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         value = 0.0
     if centered:
         return value * 100.0
@@ -1659,7 +1771,7 @@ def bars_value_range(item: dict[str, Any] | None) -> tuple[float, float]:
             try:
                 if int(entry.get("input_id") or 0) <= 0:
                     continue
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
             any_axis = True
             if series_is_centered(entry):
@@ -1670,11 +1782,11 @@ def bars_value_range(item: dict[str, Any] | None) -> tuple[float, float]:
         return (-100.0, 100.0) if bipolar else (0.0, 100.0)
     try:
         lo = float(style.get("value_min") if style.get("value_min") is not None else 0.0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         lo = 0.0
     try:
         hi = float(style.get("value_max") if style.get("value_max") is not None else 100.0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         hi = 100.0
     if hi <= lo:
         hi = lo + 0.001
@@ -1693,7 +1805,8 @@ def normalize_toggle_binding(raw) -> dict[str, Any]:
     if isinstance(raw, dict):
         binding.update(raw)
     kind = str(binding.get("input_type") or "button").casefold()
-    source = str(binding.get("source") or "").casefold()
+    source = normalize_overlay_device_source(binding.get("source"), binding.get("device_guid"))
+    binding["source"] = source
     if source in ("keyboard", "keyboard/mouse", "mouse"):
         binding["source"] = "keyboard"
         binding["input_type"] = "keyboard"
@@ -1701,11 +1814,38 @@ def normalize_toggle_binding(raw) -> dict[str, Any]:
         binding["input_type"] = kind if kind in ("axis", "button", "hat", "state", "mode", "keyboard") else "button"
     try:
         binding["input_id"] = int(binding.get("input_id") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         binding["input_id"] = 0
     binding["invert"] = bool(binding.get("invert"))
     binding["keys"] = normalize_overlay_keys(binding.get("keys"))
     return binding
+
+
+def normalize_led_inputs(raw) -> dict[str, list[dict[str, Any]]]:
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for slot in ("shared", *LED_VARIANTS["triple"]):
+        rows = raw.get(slot)
+        if not isinstance(rows, list):
+            continue
+        result[slot] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            binding = normalize_toggle_binding(row)
+            source = binding.get("source")
+            binding["source"] = source if source in ("physical", "vjoy", "state", *MESSAGE_INPUT_SOURCES) else "physical"
+            binding["input_type"] = "button"
+            if source == "telemetry":
+                binding["telemetry_address"] = str(row.get("telemetry_address") or "").strip()
+                binding["telemetry_match"] = str(row.get("telemetry_match") or "").strip()
+                try:
+                    binding["telemetry_argument"] = max(1, min(256, int(row.get("telemetry_argument") or 1)))
+                except TypeError, ValueError:
+                    binding["telemetry_argument"] = 1
+            result[slot].append(binding)
+    return result
 
 
 def default_runtime_bindings() -> dict[str, dict[str, Any]]:
@@ -1800,7 +1940,7 @@ def _clamp_rect_delta(x: float, y: float, w: float, h: float, dx: float, dy: flo
     return int(round(nx - x)), int(round(ny - y))
 
 
-VISIBILITY_KINDS = ("mode", "state", "physical", "vjoy", "keyboard", "variable")
+VISIBILITY_KINDS = ("mode", "state", "physical", "vjoy", "keyboard", "variable", *MESSAGE_INPUT_SOURCES)
 
 
 def default_visibility() -> dict[str, Any]:
@@ -1868,7 +2008,8 @@ def normalize_visibility(raw) -> dict[str, Any]:
             continue
         item = default_visibility_condition(cond.get("kind"))
         item.update({key: cond[key] for key in item.keys() if key in cond})
-        item["kind"] = normalize_visibility_kind(item.get("kind"))
+        item.update({key: cond[key] for key in MESSAGE_INPUT_FIELDS if key in cond})
+        item["kind"] = normalize_visibility_kind(normalize_overlay_device_source(item.get("kind"), item.get("device_guid")))
         item["when"] = "off" if str(item.get("when") or "on").casefold() == "off" else "on"
         item["letter"] = str(item.get("letter") or "")
         item["mode_name"] = str(item.get("mode_name") or "")
@@ -1879,11 +2020,11 @@ def normalize_visibility(raw) -> dict[str, Any]:
         item["device_name"] = str(item.get("device_name") or "")
         try:
             item["vjoy_id"] = int(item.get("vjoy_id") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             item["vjoy_id"] = 0
         try:
             item["input_id"] = int(item.get("input_id") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             item["input_id"] = 0
         item["keys"] = normalize_overlay_keys(item.get("keys"))
         item["variable_name"] = overlay_variable_name(item.get("variable_name") or cond.get("variable_name"))
@@ -1898,9 +2039,7 @@ def normalize_visibility(raw) -> dict[str, Any]:
                 test_raw = "not_empty"
         item["variable_test"] = normalize_visibility_variable_test(test_raw)
         item["variable_value"] = str(
-            item.get("variable_value")
-            if item.get("variable_value") is not None
-            else cond.get("variable_value") or cond.get("var_value") or ""
+            item.get("variable_value") if item.get("variable_value") is not None else cond.get("variable_value") or cond.get("var_value") or ""
         )
         cid = str(item.get("id") or "")
         if not cid or cid in seen:
@@ -1936,7 +2075,9 @@ def default_canvas() -> dict[str, Any]:
         "capture_width": 1280,
         "capture_height": 720,
         "guides": [],
-        "ws_port": 9100,
+        "web_port": 0,
+        "web_keyboard_window_title": "",
+        "web_keyboard_window_exe": "",
         "ws_fit_mode": "contain",
         "ws_device_preset": "custom",
     }
@@ -1957,8 +2098,13 @@ def default_page(name: str = "Overlay") -> dict[str, Any]:
 DEFAULT_GUIDE_COLOR = "#c44cff"
 
 # Preferred LAN port for overlay websocket HTTP; WS uses preferred+1 (or next free).
-WS_DEFAULT_PORT = 9100
 WS_RESERVED_PORTS = frozenset({6012, 6013, 8000, 8001, 9020})
+
+
+def web_page_port(canvas: dict[str, Any]) -> int:
+    """Resolve a page's port override or use the application default."""
+    return canvas.get("web_port") or gremlin.config.Configuration().overlay_web_port
+
 
 # Logical canvas size hints for tablet / phone browsing (id, label, width, height).
 WS_DEVICE_PRESETS: tuple[tuple[str, str, int | None, int | None], ...] = (
@@ -2005,7 +2151,7 @@ def normalize_guides(canvas: dict[str, Any] | None) -> list[dict[str, Any]]:
         axis = "h" if axis.startswith("h") else "v"
         try:
             pos = float(raw.get("position") if raw.get("position") is not None else 0.5)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             pos = 0.5
         if pos > 1.0:
             pos = pos / 100.0
@@ -2021,7 +2167,7 @@ def normalize_background_mode(value) -> str:
     mode = str(value or "windowed").casefold().replace("_", "-").replace(" ", "-")
     if mode in ("onscreen", "on-screen"):
         return "onscreen"
-    if mode in ("websocket", "web-socket", "ws"):
+    if mode in ("web", "websocket", "web-socket", "ws"):
         return "websocket"
     # Legacy names: chroma / image → windowed capture window.
     return "windowed"
@@ -2052,7 +2198,7 @@ def normalize_ocr_engine(value) -> str:
 def normalize_ocr_confidence(value, default: float = 0.70) -> float:
     try:
         conf = float(value if value is not None else default)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         conf = float(default)
     return round(max(0.10, min(1.0, conf)), 2)
 
@@ -2103,7 +2249,7 @@ def normalize_ocr_arm_pulses(value, default: int = 5) -> int:
     """Number of detections for Multiple (pulses) arm mode."""
     try:
         n = int(value if value is not None else default)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         n = int(default)
     return max(1, min(100, n))
 
@@ -2112,7 +2258,7 @@ def normalize_ocr_arm_pulse_spacing_ms(value, default: int = 500) -> int:
     """Milliseconds between Multiple (pulses) detections."""
     try:
         n = int(value if value is not None else default)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         n = int(default)
     return max(50, min(10000, n))
 
@@ -2121,7 +2267,7 @@ def normalize_ocr_miss_tolerance(value, default: int = 3) -> int:
     """Consecutive non-matching scans before a held rule releases."""
     try:
         n = int(value if value is not None else default)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         n = int(default)
     return max(1, min(20, n))
 
@@ -2180,7 +2326,7 @@ def normalize_ocr_base(raw) -> int | None:
         return None
     try:
         value = int(raw)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     return value if value > 0 else None
 
@@ -2268,14 +2414,12 @@ def apply_ocr_style_fields(style: dict[str, Any]) -> None:
     style["ocr_engine"] = normalize_ocr_engine(style.get("ocr_engine"))
     style["ocr_arm_mode"] = normalize_ocr_arm_mode(style.get("ocr_arm_mode"))
     style["ocr_arm_pulses"] = normalize_ocr_arm_pulses(style.get("ocr_arm_pulses"))
-    style["ocr_arm_pulse_spacing_ms"] = normalize_ocr_arm_pulse_spacing_ms(
-        style.get("ocr_arm_pulse_spacing_ms")
-    )
+    style["ocr_arm_pulse_spacing_ms"] = normalize_ocr_arm_pulse_spacing_ms(style.get("ocr_arm_pulse_spacing_ms"))
     style["ocr_confidence"] = normalize_ocr_confidence(style.get("ocr_confidence"))
     style["ocr_miss_tolerance"] = normalize_ocr_miss_tolerance(style.get("ocr_miss_tolerance"))
     try:
         style["ocr_interval_ms"] = max(100, min(5000, int(style.get("ocr_interval_ms") or 400)))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         style["ocr_interval_ms"] = 400
 
 
@@ -2363,6 +2507,8 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         item["series"] = [default_graph_series(0)]
     if widget_type == "sys_stats":
         item["stats"] = [default_stat_entry(0, (item["style"] or {}).get("stat") or "time")]
+    if widget_type == "led":
+        item["led_inputs"] = {}
     if widget_type == "input_display":
         from .input_display import DEFAULT_PRESET, default_widget_keys, preset_mouse_graphic
 
@@ -2516,7 +2662,7 @@ class OverlayScene(QtCore.QObject):
         return
 
     def _bind_identity_hooks(self):
-        """Keep overlay state/mode names in sync with JG Ex unique IDs."""
+        """Keep overlay state/mode names in sync with GEX unique IDs."""
         if self._identity_hooks:
             return
         try:
@@ -2603,11 +2749,18 @@ class OverlayScene(QtCore.QObject):
         canvas["attach_to_window"] = bool(canvas.get("attach_to_window"))
         canvas["attach_window_title"] = str(canvas.get("attach_window_title") or "").strip()
         canvas["attach_window_exe"] = str(canvas.get("attach_window_exe") or "").strip()
+        legacy_port = canvas.pop("ws_port", None)
+        # Older layouts stored 9100 even when no port had been chosen.
+        port = raw.get("web_port", legacy_port) if isinstance(raw, dict) else 0
         try:
-            port = int(canvas.get("ws_port") if canvas.get("ws_port") is not None else WS_DEFAULT_PORT)
-        except (TypeError, ValueError):
-            port = WS_DEFAULT_PORT
-        canvas["ws_port"] = max(1024, min(65534, port))
+            port = int(port or 0)
+        except TypeError, ValueError:
+            port = 0
+        if isinstance(raw, dict) and "web_port" not in raw and port == gremlin.config.OVERLAY_WEB_DEFAULT_PORT:
+            port = 0
+        canvas["web_port"] = max(1024, min(65534, port)) if port > 0 else 0
+        canvas["web_keyboard_window_title"] = str(canvas.get("web_keyboard_window_title") or "").strip()
+        canvas["web_keyboard_window_exe"] = str(canvas.get("web_keyboard_window_exe") or "").strip()
         canvas["ws_fit_mode"] = normalize_ws_fit_mode(canvas.get("ws_fit_mode"))
         canvas["ws_device_preset"] = normalize_ws_device_preset(canvas.get("ws_device_preset"))
         normalize_guides(canvas)
@@ -2667,15 +2820,19 @@ class OverlayScene(QtCore.QObject):
         return page["widgets"]
 
     def mapped_telemetry_addresses(self) -> set[str]:
-        """Return telemetry addresses used by counters on any overlay page."""
-        return {
-            entry["telemetry_address"]
-            for page in self.pages
-            for widget in page["widgets"]
-            if widget["type"] == "sys_stats"
-            for entry in widget["stats"]
-            if entry["stat"] == "telemetry" and entry.get("telemetry_address")
+        """Return telemetry addresses used by widgets and controls on all pages."""
+        from .bindings import iter_overlay_references
+
+        addresses = {
+            binding["telemetry_address"]
+            for binding in iter_overlay_references(self.pages, active_led_only=True)
+            if (binding.get("kind") or binding.get("source")) == "telemetry" and binding.get("telemetry_address")
         }
+        for page in self.pages:
+            for widget in page["widgets"]:
+                if widget["type"] == "sys_stats":
+                    addresses.update(entry["telemetry_address"] for entry in widget["stats"] if entry["stat"] == "telemetry" and entry.get("telemetry_address"))
+        return addresses
 
     def set_active_page(self, page_id: str | None, emit: bool = True) -> bool:
         page = self.page_by_id(page_id)
@@ -2871,7 +3028,7 @@ class OverlayScene(QtCore.QObject):
             for key in ("x", "y", "w", "h"):
                 try:
                     value = int(src.get(key))
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     continue
                 if int(item.get(key) or 0) != value:
                     item[key] = value
@@ -2981,7 +3138,7 @@ class OverlayScene(QtCore.QObject):
         row["value"] = row["default"]
         try:
             row["reset_seconds"] = max(0.0, float(reset_seconds if reset_seconds is not None else 5.0))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             row["reset_seconds"] = 5.0
         row["reset_timer"] = bool(reset_timer)
         row["reset_on_deactivate"] = bool(reset_on_deactivate)
@@ -3014,7 +3171,7 @@ class OverlayScene(QtCore.QObject):
         if "reset_seconds" in fields:
             try:
                 next_row["reset_seconds"] = max(0.0, float(fields.get("reset_seconds") or 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 next_row["reset_seconds"] = 0.0
         if "reset_timer" in fields:
             next_row["reset_timer"] = bool(fields.get("reset_timer"))
@@ -3038,7 +3195,7 @@ class OverlayScene(QtCore.QObject):
             return
         try:
             seconds = float(row.get("reset_seconds") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             seconds = 0.0
         if seconds <= 0.0:
             self._variable_reset_at.pop(ident, None)
@@ -3127,12 +3284,17 @@ class OverlayScene(QtCore.QObject):
                     "keys",
                     "stats",
                     "ocr_rules",
+                    "led_inputs",
                 )
             }
         )
         style = default_style(widget_type)
         style.update(raw.get("style") or {})
         item["style"] = style
+        if widget_type == "led":
+            item["led_inputs"] = normalize_led_inputs(raw.get("led_inputs"))
+        if widget_type == "button" and isinstance(raw.get("mapping_xml"), str):
+            item["mapping_xml"] = raw["mapping_xml"]
         item["visibility"] = normalize_visibility(raw.get("visibility"))
         if isinstance(raw.get("crop"), dict):
             from .widgets import clamp_crop
@@ -3190,8 +3352,10 @@ class OverlayScene(QtCore.QObject):
                 # Migrate older single-binding toggles onto the On position.
                 legacy = raw.get("binding")
                 on_bind = item["bindings"].get("on") if isinstance(item.get("bindings"), dict) else None
-                if isinstance(legacy, dict) and legacy and not (
-                    isinstance(on_bind, dict) and (on_bind.get("device_guid") or on_bind.get("source") in ("state", "mode", "keyboard"))
+                if (
+                    isinstance(legacy, dict)
+                    and legacy
+                    and not (isinstance(on_bind, dict) and (on_bind.get("device_guid") or on_bind.get("source") in ("state", "mode", "keyboard")))
                 ):
                     item["bindings"]["on"] = normalize_toggle_binding(legacy)
                 # First-ship cyan/silver palette → same housing/accent as other switches.
@@ -3256,11 +3420,12 @@ class OverlayScene(QtCore.QObject):
             if legacy_y_id is not None:
                 try:
                     y["input_id"] = int(legacy_y_id)
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     y["input_id"] = 0
             y["invert"] = bool(legacy_y_inv)
         for binding in (x, y):
-            if str(binding.get("source") or "").casefold() in ("keyboard", "keyboard/mouse", "mouse"):
+            binding["source"] = normalize_overlay_device_source(binding.get("source"), binding.get("device_guid"))
+            if binding["source"] in ("keyboard", "keyboard/mouse", "mouse"):
                 binding["source"] = "keyboard"
                 binding["input_type"] = "keyboard"
             binding["keys"] = normalize_overlay_keys(binding.get("keys"))
@@ -3377,7 +3542,7 @@ class OverlayScene(QtCore.QObject):
         if push_undo:
             self.push_undo()
         item = new_widget(widget_type, x, y)
-        item["z"] = (max((w.get("z", 0) for w in self.widgets), default=-1) + 1)
+        item["z"] = max((w.get("z", 0) for w in self.widgets), default=-1) + 1
         if self.canvas.get("snap_to_grid"):
             grid = max(1, int(self.canvas.get("grid_size", 8)))
             item["x"] = int(round(item["x"] / grid) * grid)
@@ -3448,15 +3613,14 @@ class OverlayScene(QtCore.QObject):
             keep_size = button_uses_shape_path(item)
         if old_type == "image" and widget_type in ("button", "axis_paddle"):
             keep_size = True
-        if (
-            not keep_size
-            and old_size
-            and new_size
-            and (int(item.get("w") or 0), int(item.get("h") or 0)) == tuple(int(v) for v in old_size)
-        ):
+        if not keep_size and old_size and new_size and (int(item.get("w") or 0), int(item.get("h") or 0)) == tuple(int(v) for v in old_size):
             item["w"], item["h"] = int(new_size[0]), int(new_size[1])
         item["type"] = widget_type
         item["style"] = new_style
+        if widget_type == "led":
+            item["led_inputs"] = {}
+        elif old_type == "led":
+            item.pop("led_inputs", None)
         if old_type == "image" and widget_type == "button":
             new_style["show_label"] = False
             new_style["image_path"] = str(old_style.get("image_path") or "")
@@ -3607,7 +3771,7 @@ class OverlayScene(QtCore.QObject):
             item["id"] = _new_id()
             item["x"] = int(item["x"]) + grid * 2
             item["y"] = int(item["y"]) + grid * 2
-            item["z"] = (max((w.get("z", 0) for w in self.widgets), default=0) + 1)
+            item["z"] = max((w.get("z", 0) for w in self.widgets), default=0) + 1
             old_group = str(item.get("group") or "").strip()
             if old_group:
                 item["group"] = self._map_group_id(old_group, group_map)
@@ -3959,11 +4123,11 @@ class OverlayScene(QtCore.QObject):
         canvas = canvas if isinstance(canvas, dict) else self.canvas
         try:
             w = int(canvas.get("width") or 1280)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             w = 1280
         try:
             h = int(canvas.get("height") or 720)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             h = 720
         return max(1, w), max(1, h)
 
@@ -4343,7 +4507,7 @@ class OverlayScene(QtCore.QObject):
         if "position" in fields:
             try:
                 pos = float(fields["position"])
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pos = float(guide.get("position") or 0.5)
             if pos > 1.0:
                 pos = pos / 100.0
@@ -4593,9 +4757,7 @@ class OverlayScene(QtCore.QObject):
             if key == "style":
                 item["style"].update(value)
                 if item.get("type") in ("switch_4way", "switch_2way") and "switch_appearance" in (value or {}):
-                    item["style"]["switch_appearance"] = normalize_switch_appearance(
-                        item["style"].get("switch_appearance")
-                    )
+                    item["style"]["switch_appearance"] = normalize_switch_appearance(item["style"].get("switch_appearance"))
                 _refresh_font_scale_base(item, value)
             elif key in ("binding", "binding_y", "binding_z"):
                 item.setdefault(key, default_binding()).update(value)
@@ -4627,6 +4789,8 @@ class OverlayScene(QtCore.QObject):
                 item["stats"] = normalize_stat_series(value, (item.get("style") or {}).get("stat") or "time")
             elif key == "ocr_rules":
                 item["ocr_rules"] = normalize_ocr_rules(value)
+            elif key == "led_inputs":
+                item["led_inputs"] = normalize_led_inputs(value)
             elif key == "rotation":
                 from .widgets import normalize_rotation
 
@@ -4743,13 +4907,10 @@ class OverlayScene(QtCore.QObject):
                 try:
                     legacy_ts = float(legacy.get("saved_at") or 0)
                     data_ts = float((data or {}).get("saved_at") or 0)
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     legacy_ts, data_ts = 0.0, 0.0
                 if legacy_ts > data_ts + 0.01:
-                    syslog.info(
-                        "OBS OVERLAY: adopting newer layout from .overlay.json "
-                        f"(sidecar {legacy_ts:g} > profile {data_ts:g})"
-                    )
+                    syslog.info(f"OBS OVERLAY: adopting newer layout from .overlay.json (sidecar {legacy_ts:g} > profile {data_ts:g})")
                     data = legacy
                     if profile is not None:
                         try:
@@ -4776,11 +4937,7 @@ class OverlayScene(QtCore.QObject):
         # (or leaving a saved profile), clear so the Overlay tab does not keep
         # showing the previous layout under "Unsaved profile".
         previous_key = self._profile_key
-        if (
-            not path
-            and not previous_key
-            and (self._dirty or _overlay_payload_has_content(self.to_dict()))
-        ):
+        if not path and not previous_key and (self._dirty or _overlay_payload_has_content(self.to_dict())):
             return False
         self._profile_key = path
         self._path = json_path
@@ -4792,20 +4949,33 @@ class OverlayScene(QtCore.QObject):
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 data = json.load(handle)
-            self.from_dict(data)
-            try:
-                from .overlay_input import restore_overlay_mappings_from_widgets
-
-                restore_overlay_mappings_from_widgets(self)
-            except Exception as err:
-                syslog.warning(f"OBS OVERLAY: restore OCR/button mappings failed: {err}")
-            self._dirty = True
-            self._undo.clear()
-            self._redo.clear()
+            self.import_layout(data)
             return True
         except Exception as err:
             syslog.error(f"OBS OVERLAY: failed to load layout {path}: {err}")
             return False
+
+    def import_layout(self, data: dict):
+        from .overlay_input import remove_overlay_input, restore_overlay_mappings_from_widgets
+
+        def mapped_ids(pages):
+            for page in pages:
+                for widget in page["widgets"]:
+                    if widget["type"] == "button" and widget.get("id"):
+                        yield widget["id"]
+                    elif widget["type"] == "ocr":
+                        for rule in widget["ocr_rules"]:
+                            yield ocr_rule_input_id(widget["id"], rule["id"])
+
+        previous = set(mapped_ids(self.pages))
+        self.from_dict(data)
+        self.sync_identity_refs(emit=False)
+        for input_id in previous.difference(mapped_ids(self.pages)):
+            remove_overlay_input(input_id)
+        restore_overlay_mappings_from_widgets(self)
+        self._dirty = True
+        self._undo.clear()
+        self._redo.clear()
 
     def save(self, path: str | None = None) -> bool:
         """Export to an explicit path, or persist with the GEX profile save path."""
@@ -4837,11 +5007,7 @@ class OverlayScene(QtCore.QObject):
         # Prefer Profile._setConfig so we merge against the live sidecar and keep
         # _config_data in sync — a direct file write can be overwritten moments
         # later by Stream Deck / last_input using a stale in-memory cache.
-        use_set_config = (
-            profile is not None
-            and hasattr(profile, "_setConfig")
-            and (not dest_xml or _same_profile_path(dest_xml, current))
-        )
+        use_set_config = profile is not None and hasattr(profile, "_setConfig") and (not dest_xml or _same_profile_path(dest_xml, current))
         ok = False
         if use_set_config:
             try:

@@ -49,10 +49,12 @@ from gremlin.clipboard import Clipboard
 from gremlin.input_types import InputType
 from gremlin.network import (
     REMOTE_CONTROL_MULTICAST_GROUP,
+    OverlayFirewallStatus,
     RemoteControlFirewallStatus,
     checkInboundRemoteControlFirewallRule,
     discover_windows_computers,
     ensureInboundRemoteControlFirewallRule,
+    ensure_overlay_http_firewall,
 )
 from gremlin.tabstate import TabData
 from gremlin.types import DeviceType
@@ -77,6 +79,7 @@ from gremlin.ui.ui_common import (
     QDataPushButton,
     QDataRadioButton,
     QDataRadioButtonGroup,
+    QRoundedGroupBox,
     QDelayWidget,
     QFloatLineEdit,
     QGroupBoxV,
@@ -178,6 +181,9 @@ class ProfileOptionsUi(QRememberDialog):
         self.main_layout.addWidget(self.numlock_on_widget)
         self.main_layout.addWidget(self.activate_restore_mode)
         self.main_layout.addWidget(self.container_start_mode_widget)
+        from gremlin.ui.profile_settings import ProfileOutputProcessWidget
+
+        self.main_layout.addWidget(ProfileOutputProcessWidget(self.profile.settings))
         telemetry_button = Buttons.getEditWidget(label="Telemetry…", callback=self._show_telemetry_settings)
         self.main_layout.addWidget(getHContainer([telemetry_button, "||"], widget_only=True))
         self.main_layout.addWidget(close_button_widget)
@@ -717,6 +723,41 @@ class FirewallRuleDialog(QOperationDialog):
             super().reject()
 
 
+class OverlayFirewallDialog(QOperationDialog):
+    def __init__(self, port: int, parent=None):
+        super().__init__(self.__class__.__name__, parent=parent)
+        self.setWindowTitle("Overlay Firewall Setup")
+        self.content_layout.addWidget(QLabel(f"GremlinEx HTTP on TCP port {port} · Private networks"))
+        self._close_button = QDataPushButton("Close", clicked=self.reject)
+        self.button_layout.addStretch()
+        self.button_layout.addWidget(self._close_button)
+        QtCore.QTimer.singleShot(
+            0,
+            self,
+            lambda: self._submit(
+                operation=lambda: ensure_overlay_http_firewall(port),
+                complete=self._show_status,
+                message="Checking the inbound firewall rule…",
+                request_name="overlay firewall setup",
+            ),
+        )
+
+    def _show_status(self, status):
+        if status is OverlayFirewallStatus.FOUND:
+            self.status_widget.setText("An enabled inbound rule allows HTTP traffic from the local network.")
+        elif status is OverlayFirewallStatus.BLOCKED:
+            self.status_widget.setText("Windows Firewall blocks this traffic on the Private profile.")
+        elif status is OverlayFirewallStatus.MANAGED:
+            self.status_widget.setText("Windows Firewall policy prevents adding a local rule.")
+
+    def _update_ui(self):
+        self._close_button.setEnabled(not self._busy)
+
+    def reject(self):
+        if not self._busy:
+            super().reject()
+
+
 class OptionsDialog(BaseDialogUi):
     """UI allowing the configuration of a variety of options."""
 
@@ -763,6 +804,7 @@ class OptionsDialog(BaseDialogUi):
         self._create_verbose_page()
         self._create_osc_page()
         self._create_streamdeck_page()
+        self._create_overlay_page()
         self._create_vigem_page()
         self._create_simconnect_page()
         self._create_reporting_page()
@@ -2600,7 +2642,7 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
             checked=self.config.streamdeck_enabled,
             callback=self._streamdeck_enabled,
             tooltip=(
-                "When set, GremlinEx listens for the JG Ex Stream Deck plugin over a localhost WebSocket. "
+                "When set, GremlinEx listens for the GEX Stream Deck plugin over a localhost WebSocket. "
                 "Stream Deck software stays running (Wave Link / multi-deck safe)."
             ),
         )
@@ -2623,7 +2665,7 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
         self.streamdeck_install_plugin_btn = QDataPushButton(
             "Install Stream Deck plugin…",
             callback=self._streamdeck_install_plugin,
-            tooltip="Copy the JG Ex plugin into Elgato Stream Deck’s Plugins folder.\nQuit Stream Deck software first, then relaunch it after install.",
+            tooltip="Copy the GEX plugin into Elgato Stream Deck’s Plugins folder.\nQuit Stream Deck software first, then relaunch it after install.",
         )
 
         install_layout.addWidget(self.streamdeck_install_plugin_btn)
@@ -2631,8 +2673,8 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
         page_layout.addWidget(install_row)
 
         sd_msg = (
-            "Install the JG Ex Stream Deck plugin (button above), keep Elgato Stream Deck software running, "
-            "and place JG Ex Button / JG Ex Dial actions on keys. Icons and titles stay in Stream Deck software. "
+            "Install the GEX Stream Deck plugin (button above), keep Elgato Stream Deck software running, "
+            "and place GEX Button / GEX Dial actions on keys. Icons and titles stay in Stream Deck software. "
             "Default bridge: ws://127.0.0.1:9020\n\n"
             "Plugin folder is normally:\n"
             "%AppData%\\Elgato\\StreamDeck\\Plugins\\"
@@ -2643,6 +2685,105 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
 
         content_widget = QScrollableWidget(page_widget)
         self.tab_container.addTab(content_widget, "Stream Deck")
+
+    def _create_overlay_page(self):
+        """creates the overlay options page"""
+        from gremlin.ui.obs_overlay import OverlayManager
+        from gremlin.ui.obs_overlay.websocket_server import lan_ipv4_addresses, overlay_web_url
+
+        page = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(page)
+
+        # server_container = QRoundedGroupBox
+
+        design_mode = QDataCheckbox(
+            "Keep web server running in design mode",
+            checked=self.config.overlay_web_server_in_design_mode,
+            tooltip="Serve the loaded profile’s Web pages while the profile is stopped.",
+        )
+        port = QtWidgets.QSpinBox()
+        port.setRange(1024, 65534)
+        port.setKeyboardTracking(False)
+        port.setValue(self.config.overlay_web_port)
+        port.setToolTip("Preferred HTTP port for Web pages that use the default. Pages can override it in Canvas.")
+
+        host = QDataComboBox(
+            auto_adjust=False,
+            wheel_enabled=False,
+            tooltip="Choose the host IP address on the same network as your browser.",
+        )
+        host.setAccessibleName("Host IP")
+        host.addItems(lan_ipv4_addresses())
+        url = QDataLineEdit("", width=220, tooltip=("Link for the selected Web overlay, or the first Web page if a different overlay is selected."))
+        url.setReadOnly(True)
+        url.setAccessibleName("LAN URL")
+
+        def refresh_url():
+            manager = OverlayManager.instance
+            page_id = None
+            http_port = port.value()
+            if manager is not None:
+                page_id, http_port = manager.web_link_target()
+            url.setText(overlay_web_url(host.currentText(), http_port, page_id))
+
+        def copy_url():
+            refresh_url()
+            QtWidgets.QApplication.clipboard().setText(url.text())
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), "URL copied", self)
+
+        def change_port(value):
+            self._set_overlay_web_port(value)
+            refresh_url()
+
+        def change_design_mode(enabled):
+            self._set_overlay_web_server_in_design_mode(enabled)
+            refresh_url()
+
+        port.valueChanged.connect(change_port)
+        design_mode.toggled.connect(change_design_mode)
+        host.currentIndexChanged.connect(refresh_url)
+        copy_button = Buttons.getCopyWidget("Copy URL to clipboard", callback=copy_url)
+        copy_button.setAccessibleName("Copy URL")
+        firewall_button = QDataPushButton(
+            "Firewall Setup…",
+            tooltip="Check or add a Private-network inbound TCP rule for the default HTTP port.",
+            clicked=lambda: OverlayFirewallDialog(port.value(), self).exec(),
+        )
+
+        def enable_services(enabled):
+            self.config.overlay_web_services_enabled = enabled
+            port.setEnabled(enabled)
+            design_mode.setEnabled(enabled)
+            firewall_button.setEnabled(enabled)
+            refresh_url()
+
+        enabled = self.config.overlay_web_services_enabled
+        port.setEnabled(enabled)
+        design_mode.setEnabled(enabled)
+        firewall_button.setEnabled(enabled)
+        layout.addWidget(QDataCheckbox("Enable web services", checked=enabled, callback=enable_services))
+        form = QtWidgets.QFormLayout()
+        form.addRow("Default port", getHContainer([port, firewall_button, "||"], widget_only=True))
+        form.addRow("Host IP", host)
+        form.addRow("LAN URL", getHContainer([url, copy_button, "||"], widget_only=True))
+        layout.addLayout(form)
+        layout.addWidget(design_mode)
+        layout.addStretch()
+        tab = QScrollableWidget(page)
+        self.tab_container.addTab(tab, "Overlay")
+
+        def refresh_on_open(index):
+            if self.tab_container.widget(index) is tab:
+                refresh_url()
+
+        self.tab_container.currentChanged.connect(refresh_on_open)
+        refresh_url()
+
+    def _set_overlay_web_server_in_design_mode(self, enabled: bool):
+        self.config.overlay_web_server_in_design_mode = enabled
+
+    def _set_overlay_web_port(self, port: int):
+        self.config.overlay_web_port = port
 
     def _create_modules_page(self):
         """Creates the module enable/disable page"""
@@ -2737,7 +2878,7 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 "SimConnect (MSFS)",
                 "Enable the SimConnect connection to Microsoft Flight Simulator and the Map to SimConnect action after restarting GremlinEx.",
                 "GEX_SIMCONNECT_ENABLED",
-            )
+            ),
         ]
 
         self._module_visible_map = {
@@ -3389,7 +3530,7 @@ Enabled modules may not show until the device filter is updated.
         confirm = QtWidgets.QMessageBox.question(
             self,
             "Install Stream Deck plugin",
-            f"Quit Stream Deck software before installing, then relaunch it afterward.\n\nInstall the JG Ex plugin into:\n{dest}\n\nContinue?",
+            f"Quit Stream Deck software before installing, then relaunch it afterward.\n\nInstall the GEX plugin into:\n{dest}\n\nContinue?",
             QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.Yes,
         )
@@ -4260,7 +4401,7 @@ class ProcessWindow(BaseDialogUi):
         self.select_button = QDataPushButton("Select", callback=self._select)
         self.main_layout.addWidget(self.select_button)
 
-        self.browse_button = QDataPushButton("Browse...", callback=self._browse)
+        self.browse_button = QDataPushButton("Browse...", clicked=lambda: self._browse())
 
         self.cancel_button = QDataPushButton("Cancel", callback=self._cancel)
 
@@ -4306,8 +4447,10 @@ class ProcessWindow(BaseDialogUi):
     def _select(self):
         """Emits the process_signal when the select button is pressed."""
 
-        self.process_selected.emit(self.data, self.list_view.currentIndex().data())
-        self.close()
+        path = self.list_view.currentIndex().data()
+        if path:
+            self.process_selected.emit(self.data, path)
+            self.close()
 
     def _browse(self, text=None):
         if not text and self._current_selection_qindex is not None:

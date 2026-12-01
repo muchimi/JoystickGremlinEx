@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV = dict(macro.__dict__)
 ENV.update(etree=etree, ElementTree=etree, lxml=NS(etree=etree), uuid=uuid,
            MergeAxisOperation=MergeAxisOperation, PluginVariableType=PluginVariableType,
+           DeviceType=macro.DeviceType,
            read_bool=lambda node, key, default=False: macro.safe_read(node, key, bool, default),
            safe_format=lambda value, kind, default=None: str(default if value is None else value),
            ProfileError=ValueError, error=NS(GremlinError=RuntimeError, VJoyError=RuntimeError))
@@ -60,7 +61,7 @@ def load(path, name, methods=None, base=None, env=ENV):
     return env[name]
 
 
-for name in ("parse_virtual_device_key", "virtual_device_key", "get_virtual_device", "get_output_device", "get_virtual_output_axis",
+for name in ("parse_virtual_device_key", "virtual_device_key", "get_virtual_device", "get_output_device", "get_virtual_output_axis", "virtual_output_devices",
              "getDeviceFromVjoyId", "getVjoyDeviceGuid", "getVjoyDeviceGuidStr", "is_vjoy_connected",
              "select_first_valid_vjoy_input", "VJoyProxy", "VjoyStart"):
     load("gremlin/joystick_handling.py", name)
@@ -104,12 +105,14 @@ macro.gremlin.util.valueInRange = lambda value, low, high: min(low, high) <= val
 macro.gremlin.util.hat_direction_to_tuple = lambda value: next(key for key, name in macro.directions.items() if name.casefold() == value.casefold())
 macro.CONFIG.verbose_mode_condition = False
 
-for name in ("overlay_input_types_for_kind", "_device_has_input_types", "overlay_vjoy_devices", "overlay_virtual_key",
-             "_vjoy_target", "_proxy_axis_value", "_proxy_hat_direction", "binding_is_configured", "binding_source",
-             "binding_is_writable", "vjoy_binding_writable", "read_axis", "read_button", "read_hat", "_invert",
+for name in ("overlay_input_types_for_kind", "_device_has_input_types", "overlay_virtual_devices", "overlay_virtual_key",
+             "overlay_virtual_device", "overlay_button_choices", "_virtual_input_only", "_virtual_target",
+             "_proxy_axis_value", "_proxy_hat_direction", "binding_is_configured", "binding_source",
+             "binding_is_writable", "virtual_binding_writable", "read_axis", "read_button", "read_hat", "_invert",
              "_clamp_axis", "write_axis", "write_button", "write_hat", "visibility_binding"):
     load("gremlin/ui/obs_overlay/bindings.py", name)
 ENV["_warn_once"] = Mock()
+ENV["MESSAGE_INPUT_SOURCES"] = ("telemetry", "osc")
 ENV["QDataComboBox"] = macro.Combo
 ENV["Buttons"] = NS(getClearWidget=lambda **kwargs: QtWidgets.QPushButton("Clear"),
                     getListenWidget=lambda **kwargs: QtWidgets.QPushButton("Listen"))
@@ -119,9 +122,8 @@ VisibilityUI = load("gremlin/ui/obs_overlay/inspector.py", "OverlayInspector", {
 ENV["_enum_radios"] = lambda *args, **kwargs: QtWidgets.QWidget()
 ENV["_alive"] = lambda obj: True
 KeybindUI = load("gremlin/ui/obs_overlay/keybinds_dialog.py", "RuntimeActionBindingEditor", {"_rebuild"}, "QtWidgets.QWidget")
-load("gremlin/ui/obs_overlay/keybinds_dialog.py", "_button_choices")
 
-for name in ("_vjoy_output_devices", "_vjoy_device_label", "_vjoy_axis_ids", "_vjoy_axis_label", "_output_target_label", "_device_from_combo"):
+for name in ("_vjoy_output_devices", "_vjoy_device_label", "_vjoy_axis_ids", "_vjoy_axis_label", "_output_target_label", "_device_from_combo", "_button_choices"):
     load("gremlin/ui/afcs/designer.py", name)
 AfcsConditionUI = load("gremlin/ui/afcs/designer.py", "NodeConditionWidget", {"_fill_button"}, "QtWidgets.QWidget")
 load("gremlin/ui/obs_overlay/graph_track.py", "graph_series_label")
@@ -180,6 +182,11 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         ENV["virtual_devices"] = lambda connected_only=True: [dev for dev in self.devices if dev.connected or not connected_only]
         macro.gremlin.joystick_handling.getDevice = find
         macro.gremlin.joystick_handling.virtual_devices = ENV["virtual_devices"]
+        macro.gremlin.joystick_handling.virtual_input_candidates = lambda: []
+        macro.gremlin.joystick_handling.active_loopback = lambda: None
+        ENV["active_loopback"] = lambda: macro.gremlin.joystick_handling.active_loopback()
+        macro.gremlin.joystick_handling.virtual_output_devices = ENV["virtual_output_devices"]
+        macro.gremlin.shared_state.loopback_tab_guid = uuid.UUID(int=100)
         macro.gremlin.joystick_handling.vjoy_devices = ENV["vjoy_devices"]
         for name in ("parse_virtual_device_key", "virtual_device_key", "get_virtual_device", "get_output_device",
                      "getDeviceFromVjoyId", "getVjoyDeviceGuid", "is_vjoy_connected", "select_first_valid_vjoy_input"):
@@ -536,9 +543,9 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         return {"source": "vjoy", "device_guid": self.key, "vjoy_id": 1, "input_type": kind, "input_id": 1}
 
     def test_overlay_lists_both_providers_and_prefers_explicit_guid(self):
-        self.assertEqual(len(ENV["overlay_vjoy_devices"]("axis")), 2)
+        self.assertEqual(len(ENV["overlay_virtual_devices"]("axis")), 2)
         self.assertEqual(ENV["overlay_virtual_key"](self.binding()), self.key)
-        self.assertIs(ENV["_vjoy_target"](self.binding())[1], self.maestro)
+        self.assertIs(ENV["_virtual_target"](self.binding())[1], self.maestro)
 
     def test_overlay_uses_routed_vjoy_guid_without_configured_metadata(self):
         self.devices.remove(self.vjoy)
@@ -558,6 +565,78 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         self.assertEqual(ENV["read_hat"](self.binding("hat")), (0, 1))
         self.factory.assert_not_called()
 
+    def test_overlay_writes_and_reads_legacy_vjoy_index(self):
+        make_binding = lambda kind: dict(self.binding(kind), device_guid="", vjoy_id=1)
+        self.assertTrue(ENV["write_axis"](make_binding("axis"), 0.25))
+        self.assertEqual(ENV["read_axis"](make_binding("axis"), 1), 0.25)
+        self.assertTrue(ENV["write_button"](make_binding("button"), True))
+        self.assertTrue(ENV["read_button"](make_binding("button")))
+        self.assertTrue(ENV["write_hat"](make_binding("hat"), (1, 0)))
+        self.assertEqual(ENV["read_hat"](make_binding("hat")), (1, 0))
+
+    def test_overlay_lists_loopback_controls_by_name_and_never_offers_loopback_hats(self):
+        guid = macro.gremlin.shared_state.loopback_tab_guid
+        device = NS(device_guid=guid, device_type=macro.DeviceType.Loopback, name="Loopback",
+                    axis_count=1, button_count=1, hat_count=0, disabled=False, connected=True)
+        loopback = NS(device=device, controls={macro.InputType.JoystickButton: {7: NS(name="Gear")}})
+        with patch.object(macro.gremlin.joystick_handling, "active_loopback", return_value=loopback):
+            self.assertIn(device, ENV["overlay_virtual_devices"]("axis"))
+            self.assertIn(device, ENV["overlay_virtual_devices"]("button"))
+            self.assertNotIn(device, ENV["overlay_virtual_devices"]("hat"))
+            self.assertEqual(ENV["overlay_button_choices"](device), [(7, "Gear")])
+
+    def test_shared_outputs_include_loopback_and_keep_named_button_ids(self):
+        device = macro.device(100, "Loopback", macro.DeviceType.Loopback, axes=(8,), buttons=1, hats=0)
+        device.virtual_id = 0
+        device.get_button_input_ids = lambda: (7,)
+        device.get_button_name = lambda _: "Gear"
+        self.devices.clear()
+        with patch.object(macro.gremlin.joystick_handling, "active_loopback", return_value=NS(device=device)):
+            selector = Selector(Mock(), [macro.InputType.JoystickAxis, macro.InputType.JoystickButton])
+            self.widgets.append(selector)
+            self.assertEqual(selector.device_dropdown.currentText(), "Loopback")
+            dropdown = selector.input_item_dropdowns[0]
+            self.assertEqual(dropdown.itemData(0), (macro.InputType.JoystickAxis, 8))
+            self.assertEqual(dropdown.itemText(1), "Gear")
+            self.assertEqual(dropdown.itemData(1), (macro.InputType.JoystickButton, 7))
+            self.assertEqual(ENV["select_first_valid_vjoy_input"]([macro.InputType.JoystickButton])["input_id"], 7)
+            self.assertEqual(ENV["_vjoy_output_devices"](), [device])
+
+    def test_overlay_lists_enabled_loopback_before_controls_are_added(self):
+        device = NS(device_guid=macro.gremlin.shared_state.loopback_tab_guid,
+                    device_type=macro.DeviceType.Loopback, name="Loopback",
+                    axis_count=0, button_count=0, hat_count=0, disabled=False, connected=True)
+        loopback = NS(device=device, controls={macro.InputType.JoystickButton: {}})
+        with patch.object(macro.gremlin.joystick_handling, "active_loopback", return_value=loopback):
+            self.assertIn(device, ENV["overlay_virtual_devices"]("axis"))
+            self.assertIn(device, ENV["overlay_virtual_devices"]("button"))
+            self.assertNotIn(device, ENV["overlay_virtual_devices"]("hat"))
+            self.assertNotIn(device, ENV["overlay_virtual_devices"]("button", include_loopback=False))
+            self.assertEqual(ENV["overlay_button_choices"](device), [])
+
+    def test_overlay_loopback_outputs_use_defined_control_ids(self):
+        key = str(macro.gremlin.shared_state.loopback_tab_guid)
+        device = NS(name="Loopback", disabled=False, connected=True, hat_count=0)
+        self.targets[key] = NS(device=device, kind="loopback")
+        loopback = macro.Backend()
+        loopback.buttons[7] = NS(is_pressed=False)
+        loopback.is_axis_valid = lambda index: index == 8
+        loopback.is_button_valid = lambda index: index == 7
+        axis = dict(self.binding("axis"), device_guid=key, vjoy_id=0, input_id=8)
+        button = dict(axis, input_type="button", input_id=7)
+        condition = self.condition(macro.InputType.JoystickButton)
+        condition.vjoy_id, condition.input_id = key, 7
+        with patch.dict(ENV, active_loopback=lambda: loopback):
+            self.assertTrue(ENV["write_axis"](axis, 0.5))
+            self.assertEqual(loopback.axis(8).value, 0.5)
+            for pressed in (True, False):
+                self.assertTrue(ENV["write_button"](button, pressed))
+                self.assertEqual(loopback.button(7).is_pressed, pressed)
+                self.assertEqual(ConditionFunctor(condition).process_event(NS(is_pressed=True), None), pressed)
+            self.assertFalse(ENV["write_axis"](dict(axis, input_id=1), 0.5))
+            self.assertFalse(ENV["write_button"](dict(button, input_id=1), True))
+            self.assertFalse(ENV["virtual_binding_writable"](dict(button, input_type="hat")))
+
     def test_overlay_graph_label_identifies_maestro(self):
         self.assertIn("Maestro", ENV["graph_series_label"](dict(self.binding(), device_name="Maestro 1", vjoy_id=-1)))
 
@@ -572,6 +651,7 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         self.widgets.append(widget)
         widget._is_alive = lambda: True
         widget._set_visibility_condition = Mock()
+        widget._listen_visibility = Mock()
         widget._input_choices = lambda device, kind: [(i, f"Button {i}") for i in range(1, device.button_count + 1)]
         form = QtWidgets.QFormLayout(widget)
         cond = dict(self.binding("button"), kind="vjoy", id="condition")
@@ -587,6 +667,7 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         widget._form = QtWidgets.QFormLayout(widget)
         widget._binding = lambda: self.binding("button")
         widget._save, widget._clear = Mock(), Mock()
+        widget._listen = Mock()
         widget._rebuild()
         device = widget._form.itemAt(1, QtWidgets.QFormLayout.FieldRole).widget()
         self.assertEqual(device.currentData(), self.key)

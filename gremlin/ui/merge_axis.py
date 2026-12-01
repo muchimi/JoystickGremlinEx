@@ -58,11 +58,11 @@ class MergeAxisUi(BaseDialogUi):
         # the merge dialog.
         devices = [
             dev
-            for dev in gremlin.joystick_handling.virtual_devices()
+            for dev in gremlin.joystick_handling.virtual_output_devices()
             if not dev.disabled and dev.axis_count > 0 and not profile.settings.getVirtualAsInput(dev.virtual_id, dev.device_type)
         ]
         if not devices:
-            label = QtWidgets.QLabel("No virtual axis outputs are available. Configure a vJoy or Maestro output device.")
+            label = QtWidgets.QLabel("No virtual axis outputs are available. Add a Loopback axis or configure a virtual joystick.")
             label.setStyleSheet("QLabel { background-color : '#FFF4B0'; }")
             label.setWordWrap(True)
             label.setFrameShape(QtWidgets.QFrame.Box)

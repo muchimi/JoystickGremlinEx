@@ -17,23 +17,36 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div id="stage">
-    <img id="frame" alt="" draggable="false" />
-    <canvas id="hit"></canvas>
-    <div id="offline" class="offline" hidden aria-live="polite">
-      <div class="offline-glow" aria-hidden="true"></div>
-      <div class="offline-card">
-        <div class="offline-brand">JG Ex</div>
-        <div class="offline-rule" aria-hidden="true"></div>
-        <div class="offline-state">Offline</div>
-        <div class="offline-hint">Profile inactive — reconnecting…</div>
+  <div id="viewport">
+    <div id="stage">
+      <img id="frame" alt="" draggable="false" />
+      <canvas id="hit"></canvas>
+      <div id="offline" class="offline" hidden aria-live="polite">
+        <div class="offline-glow" aria-hidden="true"></div>
+        <div class="offline-card">
+          <div class="offline-brand">JG Ex</div>
+          <div class="offline-rule" aria-hidden="true"></div>
+          <div class="offline-state">Offline</div>
+          <div class="offline-hint">Profile inactive — reconnecting…</div>
+        </div>
       </div>
     </div>
-  </div>
-  <div id="toolbar">
-    <span id="status" class="badge">Connecting…</span>
-    <button type="button" id="btn-fs" title="Fullscreen">Fullscreen</button>
-    <button type="button" id="btn-fit" title="Cycle fit mode">Fit: contain</button>
+    <main id="chooser" hidden aria-labelledby="chooser-title">
+      <section class="chooser-card">
+        <h1 id="chooser-title">Overlays</h1>
+        <p id="chooser-status" role="status"></p>
+        <ul id="chooser-pages"></ul>
+        <p id="chooser-error" role="alert" hidden></p>
+      </section>
+    </main>
+    <div id="design-mode" role="status" hidden>Design mode</div>
+    <div id="toolbar">
+      <span id="status" class="badge">Connecting…</span>
+      <button type="button" id="btn-pages">Pages</button>
+      <button type="button" id="btn-fs" title="Fullscreen">Fullscreen</button>
+      <button type="button" id="btn-fit" title="Cycle fit mode">Fit: contain</button>
+    </div>
+    <img class="gex-watermark" src="/made-with-gex.png" alt="Made with GEX" width="360" height="144" draggable="false" />
   </div>
   <script src="/app.js"></script>
 </body>

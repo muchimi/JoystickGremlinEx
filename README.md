@@ -57,6 +57,22 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T116)
+- New: Polish pass on overlay/web:
+
+1. Added the ability to run the GEX web server at design time and ability to select a web overlay from the page to view it from a target device.
+2. Added the ability to export/import an overlay package as a standalone binary package including all relevant data.  The import process will handle simple remapping of devices but may need to be wired in for a specific input unless using standard telemetry.  The purpose of the package is to dissociate the overlay from a specific profile or machine, and can be used for the purpose of data exchange and this complements the existing template functionality.
+3. New LED overlay/web widgets.  Shows a single, dual or triple customizable LED panel 
+4. New HUD tape overlay/web widgets.  Used for speed, altitude, heading and similar readouts.
+5. Added support for new virtual inputs, including Loopback and Telemetry, and added OSC  inputs.
+6. Added support for the Loopback device as output.
+
+- New: UI: Profiles gains an optional target process to receive keyboard and mouse outputs.  This is usually not necessary, however in some environments, it is needed if the primary window focus changes for whatever reason.  This setting, if present, tells the keyboard and mouse output to pipe to a specific target process.  The process is selected by its exe.  Leave blank for the default foreground process.
+- Fix: API: Process picker may be missing processes because the API did not return a full path. 
+
+- More documentation cleanup/updates.
+- Continued code review and markup.
+
 ### (m77T115)
 - New: UI: Map to State action: add a select dialog to more easily search for defined states by multiple attributes, category, name and partial matches.
 - New: UI: (SimConnect): polish pass, new command catalog and reworked command database and situation save/recall (experimental).  Note: in testing, rapid recall of a situation while a recall is still loading can lead to unpredictable behavior in MSFS.
@@ -509,3 +525,7 @@ Command line parameters use - or / as the prefix - example `/help` or `-help` fo
 
 
 [Older change logs](archive_change_log.md)
+
+<div align="right">
+  <img src="docs/assets/made-with-gex.png" alt="Made with GEX" width="132">
+</div>

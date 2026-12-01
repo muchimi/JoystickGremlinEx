@@ -25,11 +25,12 @@ import os
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
+import gremlin.config
 import gremlin.event_handler
 import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.ui.ui_common import Color, QDataPushButton, QDataRadioButtonGroup, QTabHeader
+from gremlin.ui.ui_common import Color, QDataComboBox, QDataLineEdit, QDataPushButton, QDataRadioButtonGroup, QTabHeader
 
 from .images import (
     apply_image_to_item,
@@ -41,6 +42,7 @@ from .images import (
     save_qimage,
 )
 from .inspector import OverlayInspector, button_callback
+from .overlay_package import PACKAGE_FILTER, PACKAGE_SUFFIX, PackageImport, export_package, read_package, review_package
 from .variables_dialog import OverlayVariablesDialog
 from .property_clipboard import (
     PropertyGroupsDialog,
@@ -55,13 +57,16 @@ from .model import (
     PALETTE_GROUPS,
     OverlayScene,
     is_interactive_overlay,
+    is_websocket_mode,
     overlay_path_for_profile,
     profile_display_name,
     profile_xml_path,
+    web_page_port,
     widget_is_locked,
 )
 from .overlay_window import CROP_HANDLE_BASE, OverlayView, ROTATE_HANDLE
 from .qt_guard import alive, on_ui
+from .websocket_server import lan_ipv4_addresses, overlay_web_url
 from .widgets import (
     apply_group_rotation_delta,
     apply_widget_rotation,
@@ -102,6 +107,7 @@ from .templates import (
 )
 from gremlin.ui.ui_common import (
     Buttons,
+    Icons,
     QHorizontalLine,
     getFlowContainer,
     getHContainer,
@@ -126,6 +132,10 @@ WIDGET_TITLES = {
     "axis_graph": "Temporal graph",
     "axis_bars": "Bar graph",
     "button": "Button",
+    "led": "LED Status Light",
+    "speed_tape": "Speed Tape",
+    "altitude_tape": "Altitude Tape",
+    "heading_tape": "Heading Tape",
     "toggle": "2-position switch",
     "hat": "Hat",
     "switch_4way": "4-way switch",
@@ -146,7 +156,8 @@ WIDGET_TITLES = {
 }
 
 WIDGET_TOOLTIPS = {
-    "button": "On/off button. Bind a physical, vJoy, state, mode, or keyboard input.",
+    "button": "On/off button. Bind a physical, virtual, state, mode, or keyboard input.",
+    "led": "Single, dual, or triple status light driven by telemetry, states, or device buttons.",
     "toggle": "Two-position switch (left/right). Bind Off and On separately.",
     "hat": "Hat / POV rose (4 or 8 positions).",
     "switch_4way": "Four-way cardinal switch (N/E/S/W).",
@@ -161,7 +172,7 @@ WIDGET_TOOLTIPS = {
     "axis_stick_square": "Two-axis stick in a square pad.",
     "axis_crosshair": "Two-axis radar / crosshair.",
     "axis_stick_circle": "Two-axis stick in a circular pad.",
-    "axis_mouse": "Mouse displacement display (VJoy or standard).",
+    "axis_mouse": "Mouse displacement display (displacement or standard).",
     "axis_xyz": "Three-axis frame. X right, Y up, Z down-left. Drop to the horizontal plane, then project to X and Z. Appearance: dot, path, vector, grid, sphere, axis length/direction, bounds box.",
     "axis_polar": "Spherical tip from azimuth, elevation, and range. Same 3D frame as 3D axes, with a customizable vector and optional unit sphere.",
     "axis_ternary": "Power triangle. Center is 0,0,0. Top / left / right are full X / Y / Z. Fill and border apply to the triangle (no square). Dot is customizable.",
@@ -169,6 +180,9 @@ WIDGET_TOOLTIPS = {
     "axis_graph": "Scrolling temporal graph of one or more axes.",
     "axis_bars": "Bar graph of several axis datasets.",
     "sys_stats": "Counter / stats (time, FPS, temperature, manual).",
+    "speed_tape": "Scrolling HUD speed scale driven by an axis or numeric telemetry.",
+    "altitude_tape": "Scrolling HUD altitude scale driven by an axis or numeric telemetry.",
+    "heading_tape": "Scrolling compass that wraps through north.",
     "stopwatch": "Stopwatch (digital or analog).",
     "label": "Text label, or live current profile mode.",
     "input_display": "On-screen keyboard / mouse key highlighter.",
@@ -252,6 +266,8 @@ def _banner_type_help(item: dict) -> list[str]:
         lines.append(
             "Inspector: type the caption, or check Show current mode to follow the active profile mode live. Fill, border, and font are in Label."
         )
+    elif widget_type == "led":
+        lines.append("Inspector: choose a variant and orientation in LED Status Light. Set lens colors and the round bezel in Appearance.")
     elif is_shape_widget(item):
         lines.append(
             "Inspector: pick Rectangle, Circle, Triangle, Diamond, Line, Freeform, or a saved custom shape. Uncheck Closed for an open path."
@@ -324,7 +340,7 @@ def _banner_type_help(item: dict) -> list[str]:
         )
     elif widget_type == "axis_graph":
         lines.append(
-            "Inspector Graph and Datasets sections (under Geometry): add/remove physical or vJoy axes (Listen…). Period, Min/Max, and Unit set the time plot. No single binding."
+            "Inspector Graph and Datasets sections (under Geometry): add/remove physical or virtual axes (Listen…). Period, Min/Max, and Unit set the time plot. No single binding."
         )
     elif widget_type == "axis_bars":
         lines.append(
@@ -348,21 +364,21 @@ def _banner_type_help(item: dict) -> list[str]:
         )
     elif widget_type == "axis_mouse":
         lines.append(
-            "Inspector: VJoy (arrow from rest) or Standard (mouse icon). Max displacement and idle recenter apply to Standard."
+            "Inspector: Displacement (arrow from rest) or Standard (mouse icon). Max displacement and idle recenter apply to Standard."
         )
     elif widget_type == "button":
         lines.append(
-            "Inspector: shape, off/on fill. Binding is a physical, vJoy, state, mode, or keyboard/mouse button (Listen or Select…)."
+            "Inspector: shape, off/on fill. Binding is a physical, virtual, state, mode, or keyboard/mouse button (Listen or Select…)."
         )
     elif widget_type == "toggle":
         lines.append(
             "Inspector: horizontal or vertical track, corner radius, circle or square knob. "
-            "Bind Off and On as separate buttons/keys (vJoy, state, mode, or keyboard). "
+            "Bind Off and On as separate buttons/keys (virtual devices, state, mode, or keyboard). "
             "On latches until Off is pressed (and the reverse). Interactive: tap a side to latch it."
         )
     elif widget_type == "hat":
         lines.append(
-            "Inspector: 4- or 8-position, axis labels. Binding is a hat. Drag on an Interactive overlay if bound to vJoy."
+            "Inspector: 4- or 8-position, axis labels. Binding is a hat. Drag on an Interactive overlay if bound to a virtual device."
         )
     elif widget_type == "switch_4way":
         lines.append(
@@ -399,18 +415,18 @@ def _banner_type_help(item: dict) -> list[str]:
         )
     elif widget_type in ("axis_stick_square", "axis_stick_circle", "axis_crosshair"):
         lines.append(
-            "Inspector: Axis X and Axis Y are independent (mix devices). Dot, grid, and crosshair options. Drag on an Interactive overlay if bound to vJoy."
+            "Inspector: Axis X and Axis Y are independent (mix devices). Dot, grid, and crosshair options. Drag on an Interactive overlay if bound to a virtual device."
         )
     elif widget_type in ("axis_bar", "axis_radio", "axis_fader"):
-        lines.append("Inspector: Orientation, binding (Listen…). Drag on an Interactive overlay if bound to vJoy.")
+        lines.append("Inspector: Orientation, binding (Listen…). Drag on an Interactive overlay if bound to a virtual device.")
     elif widget_type == "axis_paddle":
         lines.append(
             "Inspector: Start/End angles (0° = tip up), CW or CCW travel, Off/On fills. "
             "Optional Custom image (PNG) replaces the built-in silhouette — pivot is the image center. "
-            "Axis at start shows Off; moving toward end rotates and uses On fill. Drag on an Interactive overlay if bound to vJoy."
+            "Axis at start shows Off; moving toward end rotates and uses On fill. Drag on an Interactive overlay if bound to a virtual device."
         )
     elif widget_type in ("axis_radial", "axis_encoder", "axis_dial"):
-        lines.append("Inspector: ticks/arc, binding (Listen…). Drag on an Interactive overlay if bound to vJoy.")
+        lines.append("Inspector: ticks/arc, binding (Listen…). Drag on an Interactive overlay if bound to a virtual device.")
     elif widget_type:
         lines.append("Inspector: size, visibility, appearance, and binding for this widget.")
     return lines
@@ -1705,6 +1721,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         root.addWidget(self._toolbar_bar)
         self._page_bar_widget = self._page_bar()
         root.addWidget(self._page_bar_widget)
+        self._websocket_url_bar = self._build_websocket_url_bar()
+        self._websocket_url_signature = None
+        root.addWidget(self._websocket_url_bar)
+        self._refresh_overlay_button()
 
         splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         self._palette_panel = self._palette()
@@ -1954,7 +1974,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         )
         self._interactive_box = QtWidgets.QCheckBox("Interactive")
         self._interactive_box.setToolTip(
-            "On this page’s live overlay, touch or click widgets bound to vJoy or GEX states. "
+            "On this page’s live overlay, touch or click widgets bound to a virtual device or GEX state. "
             "Physical bindings stay display-only. Empty space stays click-through."
         )
         self._interactive_box.setChecked(bool(self.scene.canvas.get("interactive")))
@@ -1969,13 +1989,14 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._pane_box.setChecked(_pane_pref_visible())
         export = QDataPushButton(
             "Export overlay...",
-            tooltip="Copy this overlay to a JSON file you choose. The profile still keeps its own overlay.",
+            tooltip="Export all overlay pages as a shareable package, or as a layout JSON file.",
             clicked=self._export_overlay,
         )
+        export.setIcon(Icons.saveIcon())
         self._export_btn = export
         import_btn = QDataPushButton(
             "Import overlay...",
-            tooltip="Replace this profile’s overlay with a JSON file.",
+            tooltip="Import an overlay package or a layout JSON file into this profile.",
             clicked=self._import_overlay,
         )
         self._import_btn = import_btn
@@ -2064,6 +2085,80 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._refresh_interactive_box()
         self._refresh_overlay_button()
         self._refresh_action_banner()
+
+    def _build_websocket_url_bar(self):
+        tooltip = "Open the selected Web page from a device on the same local network."
+        self._websocket_url = QDataComboBox(auto_adjust=False, wheel_enabled=False, tooltip=tooltip)
+        self._websocket_url.setEditable(True)
+        field = QDataLineEdit("", width=220, tooltip=tooltip)
+        field.setReadOnly(True)
+        field.setAccessibleName("LAN URL")
+        self._websocket_url.setLineEdit(field)
+        copy_button = Buttons.getCopyWidget("Copy URL to clipboard", callback=self._copy_websocket_url)
+        copy_button.setAccessibleName("Copy URL")
+        open_button = QDataPushButton(
+            "Open in browser",
+            tooltip="Open this page in the default browser. Starts a Web preview if needed.",
+            clicked=self._open_websocket_url,
+        )
+        return getHContainer(["LAN URL", self._websocket_url, copy_button, open_button, "||"], widget_only=True)
+
+    def _copy_websocket_url(self):
+        url = self._websocket_url.currentText()
+        if url:
+            QtWidgets.QApplication.clipboard().setText(url)
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), "URL copied", self)
+
+    def _open_websocket_url(self):
+        manager = self._overlay_manager
+        page_id = self.scene.active_page_id
+        if not page_id or not self._web_controls_enabled():
+            return
+        if manager is not None and not manager.websocket_http_port(page_id):
+            manager.show_overlay(auto=bool(gremlin.shared_state.is_running), page_ids=[page_id])
+            if not manager.websocket_http_port(page_id):
+                gremlin.ui.ui_common.MessageBoxWarning(
+                    "Web overlay", "Could not start the Web overlay server.",
+                    informative_text=manager.websocket_last_error(page_id) or None, parent=self,
+                )
+                return
+            self._refresh_overlay_button()
+        url = self._websocket_url.currentText()
+        if url and not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
+            gremlin.ui.ui_common.MessageBoxWarning("Web overlay", "Could not open the default browser.", parent=self)
+
+    def _refresh_websocket_url(self, page_id, visible):
+        row = getattr(self, "_websocket_url_bar", None)
+        if not alive(row):
+            return
+        canvas = self.scene.canvas_for(page_id)
+        enabled = bool(page_id and is_websocket_mode(canvas) and self._web_controls_enabled())
+        row.setVisible(enabled)
+        if not enabled:
+            self._websocket_url_signature = None
+            return
+
+        manager = self._overlay_manager
+        bound_port = manager.websocket_http_port(page_id) if manager is not None else 0
+        port = bound_port or web_page_port(canvas)
+        signature = (page_id, port, visible)
+        if signature == self._websocket_url_signature:
+            return
+        urls = manager.websocket_live_urls(page_id) if manager is not None else []
+        if not urls:
+            urls = [overlay_web_url(ip, port, page_id) for ip in lan_ipv4_addresses()]
+        box = self._websocket_url
+        selected_host = QtCore.QUrl(box.currentText()).host()
+        index = next((i for i, url in enumerate(urls) if QtCore.QUrl(url).host() == selected_host), 0)
+        box.clear()
+        box.addItems(urls)
+        box.setCurrentIndex(index)
+        self._websocket_url_signature = signature
+
+    def _web_controls_enabled(self):
+        if self._overlay_manager is not None:
+            return self._overlay_manager.web_services_enabled
+        return gremlin.config.Configuration().overlay_web_services_enabled
 
     def _refresh_action_banner(self):
         if not alive(self):
@@ -2586,22 +2681,22 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         page_id = self.scene.active_page_id
         visible = bool(self._overlay_manager and page_id and self._overlay_manager.page_is_visible(page_id))
+        self._refresh_websocket_url(page_id, visible)
         button.setText("Hide overlay" if visible else "Show overlay")
+        web = bool(page_id and is_websocket_mode(self.scene.canvas_for(page_id)))
+        if web and not self._web_controls_enabled():
+            button.setEnabled(False)
+            button.setToolTip("Enable web services in Options → Overlay.")
+            return
+        button.setEnabled(True)
         base_tip = getattr(self, "_overlay_button_base_tip", "") or button.toolTip()
         try:
-            from .model import is_websocket_mode
-
-            if (
-                visible
-                and page_id
-                and is_websocket_mode(self.scene.canvas_for(page_id))
-                and self._overlay_manager is not None
-            ):
+            if visible and web and self._overlay_manager is not None:
                 n = self._overlay_manager.websocket_client_count(page_id)
                 if n > 0:
-                    button.setToolTip(f"Websocket live — {n} client{'s' if n != 1 else ''} connected.")
+                    button.setToolTip(f"Web overlay live — {n} client{'s' if n != 1 else ''} connected.")
                 else:
-                    button.setToolTip("Websocket page is live (waiting for LAN clients).")
+                    button.setToolTip("Web overlay is live (waiting for LAN clients).")
                 return
         except Exception:
             pass
@@ -2642,21 +2737,31 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _export_overlay(self):
         if gremlin.shared_state.is_running:
             return
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+        start = self._overlay_file_start().removesuffix(".overlay.json") + PACKAGE_SUFFIX
+        path, selected = QtWidgets.QFileDialog.getSaveFileName(
             self,
             "Export overlay",
-            self._overlay_file_start(),
-            "Overlay JSON (*.overlay.json);;JSON (*.json)",
+            start,
+            f"{PACKAGE_FILTER};;Overlay JSON (*.overlay.json *.json)",
         )
         if not path:
             return
         lower = path.casefold()
-        if not (lower.endswith(".overlay.json") or lower.endswith(".json")):
-            path += ".overlay.json"
-        if self.scene.save(path):
-            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Exported {os.path.basename(path)}", self)
-        else:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not export overlay to:\n{path}")
+        package = lower.endswith(PACKAGE_SUFFIX) or (selected == PACKAGE_FILTER and not lower.endswith(".json"))
+        try:
+            if package:
+                if not lower.endswith(PACKAGE_SUFFIX):
+                    path += PACKAGE_SUFFIX
+                export_package(self.scene, path)
+            else:
+                if not lower.endswith(".json"):
+                    path += ".overlay.json"
+                if not self.scene.save(path):
+                    raise OSError(path)
+        except Exception as err:
+            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not export overlay:\n{err}")
+            return
+        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Exported {os.path.basename(path)}", self)
 
     def _import_overlay(self):
         if gremlin.shared_state.is_running:
@@ -2667,11 +2772,28 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self,
             "Import overlay",
             directory,
-            "Overlay JSON (*.overlay.json *.json)",
+            f"Overlay files (*{PACKAGE_SUFFIX} *.json);;{PACKAGE_FILTER};;Overlay JSON (*.overlay.json *.json)",
         )
-        if path:
-            self.scene.load(path)
-            self.refresh_profile_title()
+        if not path:
+            return
+        try:
+            if path.casefold().endswith(PACKAGE_SUFFIX):
+                plan = PackageImport(*read_package(path))
+                result = review_package(plan, self)
+                if result is None:
+                    return
+                unbound = plan.install(self.scene, *result)
+                if unbound:
+                    QtWidgets.QMessageBox.information(
+                        self, "OBS Overlay",
+                        f"Imported overlay with {unbound} unbound device input(s). Assign them in the inspector.",
+                    )
+            elif not self.scene.load(path):
+                raise ValueError("The overlay JSON could not be loaded.")
+        except Exception as err:
+            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not import overlay:\n{err}")
+            return
+        self.refresh_profile_title()
 
     def _open_variables(self):
         if gremlin.shared_state.is_running:

@@ -93,7 +93,7 @@ def touchable_item_at(scene: OverlayScene, x: float, y: float, page_id: str | No
         try:
             ix, iy = float(item["x"]), float(item["y"])
             iw, ih = float(item["w"]), float(item["h"])
-        except (TypeError, ValueError, KeyError):
+        except TypeError, ValueError, KeyError:
             continue
         if widget_contains_point(item, x, y) and widget_accepts_touch(item):
             return item
@@ -266,7 +266,7 @@ def resolve_overlay_screen(canvas: dict | None) -> dict | None:
                 return screen
     try:
         index = int(canvas.get("monitor_index") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         index = 0
     if 0 <= index < len(screens):
         return screens[index]
@@ -471,7 +471,7 @@ class OverlayView(QtWidgets.QWidget):
                 y = int(item.get("y") or 0)
                 w = max(1, int(item.get("w") or 1))
                 h = max(1, int(item.get("h") or 1))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
             bounds = bounds.united(QtCore.QRect(x, y, w, h))
         if bounds == canvas:
@@ -1141,7 +1141,7 @@ class OverlayView(QtWidgets.QWidget):
         for axis, value in lines:
             try:
                 pos = float(value)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
             if axis == "h":
                 painter.drawLine(QtCore.QPointF(0, pos), QtCore.QPointF(cw, pos))
@@ -1864,7 +1864,7 @@ class OverlayWindow(QtWidgets.QWidget):
             self._restoring_visibility = False
 
     def show_without_activating(self):
-        """Show the live overlay without pulling focus out of the game or JG Ex."""
+        """Show the live overlay without pulling focus out of the game or GEX."""
         if not Shiboken.isValid(self):
             return
         interactive = is_interactive_overlay(self.page_canvas)
@@ -2056,7 +2056,7 @@ class OverlayWindow(QtWidgets.QWidget):
         exe = str(canvas.get("attach_window_exe") or "").strip()
         # After SetParent, Qt often reports isVisible()==False even though the
         # child HWND is live. Treating that as "not shown" caused a detach every
-        # tick, which promoted the game (and its cursor) over JG Ex.
+        # tick, which promoted the game (and its cursor) over GEX.
         live = self.isVisible() or bool(self._host_attached)
         if not want or (not title and not exe):
             self._detach_host()
@@ -2102,7 +2102,7 @@ class OverlayWindow(QtWidgets.QWidget):
             hide_overlay_hwnd(hwnd)
             # The game is not in front. Drop the SetParent input join so its
             # cursor cannot sit on Joystick Gremlin Ex. Leave the join alone
-            # while the game itself is foreground. Repeat while JG Ex stays
+            # while the game itself is foreground. Repeat while GEX stays
             # in front, because a later parent message can join the queues again.
             if foreground_is_this_process():
                 release_cursor_to_arrow(host)

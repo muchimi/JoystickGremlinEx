@@ -1918,6 +1918,8 @@ class OscInterface(QtCore.QObject):
         self._target_port = None
         self._client_pool = {}
         self._client_map = {}
+        self._latest_messages = collections.OrderedDict()
+        self._latest_lock = threading.Lock()
         self.osc_enabled = False
 
         el = gremlin.event_handler.EventListener()
@@ -2211,7 +2213,17 @@ class OscInterface(QtCore.QObject):
             # heartbeat
             # syslog.info(f"OSC: tick")
             return
+        with self._latest_lock:
+            self._latest_messages[address] = args
+            self._latest_messages.move_to_end(address)
+            if len(self._latest_messages) > 1024:
+                self._latest_messages.popitem(last=False)
         self.osc_message.emit(address, args)
+
+    def latest_message(self, address):
+        """Return the most recent arguments received at this OSC address."""
+        with self._latest_lock:
+            return self._latest_messages.get(address.casefold())
 
     def _keep_alive(self):
         if self._started:
@@ -2225,6 +2237,8 @@ class OscInterface(QtCore.QObject):
             self._started = False
             el = gremlin.event_handler.EventListener()
             el.heartbeat.disconnect(self._keep_alive)
+        with self._latest_lock:
+            self._latest_messages.clear()
 
     def send(self, command: str, v1=None, v2=None):
         """send data via the default client"""

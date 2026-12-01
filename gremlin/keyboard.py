@@ -36,6 +36,7 @@ from __future__ import annotations  # deprecated with python 3.14+
 import ctypes
 from collections.abc import Iterable
 import logging
+import threading
 from ctypes import wintypes
 import enum
 import win32api
@@ -100,7 +101,6 @@ class Key:
 
     """
 
-
     def __init__(self, name=None, scan_code: int = None, is_extended: bool = None, virtual_code: int = None, is_mouse: bool = False):
         """Creates a new Key instance.
 
@@ -123,12 +123,13 @@ class Key:
         if is_mouse is None:
             is_mouse = False
 
+        self._mouse_button = None
         self._lookup_name = None
         self._latched_code = ""
         self._latched_name = ""
         self._display_name = ""
 
-        self._latched_keys = [] # gremlin.util.TriggerList(on_change=self._handle_latched_change)  # list of additional keys latched to this keystroke (such as modifiers) - DOES NOT CONTAIN THE PRIMARY KEY
+        self._latched_keys = []  # gremlin.util.TriggerList(on_change=self._handle_latched_change)  # list of additional keys latched to this keystroke (such as modifiers) - DOES NOT CONTAIN THE PRIMARY KEY
 
         self._name = None
         self._key_id_translate = None
@@ -283,6 +284,7 @@ class Key:
     def duplicate(self) -> Key:
         """' creates a copy of this key"""
         import copy
+
         new_key = copy.deepcopy(self)
         return new_key
 
@@ -296,10 +298,10 @@ class Key:
     @property
     def callbackKey(self) -> tuple:
         """returns the key identifier used for callbacks"""
-        import gremlin.shared_state
         import gremlin.input_types
-        return (gremlin.shared_state.keyboard_tab_guid, gremlin.input_types.InputType.KeyboardLatched, (self._scan_code, self._is_extended), self.is_latched)
+        import gremlin.shared_state
 
+        return (gremlin.shared_state.keyboard_tab_guid, gremlin.input_types.InputType.KeyboardLatched, (self._scan_code, self._is_extended), self.is_latched)
 
     @property
     def mouse_button(self):
@@ -420,9 +422,7 @@ class Key:
         """
         return frozenset(self._as_key_tuple(key) for key in [self, *self._latched_keys])
 
-    def matches_pressed_keys(
-        self, pressed_keys: Iterable[Key | tuple[int, bool]], *, exact: bool = False
-    ) -> bool:
+    def matches_pressed_keys(self, pressed_keys: Iterable[Key | tuple[int, bool]], *, exact: bool = False) -> bool:
         """Check whether every key in this chord is currently held.
 
         pressed_keys must contain only currently pressed keys, as Key objects
@@ -468,7 +468,6 @@ class Key:
             return False
         return self.key_tuple == other.key_tuple
 
-
     def __lt__(self, other):
         return self.name < other.name
 
@@ -492,7 +491,7 @@ class Key:
         return self._latched_keys
 
     @latched_keys.setter
-    def latched_keys(self, keys : list[Key] | tuple[Key]):
+    def latched_keys(self, keys: list[Key] | tuple[Key]):
         self._latched_keys.clear()
         # eliminate duplicate keys
         if keys:
@@ -546,7 +545,7 @@ class Key:
             return modifiers.index(lookup_name)
         return -1  # not found
 
-    def key_order(self, lookup_name : str =None):
+    def key_order(self, lookup_name: str | None = None):
         """gets a unique and predictable key index for ordering a key sequence
 
         Modifiers will be a lower index than normal character which will be lower than special keys
@@ -589,10 +588,12 @@ class Key:
         # no clue
         return -1
 
-    def to_xml(self, latched_tag = "key") -> etree.Element:
+    def to_xml(self, latched_tag="key") -> etree.Element:
         """Returns an XML element representing the key."""
 
-        comment = etree.Comment(f"Key: {self.name} 0x{self.virtual_code:x}/{self.virtual_code} scan code: 0x{self.scan_code:x}/{self.scan_code} extended: {self.is_extended}")
+        comment = etree.Comment(
+            f"Key: {self.name} 0x{self.virtual_code:x}/{self.virtual_code} scan code: 0x{self.scan_code:x}/{self.scan_code} extended: {self.is_extended}"
+        )
         node = etree.Element("key")
         node.addprevious(comment)
 
@@ -606,10 +607,9 @@ class Key:
                 latched_node.set("extended", str(latched_key._is_extended))
         return node
 
-    def from_xml(self, node: etree.Element, latched_tag = "key"):
+    def from_xml(self, node: etree.Element, latched_tag="key"):
         """Populates the key object from an XML element."""
         assert node.tag in ("key", "latched"), "Expected an XML element with tag 'key' or 'latched'"
-
 
         virtual_code = safe_read(node, "virtual-code", int, 0)
         if virtual_code > 0:
@@ -622,9 +622,9 @@ class Key:
             is_extended = parse_bool(node.get("extended", ""))
             virtual_code = KeyMap.key_to_virtual(self._scan_code, self._is_extended)
 
-        self._load(scan_code, is_extended, virtual_code, is_mouse = scan_code >= 0x1000)
+        self._load(scan_code, is_extended, virtual_code, is_mouse=scan_code >= 0x1000)
 
-        self._latched_keys = [] #  gremlin.util.TriggerList(on_change = self._handle_latched_change)
+        self._latched_keys = []  #  gremlin.util.TriggerList(on_change = self._handle_latched_change)
         latched_nodes = node.xpath(f".//{latched_tag}")
         for latched_node in latched_nodes:
             latched_virtual_code = safe_read(latched_node, "virtual-code", int, 0)
@@ -639,8 +639,8 @@ class Key:
         self._update()
 
     @staticmethod
-    def from_xml_latched(nodes : list[etree.Element]):
-        """ reads a list of XML latch nodes and derives a lached key from the individual entries """
+    def from_xml_latched(nodes: list[etree.Element]):
+        """reads a list of XML latch nodes and derives a lached key from the individual entries"""
         latched_keys = []
         index_pairs = []
         for node in nodes:
@@ -668,7 +668,6 @@ class Key:
             return primary_key
         return None
 
-
     def _handle_latched_change(self, action: str, data):
         """Handles changes to the latched keys list."""
         if action == "add":
@@ -683,11 +682,11 @@ class Key:
         elif action == "clear":
             # Handle clearing of latched keys
             pass
-        pass
+
 
     @staticmethod
     def fromXml(node: etree.Element):
-        """ reads a key from XML"""
+        """reads a key from XML"""
         key = Key()
         key.from_xml(node)
         return key
@@ -731,7 +730,7 @@ def key_from_list(keys: list[Key] | Key):
     primary_key = None
     key: Key
     if isinstance(keys, Key):
-        return keys # single key
+        return keys  # single key
 
     for key in keys:
         if not primary_key:
@@ -769,14 +768,29 @@ def _set_focus(hwnd):
         win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)  # Alt key down
         win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)  # Alt key up
         win32gui.SetForegroundWindow(hwnd)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         syslog.error(f"SETFOCUS: error: {e}")
         return False
     return True
 
 
-def send_key_target(target_hwnd, key, flags):
-    """sends a key to a target process"""
+def send_key_target(target_hwnd, key, flags, *, link_input=True):
+    """Send a Key to a target window."""
+    return send_key_codes_to_window(target_hwnd, key.virtual_code, key.scan_code, flags, link_input=link_input)
+
+
+_target_key_lock = threading.RLock()
+
+
+def send_key_codes_to_window(target_hwnd, virtual_code, scan_code, flags, *, link_input=False):
+    """Keep temporary changes to the foreground window separate across output threads."""
+    with _target_key_lock:
+        return _send_key_codes_to_window(target_hwnd, virtual_code, scan_code, flags, link_input)
+
+
+def _send_key_codes_to_window(target_hwnd, virtual_code, scan_code, flags, link_input):
+    if not win32gui.IsWindow(target_hwnd):
+        return False
     current_hwnd = win32gui.GetForegroundWindow()  # current hwnd for the process in focus
     focus_changed = False
     linked = False
@@ -795,30 +809,26 @@ def send_key_target(target_hwnd, key, flags):
                     syslog.error("SEND KEY (target): unable to get target window focus")
                     return False
 
-                # link input streams between the current thread and the target remote thread
-                target_tid, _ = win32process.GetWindowThreadProcessId(target_hwnd)  # returns the thread ID and process ID for the target window hwnd
-                current_tid = win32api.GetCurrentThreadId()
-                linked = False
-                if target_tid and target_tid != current_tid:
-                    # link input threads
-                    ok = win32process.AttachThreadInput(current_tid, target_tid, True)
-                    if ok == 0:
-                        code = win32api.GetLastError()
-                        error_message = win32api.FormatMessage(code)
-                        syslog.error(f"SEND KEY: unable to link input threads: error code: [{code}/0x{code:x}]: {error_message}")
-                        return False
-                    linked = True
+                if link_input:
+                    target_tid, _ = win32process.GetWindowThreadProcessId(target_hwnd)
+                    current_tid = win32api.GetCurrentThreadId()
+                    if target_tid and target_tid != current_tid:
+                        ok = win32process.AttachThreadInput(current_tid, target_tid, True)
+                        if ok == 0:
+                            code = win32api.GetLastError()
+                            error_message = win32api.FormatMessage(code)
+                            syslog.error(f"SEND KEY: unable to link input threads: error code: [{code}/0x{code:x}]: {error_message}")
+                            return False
+                        linked = True
             else:
                 return False
 
         # send the key
-        gremlin.sendinput.send_key(key.virtual_code, key.scan_code, flags)
+        if not gremlin.sendinput.send_key(virtual_code, scan_code, flags, use_profile_target=False):
+            syslog.warning("SEND KEY (target): Windows did not accept input for window 0x%x", target_hwnd)
+            return False
         time.sleep(delay)
-        syslog.info(f"SENDKEY (target hwnd 0x{target_hwnd:x}) vk: [{key.virtual_code:x}] scancode: [{key.scan_code}] flags: [{flags:x}]")
-
-        # revert focus to the prior window that had the focus
-        if focus_changed:
-            _set_focus(current_hwnd)
+        syslog.debug("SENDKEY target 0x%x vk=%x scan=%x flags=%x", target_hwnd, virtual_code, scan_code, flags)
 
         return True
     finally:
@@ -829,15 +839,17 @@ def send_key_target(target_hwnd, key, flags):
                 code = win32api.GetLastError()
                 error_message = win32api.FormatMessage(code)
                 syslog.error(f"SEND KEY: unable to unlink input threads: error code: [{code}/0x{code:x}]: {error_message}")
+        if focus_changed and current_hwnd and win32gui.GetForegroundWindow() == target_hwnd:
+            _set_focus(current_hwnd)
 
 
-def send_key_down(key, is_local: bool, is_remote: bool, client_list=None, target_hwnd=0, extra_data: dict = None):
+def send_key_down(key, is_local: bool, is_remote: bool, client_list=None, target_hwnd=0, extra_data: dict | None = None):
     """Sends the KEYDOWN event for a single key.
 
     :param key the key for which to send the KEYDOWN event
     """
-    import gremlin.remote
     import gremlin.macro
+    import gremlin.remote
 
     key: gremlin.keyboard.Key
 
@@ -861,9 +873,8 @@ def send_key_down(key, is_local: bool, is_remote: bool, client_list=None, target
         if target_hwnd:
             focus_method = extra_data["focus_method"] if extra_data and "focus_method" in extra_data else True
             if focus_method:
-                if send_key_target(target_hwnd, key, flags):
-                    if verbose:
-                        syslog.info(f"SENDKEY UP (target hwnd 0x{target_hwnd:x}) vk: [{key.virtual_code:x}] scancode: [{key.scan_code}] flags: [{flags:x}]")
+                if send_key_target(target_hwnd, key, flags) and verbose:
+                    syslog.info(f"SENDKEY DOWN (target hwnd 0x{target_hwnd:x}) vk: [{key.virtual_code:x}] scancode: [{key.scan_code}] flags: [{flags:x}]")
 
             else:
                 # POST method
@@ -896,7 +907,7 @@ def send_key_down(key, is_local: bool, is_remote: bool, client_list=None, target
         gremlin.remote.remote_client.send_key(key.virtual_code, key.scan_code, flags, client_list, extra_data=extra_data)
 
 
-def send_key_up(key, is_local: bool, is_remote: bool, client_list=None, target_hwnd: int = 0, extra_data: dict = None):
+def send_key_up(key, is_local: bool, is_remote: bool, client_list=None, target_hwnd: int = 0, extra_data: dict | None = None):
     """Sends the KEYUP event for a single key.
 
     :param key the key for which to send the KEYUP event
@@ -927,9 +938,8 @@ def send_key_up(key, is_local: bool, is_remote: bool, client_list=None, target_h
             focus_method = extra_data["focus_method"] if extra_data and "focus_method" in extra_data else True
 
             if focus_method:
-                if send_key_target(target_hwnd, key, flags):
-                    if verbose:
-                        syslog.info(f"SENDKEY DN (target hwnd 0x{target_hwnd:x}) vk: [{key.virtual_code:x}] scancode: [{key.scan_code}] flags: [{flags:x}]")
+                if send_key_target(target_hwnd, key, flags) and verbose:
+                    syslog.info(f"SENDKEY UP (target hwnd 0x{target_hwnd:x}) vk: [{key.virtual_code:x}] scancode: [{key.scan_code}] flags: [{flags:x}]")
             else:
                 # POST method
                 # Keydown Bits: (Transition=1, Previous=1, Extended=0, Scancode=0x1E, Repeat=1)
@@ -995,7 +1005,7 @@ def key_from_name(name, validate=False) -> Key:
     :param name the name of the key to return
     :return Key instance or None
     """
-    global g_scan_code_to_key, g_name_to_key
+    global g_scan_code_to_key, g_name_to_key  # noqa: PLW0602
     from gremlin import error
 
     # see if it's a mouse key
@@ -1654,11 +1664,11 @@ class KeyMap:
 
         # key down
         flags = win32con.KEYEVENTF_EXTENDEDKEY
-        gremlin.sendinput.send_key(win32con.VK_NUMLOCK, 0x45, flags)
+        gremlin.sendinput.send_key(win32con.VK_NUMLOCK, 0x45, flags, use_profile_target=False)
 
         # key up
         flags |= win32con.KEYEVENTF_KEYUP
-        gremlin.sendinput.send_key(win32con.VK_NUMLOCK, 0x45, flags)
+        gremlin.sendinput.send_key(win32con.VK_NUMLOCK, 0x45, flags, use_profile_target=False)
 
     # holds the number pad scan codes
     _g_numpad_codes = (

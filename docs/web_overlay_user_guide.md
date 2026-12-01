@@ -1,0 +1,139 @@
+# Web Overlay User Guide
+
+Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the **Overlay** tab on the Windows computer running GremlinEx, then open the page's **LAN URL** on a device connected to the same local network.
+
+
+## Add the Star Citizen demo to your profile { #try-the-star-citizen-example }
+
+The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the **master PC** runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.
+
+### 1. Enable the modules on the master PC
+
+1. In **Options → Modules**, enable **Overlay** and **Star Citizen**. In **Options → Overlay**, turn on **Enable web services**.
+2. Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for **Edit environment variables for your account** and add the user variable `GRPC_CLIENT_SERVER_ENABLED` with the value `true`.
+3. Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the **Star Citizen** tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
+
+### 2. Import the demo into your existing profile
+
+1. Open your Star Citizen profile and deactivate it. If it already has overlay pages, use **Export overlay…** to save a copy before importing. Import replaces the profile's overlay layout. Your regular profile mappings remain available.
+2. Open the **Overlay** tab and choose **Import overlay…**. Select **SC Ex Example.gexoverlay**. Setup copies it to your GremlinEx profile folder, normally `%USERPROFILE%\Joystick Gremlin Ex`. In the portable ZIP, look in `_internal\examples`.
+3. Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the **Star Citizen Telemetry** page and save the profile.
+
+### 3. Check the buttons against your mappings
+
+Click empty space to open **Canvas** settings. Confirm the page uses **Web** mode and **Interactive** is enabled. The demo targets `StarCitizen.exe` for keyboard output. Check **Keyboard target** if the browser and game are on the same PC or if you use a different executable.
+
+The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer and edit **Bindings → Keyboard/mouse** if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.
+
+| Demo button | Packaged shortcut |
+| --- | --- |
+| Toggle gear | `N` |
+| Toggle wings | `Left Alt+K` |
+| Toggle engines | `I` |
+| Set flight ready | `Right Alt+R` |
+| Toggle power | `U` |
+| Toggle lights | `L` |
+| Toggle shields | `O` |
+
+If you already have a working game binding on a Maestro or vJoy button, choose **Bindings → Virtual** and select that button. To reuse a GremlinEx action, create a named **Loopback** button and bind the overlay to it. Copy the existing container and action to that Loopback input in the same profile mode. For example, both a hardware switch and the tablet's **Toggle gear** button can trigger a shared Loopback mapping. If the game advertises the gear command, the Loopback mapping can also use **Map to Star Citizen**. Save after making changes. [Loopback guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input) · [Send a command to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game)
+
+### 4. Allow the Web port through the master PC's firewall
+
+Open **Options → Overlay** on the master PC and click **Firewall Setup…** next to **Default port**. A fresh installation uses TCP `9100`. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows **Private** network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.
+
+If the **LAN URL** later shows another port because the page has an override or the server used a fallback, allow that actual TCP port as well. For a manual rule or when the page loads in HTTP fallback mode, see [Allow HTTP through Windows Firewall](#allow-http-through-windows-firewall).
+
+### 5. Open the panel on a phone or tablet
+
+1. In the designer, click **Open in browser** beside **LAN URL** to preview the page on the master PC. For normal use, activate your Star Citizen profile. The Web server offers its page chooser even when no overlay is visible. To keep the server available with the profile stopped, enable **Keep web server running in design mode** under **Options → Overlay**.
+2. On **Star Citizen Telemetry**, use the copy button beside **LAN URL**. **Options → Overlay** also shows **Host IP** and a copyable URL. If the master PC has several addresses, choose the one on the same LAN as your mobile device.
+3. Connect the phone or tablet to that LAN and open the copied `http://` address in its browser. The `?page=` portion opens the demo directly. If you see the chooser, select **Star Citizen Telemetry**.
+4. With the profile running and your character seated in a ship, try a control such as **Toggle lights**. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check **Interactive**, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.
+
+## Create and open a web page
+
+1. Open the profile you want to use. If the **Overlay** tab is missing, enable **Overlay** under **Options → Modules**. In **Options → Overlay**, make sure **Enable web services** is checked.
+2. In **Overlay**, click **+** to add a page. Double-click its tab to name it.
+3. Click empty space on the canvas to show the **Canvas** settings. Under **Mode**, select **Web**.
+4. Choose a **Device preset** that matches how you'll hold the phone or tablet, or use **Custom (canvas size)** and set the width and height yourself. Add controls and indicators from the palette. Leave a patch of empty canvas so you can reach the mobile toolbar.
+5. Set **Default port** in **Options → Overlay** if you want a port other than `9100`. To use a different port for this page, set **Port override** in **Canvas** or click **Suggest free port**. Turn on **Interactive** if the page should send inputs.
+6. Click **Open in browser** next to **LAN URL** to open the selected overlay in the default browser on the GremlinEx computer. The button starts a preview if the server is stopped.
+7. For another device, copy the **LAN URL** from the designer or **Options → Overlay**. If several host IP addresses are listed, select one on the network both devices share. Use **Pages** in the browser toolbar to choose another overlay.
+8. Save the profile. The layout and page settings are stored in its companion JSON file.
+
+On the GremlinEx computer, the **Connection** field shows whether the page chooser is ready or how many streaming clients are connected. **Hide overlay** closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.
+
+## Link directly to a page
+
+Copied links use `?page=<page-id>`, so they keep working if you rename the page. You can also enter a unique page name, for example `http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry`. The address must reach a running GremlinEx Web server. It opens the requested page and switches to that page's port if needed. If GremlinEx cannot find a unique match, the browser shows the page chooser.
+
+**Options → Overlay** shows the host IP and the selected Web page's URL. If the selected overlay is a different type, it shows the first Web page's URL, or the default server address if there are no Web pages.
+
+## Allow HTTP through Windows Firewall
+
+With **Enable web services** checked, click **Firewall Setup…** beside **Default port**. GremlinEx checks for an existing rule. If a rule is needed, Windows may ask for administrator approval. The new rule allows inbound TCP on that port for GremlinEx from the local subnet on Private networks. A page using a port override or a fallback port needs a rule for that port.
+
+GremlinEx Setup offers **Enable Overlay and Web services** and checks it by default. Setup verifies the firewall rule for the saved default HTTP port, or port `9100` on a fresh configuration.
+
+To allow a page's override or fallback port manually on the master PC, open
+`wf.msc` and choose **Inbound Rules → New Rule → Custom**. Select the
+installed GremlinEx executable, set the protocol to **TCP**, and enter the
+port from the **LAN URL** as the local port. In **Scope**, limit remote
+addresses to the local subnet or the phone or tablet's IP. Choose **Allow
+the connection**, apply the rule to **Private**, and give it a name.
+
+If the browser reports **Live (HTTP)**, it can still use HTTP fallback.
+For WebSocket streaming, also allow the streaming port if the server has
+opened it. It is normally the next TCP port above the active HTTP port, such
+as `9101` with HTTP on `9100`. Apply the same app and subnet scope to that
+rule. Use these rules on the trusted LAN.
+
+## Add and test a touch control
+
+1. Add a **Button**, select it, and open **Bindings** in the inspector. Choose **Virtual**, then select a device and button. Set the widget's label to the function you plan to assign.
+2. With **Interactive** enabled, press and hold the button in the browser. Check the virtual device in GremlinEx's Input Viewer. The button should press while held and release when you lift your finger.
+3. Assign a Maestro or vJoy button in the game or simulator. For Loopback, map the button to a GremlinEx action and activate the profile.
+
+To use Loopback for output, create a named button or axis on the **Loopback**
+tab. In an overlay button or fader, choose **Bindings → Virtual → Loopback**
+and select the control by name. A button writes its press and release to
+Loopback. A fader writes its position and keeps that value when released.
+
+A button bound to an ordinary GEX state toggles that state on each tap. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the [Overlay guide](obs_overlay.md).
+
+To display game data or incoming OSC on a Web overlay, choose **Game telemetry**
+or **OSC** under **Bindings**. Configure the command or address and argument
+in GremlinEx. The browser displays the resulting axis or button state.
+
+If the browser and game are on the same PC, select the game under **Canvas → Keyboard target** on the Web page, or set a target in **Profile Options** and leave the page on **Profile default**. GremlinEx briefly focuses the game to send keyboard input, then returns focus to the previous window. A press is skipped if the saved game window is unavailable.
+
+## Fit the panel to your screen
+
+An **LED Status Light** on a Web page shows live telemetry, states, or device buttons without requiring **Interactive**. Choose **Contain (letterbox)** to keep the lenses round when the browser and canvas have different proportions. The Overlay Designer guide includes a [three-light landing gear example](obs_overlay.md#led-status-lights).
+
+The page's **Fit mode** sets the initial view. In the browser, use **Fit** to cycle through the three modes. On a phone or tablet, press and hold an empty part of the panel for about one second to reveal the toolbar. Use **Fullscreen** to expand the panel where the browser supports it.
+
+| Fit mode | What you see |
+| --- | --- |
+| **Contain (letterbox)** | The whole panel at its original proportions. The visible toolbar has its own space below the panel. |
+| **Cover** | A screen-filling panel at its original proportions. Controls near the edges may be cropped. |
+| **Stretch** | The whole panel fills the screen. Its proportions may change. |
+
+## Start the panel with your profile
+
+To display a particular page immediately, enable **Visible** and **Show at profile start** in **Canvas** and save. Starting the profile makes every Web page available in the chooser, including pages that start hidden. An open browser tab retries the same address if the server goes offline.
+
+To keep the chooser and pages available while you edit, enable **Options → Overlay → Keep web server running in design mode**. The browser shows **Design mode** while the profile is stopped. When you stop a running profile, its panels close and the browser returns to the chooser at the same address.
+
+Clear **Enable web services** to stop serving Web pages, including previews. Changing the default port can change the LAN URLs of pages that use it. Copy the current URL after changing the setting.
+
+## Troubleshooting
+
+| What you see | What to check |
+| --- | --- |
+| The browser cannot open the URL | Start the profile or click **Show overlay** for a preview, then copy the current URL. Test it in a browser on the GremlinEx computer first. If it works there, verify that both devices are on the same LAN, that the Wi-Fi allows devices to reach each other, and that Windows Firewall allows inbound traffic for GremlinEx on the private network. |
+| **Web: disabled in Options** | Check **Enable web services** under **Options → Overlay**. |
+| **Web: stopped** after clicking **Show overlay** | Click **Suggest free port**, show the page again, and copy the updated URL. |
+| **Live (HTTP)** or the client count stays at zero | The browser can fall back to HTTP. If you expect **Live (WS+HTTP)**, check that the streaming port, usually the next port above the HTTP port, is also reachable. |
+| The panel updates, but tapping a widget has no effect | Enable **Interactive** for that page and check that the widget has a writable binding, such as a virtual button. If the button responds in Input Viewer, check the assignment in the game or simulator. |
+| The view shows **Offline** | Start the profile again and verify the current **LAN URL** if the browser keeps retrying. |

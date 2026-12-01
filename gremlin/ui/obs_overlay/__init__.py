@@ -27,6 +27,7 @@ from PySide6 import QtCore
 from psygnal import Signal
 from shiboken6 import Shiboken
 
+import gremlin.config
 import gremlin.diagnostics
 import gremlin.event_handler
 import gremlin.shared_state
@@ -44,6 +45,7 @@ from .model import (
     is_websocket_mode,
     normalize_background_mode,
     normalize_runtime_bindings,
+    web_page_port,
     _overlay_payload_has_content,
 )
 from .overlay_window import OverlayWindow, apply_onscreen_geometry
@@ -64,6 +66,9 @@ class OverlayManager:
         self.scene = OverlayScene()
         self._overlays: dict[str, OverlayWindow] = {}
         self._ws_sessions: dict[str, OverlayWebsocketSession] = {}
+        self._profile_active = bool(gremlin.shared_state.is_running)
+        self._suspend_web_sync = False
+        self._web_options = self._read_web_options()
         self._hooks = False
         self._auto_shown = False
         self._page_chrome: dict[str, tuple] = {}
@@ -85,6 +90,7 @@ class OverlayManager:
             self.scene.mouse_reposition_changed.connect(self._on_mouse_reposition_banner)
         except Exception:
             pass
+        self._sync_web_servers()
 
     def _bind_profile_hooks(self):
         if self._hooks:
@@ -95,6 +101,7 @@ class OverlayManager:
         el.profile_started.connect(self._on_profile_started)
         el.profile_stop.connect(self._on_profile_stop)
         el.tabs_loaded.connect(self._on_tabs_loaded)
+        el.config_option_changed.connect(self._on_web_options_changed)
         try:
             el.shutdown.connect(self._on_shutdown)
         except Exception:
@@ -107,6 +114,7 @@ class OverlayManager:
     def _on_shutdown_ui(self):
         from .ocr_track import OcrOverlayTracker
 
+        self._suspend_web_sync = True
         OcrOverlayTracker().stop_runtime()
         # Overlay disk writes happen only on profile save — sync tallies in memory.
         try:
@@ -135,6 +143,7 @@ class OverlayManager:
         self._sync_telemetry_settings()
         self._apply_all_onscreen()
         self._refresh_page_chrome()
+        self._sync_web_servers()
 
     def _on_profile_loaded(self):
         # profile_loaded is a psygnal Signal and may fire on the profile-load
@@ -172,7 +181,13 @@ class OverlayManager:
     def _on_profile_unloaded_ui(self):
         self._flush_dirty_scene()
         self._stop_runtime_toggle()
-        self.hide_overlay()
+        self._profile_active = False
+        was_suspended = self._suspend_web_sync
+        self._suspend_web_sync = True
+        try:
+            self._hide_overlay_ui()
+        finally:
+            self._suspend_web_sync = was_suspended
         # current_profile is often None during a swap or File → New. Drop the
         # previous layout from memory so the Overlay tab does not keep showing
         # it. Overlay edits are not flushed to disk here — only a profile save
@@ -203,6 +218,8 @@ class OverlayManager:
         self.scene.set_preview_show_all(False)
         # Snapshot designed layout so the control panel can Reset to canvas settings.
         self.scene.capture_layout_baseline()
+        self._profile_active = True
+        self._sync_web_servers()
         self._start_runtime_toggle()
         auto_ids = []
         for page in self.scene.pages:
@@ -210,16 +227,12 @@ class OverlayManager:
                 continue
             binding = page.get("canvas", {}).get("toggle_binding")
             # A released state toggle must not open the window at start.
-            if (
-                toggle_follows_level(binding)
-                and binding_is_configured(binding)
-                and not read_toggle_active(binding)
-            ):
+            if toggle_follows_level(binding) and binding_is_configured(binding) and not read_toggle_active(binding):
                 continue
             auto_ids.append(page["id"])
         if auto_ids:
             self._auto_shown = True
-            QtCore.QTimer.singleShot(0, lambda ids=auto_ids: self.show_overlay(auto=True, page_ids=ids))
+            QtCore.QTimer.singleShot(0, lambda: self.show_overlay(auto=True, page_ids=auto_ids) if self._profile_active else None)
         if self.scene.show_control_panel_on_profile_start:
             QtCore.QTimer.singleShot(0, lambda: self.open_control_panel())
         self._poll_toggle()
@@ -229,6 +242,7 @@ class OverlayManager:
 
     def _on_profile_stop_ui(self):
         gremlin.diagnostics.breadcrumb("overlay profile stop")
+        self._profile_active = False
         self._flush_dirty_scene()
         self._release_overlay_touch()
         try:
@@ -254,38 +268,27 @@ class OverlayManager:
             OcrOverlayTracker().stop_runtime()
         except Exception:
             pass
-        auto = self._auto_shown or any(
-            page.get("canvas", {}).get("show_on_profile_start") for page in self.scene.pages
-        )
-        attached = any(
-            window is not None
-            and Shiboken.isValid(window)
-            and getattr(window, "_host_attached", False)
-            for window in self._overlays.values()
-        )
+        auto = self._auto_shown or any(page.get("canvas", {}).get("show_on_profile_start") for page in self.scene.pages)
+        attached = any(window is not None and Shiboken.isValid(window) and getattr(window, "_host_attached", False) for window in self._overlays.values())
         self._auto_shown = False
         # Always tear down live / app-share overlays on deactivate — a detached
         # child that Qt still thinks is hidden leaves a ghost HWND + host cursor
-        # over JG Ex.
+        # over GEX.
         if auto or attached or self._overlays or self._ws_sessions:
             self.hide_overlay()
+        self._sync_web_servers()
 
     def _start_runtime_toggle(self):
         if not gremlin.util.is_ui_thread():
             gremlin.util.InvokeUiMethod(self._start_runtime_toggle)
             return
-        self._toggle_active = {
-            page["id"]: read_toggle_active(page.get("canvas", {}).get("toggle_binding"))
-            for page in self.scene.pages
-        }
+        self._toggle_active = {page["id"]: read_toggle_active(page.get("canvas", {}).get("toggle_binding")) for page in self.scene.pages}
         self._runtime_binding_active = {}
         for page in self.scene.pages:
             bindings = normalize_runtime_bindings(page.get("canvas", {}).get("runtime_bindings"))
             for action, binding in bindings.items():
                 key = f"{page['id']}:{action}"
-                self._runtime_binding_active[key] = (
-                    read_toggle_active(binding) if binding_is_configured(binding) else False
-                )
+                self._runtime_binding_active[key] = read_toggle_active(binding) if binding_is_configured(binding) else False
         self._runtime_nudge_ticks = {}
         if self._toggle_timer is None:
             app = QtCore.QCoreApplication.instance()
@@ -513,7 +516,7 @@ class OverlayManager:
                 self._hide_page_ui(page_id)
         for page_id in list(self._ws_sessions):
             if page_id not in live_ids:
-                self._hide_page_ui(page_id)
+                self._stop_ws_session(page_id)
         recreate = []
         for page in self.scene.pages:
             page_id = page["id"]
@@ -522,6 +525,8 @@ class OverlayManager:
             self._page_chrome[page_id] = chrome
             if previous is not None and previous != chrome and self.page_is_visible(page_id):
                 recreate.append(page_id)
+            elif not is_websocket_mode(page["canvas"]):
+                self._stop_ws_session(page_id)
             visible = bool(page.get("visible", True))
             was_visible = self._page_visible_flags.get(page_id)
             self._page_visible_flags[page_id] = visible
@@ -533,6 +538,63 @@ class OverlayManager:
             self._recreate_pending.add(page_id)
             QtCore.QTimer.singleShot(0, lambda pid=page_id: gremlin.util.InvokeUiMethod(self._recreate_page_ui, pid))
         self._sync_stream_to_active_page()
+        self._sync_web_servers()
+        self._refresh_websocket_directory()
+
+    @staticmethod
+    def _read_web_options() -> tuple[bool, bool, bool, int]:
+        config = gremlin.config.Configuration()
+        return (
+            config.startup_overlay_enabled,
+            config.overlay_web_services_enabled,
+            config.overlay_web_server_in_design_mode,
+            config.overlay_web_port,
+        )
+
+    def _on_web_options_changed(self, *_args):
+        gremlin.util.InvokeUiMethod(self._on_web_options_changed_ui)
+
+    def _on_web_options_changed_ui(self):
+        options = self._read_web_options()
+        if options == self._web_options:
+            return
+        _, _, was_enabled_in_design, _ = self._web_options
+        self._web_options = options
+        _, _, enabled_in_design, _ = options
+        if not self.web_services_enabled or (was_enabled_in_design and not enabled_in_design and not self._profile_active):
+            self._stop_all_ws_sessions()
+        self._sync_web_servers()
+        self._emit_ws_status()
+
+    @property
+    def web_services_enabled(self) -> bool:
+        module_enabled, enabled, _, _ = self._web_options
+        return module_enabled and enabled
+
+    def _keeping_web_servers(self) -> bool:
+        _, _, enabled_in_design, _ = self._web_options
+        return not self._suspend_web_sync and self.web_services_enabled and (self._profile_active or enabled_in_design)
+
+    def _sync_web_servers(self):
+        if self._suspend_web_sync or not self.web_services_enabled:
+            return
+        pages = [page for page in self.scene.pages if is_websocket_mode(page["canvas"])]
+        restart = {}
+        for page in pages:
+            page_id = page["id"]
+            session = self._ws_sessions.get(page_id)
+            if session is not None and session.running and session.preferred_http_port != web_page_port(page["canvas"]):
+                restart[page_id] = session.visible
+                self._stop_ws_session(page_id)
+
+        keep = self._keeping_web_servers()
+        for page in pages:
+            page_id = page["id"]
+            session = self._ws_sessions.get(page_id)
+            if session is not None and session.running:
+                session.set_design_mode(not self._profile_active)
+            elif keep or page_id in restart:
+                self._start_ws_session(page_id, visible=restart.get(page_id, False))
 
     def _sync_telemetry_settings(self):
         profile = gremlin.shared_state.current_profile
@@ -565,7 +627,7 @@ class OverlayManager:
 
     def page_is_visible(self, page_id: str) -> bool:
         session = self._ws_sessions.get(page_id)
-        if session is not None and session.running:
+        if session is not None and session.running and session.visible:
             return True
         window = self._overlays.get(page_id)
         if window is None or not Shiboken.isValid(window):
@@ -583,17 +645,19 @@ class OverlayManager:
         return sum(s.client_count for s in self._ws_sessions.values())
 
     def websocket_status_text(self, page_id: str | None = None) -> str:
+        if not self.web_services_enabled:
+            return "Web: disabled in Options"
         if page_id:
             session = self._ws_sessions.get(page_id)
             if session is None:
-                return "Websocket: stopped"
+                return "Web: stopped"
             return session.status_text()
         total = self.websocket_client_count()
         if not self._ws_sessions:
-            return "Websocket: stopped"
+            return "Web: stopped"
         n_pages = len(self._ws_sessions)
         label = "client" if total == 1 else "clients"
-        return f"Websocket: {total} {label} ({n_pages} page{'s' if n_pages != 1 else ''})"
+        return f"Web: {total} {label} ({n_pages} page{'s' if n_pages != 1 else ''})"
 
     def any_websocket_clients(self) -> bool:
         return self.websocket_client_count() > 0
@@ -606,7 +670,7 @@ class OverlayManager:
 
     def _hide_overlay_page_ui(self, page_id: str):
         self._hide_page_ui(page_id)
-        if not self._overlays and not self._ws_sessions:
+        if not self.overlay_is_visible():
             self.scene.set_preview_show_all(False)
 
     def _show_overlay_ui(self, auto: bool = False, page_ids: list[str] | None = None):
@@ -637,23 +701,28 @@ class OverlayManager:
         except Exception as err:
             syslog.error(f"OBS OVERLAY: failed to open overlay window: {err}")
 
-    def _start_ws_session(self, page_id: str) -> bool:
-        existing = self._ws_sessions.get(page_id)
-        if existing is not None and existing.running:
-            return True
-        if existing is not None:
-            existing.stop()
-            self._ws_sessions.pop(page_id, None)
+    def _start_ws_session(self, page_id: str, *, visible: bool = True) -> bool:
+        if self._suspend_web_sync or not self.web_services_enabled:
+            return False
         # Keep page Visible so the scene change handler does not immediately tear down.
         page = self.scene.page_by_id(page_id)
-        if page is not None and not page.get("visible", True):
+        if visible and page is not None and not page.get("visible", True):
             page["visible"] = True
             self._page_visible_flags[page_id] = True
             self.scene._dirty = True
+        existing = self._ws_sessions.get(page_id)
+        if existing is not None and existing.running:
+            if visible:
+                existing.set_visible(True)
+            return True
+        if existing is not None:
+            self._stop_ws_session(page_id)
         session = OverlayWebsocketSession(self.scene, page_id, parent=None)
+        session.set_design_mode(not self._profile_active)
         session.clients_changed.connect(lambda _n: self._on_ws_clients_changed())
         session.status_changed.connect(self._on_ws_clients_changed)
-        if not session.start():
+        session.page_requested.connect(self._show_websocket_requested)
+        if not session.start(visible=visible):
             err = session.metrics_snapshot().get("last_error") or "start failed"
             syslog.error(f"OBS OVERLAY WS: failed to start page {page_id}: {err}")
             try:
@@ -667,20 +736,28 @@ class OverlayManager:
         self._page_chrome[page_id] = self._page_chrome_tuple(page_id)
         self._emit_visibility()
         self._emit_ws_status()
-        # Port may have been remapped — refresh inspector without tearing the session down.
-        QtCore.QTimer.singleShot(0, lambda: self._emit_ws_port_sync(page_id))
         return True
 
-    def _emit_ws_port_sync(self, page_id: str):
-        """Refresh chrome snapshot after bind without recreate-stop races."""
-        if page_id not in self._ws_sessions:
-            return
-        self._page_chrome[page_id] = self._page_chrome_tuple(page_id)
-        try:
-            self.scene.changed.emit()
-        except Exception:
-            pass
-        self._emit_ws_status()
+    def _show_websocket_requested(self, page_id: str):
+        session = self._ws_sessions.get(page_id)
+        if session is not None and session.running and is_websocket_mode(self.scene.canvas_for(page_id)):
+            self._show_overlay_ui(auto=self._profile_active, page_ids=[page_id])
+
+    def _refresh_websocket_directory(self):
+        pages = []
+        for page in self.scene.pages:
+            session = self._ws_sessions.get(page["id"])
+            if session is not None and session.running and is_websocket_mode(page["canvas"]):
+                pages.append(
+                    {
+                        "id": page["id"],
+                        "name": page["name"],
+                        "http_port": session.http_port,
+                        "visible": session.visible,
+                    }
+                )
+        for session in self._ws_sessions.values():
+            session.set_available_pages(pages)
 
     def websocket_last_error(self, page_id: str | None = None) -> str:
         session = self._ws_sessions.get(page_id) if page_id else None
@@ -699,6 +776,19 @@ class OverlayManager:
         if session is None or not session.running:
             return []
         return list(session.urls)
+
+    def websocket_http_port(self, page_id: str) -> int:
+        session = self._ws_sessions.get(page_id)
+        return session.http_port if session is not None and session.running else 0
+
+    def web_link_target(self) -> tuple[str | None, int]:
+        """Return the selected Web page and its actual or configured HTTP port."""
+        page = self.scene.page_by_id(self.scene.active_page_id)
+        if page is None or not is_websocket_mode(page["canvas"]):
+            page = next((page for page in self.scene.pages if is_websocket_mode(page["canvas"])), None)
+        if page is None:
+            return None, gremlin.config.Configuration().overlay_web_port
+        return page["id"], self.websocket_http_port(page["id"]) or web_page_port(page["canvas"])
 
     def _stop_ws_session(self, page_id: str):
         session = self._ws_sessions.pop(page_id, None)
@@ -720,6 +810,7 @@ class OverlayManager:
         self._emit_ws_status()
 
     def _emit_ws_status(self):
+        self._refresh_websocket_directory()
         try:
             self.websocket_status_changed.emit()
         except Exception:
@@ -739,7 +830,7 @@ class OverlayManager:
                     gremlin.util.delete_widget(window)
                 except Exception:
                     pass
-            if not self._start_ws_session(page_id):
+            if self.web_services_enabled and not self._start_ws_session(page_id):
                 syslog.error("OBS OVERLAY WS: Show overlay could not start the LAN server")
             return
 
@@ -766,7 +857,7 @@ class OverlayManager:
         """Track designer selection only — do not auto show/hide live windows.
 
         Forcing show on tab change fought toggle + app-share and stole focus
-        (game cursor appearing over JG Ex).
+        (game cursor appearing over GEX).
         """
         active = self.scene.active_page_id
         if active and self.page_is_visible(active):
@@ -805,7 +896,12 @@ class OverlayManager:
         self._emit_visibility()
 
     def _hide_page_ui(self, page_id: str):
-        self._stop_ws_session(page_id)
+        if self._keeping_web_servers() and is_websocket_mode(self.scene.canvas_for(page_id)):
+            session = self._ws_sessions.get(page_id)
+            if session is not None:
+                session.set_visible(False)
+        else:
+            self._stop_ws_session(page_id)
         window = self._overlays.pop(page_id, None)
         if window is None:
             self._emit_visibility()
@@ -813,7 +909,7 @@ class OverlayManager:
         try:
             if Shiboken.isValid(window):
                 # Tear down app-share parenting before hide/close so the host
-                # cannot stay raised over JG Ex after profile deactivation.
+                # cannot stay raised over GEX after profile deactivation.
                 try:
                     window._stop_host_follow()
                     window._detach_host(activate_host=False, hide_window=True)

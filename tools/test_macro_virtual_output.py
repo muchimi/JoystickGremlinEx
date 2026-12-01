@@ -179,7 +179,8 @@ def device(guid, name, kind, axes=(1, 2), buttons=4, hats=1):
               vjoy_id=1 if kind == DeviceType.VJoy else -1, virtual_id=1, disabled=False, connected=True,
               axis_count=len(axes), button_count=buttons, hat_count=hats,
               axis_id_map={axis: index for index, axis in enumerate(axes)},
-              axis_sequence_to_input_id=lambda index: axes[index], get_axis_name=lambda index: f"Axis {index}")
+              axis_sequence_to_input_id=lambda index: axes[index], get_axis_name=lambda index: f"Axis {index}",
+              get_button_input_ids=lambda: range(1, buttons + 1), get_button_name=lambda index: f"Button {index}")
 
 
 class Backend:
@@ -224,6 +225,9 @@ class MacroVirtualOutputTests(unittest.TestCase):
         gremlin.joystick_handling.getDevice = lambda guid: next((dev for dev in self.devices if dev.device_guid == guid), None)
         gremlin.joystick_handling.getDeviceFromVjoyId = lambda index: self.vjoy if self.vjoy in self.devices and index == 1 else None
         gremlin.joystick_handling.virtual_devices = lambda connected_only=True: self.devices.copy()
+        gremlin.joystick_handling.virtual_output_devices = lambda connected_only=True: gremlin.joystick_handling.virtual_devices(connected_only=connected_only)
+        gremlin.shared_state.loopback_tab_guid = UUID(int=100)
+        gremlin.joystick_handling.is_loopback_output = lambda key: str(key) == str(gremlin.shared_state.loopback_tab_guid)
         STATE.outputIgnored.return_value = False
         REMOTE.reset_mock()
         self.widgets = []

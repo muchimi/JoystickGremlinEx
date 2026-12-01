@@ -793,6 +793,15 @@ def active_loopback():
     return None
 
 
+def virtual_output_devices(connected_only=True) -> list[DeviceSummary]:
+    """List provider outputs plus the current profile's internal output device."""
+    devices = virtual_devices(connected_only=connected_only)
+    loopback = active_loopback()
+    if loopback is not None and not loopback.device.disabled:
+        devices.append(loopback.device)
+    return devices
+
+
 def parse_virtual_device_key(value):
     """Keep legacy vJoy indices numeric and virtual device GUIDs as strings."""
     if value is None or value == "":
@@ -1291,12 +1300,20 @@ def _find_output_target(key: int | str | GUID) -> OutputTarget | None:
     return _maestro_failover_map.get(key)
 
 
+def is_loopback_output(key) -> bool:
+    """Match the profile-internal output across supported GUID formats."""
+    loopback_guid = getattr(gremlin.shared_state, "loopback_tab_guid", None)
+    return (
+        key is not None and not isinstance(key, int) and loopback_guid is not None
+        and gremlin.util.compare_guid(key, loopback_guid)
+    )
+
+
 def get_output_target(key) -> OutputTarget | None:
     """Get an output target, rebuilding routing when failover is toggled."""
-    loopback_guid = getattr(gremlin.shared_state, "loopback_tab_guid", None)
-    if loopback_guid is not None and (key == loopback_guid or key == str(loopback_guid)):
+    if is_loopback_output(key):
         loopback = active_loopback()
-        return OutputTarget(loopback.device, "loopback", 0, 0) if loopback else None
+        return OutputTarget(loopback.device, "loopback", 0, 0) if loopback and not loopback.device.disabled else None
     if _output_targets_failover != gremlin.config.Configuration().virtual_output_failover:
         updateFailoverMap()
     return _find_output_target(key)
@@ -1456,7 +1473,7 @@ def select_first_valid_vjoy_input(valid_types):
     dict
         Dictionary containing the information about the selected vJoy input
     """
-    for dev in virtual_devices():
+    for dev in virtual_output_devices():
         if dev.device_type == DeviceType.VJoy:
             dev = getDeviceFromVjoyId(dev.vjoy_id) or dev
         if dev.disabled:
@@ -1468,7 +1485,11 @@ def select_first_valid_vjoy_input(valid_types):
                 "input_id": dev.axis_sequence_to_input_id(0),
             }
         elif InputType.JoystickButton in valid_types and dev.button_count > 0:
-            return {"device_id": virtual_device_key(dev), "input_type": InputType.JoystickButton, "input_id": 1}
+            return {
+                "device_id": virtual_device_key(dev),
+                "input_type": InputType.JoystickButton,
+                "input_id": next(iter(dev.get_button_input_ids())),
+            }
         elif InputType.JoystickHat in valid_types and dev.hat_count > 0:
             return {"device_id": virtual_device_key(dev), "input_type": InputType.JoystickHat, "input_id": 1}
     return None
@@ -1892,7 +1913,7 @@ def virtual_device_map() -> dict[DeviceType, dict[int, DeviceSummary]]:
     # with _device_registry_lock:
     devices = _all_virtual_devices_map.copy()
     loopback = active_loopback()
-    if loopback is not None:
+    if loopback is not None and not loopback.device.disabled:
         devices[DeviceType.Loopback] = {0: loopback.device}
     return devices
 

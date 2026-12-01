@@ -35,6 +35,7 @@ import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.input_types import InputType
+from gremlin.types import DeviceType
 from gremlin.ui.ui_common import Buttons, Color, QDataComboBox, QDataPushButton, QDataRadioButtonGroup, QTabHeader
 from gremlin.ui.obs_overlay.bindings import (
     overlay_virtual_key,
@@ -615,6 +616,8 @@ def _device_from_combo(device_box: QtWidgets.QComboBox, kind: str):
 
 
 def _button_choices(device) -> list[tuple[int, str]]:
+    if device is not None and device.device_type == DeviceType.Loopback:
+        return [(index, device.get_button_name(index)) for index in device.get_button_input_ids()]
     count = int(getattr(device, "button_count", 0) or 0) if device else 16
     return [(i, f"Button {i}") for i in range(1, max(1, count) + 1)]
 
@@ -843,7 +846,7 @@ class NodeConditionWidget(QtWidgets.QWidget):
         device_box = QDataComboBox()
         device_box.addItem("(none)", 0 if kind == "vjoy" else "")
         if kind == "vjoy":
-            for dev in gremlin.joystick_handling.virtual_devices(connected_only=False) or []:
+            for dev in gremlin.joystick_handling.virtual_output_devices(connected_only=False):
                 if dev.disabled or not dev.button_count:
                     continue
                 device_box.addItem(dev.name, gremlin.joystick_handling.virtual_device_key(dev))
@@ -952,7 +955,7 @@ class NodeConditionWidget(QtWidgets.QWidget):
 def _vjoy_output_devices() -> list:
     devices = [
         device
-        for device in gremlin.joystick_handling.virtual_devices(connected_only=False)
+        for device in gremlin.joystick_handling.virtual_output_devices(connected_only=False)
         if device is not None and not device.disabled and device.axis_count > 0
     ]
     return sorted(devices, key=lambda device: (device.name, str(device.device_guid)))

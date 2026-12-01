@@ -48,6 +48,8 @@
       
     
     
+      <link rel="stylesheet" href="../../assets/made-with-gex.css">
+    
     <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
@@ -260,6 +262,26 @@
 
       </a>
     </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../obs_overlay/" class="md-tabs__link">
+          
+  
+  
+  Overlays
+
+        </a>
+      </li>
+    
   
 
       
@@ -524,6 +546,119 @@
       
   
   
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlays
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../obs_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -543,10 +678,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked="">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked="">
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
             
   
   
@@ -564,8 +699,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -980,10 +1115,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -1001,8 +1136,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1505,7 +1640,7 @@ These OSC entries are predefined.</p>
 </tbody>
 </table>
 <h2 id="map-game-telemetry">Map game telemetry<a class="headerlink" href="#map-game-telemetry" title="Permanent link">¶</a></h2>
-<p>On the <strong>OSC</strong> tab, use <strong>Add Telemetry</strong> for game data and <strong>Add</strong> for user-defined OSC messages. Choose a <strong>Module</strong> to filter the catalogue, then select a <strong>Command</strong>. The game module supplies its registered OSC address, such as an address under <code>/msfs/</code> or <code>/star-citizen/</code>. The same addresses and arguments are available to <a href="../../obs_overlay/#bindings">Overlay Counter datasets</a>. Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.</p>
+<p>On the <strong>OSC</strong> tab, use <strong>Add Telemetry</strong> for game data and <strong>Add</strong> for user-defined OSC messages. Choose a <strong>Module</strong> to filter the catalogue, then select a <strong>Command</strong>. The game module supplies its registered OSC address, such as an address under <code>/msfs/</code> or <code>/star-citizen/</code>. The same addresses and arguments are available to <a href="../../obs_overlay/#bindings">overlay axis and button bindings</a>. Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.</p>
 <p>The selected command's description shows its argument types and units, along with any expected values supplied by the module. Use these details to choose the argument and condition for a trigger or the argument for an overlay counter.</p>
 <p>Use <strong>Profile Options → Telemetry…</strong> or the <strong>Profile telemetry settings</strong> button on the OSC tab to choose which data points the profile processes. Settings apply when you confirm the dialog and are stored when you save the profile. Older profiles start with every point enabled. Points used by OSC mappings or overlay counters stay enabled, including mappings in other modes and on other overlay pages. Remove all mappings for a point before disabling it. MSFS omits disabled points from its SimConnect requests. Star Citizen uses its existing stream and filters decoded vehicle states in GEX.</p>
 <h3 id="configure-triggers">Configure triggers<a class="headerlink" href="#configure-triggers" title="Permanent link">¶</a></h3>
@@ -1743,6 +1878,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
         
       </main>
       
+  
         <footer class="md-footer">
   
   <div class="md-footer-meta md-typeset">
@@ -1761,6 +1897,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
   </div>
 </footer>
       
+  <img class="gex-watermark" src="../../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
     </div>
     <div class="md-dialog" data-md-component="dialog">
       <div class="md-dialog__inner md-typeset"></div>

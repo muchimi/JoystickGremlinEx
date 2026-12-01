@@ -21,6 +21,7 @@ import ctypes.wintypes
 import os
 import time
 import threading
+from functools import lru_cache
 
 from PySide6 import QtCore
 from gremlin.singleton_decorator import SingletonDecorator
@@ -29,6 +30,7 @@ import win32process
 import logging
 import gremlin.config
 import gremlin.event_handler
+import gremlin.shared_state
 from psygnal import Signal
 import win32api
 import win32con
@@ -171,16 +173,11 @@ class ProcessMonitor(QtCore.QObject):
 
         :return list of active process executable paths
         """
-        from win32com.client import GetObject
-
-        wmi = GetObject("winmgmts:")
-        processes = wmi.InstancesOf("Win32_Process")
-        process_list = []
-        for entry in processes:
-            executable = entry.Properties_("ExecutablePath").Value
-            if executable is not None:
-                process_list.append(os.path.normpath(executable).replace("\\", "/"))
-        return sorted(set(process_list))
+        return sorted({
+            os.path.normpath(executable).replace("\\", "/")
+            for process in psutil.process_iter(("exe",))
+            if (executable := process.info["exe"])
+        })
 
     def process_running(self, process_name: str | list):
         """checks if a process is currently running"""
@@ -211,6 +208,37 @@ _process_monitor = ProcessMonitor()
 def list_current_processes():
     """gets alist of current processes"""
     return _process_monitor.list_current_processes()
+
+
+@lru_cache(maxsize=32)
+def _find_output_window(executable: str, foreground: int, _interval: int) -> tuple[int, int]:
+    by_path = bool(os.path.dirname(executable))
+    if not by_path and not executable.endswith(".exe"):
+        executable += ".exe"
+    for window in sorted(ProcessHelper().getWindows(), key=lambda item: item["hwnd"] != foreground):
+        hwnd = window["hwnd"]
+        if not hwnd or not window["process_path"]:
+            continue
+        path = os.path.normcase(os.path.normpath(window["process_path"]))
+        if (path if by_path else os.path.basename(path)) == executable:
+            return hwnd, win32process.GetWindowThreadProcessId(hwnd)[1]
+    return 0, 0
+
+
+def profile_output_window() -> int | None:
+    """Return None for foreground routing or zero if the configured process has no window."""
+    profile = gremlin.shared_state.current_profile
+    executable = getattr(getattr(profile, "settings", None), "output_process", "")
+    if not executable:
+        return None
+    executable = os.path.normcase(os.path.normpath(executable))
+    try:
+        hwnd, pid = _find_output_window(executable, win32gui.GetForegroundWindow(), int(time.monotonic() * 4))
+        if hwnd and win32gui.IsWindow(hwnd) and win32process.GetWindowThreadProcessId(hwnd)[1] == pid:
+            return hwnd
+    except (OSError, win32gui.error):
+        pass
+    return 0
 
 
 @SingletonDecorator

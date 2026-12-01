@@ -4,16 +4,27 @@ Use **Loopback** to pass named axes and buttons between mappings inside a Gremli
 
 Loopback works without a virtual joystick driver and stays inside GEX. To send a Loopback value to a game, add a mapping from the Loopback input to an output the game can see, such as a vJoy or Maestro controller.
 
+## Choose Loopback as an output
+
+Create a named axis or button on the **Loopback** tab, then select **Loopback** in the virtual device picker. You can write to it from Virtual Remap, Macro, Merge Axis, Split Axis, AFCS output nodes, the 1:1 mapper, Python plugin inputs, and interactive desktop or Web overlays. The picker shows controls that match the requested type. Loopback provides axes and buttons.
+
+For example, target a Loopback button named `gear-command` from both a physical switch and a Web button. Add the action that sends the gear command to the game on the **Loopback** tab. Either source can then trigger the same action.
+
 ## Contents
 
-- [Open the Loopback tab](#open-the-loopback-tab)
-- [Create and name inputs](#create-and-name-inputs)
-- [Write to a Loopback input](#write-to-a-loopback-input)
-- [Use a Loopback input in a joystick condition](#use-a-loopback-input-in-a-joystick-condition)
-- [Monitor Loopback in the Input Viewer](#monitor-loopback-in-the-input-viewer)
-- [Set startup values](#set-startup-values)
-- [Rename or delete inputs](#rename-or-delete-inputs)
-- [Worked examples](#worked-examples)
+- [Loopback Device — User Guide](#loopback-device-user-guide)
+  - [Choose Loopback as an output](#choose-loopback-as-an-output)
+  - [Contents](#contents)
+  - [Open the Loopback tab](#open-the-loopback-tab)
+  - [Create and name inputs](#create-and-name-inputs)
+  - [Write to a Loopback input](#write-to-a-loopback-input)
+  - [Use a Loopback input in a joystick condition](#use-a-loopback-input-in-a-joystick-condition)
+  - [Monitor Loopback in the Input Viewer](#monitor-loopback-in-the-input-viewer)
+  - [Set startup values](#set-startup-values)
+  - [Rename or delete inputs](#rename-or-delete-inputs)
+  - [Worked examples](#worked-examples)
+    - [Share one command between two buttons](#share-one-command-between-two-buttons)
+    - [Enable a mapping within a lever range](#enable-a-mapping-within-a-lever-range)
 
 ## Open the Loopback tab
 

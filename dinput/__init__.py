@@ -734,7 +734,7 @@ class DeviceSummary:
         :param zerobased_index: zero based index to convert to an input ID
         """
         linear_id = zerobased_index + 1  # linear is 1 based
-        if self.is_virtual:
+        if self.is_virtual and self.device_type != DeviceType.Loopback:
             # vjoy devices
             return linear_id
         if linear_id in self.linear_id_map:

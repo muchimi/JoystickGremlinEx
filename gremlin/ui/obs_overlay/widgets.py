@@ -27,7 +27,12 @@ from typing import Any
 from PySide6 import QtCore, QtGui
 
 from .model import (
+    LED_COLOR_PRESETS,
+    LED_DEFAULT_COLORS,
     is_onscreen_mode,
+    led_is_vertical,
+    led_lamp_slots,
+    tape_scale,
     normalize_paddle_direction,
     normalize_switch_appearance,
     switch_2way_cardinal_slots,
@@ -2205,6 +2210,183 @@ def paint_label(painter: QtGui.QPainter, item: dict[str, Any], value):
     painter.restore()
 
 
+def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGui.QColor, lit: bool, bezel: bool):
+    def disc(radius: float, brush):
+        painter.setBrush(brush)
+        painter.drawEllipse(center, radius, radius)
+
+    def tint(strength: float, highlight: float = 0) -> QtGui.QColor:
+        return QtGui.QColor.fromRgbF(
+            *(min(1.0, component * strength + highlight) for component in color.getRgbF()[:3])
+        )
+
+    if bezel:
+        metal = QtGui.QLinearGradient(center.x(), center.y() - 0.44, center.x(), center.y() + 0.44)
+        metal.setStops([
+            (0.0, qcolor("#87939a")), (0.15, qcolor("#363f45")), (0.43, qcolor("#13191e")),
+            (0.8, qcolor("#20292e")), (1.0, qcolor("#626d72")),
+        ])
+        disc(0.48, qcolor("#0c1013"))
+        disc(0.45, metal)
+        disc(0.37, qcolor("#080b0e"))
+        # Small etched alignment marks on the retaining ring.
+        painter.setPen(_pen("#76858b", 0.012))
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            painter.drawLine(center + QtCore.QPointF(dx * 0.398, dy * 0.398),
+                             center + QtCore.QPointF(dx * 0.432, dy * 0.432))
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+
+    radius = 0.325
+    if lit:
+        glow = QtGui.QRadialGradient(center, 0.49)
+        edge = QtGui.QColor(color)
+        edge.setAlpha(80)
+        transparent = QtGui.QColor(edge)
+        transparent.setAlpha(0)
+        glow.setStops([(0, edge), (0.58, edge), (1, transparent)])
+        disc(0.49, glow)
+
+    focal = center + QtCore.QPointF(-radius * 0.19, -radius * 0.26)
+    lens = QtGui.QRadialGradient(center, radius, focal)
+    if lit:
+        lens.setStops([(0, tint(0.83, 0.42)), (0.38, tint(1.0, 0.12)),
+                       (0.75, tint(0.89)), (1, tint(0.40))])
+    else:
+        lens.setStops([(0, tint(0.32, 0.11)), (0.42, tint(0.26, 0.04)),
+                       (0.78, tint(0.19, 0.02)), (1, tint(0.075, 0.01))])
+    disc(radius, lens)
+
+    reflection = QtGui.QRadialGradient(focal, radius * 0.61)
+    reflection.setColorAt(0, QtGui.QColor(255, 255, 255, 125 if lit else 78))
+    reflection.setColorAt(1, QtGui.QColor(255, 255, 255, 0))
+    painter.setBrush(reflection)
+    painter.drawEllipse(focal, radius * 0.60, radius * 0.33)
+
+
+def paint_led(painter: QtGui.QPainter, item: dict[str, Any], value):
+    rect = widget_rect(item)
+    style = item["style"]
+    slots = led_lamp_slots(style)
+    vertical = led_is_vertical(style)
+    width, height = rect.width(), rect.height()
+    along, across = (height, width) if vertical else (width, height)
+    size = min(across, along / len(slots))
+    if size <= 0:
+        return
+    levels = value if isinstance(value, tuple) and len(value) == len(slots) else (False,) * len(slots)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(painter.opacity() * _opacity(style))
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.translate(rect.center())
+    painter.scale(size, size)
+    for index, (slot, lit) in enumerate(zip(slots, levels)):
+        offset = index - (len(slots) - 1) / 2
+        center = QtCore.QPointF(0, offset) if vertical else QtCore.QPointF(offset, 0)
+        color = qcolor(style.get(f"led_{slot}_color"), LED_COLOR_PRESETS[LED_DEFAULT_COLORS[slot]])
+        _paint_led_lamp(painter, center, color, lit, bool(style.get("led_bezel", True)))
+
+
+def paint_hud_tape(painter: QtGui.QPainter, item: dict[str, Any], value):
+    rect = widget_rect(item).adjusted(1, 1, -1, -1)
+    if rect.isEmpty():
+        return
+    style = item["style"]
+    heading = item["type"] == "heading_tape"
+    low, high, span, step = tape_scale(item["type"], style)
+    vertical = style["orientation"] == "vertical"
+    center = rect.center()
+    length = rect.height() if vertical else rect.width()
+    breadth = rect.width() if vertical else rect.height()
+    tape_length = length * 0.9
+    painter.setClipRect(rect, QtCore.Qt.ClipOperation.IntersectClip)
+    painter.setOpacity(painter.opacity() * _opacity(style))
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setPen(_pen(style["border"]) if style.get("border_enabled", True) else QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(qcolor(style["fill"]))
+    painter.drawRoundedRect(rect, 3, 3)
+
+    font = painter.font()
+    font_size = max(1, min(int(style["tape_font_size"]), int(breadth * 0.32)))
+    font.setPixelSize(font_size)
+    painter.setFont(font)
+    ticks = style["tape_show_ticks"]
+    labels = style["tape_show_labels"]
+    if value is not None and (ticks or labels):
+        major_every = max(1, min(100, int(style["tape_major_every"])))
+        tick_length = min(float(style["tape_tick_length"]), breadth * 0.28)
+        tick_width = max(0.25, min(12, float(style["tape_tick_width"])))
+        start, end = value - span / 2, value + span / 2
+        # Keep dense settings within the available pixels and preserve major ticks.
+        stride = max(1, math.ceil(span / step / max(1, min(240, int(tape_length / 3)))))
+        if stride > 1:
+            stride = math.ceil(stride / major_every) * major_every
+        cycles = range(math.floor(start / 360), math.floor(end / 360) + 1) if heading else (0,)
+        last_label = -math.inf
+        for cycle in cycles:
+            shift = cycle * 360
+            tick_low = max(start - shift, 0 if heading else low)
+            tick_high = min(end - shift, math.nextafter(360, 0) if heading else high)
+            first = math.ceil(tick_low / (step * stride)) * stride
+            last = math.floor(tick_high / step)
+            for index in range(first, last + 1, stride):
+                number = index * step
+                offset = (number + shift - value) / span * tape_length
+                position = center.y() - offset if vertical else center.x() + offset
+                major = index % major_every == 0
+                size = tick_length if major else tick_length * 0.55
+                edge = rect.right() - 5 if vertical else rect.top() + 5
+                if ticks:
+                    painter.setPen(_pen(style["tape_tick_color"], tick_width))
+                    if vertical:
+                        painter.drawLine(QtCore.QLineF(edge - size, position, edge, position))
+                    else:
+                        painter.drawLine(QtCore.QLineF(position, edge, position, edge + size))
+                if labels and major:
+                    cardinal = {0: "N", 90: "E", 180: "S", 270: "W"}.get(number) if heading else None
+                    text = cardinal or f"{number:g}"
+                    label_width = painter.fontMetrics().horizontalAdvance(text) + 6
+                    label_spacing = font_size + 2 if vertical else label_width
+                    if abs(offset - last_label) < label_spacing:
+                        continue
+                    last_label = offset
+                    painter.setPen(qcolor(style["font_color"]))
+                    if vertical:
+                        label_rect = QtCore.QRectF(rect.left() + 3, position - font_size, breadth - tick_length - 12, font_size * 2)
+                        align = QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
+                    else:
+                        label_rect = QtCore.QRectF(position - label_width / 2, edge + tick_length + 2, label_width, font_size * 1.5)
+                        align = QtCore.Qt.AlignmentFlag.AlignCenter
+                    painter.drawText(label_rect, align, text)
+
+    # The scale scrolls past a fixed index and current-value window.
+    marker = qcolor(style["tape_marker_color"])
+    painter.setPen(_pen(marker, 1.4))
+    if vertical:
+        painter.drawLine(QtCore.QLineF(rect.right() - 14, center.y(), rect.right(), center.y()))
+    else:
+        painter.drawLine(QtCore.QLineF(center.x(), rect.top(), center.x(), rect.top() + 13))
+    units = str(style["tape_units"])
+    text = "—"
+    if value is not None:
+        number = f"{round(value) % 360:03d}" if heading else f"{value:.2f}".rstrip("0").rstrip(".")
+        text = f"{number}{units}" if units == "°" else f"{number} {units}".rstrip()
+    font.setBold(True)
+    painter.setFont(font)
+    width = min(rect.width() - 2, painter.fontMetrics().horizontalAdvance(text) + 14)
+    height = min(rect.height() - 2, painter.fontMetrics().height() + 5)
+    if width <= 0 or height <= 0:
+        return
+    y = center.y() if vertical else rect.bottom() - height / 2 - 3
+    box = QtCore.QRectF(center.x() - width / 2, y - height / 2, width, height)
+    panel = qcolor(style["fill"])
+    if panel.alpha() < 192:
+        panel = QtGui.QColor("#101d25")
+    painter.setBrush(panel)
+    painter.drawRoundedRect(box, 2, 2)
+    painter.setPen(marker)
+    painter.drawText(box, QtCore.Qt.AlignmentFlag.AlignCenter, text)
+
+
 def paint_button(painter: QtGui.QPainter, item: dict[str, Any], value):
     from .images import is_svg_path, svg_renderer
 
@@ -3126,7 +3308,7 @@ _BAR_UNSET = object()
 
 
 def paint_axis_graph(painter: QtGui.QPainter, item: dict[str, Any], value):
-    """Scrolling time plot of one or more physical / vJoy axes."""
+    """Scrolling time plot of one or more physical / virtual axes."""
     from .graph_track import GraphOverlayTracker, graph_period_s, graph_series_label, graph_unit, graph_value_range
 
     style = item.get("style") or {}
@@ -3232,7 +3414,7 @@ def paint_axis_graph(painter: QtGui.QPainter, item: dict[str, Any], value):
 
 
 def paint_axis_bars(painter: QtGui.QPainter, item: dict[str, Any], value):
-    """Grouped moving bars for one or more physical / vJoy axes."""
+    """Grouped moving bars for one or more physical / virtual axes."""
     from .bindings import binding_is_configured, read_axis
     from .graph_track import graph_series_label
     from .model import axis_display_percent, bars_value_range, series_is_centered
@@ -5065,6 +5247,10 @@ _PAINTERS = {
     "axis_graph": paint_axis_graph,
     "axis_bars": paint_axis_bars,
     "button": paint_button,
+    "led": paint_led,
+    "speed_tape": paint_hud_tape,
+    "altitude_tape": paint_hud_tape,
+    "heading_tape": paint_hud_tape,
     "toggle": paint_toggle,
     "hat": paint_hat,
     "switch_4way": paint_switch_4way,

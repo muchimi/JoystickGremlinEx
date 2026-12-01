@@ -1,6 +1,6 @@
 # Virtual Remap User Guide
 
-**Virtual Remap** sends input to a virtual axis, button, or hat on a **vJoy** or **HIDMaestro** device. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.
+**Virtual Remap** drives axes, buttons, and hats on a virtual joystick from **vJoy** or **HIDMaestro**, or the corresponding sticks, triggers, buttons, and D-pad on a Maestro XInput gamepad. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.
 
 The purpose of Virtual Remap is to take an input and when the input is changed (called a trigger such as, moving an input axis, pressing a keyboard sequence, receiving an OSC message, pressing a button or hearing a voice command), the action will update one of the virtual output devices based on the options selected.
 
@@ -71,7 +71,7 @@ You can test output values in the GEX **input viewer**. For vJoy devices, you ca
 
 ### Choose a virtual output device
 
-The **Device** list includes available vJoy devices and HIDMaestro devices included in GremlinEx. Select the device by name, then choose an output that it actually exposes. Devices with different axis, button, or hat counts offer different output choices.
+The **Device** list includes available vJoy joysticks and HIDMaestro joysticks and gamepads configured in GremlinEx. Select the device by name, then choose the output to control. The choices depend on the selected controller.
 
 For **vJoy**, configure and enable the virtual controller with your vJoy installation before selecting it in the action.
 
@@ -103,8 +103,8 @@ The full span is **2.0 units**. A change of `0.05` is 2.5% of the full span. Cen
 1. Select the profile mode and source input you want to map.
 2. Add **Virtual Remap** to the input's action container.
 3. In **Mode**, select the required mapping behavior. For a simple test, use direct axis, button, or hat mapping to match the source control.
-4. In **Device**, select the destination virtual joystick.
-5. In **Output**, select its axis, button, or hat.
+4. In **Device**, select the destination virtual joystick or Maestro gamepad.
+5. In **Output**, select the control you want to drive.
 6. Save the profile and start it.
 7. Operate the source control and observe the virtual output.
 8. Bind that virtual output in the target game or application.

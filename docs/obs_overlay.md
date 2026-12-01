@@ -1,14 +1,29 @@
-# Overlay
+# Overlay / Web
 
-The Overlay tab draws live physical, vJoy, and GEX state inputs on either a chromakey (or image) window for OBS, or a transparent on-screen HUD. It replaces a Touch OSC + OSC round-trip when you only need a joystick overlay.
+The Overlay tab draws interactive widgets corresponding, for example, to live physical or virtual devices, GEX states, telemetry and other data.  The graphical elements can be drawn on either a chromakey (or image) window for OBS, or a transparent on-screen HUD. It complements other mechanisms in GEX such as support for Open Stage Control or Hexler Touch OSC and OSC round-trip.
+
+It also supports input through interactive web clients through the integrated GEX web server (if enabled).  Web clients only require a browser, and this enables tablets and phones, including non-Windows devices, to be used as input or displays part of a simpit setup.
+
+To display or operate a page on web enabled clients, such as phones or tablets, see the [Web Overlay User Guide](web_overlay_user_guide.md).
+
+![Example](assets/sc_web_overlay_example.png)
 
 ## Enable it on a profile
 
 Open the **Overlay** tab (next to Settings and Plugins). Each GEX profile has its own overlay; switching profiles loads that profile’s layout. The tab title shows the active profile name.
 
-Layouts are stored in the profile companion JSON (`<profile>.json`, key `obs_overlay`) next to the profile XML. Saving the GEX profile (including Save As into another folder) writes the overlay into that same file. **Export overlay...** copies the current layout to a JSON file you choose. **Import overlay...** replaces this profile’s overlay with a JSON file.
+Layouts are stored in the profile companion JSON (`<profile>.json`, key `obs_overlay`) next to the profile XML. Saving the GEX profile writes the overlay into that same file.
 
 A user plugin is **not** required. [`user_plugins/obs_overlay.py`](../user_plugins/obs_overlay.py) only adds a Plugins-tab button that jumps to Overlay.
+
+## Share an overlay package
+
+1. Stop the profile and click **Export overlay...** (the yellow save icon). Choose **Overlay package** to save a `.gexoverlay` file with the profile's overlay pages, settings, and local media.
+2. In the receiving profile, stop the profile, click **Import overlay...**, and select the package. The review dialog shows the page count, physical and virtual device assignments, and any missing named states.
+3. Review the device assignments. GremlinEx suggests matches by device identity or a unique device name. Choose **Leave unbound** if you want to assign an input later in the inspector. Telemetry bindings keep their original command and argument. Loopback bindings match existing controls by name when the package includes control names.
+4. Check the missing states you want to create. Each starts off. Click **Import** to replace the profile's overlay layout, then save the profile.
+
+Packages include canvas and widget artwork, local images linked inside SVGs, audio used by overlay button and OCR mappings, and JPEG plates under a configured EFB folder. They also include supported local media files opened directly by a Web browser widget. Missing referenced files are reported during export. Sites, live application views, device connections, and installed fonts still depend on the receiving setup. Choose **Overlay JSON** for layout-only exchange.
 
 ## Pages
 
@@ -48,11 +63,11 @@ A separate overlay window is composed into a **screen** share, but Discord **app
 
 This is best-effort: use **windowed or borderless**. Exclusive full-screen and many DirectX/Vulkan game captures still omit a foreign overlay. If the game is not running, the overlay stays a normal window (screen share still works). OBS window capture of the GEX overlay is unchanged.
 
-## Interactive (touch → vJoy / states)
+## Interactive (touch → virtual devices and states)
 
 Check **Interactive** on the Overlay toolbar (or Canvas when nothing is selected). It applies to the selected page only. Touch or click a widget on that page’s live overlay window — not the designer canvas, and not an OBS preview. Physical device bindings stay display-only.
 
-- **vJoy button:** held while pressed, released on lift.
+- **Virtual button** stays held until you lift.
 - **State button:** tap inverts the state.
 - **Mode button:** tap switches to that mode; tap again leaves it (previous / Default).
 - **4-way switch:** press a direction; lift returns to center (and the Center button if bound).
@@ -62,20 +77,20 @@ Check **Interactive** on the Overlay toolbar (or Canvas when nothing is selected
 - **Bar / fader / radio / radial / encoder:** drag; lift keeps the value.
 - Multi-touch is supported (one finger per widget). Empty space is click-through so the desktop or game keeps the mouse.
 
-vJoy writes go straight to that device; the profile does not have to be running. Hide overlay to release any held vJoy buttons.
+Interactive output is sent to the virtual device. Hide the overlay to release held buttons. Loopback controls can drive GremlinEx mappings while the profile is active.
 
 ## Profile start
 
 Check **Show at profile start** on a page (Canvas). Activating the profile opens that page automatically if **Visible** is also on, and hides live windows when the profile stops.
 
-**Toggle overlay** (Canvas) is per page: assign a physical, vJoy, GEX state, **mode**, or **keyboard/mouse** the same way widget bindings do. Keyboard/mouse uses the Map to Keyboard/Mouse Ex layout: the current combination is shown in the inspector; **Select...** opens the virtual keyboard popup, and **Listen** / **Listen (multi)** capture keys or mouse buttons. A physical, vJoy, or keyboard/mouse **press** shows or hides **that page’s** window. A **state** or **mode** assignment follows the value instead: the window is shown while the state is pressed / that mode is active, and hidden when it is not. This works whether or not Show at profile start is on.
+**Toggle overlay** (Canvas) is per page: assign a physical, virtual, GEX state, **mode**, or **keyboard/mouse** the same way widget bindings do. Keyboard/mouse uses the Map to Keyboard/Mouse Ex layout: the current combination is shown in the inspector; **Select...** opens the virtual keyboard popup, and **Listen** / **Listen (multi)** capture keys or mouse buttons. A physical, virtual, or keyboard/mouse **press** shows or hides **that page’s** window. A **state** or **mode** assignment follows the value instead: the window is shown while the state is pressed / that mode is active, and hidden when it is not. This works whether or not Show at profile start is on.
 
 ## Designer
 
 - **Palette:** click to add a widget at the center of the current canvas view. If a widget is already selected, the click changes it to this type and keeps compatible settings (geometry, colors, fonts, and bindings when they still apply).
 - **Templates:** dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (`overlay_templates/`), not in the profile. Use **+** next to **Saved templates** to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a **saved** template to overwrite it with the current widgets and properties, or to delete it.
 - Drag, resize, snap-to-grid, Shift+click multi-select. Hold the **middle mouse button** to pan the designer canvas. Hold **Shift** while resizing to keep the aspect ratio (widgets and groups). Right-click selected widgets to duplicate, **copy/paste properties** (position, size, visibility, label, appearance), delete, bring forward, send backward, group, or ungroup. A grouped (or multi-selected) set resizes together from the dashed bounding-box handles. Delete, Ctrl+D, Ctrl+G / Ctrl+Shift+G, Ctrl+Z, and arrow-key nudge still work. After a widget snaps to a guide, further arrow keys move it off the guide instead of sticking. Widgets that sit outside a smaller canvas (after a resize or leaving on-screen mode) stay visible in the dark overflow area and can be dragged back; the live overlay still only shows what is on the canvas. The **Hints** banner at the top of the canvas lists the mouse and key actions that apply to the current selection (or the canvas when nothing is selected). Uncheck **Hints** on the toolbar, or close the banner, to hide it. **Selection pane** (toolbar, off by default) lists widgets on this page: sort by **Name** or **Type**, click the eye to show/hide, the lock to freeze position, a row to select and center the canvas, and Group / Ungroup for a multi-selection.
-- Inspector **Geometry** includes **Name** (selection pane), **Lock position**, and **Scale font with size**. **Visibility** (right pane) has the master **Visible** checkbox plus live conditions: mode, GEX state, physical button, vJoy button, or **keyboard/mouse**. Each condition is assigned a letter (A, B, C…). Type a boolean **Expression** such as `A AND (B OR C)` or `A XOR B` (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). **Preview** opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. **Boolean operators** shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (**Select...** opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts **Opacity** (percent slider) above fill color, then widget-specific fill/dot controls. A fill with **alpha 0** draws outline only (the border stays visible). **Blinking** is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. **Grid**, **Crosshairs**, **Axis** (N/S/E/W labels, distance, font), and **Border** (color, width, corner radius) are separate groups. Grids reach the widget border; **Fade at border** tapers them toward the edge.
+- Inspector **Geometry** includes **Name** (selection pane), **Lock position**, and **Scale font with size**. **Visibility** (right pane) has the master **Visible** checkbox plus live conditions: mode, GEX state, physical button, virtual button, or **keyboard/mouse**. Each condition is assigned a letter (A, B, C…). Type a boolean **Expression** such as `A AND (B OR C)` or `A XOR B` (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). **Preview** opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. **Boolean operators** shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (**Select...** opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts **Opacity** (percent slider) above fill color, then widget-specific fill/dot controls. A fill with **alpha 0** draws outline only (the border stays visible). **Blinking** is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. **Grid**, **Crosshairs**, **Axis** (N/S/E/W labels, distance, font), and **Border** (color, width, corner radius) are separate groups. Grids reach the widget border; **Fade at border** tapers them toward the edge.
 - **Shape** replaces Panel: rectangle, circle, triangle, diamond, line, freeform, or a **custom** shape you saved. Freeform points are added by double-clicking the outline; drag a point, then drag its yellow handles to Bézier-curve that corner. Hold **Ctrl** while dragging a handle to snap it to 15° steps. Dragging a handle (or point) past the widget edge grows the bounding box so the curve stays inside. Uncheck **Closed** for an open path. Right-click a shape to **Turn into button** (same outline, bind and press like a button) or **Save as custom shape** (adds it to the Shape list for this machine, stored as `overlay_custom_shapes.json` in the GEX data folder).
 - **Image** is a separate palette widget. Browse to a PNG, WebP, GIF, JPEG, or BMP. Formats with an alpha channel keep their transparency; Fill is only a backdrop behind those pixels. **Keep aspect ratio** (on by default) fits the picture in the widget instead of stretching it. Right-click an image to **Turn into button** (no label, the picture is the released/off background) or **Turn into paddle** (the picture rotates around its center).
 - **Application** shows a live picture of a running window. Pick it from the inspector list (Refresh windows if it was started later). The choice is stored by window title and process name so it can reconnect after a restart. This widget has no joystick binding.
@@ -89,6 +104,8 @@ Widget mapping (Touch OSC-style names in the palette):
 | Palette | What it is |
 |---|---|
 | Button | Momentary / state / mode / keyboard button |
+| LED Status Light | Single, dual, or triple round indicator for telemetry, states, or device buttons |
+| Speed Tape, Altitude Tape, Heading Tape | Scrolling HUD scales for an axis or numeric telemetry |
 | Hat | POV hat (4- or 8-way) |
 | 4-way switch | Hat that reports as five buttons: N, E, S, W, and optional center |
 | 2-way toggle | Two-position switch; each end is a button |
@@ -98,29 +115,71 @@ Widget mapping (Touch OSC-style names in the palette):
 | Fader | Ladder track, fill below the thumb, and a sliding thumb |
 | Radial | 270° arc with ticks |
 | Encoder | Full donut with ticks and one moving highlighted wedge |
-| Temporal graph | One or more physical / vJoy axes over time (Input Viewer–style). Add or remove datasets, set period, min/max, and unit |
-| Bar graph | One or more physical / vJoy axes as moving bars. Horizontal or vertical. Auto range is −100…+100 if any axis is centered, otherwise 0…100. Per-axis color and range |
+| Temporal graph | One or more physical or virtual axes over time (Input Viewer–style). Add or remove datasets, set period, min/max, and unit |
+| Bar graph | One or more physical or virtual axes as moving bars. Horizontal or vertical. Auto range is −100…+100 if any axis is centered, otherwise 0…100. Per-axis color and range |
 | Counter | One or more live stats in the same widget, each with its own color: time, in-game FPS, CPU, GPU, memory, temperatures, or a keybind tally |
 | Stopwatch | Digital mm:ss / hh:mm:ss or analog watch. Bind start/stop and optional reset. Analog hour/minute/second needles have color, width, and arrow |
 | Keyboard / Mouse | Live key and mouse-button overlay. Presets (WASD + mouse, full keyboard, mouse only) or pick keys on the virtual keyboard. Separate mouse silhouette / button-map graphics |
 | X/Y | 2D square pad; optional lines through the dot, circle/square dot, shadow |
 | Radar | Concentric rings, a beam from the center, and a circle through the current position; optional 15/30/45° angle lines |
 | Circular | Round 2D pad; optional angle lines |
-| Mouse | Live mouse: **VJoy** draws an arrow from rest (length = displacement, **Max displacement** sets full scale); **Standard** shows a top-down mouse that recenters after idle |
+| Mouse | Live mouse: **Displacement** draws an arrow from rest (length = displacement, **Max displacement** sets full scale); **Standard** shows a top-down mouse that recenters after idle |
 | Shape | Rectangle, circle, triangle, diamond, line, freeform Bézier path, or a saved custom shape |
 | Image | Custom picture; PNG/WebP/GIF keep transparency. Paste a Windows Snipping Tool screenshot with Ctrl+V, right-click **Paste image**, or inspector **Paste**. Right-click **Turn into button** / **Turn into paddle** |
 | Application | Live capture of a running local window. Inspector lists visible applications |
 | Stream Deck | Live preview of a connected Elgato Stream Deck |
 
+## LED status lights
+
+Add **LED Status Light** from the **Meters** palette. Pick **Single**, **Dual**, or **Triple** in the inspector. Set **Orientation** to **Horizontal** or **Vertical**. A vertical stack keeps the same lamp order from top to bottom, with the left lamp becoming the top lamp. Under **Appearance**, choose a lens color from red, amber, orange, green, and blue, or click the color swatch for a custom color. Toggle **Round bezel** to show or hide the housing. A dim lamp keeps its lens color. You can resize the widget and the lenses stay round.
+
+- **Single** has one lamp. Add its bindings under **Lamp**.
+- **Dual** starts with red on the left and green on the right. With a **Shared input**, red lights when the input is off and green lights when it is on. **Reverse shared input** swaps those roles. Add inputs to **Left lamp** or **Right lamp** to control that lamp independently of the shared input.
+- **Triple** starts with red, amber, and green. Configure each lamp independently.
+
+Use **Add input (OR)** to add a device button, GEX state, or **Game telemetry** reading. Choose **Virtual** and then **Loopback** to read one of its named buttons. A lamp lights when any of its input rows is active. For telemetry, select the command and its argument, starting at **1**. Leave **Match value** blank for an on/off or numeric signal, or enter the exact value to match a named state. A missing telemetry reading leaves the lamp dim. With a missing shared telemetry reading, both dual lamps stay dim unless they have independent inputs.
+
+For Star Citizen landing gear, select **Triple** and use **Landing gear** (`/star-citizen/gear`), argument **1**, for each row. Set the left lamp to `retracted`, add two rows to the middle lamp for `deploying` and `retracting`, and set the right lamp to `deployed`.
+
+## HUD tapes
+
+Add **Speed Tape**, **Altitude Tape**, or **Heading Tape** from **Meters**.
+The scale scrolls past a fixed index and a live readout. Choose **Horizontal**
+or **Vertical** under **Appearance** and resize the widget to set the tape's
+length and thickness.
+
+Choose a physical or virtual axis under **Bindings** to map its full travel
+to the configured minimum and maximum. For **Game telemetry**, pick a numeric
+command and argument. The tape uses the number as received, so set **Units**
+to match the source. Speed and altitude are limited to their configured
+range. Heading telemetry is expressed in degrees and wraps through north.
+The heading minimum and maximum apply to axis inputs.
+
+Set **Visible span** to control how much of the scale appears at once. Adjust
+the tick interval, major tick frequency, length and width, show or hide ticks
+and labels, and choose colors for the background, border, scale, and readout.
+
 ## Bindings
+
+Choose **Virtual** to use a Maestro device, the profile's Loopback controls,
+or a vJoy device. The picker shows controls the selected device provides.
+Loopback appears for axis and button bindings when its module is enabled. If
+the control list is empty, use **Add Axis** or **Add Button** on the **Loopback**
+tab. The Overlay Designer lists these controls by name and updates the list
+when you add or rename one. Virtual devices configured as profile inputs can
+drive displays and conditions. Interactive widgets can also write to a named
+Loopback button or axis. Add a mapping on the **Loopback** tab if that
+control should trigger another action while the profile runs.
 
 Each widget (except labels, shapes, images, Application widgets, Stream Deck widgets, **Mouse** widgets, **Temporal graph** widgets, **Bar graph** widgets, **Counter** widgets, and **Keyboard / Mouse** widgets) can bind to:
 
 - a **physical** device axis, button, or hat (use **Listen...** or pick from the lists)
-- a **vJoy** axis, button, or hat
+- a **Virtual** axis, button, or hat
 - a named GEX **state**
 - a GEX **mode** (buttons and Stopwatch): the button uses Pressed fill while that mode is current (unless **Appearance from** is set to a GEX state); a Stopwatch runs while that mode is current
 - a **keyboard/mouse** combination (buttons, Toggle overlay, Stopwatch, and Counter increment/decrement/reset): **Select...** opens the Keyboard & Mouse Input Mapper; the inspector shows the current key combination
+- telemetry data (axis or button): inbound telemetry data from telemetry modules can be mapped here to adjust visuals on the canvas.
+- OSC events: events received from other devices on the network including things like Bitfocus or other stage control equipment can be mapped here as well.
 
 Button widgets also have **Appearance from**: **Pressed / released** (default) uses the binding above for Released/Pressed fill and border, or **GEX state** to drive State OFF / State ON colors from a state you pick (independent of the binding used for touch/output).
 
@@ -128,9 +187,9 @@ A **4-way switch** binds five buttons (North, East, South, West, Center). Use th
 
 A **Label** can check **Show current mode** to display the active profile mode name. The text updates live when you change edit mode, or when the runtime mode changes while the profile is running. The Text field then shows the live mode name and is not edited by hand.
 
-2D sticks and the radar widget have **two independent bindings** (Axis X and Axis Y). Each axis has its own device and axis picker (or Listen). You can mix devices — for example physical X on a stick and vJoy Y on another device.
+2D sticks and the radar widget have **two independent bindings** (Axis X and Axis Y). Each axis has its own device and axis picker (or Listen). You can mix devices — for example physical X on a stick and virtual Y on another device.
 
-A **Temporal graph** has a **Datasets** list instead of a single binding. Each dataset is a physical or vJoy axis (Listen or pick). **Period** is how many seconds of history are shown. **Min** / **Max** set the vertical scale; **Unit** is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.
+A **Temporal graph** has a **Datasets** list instead of a single binding. Each dataset is a physical or virtual axis (Listen or pick). **Period** is how many seconds of history are shown. **Min** / **Max** set the vertical scale; **Unit** is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.
 
 A **Bar graph** uses the same Datasets list. **Orientation** is vertical (bars grow up) or horizontal (bars grow right). Each dataset has a **Range**: Auto, Centered (−100 to +100), or 0 to 100%. Auto treats sliders/throttles as 0–100 and stick axes as centered. If any selected axis is centered, the scale includes negatives; if every axis is 0–100, there is no negative region. Uncheck **Auto range** to type Min / Max. Bar color is per dataset.
 
@@ -159,9 +218,9 @@ Star Citizen uses its existing telemetry connection. Example addresses include `
 
 Widgets and modules can use `TelemetryHub().channel("msfs").message_received.connect(callback)` with a callback that accepts `(address, args)`. Use `TelemetryHub().latest(address)` for the current argument tuple, and `address_cleared` for explicit removals. Game adapters publish through `TelemetrySource.send_message(address, *args)` or `publish_frame()`. The harness routes these OSC-style messages within GremlinEx.
 
-A **Manual counter** (for deaths, kills, and similar tallies) lives in Datasets. Bind **Increment** and optional **Decrement** / **Reset** the same way as other overlay buttons (keyboard/mouse, physical, vJoy, state, or mode). A press adds or subtracts **Step**; the value does not go below zero.
+A **Manual counter** (for deaths, kills, and similar tallies) lives in Datasets. Bind **Increment** and optional **Decrement** / **Reset** the same way as other overlay buttons (keyboard/mouse, physical, virtual, state, or mode). A press adds or subtracts **Step**; the value does not go below zero.
 
-A **Stopwatch** binds **Start / stop** like a button (physical, vJoy, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. **Reset** is an optional second binding. **Display** is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.
+A **Stopwatch** binds **Start / stop** like a button (physical, virtual, state, mode, or keyboard/mouse). A press toggles run/pause; a GEX state or mode keeps the clock running while that input is on. **Reset** is an optional second binding. **Display** is a digital counter or analog watch. Analog hour, minute, and second needles each have color, width, and an optional arrow at the tip.
 
 A **Keyboard / Mouse** widget has no joystick binding. Pick a **Preset** (WASD + mouse, WASD + extra mouse, full keyboard, full keyboard + mouse, mouse only, or all picker keys) or **Select keys…** to choose keys on the same virtual keyboard as Map to Keyboard/Mouse Ex. **Select all** / **Deselect all** apply to that picker. Off/On fill, border, and font follow the other overlay widgets. **Mouse graphic** is a top-down silhouette or a labeled button map (M1–M5, wheel up/down, tilt, double-click). Only selected keys and mouse buttons light when pressed.
 
@@ -183,7 +242,6 @@ An **OCR** widget marks a capture region on the chosen monitor. While **armed** 
 ## Notes
 
 - For OBS, capture **GEX Overlay — {page name}**, not the Overlay tab. Each page is a separate window.
-- Layouts are per profile. Saving the GEX profile writes the overlay into `<profile>.json` (key `obs_overlay`) next to that profile XML. **Export overlay...** copies the layout to another file. **Import overlay...** loads a JSON file into the current profile.
 - Axis labels (N/S/E/W) have their own font, size, weight, color, and **Distance from center** slider in the inspector (100 = near the border with even padding; 0 = stacked at the center). 2D sticks and hats use all four; bars show North/South when vertical and East/West when horizontal.
 - **Deadzone display** is overlay-only. Axis values inside that range around center are drawn as zero; it does not change GEX mappings.
 - Photoreal HOTAS meshes, DJ decks, and an OBS Browser Source path are not in this version.

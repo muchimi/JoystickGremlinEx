@@ -2312,8 +2312,10 @@ class Mapper:
         """List live joystick and gamepad outputs by provider-specific key."""
         handling = gremlin.joystick_handling
         choices = {}
-        devices = sorted(handling.virtual_devices(), key=lambda device: (device.name.casefold(), str(device.device_guid)))
+        devices = sorted(handling.virtual_output_devices(), key=lambda device: (device.name.casefold(), str(device.device_guid)))
         for device in devices:
+            if device.device_type == DeviceType.Loopback and not (device.axis_count or device.button_count):
+                continue
             key = handling.virtual_device_key(device)
             target = handling.get_output_target(key)
             if target is not None and target.device.device_guid != source.device_guid:
@@ -2637,7 +2639,7 @@ class Mapper:
                 vjoy_info = target.device
                 vjoy_axis_list = [vjoy_info.axis_sequence_to_input_id(i) for i in range(vjoy_info.axis_count)]
                 vjoy_hat_list = [i for i in range(1, vjoy_info.hat_count + 1)]
-                vjoy_button_list = [i for i in range(1, vjoy_info.button_count + 1)]
+                vjoy_button_list = list(vjoy_info.get_button_input_ids())
 
                 if rollover == MapperMode.Unused:
                     unused_entries = profile.list_unused_vjoy_inputs()

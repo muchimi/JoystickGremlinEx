@@ -339,12 +339,14 @@ class MacroActionEditor(QtWidgets.QWidget):
         elif value == "Pause":
             self.model.set_entry(gremlin.macro.PauseAction(0.2), self.index.row())
         elif value == "Virtual Device":
-            devices = [dev for dev in gremlin.joystick_handling.virtual_devices(connected_only=False)
+            devices = [dev for dev in gremlin.joystick_handling.virtual_output_devices(connected_only=False)
                        if not dev.disabled and (dev.axis_count or dev.button_count or dev.hat_count)]
             device = devices[0] if devices else None
             input_type, input_id, initial_value = InputType.JoystickButton, 1, True
-            if device is not None and not device.button_count:
-                if device.axis_count:
+            if device is not None:
+                if device.button_count:
+                    input_id = next(iter(device.get_button_input_ids()))
+                elif device.axis_count:
                     input_type, input_id, initial_value = InputType.JoystickAxis, device.axis_sequence_to_input_id(0), 0.0
                 else:
                     input_type, initial_value = InputType.JoystickHat, (0, 0)

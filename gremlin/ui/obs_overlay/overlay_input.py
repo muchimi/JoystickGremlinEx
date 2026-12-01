@@ -622,7 +622,7 @@ class OverlayLookForwarder:
         el = gremlin.event_handler.EventListener()
         for signal, slot in (
             (el.joystick_event, self._on_joystick),
-            (el.vjoy_output_event, self._on_vjoy),
+            (el.vjoy_output_event, self._on_virtual_output),
             (el.state_event, self._on_state),
             (el.runtime_mode_changed, self._on_mode),
             (el.keyboard_event, self._on_keyboard),
@@ -670,7 +670,7 @@ class OverlayLookForwarder:
             return
         if getattr(event, "source", None) == EventSourceType.Overlay:
             return
-        from .bindings import binding_source
+        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
         from gremlin.util import compare_guid
 
         bid = _event_button_id(event)
@@ -687,37 +687,39 @@ class OverlayLookForwarder:
                 if compare_guid(event.device_guid, binding.get("device_guid")):
                     self._fire(widget, pressed)
             elif source == "vjoy":
-                vjoy_id = int(binding.get("vjoy_id") or 0)
                 guid = binding.get("device_guid")
-                if guid and compare_guid(event.device_guid, guid):
+                device = overlay_virtual_device(overlay_virtual_key(binding))
+                if (guid and compare_guid(event.device_guid, guid)) or (
+                    device is not None and compare_guid(event.device_guid, device.device_guid)
+                ):
                     self._fire(widget, pressed)
-                elif vjoy_id:
-                    try:
-                        vguid = gremlin.joystick_handling.vjoy_guid_from_id(vjoy_id)
-                    except Exception:
-                        vguid = None
-                    if vguid is not None and compare_guid(event.device_guid, vguid):
-                        self._fire(widget, pressed)
 
-    def _on_vjoy(self, event):
+    def _on_virtual_output(self, event):
         if self._forwarding or not gremlin.shared_state.is_running:
             return
-        if getattr(event, "input_type", None) != InputType.JoystickButton:
+        event_type = getattr(event, "event_type", None) or getattr(event, "input_type", None)
+        if event_type != InputType.JoystickButton:
             return
-        from .bindings import binding_source
+        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
+        from gremlin.util import compare_guid
 
-        vjoy_id = int(getattr(event, "vjoy_id", 0) or 0)
-        bid = int(getattr(event, "input_id", 0) or 0)
+        legacy_id = int(getattr(event, "vjoy_id", 0) or 0)
+        guid = getattr(event, "device_guid", None)
+        bid = _event_button_id(event) or int(getattr(event, "input_id", 0) or 0)
         pressed = bool(getattr(event, "value", False))
         for widget in self._follow_buttons():
             binding = widget.get("binding") or {}
-            if binding_source(binding) != "vjoy":
+            if binding_source(binding) != "vjoy" or int(binding.get("input_id") or 0) != bid or bid <= 0:
                 continue
-            if int(binding.get("vjoy_id") or 0) != vjoy_id:
-                continue
-            if int(binding.get("input_id") or 0) != bid:
-                continue
-            self._fire(widget, pressed)
+            key = overlay_virtual_key(binding)
+            if guid:
+                device = overlay_virtual_device(key)
+                if compare_guid(guid, binding.get("device_guid")) or (
+                    device is not None and compare_guid(guid, device.device_guid)
+                ):
+                    self._fire(widget, pressed)
+            elif legacy_id > 0 and key == legacy_id:
+                self._fire(widget, pressed)
 
     def _on_state(self, event):
         if self._forwarding or not gremlin.shared_state.is_running:

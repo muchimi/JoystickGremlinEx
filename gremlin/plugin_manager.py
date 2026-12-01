@@ -406,7 +406,7 @@ class ActionPlugins:
         return self._plugins_folder_map
 
     def _validate_plugin(self, plugin):
-        """Validates that a module is a JG Ex action plugin.
+        """Validates that a module is a GEX action plugin.
 
         Optional features (Stream Deck / OSC / SimConnect / AFCS) must NOT gate
         discovery here. Skipping those plugins made profile load treat their XML

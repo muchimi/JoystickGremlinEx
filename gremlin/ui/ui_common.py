@@ -4111,8 +4111,12 @@ class AbstractInputSelector(QWidget):
 
                 with QtCore.QSignalBlocker(selection_widget):
                     for input_type in self.valid_types:
-                        item_count = count_map[input_type](device)
-                        for i in range(item_count):
+                        if input_type == InputType.JoystickButton and device.device_type == gremlin.types.DeviceType.Loopback:
+                            for input_id in device.get_button_input_ids():
+                                selection_widget.addItem(device.get_button_name(input_id), (input_type, input_id))
+                                self._input_type_registry[-1].append(input_type)
+                            continue
+                        for i in range(count_map[input_type](device)):
                             if input_type == InputType.JoystickAxis:
                                 # translate 0 based to actual axis index
                                 input_id = device.axis_sequence_to_input_id(i)
@@ -4241,7 +4245,7 @@ class VJoySelector(AbstractInputSelector):
     def _initialize(self):
         if self.show_connected_only:
             potential_devices = sorted(
-                gremlin.joystick_handling.virtual_devices(connected_only=not self.include_disconnected),
+                gremlin.joystick_handling.virtual_output_devices(connected_only=not self.include_disconnected),
                 key=lambda x: (x.name, str(x.device_guid)),
             )
         else:
@@ -4296,7 +4300,7 @@ class VirtualDeviceSelector(AbstractInputSelector):
         super().__init__(selected_callback=change_cb, valid_types=valid_types, parent=parent)
 
     def _initialize(self):
-        devices = gremlin.joystick_handling.virtual_devices(connected_only=False)
+        devices = gremlin.joystick_handling.virtual_output_devices(connected_only=False)
         for device in sorted(devices, key=lambda dev: (dev.name, str(dev.device_guid))):
             if device.disabled:
                 continue

@@ -14,6 +14,8 @@ The integration is experimental. The available telemetry fields and commands dep
 
 The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.
 
+To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../web_overlay_user_guide.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
+
 ## Choose the right input
 
 Use **Search telemetry inputs** to search by label or telemetry address. Use **Filter Inputs…** to choose which rows the tab displays. Hiding a row keeps its mappings active.

@@ -17,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """
-Lightweight JG Ex remote-control client simulator.
+Lightweight GEX remote-control client simulator.
 
 Joins the same UDP multicast group the master uses for discovery and answers
 `identify` with `identify_client` — so you can test Target Client(s) / Refresh
@@ -195,7 +195,7 @@ def open_listen_socket(port: int, iface: str | None) -> socket.socket:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         pass
     sock.bind(("", port))
 
@@ -220,7 +220,7 @@ def open_send_socket(iface: str | None) -> socket.socket:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Simulate a JG Ex remote client for discovery testing")
+    ap = argparse.ArgumentParser(description="Simulate a GEX remote client for discovery testing")
     ap.add_argument("--name", default="Sim-Client", help="Custom display name (shows in Target Client list)")
     ap.add_argument("--host-name", default=None, help="Hostname field (default: local hostname)")
     ap.add_argument("--version", default="sim-m77T50L2Rb", help="Client version string")
@@ -265,10 +265,7 @@ def main() -> int:
         if not args.quiet:
             print(f"-> {action} as [{display}] id={client_id} ver={args.version}")
 
-    print(
-        f"Sim client listening on {MULTICAST_GROUP}:{args.port}"
-        f"{' iface=' + args.iface if args.iface else ''}"
-    )
+    print(f"Sim client listening on {MULTICAST_GROUP}:{args.port}{' iface=' + args.iface if args.iface else ''}")
     print(f"  name={display!r} host={host_name!r} id={client_id} version={args.version}")
     if args.video:
         print(f"  video_enabled port={args.video_port} (test pattern publisher)")

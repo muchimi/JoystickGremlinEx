@@ -33,7 +33,7 @@ These OSC entries are predefined.
 
 ## Map game telemetry
 
-On the **OSC** tab, use **Add Telemetry** for game data and **Add** for user-defined OSC messages. Choose a **Module** to filter the catalogue, then select a **Command**. The game module supplies its registered OSC address, such as an address under `/msfs/` or `/star-citizen/`. The same addresses and arguments are available to [Overlay Counter datasets](../obs_overlay.md#bindings). Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.
+On the **OSC** tab, use **Add Telemetry** for game data and **Add** for user-defined OSC messages. Choose a **Module** to filter the catalogue, then select a **Command**. The game module supplies its registered OSC address, such as an address under `/msfs/` or `/star-citizen/`. The same addresses and arguments are available to [overlay axis and button bindings](../obs_overlay.md#bindings). Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.
 
 The selected command's description shows its argument types and units, along with any expected values supplied by the module. Use these details to choose the argument and condition for a trigger or the argument for an overlay counter.
 

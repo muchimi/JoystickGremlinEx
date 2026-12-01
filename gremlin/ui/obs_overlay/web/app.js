@@ -9,12 +9,19 @@
     window.matchMedia("(pointer: coarse)").matches ||
     /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
 
+  const stage = document.getElementById("stage");
   const frameEl = document.getElementById("frame");
   const hitEl = document.getElementById("hit");
   const offlineEl = document.getElementById("offline");
   const statusEl = document.getElementById("status");
   const btnFs = document.getElementById("btn-fs");
   const btnFit = document.getElementById("btn-fit");
+  const btnPages = document.getElementById("btn-pages");
+  const chooser = document.getElementById("chooser");
+  const chooserStatus = document.getElementById("chooser-status");
+  const chooserPages = document.getElementById("chooser-pages");
+  const chooserError = document.getElementById("chooser-error");
+  const designModeEl = document.getElementById("design-mode");
 
   let session = null;
   let ws = null;
@@ -28,9 +35,17 @@
   let holdToken = 0;
   let holdStart = null;
   let pollTimer = null;
+  let pollGeneration = 0;
+  let bootGeneration = 0;
+  let browsePages = false;
+  let chooserKey = "";
+  let selectingPage = false;
+  let requestedPage = new URLSearchParams(location.search).get("page");
   let lastSeq = "";
   let live = false;
   let offline = false;
+  let toolbarHidePending = false;
+  const activePointers = new Set();
   let missStreak = 0;
   const MISS_BEFORE_OFFLINE = 6;
 
@@ -59,16 +74,20 @@
     missStreak = 0;
     clearFrame();
     stopPolling();
-    if (ws) {
-      try {
-        ws.onclose = null;
-        ws.close();
-      } catch (_) {}
-      ws = null;
-    }
+    closeSocket();
+    chooser.hidden = true;
+    designModeEl.hidden = true;
     if (offlineEl) offlineEl.hidden = false;
     setStatus("JG Ex Offline", "bad");
     scheduleReconnect();
+  }
+
+  function closeSocket() {
+    if (ws) {
+      ws.onopen = ws.onclose = ws.onmessage = null;
+      ws.close();
+      ws = null;
+    }
   }
 
   function hideOffline() {
@@ -90,9 +109,7 @@
   }
 
   function layoutHit() {
-    const stage = document.getElementById("stage");
-    const sw = stage.clientWidth;
-    const sh = stage.clientHeight;
+    const { width: sw, height: sh } = stage.getBoundingClientRect();
     let dw = sw;
     let dh = sh;
     let ox = 0;
@@ -177,11 +194,12 @@
   }
 
   function showToolbar() {
+    toolbarHidePending = false;
     document.body.classList.remove("toolbar-hidden");
     clearTimeout(hideToolbarTimer);
     hideToolbarTimer = setTimeout(() => {
       if (isMobile || isFsActive()) {
-        document.body.classList.add("toolbar-hidden");
+        hideToolbar();
       }
     }, 4000);
   }
@@ -189,6 +207,11 @@
   function hideToolbar() {
     clearTimeout(hideToolbarTimer);
     hideToolbarTimer = null;
+    if (activePointers.size && !document.body.classList.contains("toolbar-hidden")) {
+      toolbarHidePending = true;
+      return;
+    }
+    toolbarHidePending = false;
     document.body.classList.add("toolbar-hidden");
   }
 
@@ -196,14 +219,15 @@
     const onDown = (ev) => {
       const pt = sendInput("down", ev);
       hitEl.setPointerCapture(ev.pointerId);
+      activePointers.add(ev.pointerId);
       ev.preventDefault();
 
       if (!isMobile) {
-        showToolbar();
+        if (!document.body.classList.contains("toolbar-hidden")) showToolbar();
         return;
       }
 
-      // Mobile: hide chrome on any touch; only re-show after 1s on empty space.
+      // Delay hiding chrome until the gesture ends so the canvas stays under the pointer.
       hideToolbar();
       clearHoldTimer();
       const token = holdToken;
@@ -213,7 +237,7 @@
         if (token !== holdToken || !holdStart) return;
         const empty = await probeEmpty(holdStart.cx, holdStart.cy);
         if (token !== holdToken) return;
-        if (empty) showToolbar();
+        if (empty && activePointers.size === 1) showToolbar();
       }, HOLD_MS);
     };
     const onMove = (ev) => {
@@ -230,17 +254,23 @@
       }
     };
     const onUp = (ev) => {
+      if (!activePointers.delete(ev.pointerId)) return;
       sendInput("up", ev);
       clearHoldTimer();
       try {
         hitEl.releasePointerCapture(ev.pointerId);
       } catch (_) {}
+      if (toolbarHidePending && !activePointers.size) hideToolbar();
+      if (!isMobile && !activePointers.size && document.body.classList.contains("toolbar-hidden")) {
+        showToolbar();
+      }
       ev.preventDefault();
     };
     hitEl.addEventListener("pointerdown", onDown);
     hitEl.addEventListener("pointermove", onMove);
     hitEl.addEventListener("pointerup", onUp);
     hitEl.addEventListener("pointercancel", onUp);
+    hitEl.addEventListener("lostpointercapture", onUp);
   }
 
   function isFsActive() {
@@ -389,13 +419,20 @@
     }
   }
 
-  async function pollFrameOnce() {
+  async function pollFrameOnce(generation) {
     try {
       const res = await fetch("/frame.jpg?t=" + Date.now(), { cache: "no-store" });
+      if (generation !== pollGeneration) return;
+      if (res.status === 204) {
+        boot();
+        return;
+      }
       if (!res.ok) {
         noteFrameMiss();
         return;
       }
+      const mode = res.headers.get("X-Gex-Design-Mode");
+      if (mode !== null) designModeEl.hidden = mode !== "1";
       const seq = res.headers.get("X-Gex-Frame-Seq") || "";
       if (seq && seq === lastSeq) {
         missStreak = 0;
@@ -403,22 +440,24 @@
       }
       lastSeq = seq;
       const blob = await res.blob();
-      showFrameBlob(blob);
+      if (generation === pollGeneration) showFrameBlob(blob);
     } catch (_) {
-      noteFrameMiss();
+      if (generation === pollGeneration) noteFrameMiss();
     }
   }
 
   function startPolling() {
     stopPolling();
+    const generation = pollGeneration;
     const tick = async () => {
-      await pollFrameOnce();
-      pollTimer = setTimeout(tick, FRAME_MS);
+      await pollFrameOnce(generation);
+      if (generation === pollGeneration) pollTimer = setTimeout(tick, FRAME_MS);
     };
     tick();
   }
 
   function stopPolling() {
+    pollGeneration += 1;
     if (pollTimer) {
       clearTimeout(pollTimer);
       pollTimer = null;
@@ -481,7 +520,91 @@
     reconnectTimer = setTimeout(boot, 1500);
   }
 
+  function findRequestedPage(pages, value) {
+    const byId = pages.find((page) => page.id === value);
+    if (byId) return byId;
+    const name = value.toLowerCase();
+    const matches = pages.filter((page) => page.name.toLowerCase() === name);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  async function openPage(page) {
+    const target = new URL(location.href);
+    target.searchParams.set("page", page.id);
+    if (page.id !== session.page_id) {
+      target.port = String(page.http_port);
+      location.assign(target);
+      return false;
+    }
+    if (!session.visible) {
+      const res = await fetch("/api/show", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ page_id: page.id }),
+      });
+      if (!res.ok) throw new Error("show " + res.status);
+    }
+    history.replaceState(history.state, "", target);
+    return true;
+  }
+
+  function showPageError(message) {
+    chooserError.textContent = message;
+    chooserError.hidden = false;
+  }
+
+  async function selectPage(page, button) {
+    if (selectingPage) return;
+    selectingPage = true;
+    button.disabled = true;
+    chooserError.hidden = true;
+    try {
+      if (await openPage(page)) {
+        browsePages = false;
+        await boot();
+      }
+    } catch (_) {
+      showPageError("Could not open the overlay. Try again.");
+    } finally {
+      selectingPage = false;
+      button.disabled = false;
+    }
+  }
+
+  function showChooser(pages) {
+    hideOffline();
+    chooserStatus.textContent = pages.some((page) => page.visible)
+      ? "Choose an overlay."
+      : "No overlay is visible.";
+    const key = JSON.stringify(pages);
+    if (key !== chooserKey) {
+      chooserPages.replaceChildren();
+      for (const page of pages) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = page.name;
+        if (page.visible) {
+          const state = document.createElement("span");
+          state.className = "page-state";
+          state.textContent = "Visible";
+          button.append(state);
+        }
+        button.addEventListener("click", () => selectPage(page, button));
+        item.append(button);
+        chooserPages.append(item);
+      }
+      chooserKey = key;
+    }
+    chooser.hidden = false;
+    scheduleReconnect();
+  }
+
   async function boot() {
+    clearTimeout(reconnectTimer);
+    const generation = ++bootGeneration;
+    stopPolling();
+    closeSocket();
     live = false;
     lastSeq = "";
     missStreak = 0;
@@ -491,7 +614,34 @@
     try {
       const res = await fetch("/api/session", { cache: "no-store" });
       if (!res.ok) throw new Error("session " + res.status);
-      session = await res.json();
+      const info = await res.json();
+      if (generation !== bootGeneration) return;
+      session = info;
+      designModeEl.hidden = !session.design_mode;
+      if (requestedPage && !browsePages) {
+        const pages = session.pages || [];
+        const page = findRequestedPage(pages, requestedPage);
+        // A deep link opens the page once. Later hiding it should return to Pages.
+        requestedPage = null;
+        if (!page) {
+          browsePages = true;
+          showPageError("The requested overlay is unavailable or its name matches more than one page.");
+        } else {
+          try {
+            if (!(await openPage(page))) return;
+          } catch (_) {
+            if (generation !== bootGeneration) return;
+            browsePages = true;
+            showPageError("Could not open the requested overlay. Choose a page to try again.");
+          }
+          if (generation !== bootGeneration) return;
+        }
+      }
+      if (session.visible === false || browsePages) {
+        showChooser(session.pages || []);
+        return;
+      }
+      chooser.hidden = true;
       canvasW = session.canvas_w || canvasW;
       canvasH = session.canvas_h || canvasH;
       fitMode = session.fit || "contain";
@@ -503,6 +653,7 @@
       if (offline) setStatus("Reconnecting…", "warn");
       else setStatus("Waiting for frames…", "warn");
     } catch (err) {
+      if (generation !== bootGeneration) return;
       if (offline) {
         setStatus("JG Ex Offline", "bad");
         scheduleReconnect();
@@ -517,6 +668,12 @@
     toggleFullscreen();
   });
   btnFit.addEventListener("click", cycleFit);
+  btnPages.addEventListener("click", () => {
+    requestedPage = null;
+    browsePages = true;
+    chooserError.hidden = true;
+    boot();
+  });
   const onFsChange = () => {
     updateFsLabel();
     syncVisualViewport();
@@ -547,6 +704,7 @@
   syncVisualViewport();
   if (isMobile) hideToolbar();
   applyFit();
+  new ResizeObserver(layoutHit).observe(stage);
   // iPad in Safari: native Fullscreen is the only way to clear the system status bar.
   // Home Screen mode still keeps status glyphs (Apple limitation) — prefer Fullscreen button.
   if (isIPad() && !isStandaloneWebApp() && isMobile) {

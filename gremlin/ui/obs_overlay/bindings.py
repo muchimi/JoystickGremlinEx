@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any
 
 from PySide6 import QtCore, QtWidgets
@@ -29,6 +30,7 @@ import gremlin.joystick_handling
 import gremlin.shared_state
 import gremlin.util
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryHub
 
 from .qt_guard import alive, on_ui
 from .visibility_logic import (
@@ -41,11 +43,16 @@ from .visibility_logic import (
 
 from .model import (
     NO_BINDING_WIDGET_TYPES,
+    MESSAGE_INPUT_SOURCES,
+    TAPE_WIDGET_TYPES,
+    led_input_slots,
+    led_lamp_slots,
     normalize_visibility_variable_test,
     overlay_variable_name,
     switch_binding,
     switch_positions,
     switch_rest_position,
+    tape_scale,
     widget_is_switch,
 )
 
@@ -119,12 +126,32 @@ def overlay_physical_devices(input_kind: str | None = None):
     return devices
 
 
-def overlay_vjoy_devices(input_kind: str | None = None):
-    """Connected virtual joystick outputs from all supported providers."""
+def overlay_virtual_devices(input_kind: str | None = None, *, include_loopback: bool = True):
+    """Connected virtual devices and the profile's Loopback for axes or buttons."""
+    from gremlin.input_types import InputType
+
     valid_types = overlay_input_types_for_kind(input_kind)
-    devices = gremlin.joystick_handling.virtual_devices(connected_only=True) or []
-    return [device for device in sorted(devices, key=lambda dev: ((dev.name or "").casefold(), str(dev.device_guid)))
-            if not device.disabled and device.connected and _device_has_input_types(device, valid_types)]
+    joystick = gremlin.joystick_handling
+    devices = joystick.virtual_devices(connected_only=True) + joystick.virtual_input_candidates()
+    by_key = {}
+    for device in devices:
+        if not device.disabled and device.connected and _device_has_input_types(device, valid_types):
+            by_key.setdefault(joystick.virtual_device_key(device), device)
+    if include_loopback and any(kind in valid_types for kind in (InputType.JoystickAxis, InputType.JoystickButton)):
+        loopback = joystick.active_loopback()
+        if loopback is not None and not loopback.device.disabled:
+            by_key[joystick.virtual_device_key(loopback.device)] = loopback.device
+    return sorted(by_key.values(), key=lambda dev: ((dev.name or "").casefold(), str(dev.device_guid)))
+
+
+def overlay_button_choices(device) -> list[tuple[int, str]]:
+    if device and device.device_guid == gremlin.shared_state.loopback_tab_guid:
+        from gremlin.input_types import InputType
+
+        loopback = gremlin.joystick_handling.active_loopback()
+        return [(index, control.name) for index, control in sorted(loopback.controls[InputType.JoystickButton].items())] if loopback else []
+    count = int(getattr(device, "button_count", 0) or 0)
+    return [(index, f"Button {index}") for index in range(1, count + 1)]
 
 
 def overlay_device_label(device) -> str:
@@ -277,7 +304,7 @@ def sync_overlay_state_fields(
     return data.get(id_key) != before_id or data.get(name_key) != before_name
 
 
-def _iter_identity_dicts(item: dict[str, Any]):
+def _iter_widget_references(item: dict[str, Any], *, active_led_only=False):
     for key in ("binding", "binding_y", "binding_z"):
         value = item.get(key)
         if isinstance(value, dict):
@@ -292,12 +319,17 @@ def _iter_identity_dicts(item: dict[str, Any]):
         for cond in vis.get("conditions") or []:
             if isinstance(cond, dict):
                 yield cond
-    style = item.get("style")
-    if isinstance(style, dict):
-        yield style
+    for key in ("style", "blink"):
+        value = item.get(key)
+        if isinstance(value, dict):
+            yield value
     for series in item.get("series") or []:
         if isinstance(series, dict):
             yield series
+    led_inputs = item.get("led_inputs") or {}
+    slots = led_input_slots(item.get("style") or {}) if active_led_only else led_inputs
+    for slot in slots:
+        yield from led_inputs.get(slot, ())
     for stat in item.get("stats") or []:
         if not isinstance(stat, dict):
             continue
@@ -317,22 +349,28 @@ def sync_identity_dict(data: dict[str, Any] | None) -> bool:
     return changed
 
 
-def sync_scene_identity_refs(scene) -> bool:
-    """Walk overlay pages and rewrite cached names from unique IDs."""
-    changed = False
-    pages = getattr(scene, "pages", None) or []
+def iter_overlay_references(pages, *, active_led_only=False):
     for page in pages:
         canvas = page.get("canvas") if isinstance(page, dict) else None
         if isinstance(canvas, dict):
             toggle = canvas.get("toggle_binding")
             if isinstance(toggle, dict):
-                changed = sync_identity_dict(toggle) or changed
+                yield toggle
+            runtime = canvas.get("runtime_bindings")
+            if isinstance(runtime, dict):
+                yield from (binding for binding in runtime.values() if isinstance(binding, dict))
         widgets = page.get("widgets") if isinstance(page, dict) else None
         for item in widgets or []:
             if not isinstance(item, dict):
                 continue
-            for data in _iter_identity_dicts(item):
-                changed = sync_identity_dict(data) or changed
+            yield from _iter_widget_references(item, active_led_only=active_led_only)
+
+
+def sync_scene_identity_refs(scene) -> bool:
+    """Walk overlay pages and rewrite cached names from unique IDs."""
+    changed = False
+    for data in iter_overlay_references(scene.pages):
+        changed = sync_identity_dict(data) or changed
     return changed
 
 
@@ -419,7 +457,7 @@ def _guid_key(value) -> str:
 
 def _device_for_binding(binding: dict[str, Any]):
     if (binding.get("source") or "physical").casefold() == "vjoy":
-        return _vjoy_target(binding)[1]
+        return _virtual_target(binding)[1]
     guid = binding.get("device_guid")
     return gremlin.joystick_handling.getDevice(guid, show_error=False) if guid else None
 
@@ -455,17 +493,25 @@ def _proxy_hat_direction(vjoy_id: int, input_id: int) -> tuple[int, int] | None:
 
 
 def read_axis(binding: dict[str, Any], axis_id: int | None, invert: bool = False) -> float:
+    source = (binding.get("source") or "physical").casefold()
+    if source in MESSAGE_INPUT_SOURCES:
+        value = _message_number(_message_argument(binding))
+        low = _message_number(binding.get("signal_min", 0))
+        high = _message_number(binding.get("signal_max", 1))
+        if value is None or low is None or high is None or not 0 < high - low < math.inf:
+            return 0.0
+        value = max(low, min(high, value))
+        return _invert(2 * ((value - low) / (high - low)) - 1, invert)
     if not axis_id:
         return 0.0
-    source = (binding.get("source") or "physical").casefold()
     try:
         if source == "vjoy":
-            vjoy_id, _device = _vjoy_target(binding)
-            if not vjoy_id:
+            key, device = _virtual_target(binding)
+            if not key:
                 return 0.0
-            value = _proxy_axis_value(vjoy_id, int(axis_id))
+            value = None if _virtual_input_only(device) else _proxy_axis_value(key, int(axis_id))
             if value is None:
-                value = gremlin.joystick_handling.get_axis(vjoy_id, int(axis_id))
+                value = gremlin.joystick_handling.get_axis(device, int(axis_id))
         else:
             guid = binding.get("device_guid")
             if not guid:
@@ -486,6 +532,8 @@ def read_axis(binding: dict[str, Any], axis_id: int | None, invert: bool = False
 
 def read_button(binding: dict[str, Any]) -> bool:
     source = (binding.get("source") or "physical").casefold()
+    if source in MESSAGE_INPUT_SOURCES:
+        return bool(_read_message_button(binding))
     if source == "state":
         try:
             state = resolve_overlay_state(binding)
@@ -509,11 +557,11 @@ def read_button(binding: dict[str, Any]) -> bool:
         return False
     try:
         if source == "vjoy":
-            vjoy_id, _device = _vjoy_target(binding)
-            if not vjoy_id:
+            key, device = _virtual_target(binding)
+            if not key:
                 return False
-            output = gremlin.joystick_handling.get_output_device(vjoy_id)
-            return bool(output.button(input_id).is_pressed) if output is not None else False
+            output = None if _virtual_input_only(device) else gremlin.joystick_handling.get_output_device(key)
+            return bool(output.button(input_id).is_pressed if output is not None else device.get_button(input_id))
         guid = binding.get("device_guid")
         if not guid:
             return False
@@ -587,13 +635,13 @@ def read_hat(binding: dict[str, Any]) -> tuple[int, int]:
     source = (binding.get("source") or "physical").casefold()
     try:
         if source == "vjoy":
-            vjoy_id, _device = _vjoy_target(binding)
-            if not vjoy_id:
+            key, device = _virtual_target(binding)
+            if not key:
                 return (0, 0)
-            proxy_dir = _proxy_hat_direction(vjoy_id, input_id)
+            proxy_dir = None if _virtual_input_only(device) else _proxy_hat_direction(key, input_id)
             if proxy_dir is not None:
                 return proxy_dir
-            return gremlin.joystick_handling.get_hat_position(vjoy_id, input_id)
+            return gremlin.joystick_handling.get_hat_position(device, input_id)
         guid = binding.get("device_guid")
         if not guid:
             return (0, 0)
@@ -642,6 +690,8 @@ def binding_source(binding: dict[str, Any] | None) -> str:
     if not isinstance(binding, dict):
         return "physical"
     source = (binding.get("source") or "physical").casefold()
+    if source in MESSAGE_INPUT_SOURCES:
+        return source
     kind = (binding.get("input_type") or "").casefold()
     if source == "mode" or kind == "mode":
         return "mode"
@@ -658,6 +708,8 @@ def binding_is_configured(binding: dict[str, Any] | None) -> bool:
     if not isinstance(binding, dict):
         return False
     source = (binding.get("source") or "physical").casefold()
+    if source in MESSAGE_INPUT_SOURCES:
+        return str(binding.get(f"{source}_address") or "").strip().startswith("/")
     kind = (binding.get("input_type") or "").casefold()
     if source == "mode" or kind == "mode":
         return bool(str(binding.get("mode_id") or binding.get("mode_name") or "").strip())
@@ -692,21 +744,35 @@ def overlay_virtual_key(value):
     return key if key and (not isinstance(key, int) or key > 0) else 0
 
 
-def _vjoy_target(binding: dict[str, Any] | None):
+def overlay_virtual_device(key):
+    joystick = gremlin.joystick_handling
+    device = joystick.get_virtual_device(key)
+    if device is not None and _virtual_input_only(device):
+        return device
+    target = joystick.get_output_target(key)
+    return target.device if target is not None else device
+
+
+def _virtual_input_only(device) -> bool:
+    profile = gremlin.shared_state.current_profile
+    settings = getattr(profile, "settings", None)
+    return settings is not None and settings.getVirtualAsInput(device)
+
+
+def _virtual_target(binding: dict[str, Any] | None):
     """Resolve explicit GUIDs before legacy indices; never retarget a missing device."""
     binding = binding or {}
     key = overlay_virtual_key(binding)
     if not key:
         return 0, None
-    target = gremlin.joystick_handling.get_output_target(key)
-    device = target.device if target is not None else gremlin.joystick_handling.get_virtual_device(key)
-    if device is None:
+    device = overlay_virtual_device(key)
+    if device is None or device.disabled or not device.connected:
         return 0, None
     return key, device
 
 
 def binding_is_writable(binding: dict[str, Any] | None) -> bool:
-    """True when touch may write this binding (vJoy, GEX state/mode, or keyboard)."""
+    """True for supported virtual outputs, GEX state/mode, or keyboard bindings."""
     if not binding_is_configured(binding):
         return False
     if binding_source(binding) == "state":
@@ -715,22 +781,41 @@ def binding_is_writable(binding: dict[str, Any] | None) -> bool:
         return True
     if binding_source(binding) == "keyboard":
         return bool(overlay_keys_from_binding(binding))
-    return vjoy_binding_writable(binding)
+    return virtual_binding_writable(binding)
 
 
-def vjoy_binding_writable(binding: dict[str, Any] | None) -> bool:
+def virtual_binding_writable(binding: dict[str, Any] | None) -> bool:
     if not binding_is_configured(binding):
         return False
-    if binding_source(binding) in ("state", "mode"):
+    if binding_source(binding) in ("state", "mode", *MESSAGE_INPUT_SOURCES):
         return False
-    vjoy_id, _device = _vjoy_target(binding)
-    return bool(vjoy_id)
+    key, device = _virtual_target(binding)
+    if not key or _virtual_input_only(device):
+        return False
+    joystick = gremlin.joystick_handling
+    target = joystick.get_output_target(key)
+    if target is None:
+        return False
+    kind = binding.get("input_type")
+    input_id = int(binding["input_id"])
+    if target.kind == "loopback":
+        loopback = joystick.get_output_device(key, target=target)
+        if loopback is None:
+            return False
+        if kind == "axis":
+            return loopback.is_axis_valid(input_id)
+        return kind == "button" and loopback.is_button_valid(input_id)
+    if kind == "hat":
+        return input_id <= device.hat_count
+    return True
 
 
 def visibility_binding(condition: dict[str, Any] | None) -> dict[str, Any]:
     """Turn a widget visibility condition into a button-style binding for read_button."""
     cond = condition or {}
     kind = str(cond.get("kind") or "mode").casefold()
+    if kind in MESSAGE_INPUT_SOURCES:
+        return {**cond, "source": kind, "input_type": "button"}
     if kind == "mode":
         return {
             "source": "mode",
@@ -805,7 +890,10 @@ def evaluate_visibility_condition(condition: dict[str, Any] | None) -> bool:
                 return False
             return needle.casefold() in str(current).casefold()
         return str(current).casefold() == needle.casefold()
-    value = read_button(visibility_binding(condition))
+    binding = visibility_binding(condition)
+    value = _read_message_button(binding) if kind in MESSAGE_INPUT_SOURCES else read_button(binding)
+    if value is None:
+        return False
     when = str(cond.get("when") or "on").casefold()
     return (not value) if when == "off" else bool(value)
 
@@ -910,6 +998,8 @@ def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
     if not item or not widget_is_live_visible(item):
         return False
     widget_type = item.get("type")
+    if widget_type in TAPE_WIDGET_TYPES:
+        return False
     if widget_type == "input_display":
         # Virtual keyboard / mouse pad — injects OS key/mouse events while Interactive.
         from .input_display import overlay_keys_from_item
@@ -922,17 +1012,17 @@ def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
     if widget_type == "button":
         return binding_is_writable(item.get("binding"))
     if widget_type == "hat":
-        return vjoy_binding_writable(item.get("binding"))
+        return virtual_binding_writable(item.get("binding"))
     if widget_is_switch(widget_type):
         return any(binding_is_writable(switch_binding(item, position)) for position in switch_positions(widget_type))
     if widget_needs_xyz(widget_type):
-        return any(vjoy_binding_writable(binding_for_axis(item, axis)) for axis in ("x", "y", "z"))
+        return any(virtual_binding_writable(binding_for_axis(item, axis)) for axis in ("x", "y", "z"))
     if widget_needs_xy(widget_type):
-        return vjoy_binding_writable(binding_for_axis(item, "x")) or vjoy_binding_writable(binding_for_axis(item, "y"))
-    return vjoy_binding_writable(item.get("binding"))
+        return virtual_binding_writable(binding_for_axis(item, "x")) or virtual_binding_writable(binding_for_axis(item, "y"))
+    return virtual_binding_writable(item.get("binding"))
 
 
-def write_input_display_key(key, pressed: bool) -> bool:
+def write_input_display_key(key, pressed: bool, *, target_hwnd: int | None = None) -> bool:
     """Inject a keyboard or mouse event for an input_display keycap."""
     if key is None:
         return False
@@ -943,6 +1033,18 @@ def write_input_display_key(key, pressed: bool) -> bool:
         _warn_once("input-display-import", f"OBS OVERLAY: input_display inject unavailable: {err}")
         return False
     try:
+        if target_hwnd is not None and not key.is_mouse:
+            if not target_hwnd:
+                return False
+            import win32con
+            from gremlin.keyboard import send_key_target
+
+            flags = win32con.KEYEVENTF_SCANCODE
+            if key.is_extended:
+                flags |= win32con.KEYEVENTF_EXTENDEDKEY
+            if not pressed:
+                flags |= win32con.KEYEVENTF_KEYUP
+            return send_key_target(target_hwnd, key, flags, link_input=False)
         button = getattr(key, "mouse_button", None)
         # Wheel / double-click: fire on press only (macro treats release as no-op for those).
         if button in (
@@ -972,14 +1074,14 @@ def _clamp_axis(value: float) -> float:
 
 
 def write_axis(binding: dict[str, Any] | None, value: float) -> bool:
-    if not vjoy_binding_writable(binding):
+    if not virtual_binding_writable(binding):
         return False
     binding = binding or {}
     try:
         axis_id = int(binding.get("input_id") or 0)
     except (TypeError, ValueError):
         axis_id = 0
-    vjoy_id, _device = _vjoy_target(binding)
+    vjoy_id, _device = _virtual_target(binding)
     if axis_id <= 0 or not vjoy_id:
         return False
     raw = _clamp_axis(value)
@@ -996,7 +1098,7 @@ def write_axis(binding: dict[str, Any] | None, value: float) -> bool:
         return False
 
 
-def write_button(binding: dict[str, Any] | None, pressed: bool) -> bool:
+def write_button(binding: dict[str, Any] | None, pressed: bool, *, target_hwnd: int | None = None) -> bool:
     if not binding_is_writable(binding):
         return False
     binding = binding or {}
@@ -1034,14 +1136,14 @@ def write_button(binding: dict[str, Any] | None, pressed: bool) -> bool:
             return False
         ok = False
         for key in keys:
-            if write_input_display_key(key, bool(pressed)):
+            if write_input_display_key(key, bool(pressed), target_hwnd=target_hwnd):
                 ok = True
         return ok
     try:
         input_id = int(binding.get("input_id") or 0)
     except (TypeError, ValueError):
         input_id = 0
-    vjoy_id, _device = _vjoy_target(binding)
+    vjoy_id, _device = _virtual_target(binding)
     if not vjoy_id or input_id <= 0:
         return False
     try:
@@ -1139,7 +1241,7 @@ def read_switch_position(item: dict[str, Any] | None) -> str:
     return ""
 
 
-def write_switch_position(item: dict[str, Any] | None, position: str | None) -> bool:
+def write_switch_position(item: dict[str, Any] | None, position: str | None, *, target_hwnd: int | None = None) -> bool:
     """Write one slot on (and the others off) for Interactive overlay use."""
     if not item:
         return False
@@ -1150,21 +1252,21 @@ def write_switch_position(item: dict[str, Any] | None, position: str | None) -> 
             continue
         invert = bool(binding.get("invert"))
         active = slot == position
-        if not write_button(binding, (not active) if invert else active):
+        if not write_button(binding, (not active) if invert else active, target_hwnd=target_hwnd):
             continue
         wrote = True
     return wrote
 
 
 def write_hat(binding: dict[str, Any] | None, direction: tuple[int, int]) -> bool:
-    if not vjoy_binding_writable(binding):
+    if not virtual_binding_writable(binding):
         return False
     binding = binding or {}
     try:
         input_id = int(binding.get("input_id") or 0)
     except (TypeError, ValueError):
         input_id = 0
-    vjoy_id, device = _vjoy_target(binding)
+    vjoy_id, device = _virtual_target(binding)
     if not vjoy_id or input_id <= 0:
         return False
     nx, ny = int(direction[0]), int(direction[1])
@@ -1173,8 +1275,7 @@ def write_hat(binding: dict[str, Any] | None, direction: tuple[int, int]) -> boo
     if binding.get("invert_y"):
         ny = -ny
     try:
-        hat_count = int(getattr(device, "hat_count", 0) or 0) if device is not None else 4
-        if hat_count and not (0 < input_id <= hat_count):
+        if not 0 < input_id <= device.hat_count:
             return False
         output = gremlin.joystick_handling.get_output_device(vjoy_id)
         if output is None:
@@ -1199,6 +1300,9 @@ def read_toggle_active(binding: dict[str, Any] | None) -> bool:
     kind = (binding.get("input_type") or "button").casefold()
     source = (binding.get("source") or "physical").casefold()
     invert = bool(binding.get("invert"))
+    if source in MESSAGE_INPUT_SOURCES and kind != "axis":
+        value = _read_message_button(binding)
+        return value is not None and value != invert
     if source in ("state", "mode") or kind in ("state", "mode"):
         value = read_button(binding)
     elif kind == "axis":
@@ -1307,10 +1411,112 @@ def _label_variable_fingerprint(item: dict[str, Any] | None):
         return str(label)
 
 
+def _message_argument(binding: dict[str, Any]):
+    source = binding["source"]
+    address = str(binding.get(f"{source}_address") or "").strip()
+    if not address:
+        return None
+    try:
+        index = int(binding.get(f"{source}_argument", 1)) - 1
+        if source == "telemetry":
+            args = TelemetryHub().latest(address)
+        else:
+            from gremlin.ui.osc_device import OscInterface
+
+            interface = OscInterface.instance
+            args = interface.latest_message(address) if interface is not None else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return args[index] if args is not None and 0 <= index < len(args) else None
+
+
+def _message_number(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _read_message_button(binding: dict[str, Any]) -> bool | None:
+    value = _message_argument(binding)
+    if value is None:
+        return None
+    text = str(value).strip().casefold()
+    match = str(binding.get(f"{binding['source']}_match") or "").strip().casefold()
+    if match:
+        return text == match
+    number = _message_number(value)
+    if number is not None:
+        return number != 0
+    return text in ("true", "on", "yes")
+
+
+def _read_tape(item: dict, binding: dict) -> float | None:
+    widget_type = item["type"]
+    low, high, _, _ = tape_scale(widget_type, item["style"])
+    if binding.get("source") in MESSAGE_INPUT_SOURCES:
+        value = _message_number(_message_argument(binding))
+        if value is None:
+            return None
+    elif binding_is_configured(binding):
+        axis = read_axis(binding, int(binding["input_id"]), bool(binding.get("invert")))
+        value = low + (_clamp_axis(axis) + 1) * 0.5 * (high - low)
+    else:
+        return None
+    return value % 360 if widget_type == "heading_tape" else max(low, min(high, value))
+
+
+def _read_led_input(binding: dict[str, Any]) -> bool | None:
+    source = binding["source"]
+    if source in MESSAGE_INPUT_SOURCES:
+        active = _read_message_button(binding)
+        if active is None:
+            return None
+    elif not binding_is_configured(binding):
+        return None
+    elif source == "state":
+        state = resolve_overlay_state(binding)
+        if state is None:
+            return None
+        active = bool(state.value)
+    else:
+        active = read_button(binding)
+    return active != binding["invert"]
+
+
+def _read_led_inputs(rows: list[dict] | tuple) -> bool | None:
+    available = False
+    for row in rows:
+        active = _read_led_input(row)
+        if active is True:
+            return True
+        available |= active is not None
+    return False if available else None
+
+
+def _read_led(item: dict[str, Any]) -> tuple[bool, ...]:
+    style = item["style"]
+    slots = led_lamp_slots(style)
+    inputs = item["led_inputs"]
+    if len(slots) != 2:
+        return tuple(_read_led_inputs(inputs.get(slot, ())) is True for slot in slots)
+    shared = _read_led_inputs(inputs.get("shared", ()))
+    on_slot = "left" if style.get("led_reverse") else "right"
+    return tuple(
+        _read_led_inputs(inputs[slot]) is True if inputs.get(slot)
+        else shared is (slot == on_slot) for slot in slots
+    )
+
+
 def read_widget_value(item: dict[str, Any]):
     """Return the live value used by a widget: float, (x,y), bool, or hat tuple."""
     widget_type = item.get("type")
+    if widget_type == "led":
+        return _read_led(item)
     binding = item.get("binding") or {}
+    if widget_type in TAPE_WIDGET_TYPES:
+        return _read_tape(item, binding)
     invert = bool(binding.get("invert"))
     if widget_type in ("label", "panel", "shape", "image"):
         if widget_type == "label" and (item.get("style") or {}).get("show_current_mode"):
@@ -1422,14 +1628,14 @@ def read_widget_value(item: dict[str, Any]):
 
 @SingletonDecorator
 class OverlayValueBus(QtCore.QObject):
-    """Live physical / vJoy / state values for overlay widgets.
+    """Live physical, virtual and state values for overlay widgets.
 
     Steady ~30 Hz DirectInput poll. Per-event UI callbacks are not used:
     HID packets from every device starve Qt's paint timer and look worse.
     """
 
     values_changed = QtCore.Signal(object)
-    POLL_INTERVAL_MS = 33  # ~30 Hz — keeps UI/GIL free for vJoy while overlay is up
+    POLL_INTERVAL_MS = 33  # ~30 Hz
 
     def __init__(self):
         super().__init__()

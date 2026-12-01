@@ -25,6 +25,7 @@ import os
 import secrets
 import socket
 import struct
+import subprocess
 import sys
 import time
 from ctypes import wintypes
@@ -311,6 +312,7 @@ def addFirewallRule(
     *,
     local_address: str | None = None,
     remote_host: str | None = None,
+    profile: str = "any",
 ):
     """add a firewall rule"""
     args = [
@@ -322,7 +324,7 @@ def addFirewallRule(
         f"dir={direction}",
         f"action={action}",
         "enable=yes",
-        "profile=any",
+        f"profile={profile}",
     ]
 
     if program_path:
@@ -335,7 +337,8 @@ def addFirewallRule(
     if local_address is not None:
         args.append(f"localip={ipaddress.ip_address(local_address)}")
     if remote_host is not None:
-        args.append(f"remoteip={ipaddress.ip_address(remote_host)}")
+        address = remote_host if remote_host == "LocalSubnet" else ipaddress.ip_address(remote_host)
+        args.append(f"remoteip={address}")
 
     return _run_netsh_elevated(" ".join(args))
 
@@ -524,5 +527,50 @@ def ensureInboundRemoteControlFirewallRule(port: int, host: str | None = None, *
 
     status = checkInboundRemoteControlFirewallRule(port, host, include_unicast=include_unicast)
     if status is RemoteControlFirewallStatus.MISSING:
+        raise RuntimeError("Windows did not report a matching rule after the add command.")
+    return status
+
+
+class OverlayFirewallStatus(Enum):
+    FOUND = 0
+    MISSING = 2
+    BLOCKED = 3
+    MANAGED = 4
+
+
+def check_overlay_http_firewall(port: int) -> OverlayFirewallStatus:
+    """Check whether GremlinEx can receive LAN HTTP traffic on the Private profile."""
+    import win32api
+    from gremlin.util import get_root_folder
+
+    if type(port) is not int or not 1024 <= port <= 65534:
+        raise ValueError("Invalid overlay HTTP port.")
+    powershell = os.path.join(win32api.GetSystemDirectory(), "WindowsPowerShell", "v1.0", "powershell.exe")
+    helper = os.path.join(get_root_folder(), "installer", "overlay-firewall.ps1")
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-File", helper, "-Port", str(port), "-Program", sys.executable],
+        capture_output=True, text=True, errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=30, check=False,
+    )
+    try:
+        return OverlayFirewallStatus(result.returncode)
+    except ValueError as err:
+        detail = result.stderr.strip() or f"Exit code {result.returncode}."
+        raise OSError(f"Could not read the Windows Firewall rules. {detail}") from err
+
+
+def ensure_overlay_http_firewall(port: int) -> OverlayFirewallStatus:
+    """Add a program-scoped LAN rule only if a matching rule is missing."""
+    status = check_overlay_http_firewall(port)
+    if status is not OverlayFirewallStatus.MISSING:
+        return status
+    if not addFirewallRule(
+        f"GremlinEx Overlay HTTP {port}", protocol="TCP", local_port=port,
+        program_path=sys.executable, remote_host="LocalSubnet", profile="private",
+    ):
+        raise RuntimeError("Windows did not add the rule. The administrator prompt may have been declined.")
+    status = check_overlay_http_firewall(port)
+    if status is OverlayFirewallStatus.MISSING:
         raise RuntimeError("Windows did not report a matching rule after the add command.")
     return status

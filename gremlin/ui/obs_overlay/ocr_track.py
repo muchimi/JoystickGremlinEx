@@ -81,12 +81,7 @@ def _resolve_rule_runtime(rule: dict[str, Any], extra: dict[str, Any] | None = N
     extra = extra if isinstance(extra, dict) else {}
     runtime = dict(rule.get("_runtime") if isinstance(rule.get("_runtime"), dict) else {})
     kind = str(runtime.get("kind") or extra.get("ocr_runtime_kind") or "").casefold()
-    pack_id = str(
-        runtime.get("pack_id")
-        or extra.get("ocr_pack_id")
-        or rule.get("pack_id")
-        or ""
-    ).strip()
+    pack_id = str(runtime.get("pack_id") or extra.get("ocr_pack_id") or rule.get("pack_id") or "").strip()
     if not kind:
         # Infer from pack id / rule shape after pack load / UI edits.
         capture = str(rule.get("capture") or "").casefold()
@@ -151,12 +146,7 @@ def _dispatch_ocr_runtime(rule: dict[str, Any], is_pressed: bool, label: str, ex
     if kind in ("efb_lookup", "image_map"):
         from .ocr_efb import apply_efb_ocr
 
-        widget_name = str(
-            runtime.get("image_widget")
-            or extra.get("ocr_image_widget")
-            or rule.get("image_widget")
-            or "SC EFB Chart"
-        )
+        widget_name = str(runtime.get("image_widget") or extra.get("ocr_image_widget") or rule.get("image_widget") or "SC EFB Chart")
         locations = runtime.get("locations") or extra.get("ocr_efb_locations") or []
         apply_efb_ocr(
             label,
@@ -168,12 +158,7 @@ def _dispatch_ocr_runtime(rule: dict[str, Any], is_pressed: bool, label: str, ex
     if kind == "set_image":
         from .ocr_images import fetch_chart_to_cache, set_named_image_path_runtime
 
-        widget_name = str(
-            runtime.get("image_widget")
-            or extra.get("ocr_image_widget")
-            or rule.get("image_widget")
-            or "SC EFB Chart"
-        )
+        widget_name = str(runtime.get("image_widget") or extra.get("ocr_image_widget") or rule.get("image_widget") or "SC EFB Chart")
         if not is_pressed:
             set_named_image_path_runtime(widget_name, "")
             return
@@ -467,9 +452,7 @@ class OcrOverlayTracker:
             slot["item"] = item
             slot["arm_mode"] = arm_mode
             slot["arm_pulses"] = normalize_ocr_arm_pulses(style.get("ocr_arm_pulses"))
-            slot["arm_pulse_spacing_ms"] = normalize_ocr_arm_pulse_spacing_ms(
-                style.get("ocr_arm_pulse_spacing_ms")
-            )
+            slot["arm_pulse_spacing_ms"] = normalize_ocr_arm_pulse_spacing_ms(style.get("ocr_arm_pulse_spacing_ms"))
             slot["confidence"] = normalize_ocr_confidence(style.get("ocr_confidence"))
             slot["miss_tolerance"] = normalize_ocr_miss_tolerance(style.get("ocr_miss_tolerance"))
             slot["engine_pref"] = normalize_ocr_engine(style.get("ocr_engine"))
@@ -482,7 +465,7 @@ class OcrOverlayTracker:
             else:
                 try:
                     slot["interval_ms"] = max(100, min(5000, int(style.get("ocr_interval_ms") or 400)))
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     slot["interval_ms"] = 400
             # Designer Show overlay / deactivated profile: never arm or scan.
             if not running:
@@ -716,9 +699,7 @@ class OcrOverlayTracker:
                 "ocr_chart_url": str(rule.get("chart_url") or runtime.get("chart_url") or ""),
                 "ocr_page_url": str(rule.get("page_url") or runtime.get("page_url") or ""),
                 "ocr_chart_id": str(rule.get("chart_id") or runtime.get("chart_id") or ""),
-                "ocr_image_widget": str(
-                    rule.get("image_widget") or runtime.get("image_widget") or ""
-                ),
+                "ocr_image_widget": str(rule.get("image_widget") or runtime.get("image_widget") or ""),
                 "ocr_field_map": dict(runtime.get("field_map") or {}),
                 "ocr_efb_locations": list(runtime.get("locations") or []),
                 "ocr_pack_id": str(runtime.get("pack_id") or ""),
@@ -727,8 +708,7 @@ class OcrOverlayTracker:
             has_runtime = bool(extra.get("ocr_runtime_kind") or runtime.get("kind"))
             if not has_map and not has_xml and not has_runtime:
                 syslog.warning(
-                    "OBS OVERLAY OCR: emit SKIP — rule has no Map… actions "
-                    "input_id=%s rule=%s press=%s label=%r (open Map on the rule)",
+                    "OBS OVERLAY OCR: emit SKIP — rule has no Map… actions input_id=%s rule=%s press=%s label=%r (open Map on the rule)",
                     input_id,
                     title,
                     is_pressed,
@@ -748,6 +728,7 @@ class OcrOverlayTracker:
                 signature,
                 has_map or has_xml,
             )
+
             def _dispatch(pressed):
                 if pressed and not self._session_current(session):
                     return
@@ -801,11 +782,7 @@ class OcrOverlayTracker:
         style = item.get("style") or {}
         pack_id = str(style.get("ocr_pack_id") or "").strip()
         rule_state = slot.setdefault("rule_state", {})
-        miss_limit = normalize_ocr_miss_tolerance(
-            slot.get("miss_tolerance")
-            if slot.get("miss_tolerance") is not None
-            else style.get("ocr_miss_tolerance")
-        )
+        miss_limit = normalize_ocr_miss_tolerance(slot.get("miss_tolerance") if slot.get("miss_tolerance") is not None else style.get("ocr_miss_tolerance"))
         matched_names = []
         for rule in rules:
             if not self._session_current(session):
@@ -924,7 +901,7 @@ class OcrOverlayTracker:
         """Skip OCR when nothing useful is on screen (app suspended / all windows minimized).
 
         Keep scanning while a live overlay window is visible even if the main
-        JG Ex window is minimized — that is the normal HUD-over-game case.
+        GEX window is minimized — that is the normal HUD-over-game case.
         """
         try:
             from PySide6 import QtCore, QtWidgets
@@ -983,8 +960,12 @@ class OcrOverlayTracker:
             return
         style = item.get("style") or {}
         try:
-            hits, engine = recognize(image, engine=normalize_ocr_engine(style.get("ocr_engine")),
-                                     min_confidence=normalize_ocr_confidence(style.get("ocr_confidence")), cancelled=cancelled)
+            hits, engine = recognize(
+                image,
+                engine=normalize_ocr_engine(style.get("ocr_engine")),
+                min_confidence=normalize_ocr_confidence(style.get("ocr_confidence")),
+                cancelled=cancelled,
+            )
             if cancelled():
                 return
             text = joined_text(hits)
@@ -1019,7 +1000,7 @@ class OcrOverlayTracker:
                 with self._lock:
                     for slot in self._slots.values():
                         slot["armed"] = False
-                        if (slot.get("session") and slot["session"].kind == "runtime"):
+                        if slot.get("session") and slot["session"].kind == "runtime":
                             self._cancel_session(slot["session"])
                             slot["status"] = "Idle"
                 return

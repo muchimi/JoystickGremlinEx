@@ -59,7 +59,9 @@ from .bindings import (
     overlay_mode_combo_fields,
     overlay_physical_devices,
     overlay_state_combo_fields,
-    overlay_vjoy_devices,
+    overlay_virtual_devices,
+    overlay_virtual_device,
+    overlay_button_choices,
     populate_overlay_mode_combo,
     populate_overlay_state_combo,
     resolve_overlay_mode,
@@ -70,7 +72,12 @@ from .mouse_track import normalize_mouse_mode
 from .qt_guard import alive, later, on_ui
 from .model import (
     DEFAULT_GUIDE_COLOR,
+    DEFAULT_SIZES,
     GRAPH_SERIES_COLORS,
+    LED_COLOR_PRESETS,
+    LED_VARIANTS,
+    MESSAGE_INPUT_SOURCES,
+    TAPE_WIDGET_TYPES,
     NO_BINDING_WIDGET_TYPES,
     NO_CORNER_RADIUS_TYPES,
     NO_DEADZONE_WIDGET_TYPES,
@@ -89,6 +96,9 @@ from .model import (
     deserialize_overlay_key,
     is_onscreen_mode,
     is_websocket_mode,
+    led_input_slots,
+    led_is_vertical,
+    led_lamp_slots,
     normalize_background_mode,
     normalize_graph_series,
     normalize_ocr_arm_mode,
@@ -124,7 +134,7 @@ from .model import (
     widget_display_name,
     widget_is_switch,
     WS_DEVICE_PRESETS,
-    WS_DEFAULT_PORT,
+    web_page_port,
     ws_preset_size,
 )
 from .shapes import (
@@ -778,6 +788,51 @@ class CollapsibleSection(QtWidgets.QWidget):
         self.toggled.emit(bool(expanded))
 
 
+def add_message_binding_fields(form, parent, binding, source, save, *, axis=False, native=False):
+    """Build the address and argument editor shared by overlay input pickers."""
+    prefix = f"{source}_"
+    address = str(binding.get(prefix + "address") or "")
+    if source == "telemetry":
+        from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+
+        picker = TelemetryCommandPicker(address, parent)
+        picker.selection_changed.connect(lambda value: save(**{prefix + "address": value}))
+        form.addRow(picker)
+    else:
+        field = QtWidgets.QLineEdit(address, parent)
+        field.setPlaceholderText("/panel/control")
+        field.setToolTip("Address received on the GremlinEx OSC input port.")
+        field.editingFinished.connect(lambda: save(osc_address=field.text().strip()))
+        form.addRow("OSC address", field)
+
+    argument = QtWidgets.QSpinBox(parent)
+    argument.setRange(1, 256)
+    try:
+        argument.setValue(int(binding.get(prefix + "argument") or 1))
+    except (TypeError, ValueError, OverflowError):
+        argument.setValue(1)
+    argument.valueChanged.connect(lambda value: save(**{prefix + "argument": value}))
+    form.addRow("Argument", argument)
+    if axis and not native:
+        for field, label, default in (("signal_min", "Input minimum", 0), ("signal_max", "Input maximum", 1)):
+            spin = QtWidgets.QDoubleSpinBox(parent)
+            spin.setDecimals(4)
+            spin.setRange(-1e9, 1e9)
+            spin.setKeyboardTracking(False)
+            try:
+                spin.setValue(float(binding.get(field, default)))
+            except (TypeError, ValueError, OverflowError):
+                spin.setValue(default)
+            spin.valueChanged.connect(lambda value, key=field: save(**{key: value}))
+            form.addRow(label, spin)
+    elif not axis:
+        match = QtWidgets.QLineEdit(str(binding.get(prefix + "match") or ""), parent)
+        match.setPlaceholderText("On / true / nonzero")
+        match.setToolTip("Enter an exact value, or leave blank to use the received on/off value.")
+        match.editingFinished.connect(lambda: save(**{prefix + "match": match.text().strip()}))
+        form.addRow("Match value", match)
+
+
 def _enum_radios(options, value, callback, tooltip: str | None = None, parent=None) -> QDataRadioButtonGroup:
     """Horizontal radio group for short fixed enums (HF: prefer over <=4-item combos)."""
     if parent is None:
@@ -832,6 +887,7 @@ class OverlayInspector(QtWidgets.QWidget):
         self.destroyed.connect(self._detach_scene)
         self._canvas_sig = None
         self._identity_hooks = False
+        self._loopback = None
         self._bind_identity_hooks()
         try:
             from . import OverlayManager
@@ -861,9 +917,25 @@ class OverlayInspector(QtWidgets.QWidget):
         try:
             el = gremlin.event_handler.EventListener()
             el.mode_name_changed.connect(self._on_identity_changed)
+            el.profile_loaded.connect(self._refresh_loopback)
+            el.profile_unloaded.connect(self._refresh_loopback)
         except Exception:
             pass
+        self._refresh_loopback()
         self._identity_hooks = True
+
+    def _refresh_loopback(self):
+        if not self._is_alive():
+            return
+        loopback = gremlin.joystick_handling.active_loopback()
+        if loopback is self._loopback:
+            return
+        if self._loopback is not None:
+            self._loopback.definitions_changed.disconnect(self._schedule_rebuild)
+        self._loopback = loopback
+        if loopback is not None:
+            loopback.definitions_changed.connect(self._schedule_rebuild)
+        self._schedule_rebuild()
 
     def _on_identity_changed(self, *args):
         if not self._is_alive():
@@ -916,8 +988,13 @@ class OverlayInspector(QtWidgets.QWidget):
         try:
             el = gremlin.event_handler.EventListener()
             el.mode_name_changed.disconnect(self._on_identity_changed)
+            el.profile_loaded.disconnect(self._refresh_loopback)
+            el.profile_unloaded.disconnect(self._refresh_loopback)
         except Exception:
             pass
+        if self._loopback is not None:
+            self._loopback.definitions_changed.disconnect(self._schedule_rebuild)
+            self._loopback = None
         self._identity_hooks = False
         self._scroll = None
         self._form = None
@@ -962,6 +1039,9 @@ class OverlayInspector(QtWidgets.QWidget):
             canvas.get("width"),
             canvas.get("height"),
             canvas.get("background_mode"),
+            canvas.get("web_port"),
+            canvas.get("web_keyboard_window_title"),
+            canvas.get("web_keyboard_window_exe"),
             canvas.get("monitor_index"),
             canvas.get("monitor_name"),
             canvas.get("interactive"),
@@ -1294,13 +1374,13 @@ class OverlayInspector(QtWidgets.QWidget):
         interactive = QtWidgets.QCheckBox(self._host)
         interactive.setChecked(bool(canvas.get("interactive")))
         interactive.setToolTip(
-            "On this page’s live overlay, touch or click widgets bound to vJoy or GEX states. "
+            "On this page’s live overlay, touch or click widgets bound to a virtual device or GEX state. "
             "Empty space stays click-through. Physical bindings stay display-only."
         )
         interactive.toggled.connect(lambda v: self._set_canvas("interactive", bool(v)))
         form.addRow("Interactive", interactive)
         touch_hint = QtWidgets.QLabel(
-            "vJoy buttons are held while pressed. A state button tap inverts the state. Sticks and hats return to center on lift; faders keep their value.",
+            "Virtual buttons are held while pressed. A state button tap inverts the state. Sticks and hats return to center on lift; faders keep their value.",
             self._host,
         )
         touch_hint.setWordWrap(True)
@@ -1312,7 +1392,7 @@ class OverlayInspector(QtWidgets.QWidget):
             [
                 ("Windowed", "windowed", "Capture window with a solid background (OBS chromakey / custom size)."),
                 ("On-screen", "onscreen", "Transparent HUD sized to a monitor."),
-                ("Websocket", "websocket", "LAN browser stream + touch control (no local overlay window)."),
+                ("Web", "websocket", "LAN browser stream + touch control (no local overlay window)."),
             ],
             current,
             self._on_background_mode,
@@ -1488,48 +1568,30 @@ class OverlayInspector(QtWidgets.QWidget):
         self._build_runtime_bindings()
 
     def _build_websocket_canvas_rows(self, form, canvas: dict):
-        """Port / URL / fit / device preset / connection badge for Websocket mode."""
-        from .websocket_server import find_free_http_ws_ports, lan_ipv4_addresses
+        """Port override, fit, device preset, and connection status for Web mode."""
+        from .websocket_server import find_free_http_ws_ports
 
         port = QtWidgets.QSpinBox(self._host)
-        port.setRange(1024, 65534)
-        port.setValue(int(canvas.get("ws_port") or WS_DEFAULT_PORT))
-        port.setToolTip("Preferred HTTP port (WebSocket uses the next free port). GEX skips reserved ports (6012, 6013, 8000, 8001, 9020) and occupied binds.")
-        port.valueChanged.connect(lambda v: self._set_canvas("ws_port", int(v)))
-        form.addRow("Port", port)
+        port.setRange(1023, 65534)
+        port.setSpecialValueText("Use default")
+        port.setKeyboardTracking(False)
+        port.setValue(canvas.get("web_port") or port.minimum())
+        port.setToolTip("Override the preferred HTTP port for this page. The default is set in Options → Overlay.")
+        port.valueChanged.connect(lambda v: self._set_canvas("web_port", v if v > port.minimum() else 0))
+        form.addRow("Port override", port)
 
         suggest = QDataPushButton("Suggest free port", parent=self._host)
         suggest.setToolTip("Probe for a free HTTP/WS port pair starting near the current value.")
 
         def _suggest():
             try:
-                http_port, _ws = find_free_http_ws_ports(int(port.value()))
+                http_port, _ws = find_free_http_ws_ports(web_page_port(canvas))
                 port.setValue(http_port)
-                self._set_canvas("ws_port", http_port)
             except Exception as err:
-                QtWidgets.QMessageBox.warning(self._host, "Websocket", f"No free port found:\n{err}")
+                QtWidgets.QMessageBox.warning(self._host, "Web overlay", f"No free port found:\n{err}")
 
         suggest.clicked.connect(_suggest)
         form.addRow(suggest)
-
-        ips = lan_ipv4_addresses()
-        preferred = int(canvas.get("ws_port") or WS_DEFAULT_PORT)
-        url_text = "\n".join(f"http://{ip}:{preferred}/" for ip in ips)
-        url_edit = QtWidgets.QPlainTextEdit(url_text, self._host)
-        url_edit.setReadOnly(True)
-        url_edit.setMaximumHeight(64)
-        url_edit.setToolTip("Open this URL on a phone/tablet on the same LAN while the overlay page is shown.")
-        form.addRow("LAN URL", url_edit)
-
-        copy_btn = QDataPushButton("Copy URL", parent=self._host)
-
-        def _copy():
-            clip = QtWidgets.QApplication.clipboard()
-            if clip is not None:
-                clip.setText(f"http://{ips[0]}:{preferred}/" if ips else url_text)
-
-        copy_btn.clicked.connect(_copy)
-        form.addRow(copy_btn)
 
         status = QtWidgets.QLabel(self._ws_status_text(), self._host)
         status.setObjectName("overlayWsStatus")
@@ -1539,6 +1601,39 @@ class OverlayInspector(QtWidgets.QWidget):
         else:
             status.setStyleSheet("color: #666;")
         form.addRow("Connection", status)
+
+        if sys.platform == "win32":
+            from .app_view import list_application_windows, window_choice_label
+
+            target = (canvas["web_keyboard_window_title"], canvas["web_keyboard_window_exe"])
+            keyboard_window = QDataComboBox(parent=self._host)
+            keyboard_window.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            keyboard_window.setMinimumContentsLength(24)
+            keyboard_window.setToolTip(
+                "Send Web keyboard bindings to this application, including when the browser has focus."
+            )
+            keyboard_window.addItem("Profile default", ("", ""))
+            for window in list_application_windows():
+                title, exe = window["title"], window["exe"]
+                keyboard_window.addItem(window_choice_label(title, exe), (title, exe))
+            index = keyboard_window.findData(target)
+            if index < 0:
+                keyboard_window.addItem(window_choice_label(*target) + " (saved)", target)
+                index = keyboard_window.count() - 1
+            keyboard_window.setCurrentIndex(index)
+
+            def select_keyboard_window(_index):
+                title, exe = keyboard_window.currentData()
+                canvas.update(web_keyboard_window_title=title, web_keyboard_window_exe=exe)
+                self.scene._dirty = True
+                self.scene.changed.emit()
+
+            keyboard_window.currentIndexChanged.connect(select_keyboard_window)
+            refresh = Buttons.getRefreshWidget(
+                tooltip="Refresh application windows",
+                callback=button_callback(QtCore.QTimer.singleShot, 0, self.rebuild),
+            )
+            form.addRow("Keyboard target", getHContainer([keyboard_window, refresh], widget_only=True))
 
         fit = QDataComboBox(parent=self._host)
         for key, label in (
@@ -1612,7 +1707,7 @@ class OverlayInspector(QtWidgets.QWidget):
 
             return OverlayManager().websocket_status_text(self.scene.active_page_id)
         except Exception:
-            return "Websocket: stopped"
+            return "Web: stopped"
 
     def _on_ws_status_changed(self, *_args):
         if not self._is_alive():
@@ -2056,6 +2151,12 @@ class OverlayInspector(QtWidgets.QWidget):
                 "Keep image aspect",
                 tooltip="Fit the off/on image inside the button. Off stretches it to the button size.",
             )
+        elif widget_type == "led":
+            self._build_led_appearance(look, item)
+            return
+        elif widget_type in TAPE_WIDGET_TYPES:
+            self._tape_appearance(look, item)
+            return
         elif widget_type == "toggle":
             self._orientation_combo(look, item, default="horizontal")
             self._style_color(look, item, "fill", "Off fill")
@@ -2225,6 +2326,8 @@ class OverlayInspector(QtWidgets.QWidget):
             self._bars_source(self._section("Bars"), item)
             if not self._multi:
                 self._build_graph_datasets(item)
+        elif widget_type == "led" and not self._multi:
+            self._build_led_inputs(item)
         elif widget_type == "sys_stats":
             self._stats_source(self._section("Stats"), item)
             if not self._multi:
@@ -2445,6 +2548,10 @@ class OverlayInspector(QtWidgets.QWidget):
                 names.append(gremlin.keyboard.KeyMap.get_name(key) or str(key.name or ""))
             combo = " + ".join(n for n in names if n) or "(pick a key)"
             return f"{combo} is {'pressed' if on else 'released'}"
+        if kind in MESSAGE_INPUT_SOURCES:
+            label = "Telemetry" if kind == "telemetry" else "OSC"
+            address = cond.get(f"{kind}_address") or "(pick an address)"
+            return f"{label} {address} is {'on' if on else 'off'}"
         try:
             input_id = int(cond.get("input_id") or 0)
         except (TypeError, ValueError):
@@ -2455,7 +2562,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 vjoy_id = overlay_virtual_key(cond)
             except (TypeError, ValueError):
                 vjoy_id = 0
-            source = device or (f"vJoy {vjoy_id}" if isinstance(vjoy_id, int) and vjoy_id else "Virtual Device")
+            source = device or (f"Virtual device {vjoy_id}" if isinstance(vjoy_id, int) and vjoy_id else "Virtual")
         else:
             source = device or "physical"
         button = f"button {input_id}" if input_id else "button (not set)"
@@ -2518,8 +2625,10 @@ class OverlayInspector(QtWidgets.QWidget):
         add_kind.addItem("State", "state")
         add_kind.addItem("Variable", "variable")
         add_kind.addItem("Physical button", "physical")
-        add_kind.addItem("vJoy button", "vjoy")
+        add_kind.addItem("Virtual button", "vjoy")
         add_kind.addItem("Keyboard/mouse", "keyboard")
+        add_kind.addItem("Game telemetry", "telemetry")
+        add_kind.addItem("OSC", "osc")
         add_btn = Buttons.getAddWidget(
             label="Add condition",
             tooltip="Add a mode, state, variable, or input. It is assigned the next letter (A, B, C…).",
@@ -2551,8 +2660,10 @@ class OverlayInspector(QtWidgets.QWidget):
             ("state", "State"),
             ("variable", "Variable"),
             ("physical", "Physical button"),
-            ("vjoy", "vJoy button"),
+            ("vjoy", "Virtual button"),
             ("keyboard", "Keyboard/mouse"),
+            ("telemetry", "Game telemetry"),
+            ("osc", "OSC"),
         )
         for value, label in kinds:
             kind_box.addItem(label, value)
@@ -2605,6 +2716,11 @@ class OverlayInspector(QtWidgets.QWidget):
             picker = OverlayKeyCombinationWidget(cond.get("keys") or [])
             picker.keys_changed.connect(lambda keys, wid=item["id"], cid=cond_id: self._set_visibility_condition(wid, cid, keys=normalize_overlay_keys(keys)))
             form.addRow(picker)
+        elif kind in MESSAGE_INPUT_SOURCES:
+            add_message_binding_fields(
+                form, self._host, cond, kind,
+                lambda **fields: self._set_visibility_condition(item["id"], cond_id, **fields),
+            )
         else:
             self._fill_visibility_input(form, item, cond)
 
@@ -2699,7 +2815,7 @@ class OverlayInspector(QtWidgets.QWidget):
         device_box = QDataComboBox()
         device_box.addItem("(none)", 0 if src == "vjoy" else "")
         if src == "vjoy":
-            for dev in overlay_vjoy_devices("button"):
+            for dev in overlay_virtual_devices("button"):
                 device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
             current = overlay_virtual_key(cond)
             selected = 0
@@ -2708,7 +2824,7 @@ class OverlayInspector(QtWidgets.QWidget):
                     selected = i
                     break
             if selected == 0 and bool(current):
-                missing = cond.get("device_name") or f"vJoy {current}"
+                missing = cond.get("device_name") or f"Virtual device {current}"
                 device_box.addItem(f"{missing} (missing)", current)
                 selected = device_box.count() - 1
             device_box.setCurrentIndex(selected)
@@ -2739,7 +2855,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 if not vjoy_id:
                     self._set_visibility_condition(item["id"], cond_id, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0)
                     return
-                dev = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                dev = overlay_virtual_device(vjoy_id)
             else:
                 guid = str(device_box.currentData() or "").strip()
                 if not guid:
@@ -2760,13 +2876,11 @@ class OverlayInspector(QtWidgets.QWidget):
         device_box.currentIndexChanged.connect(_device_changed)
         form.addRow("Device", device_box)
 
-        listen = None
-        if src == "physical":
-            listen = Buttons.getListenWidget(
-                label="Listen...",
-                tooltip="Assign from the next physical button press",
-                callback=button_callback(self._listen_visibility, item, cond_id, virtual_only=False),
-            )
+        listen = Buttons.getListenWidget(
+            label="Listen...",
+            tooltip="Assign from the next matching button press",
+            callback=button_callback(self._listen_visibility, item, cond_id, virtual_only=src == "vjoy"),
+        )
 
         device = None
         if src == "vjoy":
@@ -2775,7 +2889,7 @@ class OverlayInspector(QtWidgets.QWidget):
             except (TypeError, ValueError):
                 vjoy_id = 0
             if bool(vjoy_id):
-                device = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                device = overlay_virtual_device(vjoy_id)
         else:
             guid = str(device_box.currentData() or "").strip()
             if guid:
@@ -4111,7 +4225,7 @@ class OverlayInspector(QtWidgets.QWidget):
         style = item.get("style") or {}
         current = normalize_mouse_mode(style.get("mouse_mode"))
         mode = _enum_radios(
-            [("VJoy", "vjoy"), ("Standard", "standard")],
+            [("Displacement", "vjoy"), ("Standard", "standard")],
             current,
             lambda v, wid=item["id"]: self._on_mouse_mode(wid, str(v or "vjoy")),
         )
@@ -4127,7 +4241,7 @@ class OverlayInspector(QtWidgets.QWidget):
             20,
             2000,
             lambda v, wid=item["id"]: self._style(wid, mouse_max=int(v)),
-            tooltip="Screen pixels that map to a full-length arrow (VJoy) or the pad edge (Standard).",
+            tooltip="Screen pixels that map to a full-length arrow (Displacement) or the pad edge (Standard).",
         )
         if current == "standard":
             idle = QtWidgets.QDoubleSpinBox(self._host)
@@ -4238,6 +4352,157 @@ class OverlayInspector(QtWidgets.QWidget):
         self._style_color(form, item, "fill", "Fill")
         self._style_bool(form, item, "show_legend", "Show legend")
         self._grid_appearance(form, item)
+
+    def _build_led_appearance(self, form, item: dict):
+        self._style_bool(form, item, "led_bezel", "Round bezel")
+        slots = led_lamp_slots(item["style"])
+        for slot in slots:
+            key = f"led_{slot}_color"
+            swatch = ColorButton(item["style"][key], allow_gradient=False)
+            preset = QDataComboBox()
+            preset.addItem("Custom color", None)
+            for name, color in LED_COLOR_PRESETS.items():
+                preset.addItem(name, color)
+            preset.setCurrentIndex(max(0, preset.findData(swatch.value())))
+
+            def choose_preset(_index, box=preset, button=swatch, field=key):
+                color = box.currentData()
+                if color:
+                    button.set_value(color)
+                    self._style(item["id"], **{field: color})
+
+            def choose_color(color, box=preset, field=key):
+                with QtCore.QSignalBlocker(box):
+                    box.setCurrentIndex(max(0, box.findData(color)))
+                self._style(item["id"], **{field: color})
+
+            preset.currentIndexChanged.connect(choose_preset)
+            swatch.color_changed.connect(choose_color)
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(swatch)
+            row.addWidget(preset, 1)
+            title = "Lens color" if len(slots) == 1 else f"{self._led_slot_label(item, slot)} lens"
+            form.addRow(title, row)
+
+    def _tape_appearance(self, form, item: dict):
+        style = item["style"]
+        self._orientation_combo(form, item, style["orientation"])
+        self._look_heading(form, "Scale")
+        heading = item["type"] == "heading_tape"
+        self._style_float(form, item, "tape_min", "Axis minimum" if heading else "Minimum", -10000000, 10000000)
+        self._style_float(form, item, "tape_max", "Axis maximum" if heading else "Maximum", -10000000, 10000000)
+        self._style_float(form, item, "tape_span", "Visible span", 0.01, 360 if heading else 10000000)
+        units = QtWidgets.QLineEdit(str(style["tape_units"]), self._host)
+        units.setMaxLength(16)
+        units.editingFinished.connect(lambda: self._style(item["id"], tape_units=units.text().strip()))
+        form.addRow("Units", units)
+        self._look_heading(form, "Tick marks")
+        self._style_bool(form, item, "tape_show_ticks", "Show tick marks")
+        self._style_bool(form, item, "tape_show_labels", "Show tick labels")
+        self._style_float(form, item, "tape_step", "Tick interval", 0.01, 10000000)
+        cadence = QtWidgets.QSpinBox(self._host)
+        cadence.setRange(1, 100)
+        cadence.setValue(int(style["tape_major_every"]))
+        cadence.valueChanged.connect(lambda value: self._style(item["id"], tape_major_every=value))
+        form.addRow("Major tick every", cadence)
+        self._style_float(form, item, "tape_tick_length", "Major tick length", 1, 150, 1)
+        self._style_float(form, item, "tape_tick_width", "Tick width", 0.25, 12, 0.25)
+        self._style_float(form, item, "tape_font_size", "Text size", 4, 120, 1)
+        self._look_heading(form, "Colors")
+        self._style_color(form, item, "fill", "Background")
+        self._style_bool(form, item, "border_enabled", "Show border")
+        self._style_color(form, item, "border", "Border")
+        self._style_color(form, item, "tape_tick_color", "Tick marks")
+        self._style_color(form, item, "font_color", "Tick labels")
+        self._style_color(form, item, "tape_marker_color", "Current value and index")
+
+    @staticmethod
+    def _led_slot_label(item: dict, slot: str) -> str:
+        if led_is_vertical(item["style"]):
+            return {"left": "Top", "middle": "Middle", "right": "Bottom"}[slot]
+        return slot.title()
+
+    def _build_led_inputs(self, item: dict):
+        form = self._section("LED Status Light")
+        slots = led_lamp_slots(item["style"])
+        variant = QDataComboBox()
+        for key in LED_VARIANTS:
+            variant.addItem(key.title(), key)
+        variant.setCurrentIndex(len(slots) - 1)
+        variant.currentIndexChanged.connect(lambda _i: self._set_led_variant(item, variant.currentData()))
+        form.addRow("Variant", variant)
+        orientation = QDataComboBox()
+        orientation.addItem("Horizontal", "horizontal")
+        orientation.addItem("Vertical", "vertical")
+        orientation.setCurrentIndex(int(led_is_vertical(item["style"])))
+        orientation.currentIndexChanged.connect(lambda _i: self._set_led_orientation(item, orientation.currentData()))
+        form.addRow("Orientation", orientation)
+        if len(slots) == 2:
+            self._style_bool(form, item, "led_reverse", "Reverse shared input")
+            note = QtWidgets.QLabel(
+                "The shared input selects one lamp. Individual lamp inputs override it for that lamp.", self._host
+            )
+            note.setWordWrap(True)
+            form.addRow(note)
+
+        for slot in led_input_slots(item["style"]):
+            title = "Shared input" if slot == "shared" else (
+                "Lamp" if len(slots) == 1 else f"{self._led_slot_label(item, slot)} lamp"
+            )
+            group = self._section(title)
+            for index, binding in enumerate(item["led_inputs"].get(slot, [])):
+                box = QtWidgets.QGroupBox(f"Input {index + 1}", self._host)
+                rows = QtWidgets.QFormLayout(box)
+                channel = f"led_inputs.{slot}.{index}"
+                self._build_channel(item, channel, "", force_type="button", show_clear=False, form=rows)
+                invert = QtWidgets.QCheckBox(box)
+                invert.setChecked(binding["invert"])
+                invert.toggled.connect(lambda checked, ch=channel: self._bind(item["id"], ch, invert=checked))
+                rows.addRow("Invert", invert)
+                rows.addRow(Buttons.getDeleteWidget(callback=button_callback(self._remove_led_input, item, slot, index)))
+                group.addRow(box)
+            group.addRow(
+                Buttons.getAddWidget(label="Add input (OR)", callback=button_callback(self._add_led_input, item, slot))
+            )
+
+    def _set_led_variant(self, item: dict, variant: str):
+        old_count = len(led_lamp_slots(item["style"]))
+        new_count = len(LED_VARIANTS[variant])
+        width, height = DEFAULT_SIZES["led"]
+        vertical = led_is_vertical(item["style"])
+        old_size = (width, height * old_count) if vertical else (width * old_count, height)
+        fields = {"style": {"led_variant": variant}}
+        if (item["w"], item["h"]) == old_size:
+            fields["h" if vertical else "w"] = (height if vertical else width) * new_count
+        self.scene.push_undo()
+        self.scene.apply_widget_update(item["id"], **fields)
+        self._schedule_rebuild()
+
+    def _set_led_orientation(self, item: dict, orientation: str):
+        fields = {"style": {"led_orientation": orientation}}
+        if len(led_lamp_slots(item["style"])) > 1:
+            fields.update(w=item["h"], h=item["w"])
+        self.scene.push_undo()
+        self.scene.apply_widget_update(item["id"], **fields)
+        self._schedule_rebuild()
+
+    def _add_led_input(self, item: dict, slot: str):
+        inputs = dict(item["led_inputs"])
+        inputs[slot] = [*inputs.get(slot, []), default_toggle_binding()]
+        self.scene.push_undo()
+        self.scene.apply_widget_update(item["id"], led_inputs=inputs)
+        self._schedule_rebuild()
+
+    def _remove_led_input(self, item: dict, slot: str, index: int):
+        inputs = dict(item["led_inputs"])
+        rows = list(inputs.get(slot, []))
+        if index >= len(rows):
+            return
+        rows.pop(index)
+        inputs[slot] = rows
+        self.scene.push_undo()
+        self.scene.apply_widget_update(item["id"], led_inputs=inputs)
+        self._schedule_rebuild()
 
     def _stats_source(self, form, item: dict):
         style = item.get("style") or {}
@@ -4365,7 +4630,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 "binding",
                 "Increment",
                 force_type="button",
-                extra_hint="Press adds Step to the counter. Keyboard/mouse, physical, vJoy, state, or mode.",
+                extra_hint="Press adds Step to the counter. Keyboard/mouse, physical, virtual, state, or mode.",
                 form=form,
             )
             self._build_channel(
@@ -5195,11 +5460,11 @@ class OverlayInspector(QtWidgets.QWidget):
         form = self._section("Datasets")
         if item.get("type") == "axis_bars":
             hint = QtWidgets.QLabel(
-                "Each dataset is one physical or vJoy axis. Pick Centered (−100 to +100) or 0 to 100% per axis. Bar colors match the graph. Auto range uses negatives only when a centered axis is selected.",
+                "Each dataset is one physical or virtual axis. Pick Centered (−100 to +100) or 0 to 100% per axis. Bar colors match the graph. Auto range uses negatives only when a centered axis is selected.",
                 self._host,
             )
         else:
-            hint = QtWidgets.QLabel("Each dataset is one physical or vJoy axis. Colors match the plot and legend.", self._host)
+            hint = QtWidgets.QLabel("Each dataset is one physical or virtual axis. Colors match the plot and legend.", self._host)
         hint.setWordWrap(True)
         form.addRow(hint)
         series = self._series_for(item)
@@ -5219,126 +5484,131 @@ class OverlayInspector(QtWidgets.QWidget):
         form.setLabelAlignment(QtCore.Qt.AlignRight)
         series_id = str(series.get("id") or "")
         src = str(series.get("source") or "physical").casefold()
-        if src not in ("physical", "vjoy"):
+        if src not in ("physical", "vjoy", *MESSAGE_INPUT_SOURCES):
             src = "physical"
         source = _enum_radios(
-            [("Physical", "physical"), ("Virtual Device", "vjoy")],
+            [("Physical", "physical"), ("Virtual", "vjoy"), ("Game telemetry", "telemetry"), ("OSC", "osc")],
             src,
             lambda v, wid=item["id"], sid=series_id: self._set_graph_series(wid, sid, rebuild=True, source=str(v or "physical")),
         )
         form.addRow("Source", source)
 
-        device_box = QDataComboBox()
-        device_box.addItem("(none)", 0 if src == "vjoy" else "")
-        if src == "vjoy":
-            for dev in overlay_vjoy_devices("axis"):
-                device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
-            current = overlay_virtual_key(series)
-            selected = 0
-            for i in range(device_box.count()):
-                if overlay_virtual_key(device_box.itemData(i) or 0) == current and bool(current):
-                    selected = i
-                    break
-            if selected == 0 and bool(current):
-                missing = series.get("device_name") or f"vJoy {current}"
-                device_box.addItem(f"{missing} (missing)", current)
-                selected = device_box.count() - 1
-            device_box.setCurrentIndex(selected)
+        listen = None
+        if src in MESSAGE_INPUT_SOURCES:
+            add_message_binding_fields(
+                form, self._host, series, src,
+                lambda **fields: self._set_graph_series(item["id"], series_id, **fields), axis=True,
+            )
         else:
-            for dev in overlay_physical_devices("axis"):
-                device_box.addItem(overlay_device_label(dev), str(dev.device_guid))
-            current_guid = str(series.get("device_guid") or "")
-            selected = 0
-            for i in range(device_box.count()):
-                guid = str(device_box.itemData(i) or "")
-                if guid and current_guid and guid.casefold() == current_guid.casefold():
-                    selected = i
-                    break
-            if selected == 0 and current_guid:
-                missing = series.get("device_name") or current_guid
-                device_box.addItem(f"{missing} (missing)", current_guid)
-                selected = device_box.count() - 1
-            device_box.setCurrentIndex(selected)
+            device_box = QDataComboBox()
+            device_box.addItem("(none)", 0 if src == "vjoy" else "")
+            if src == "vjoy":
+                for dev in overlay_virtual_devices("axis"):
+                    device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
+                current = overlay_virtual_key(series)
+                selected = 0
+                for i in range(device_box.count()):
+                    if overlay_virtual_key(device_box.itemData(i) or 0) == current and bool(current):
+                        selected = i
+                        break
+                if selected == 0 and bool(current):
+                    missing = series.get("device_name") or f"Virtual device {current}"
+                    device_box.addItem(f"{missing} (missing)", current)
+                    selected = device_box.count() - 1
+                device_box.setCurrentIndex(selected)
+            else:
+                for dev in overlay_physical_devices("axis"):
+                    device_box.addItem(overlay_device_label(dev), str(dev.device_guid))
+                current_guid = str(series.get("device_guid") or "")
+                selected = 0
+                for i in range(device_box.count()):
+                    guid = str(device_box.itemData(i) or "")
+                    if guid and current_guid and guid.casefold() == current_guid.casefold():
+                        selected = i
+                        break
+                if selected == 0 and current_guid:
+                    missing = series.get("device_name") or current_guid
+                    device_box.addItem(f"{missing} (missing)", current_guid)
+                    selected = device_box.count() - 1
+                device_box.setCurrentIndex(selected)
 
-        def _device_changed():
-            if not self._is_alive():
-                return
+            def _device_changed():
+                if not self._is_alive():
+                    return
+                if src == "vjoy":
+                    try:
+                        vjoy_id = overlay_virtual_key(device_box.currentData() or 0)
+                    except (TypeError, ValueError):
+                        vjoy_id = 0
+                    if not vjoy_id:
+                        self._set_graph_series(item["id"], series_id, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0)
+                        return
+                    dev = overlay_virtual_device(vjoy_id)
+                else:
+                    guid = str(device_box.currentData() or "").strip()
+                    if not guid:
+                        self._set_graph_series(item["id"], series_id, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0)
+                        return
+                    dev = gremlin.joystick_handling.getDevice(guid, show_error=False)
+                if not dev:
+                    return
+                self._set_graph_series(
+                    item["id"],
+                    series_id,
+                    rebuild=True,
+                    device_name=overlay_device_label(dev),
+                    device_guid=str(dev.device_guid),
+                    vjoy_id=int(getattr(dev, "vjoy_id", 0) or 0) if src == "vjoy" else 0,
+                )
+
+            device_box.currentIndexChanged.connect(_device_changed)
+            form.addRow("Device", device_box)
+
+            listen = Buttons.getListenWidget(
+                label="Listen...",
+                tooltip="Assign from the next matching axis",
+                callback=button_callback(self._listen_graph_series, item, series_id, virtual_only=src == "vjoy"),
+            )
+
+            device = None
             if src == "vjoy":
                 try:
                     vjoy_id = overlay_virtual_key(device_box.currentData() or 0)
                 except (TypeError, ValueError):
                     vjoy_id = 0
-                if not vjoy_id:
-                    self._set_graph_series(item["id"], series_id, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0)
-                    return
-                dev = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                if bool(vjoy_id):
+                    device = overlay_virtual_device(vjoy_id)
             else:
                 guid = str(device_box.currentData() or "").strip()
-                if not guid:
-                    self._set_graph_series(item["id"], series_id, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0)
-                    return
-                dev = gremlin.joystick_handling.getDevice(guid, show_error=False)
-            if not dev:
-                return
-            self._set_graph_series(
-                item["id"],
-                series_id,
-                rebuild=True,
-                device_name=overlay_device_label(dev),
-                device_guid=str(dev.device_guid),
-                vjoy_id=int(getattr(dev, "vjoy_id", 0) or 0) if src == "vjoy" else 0,
-            )
+                if guid:
+                    device = gremlin.joystick_handling.getDevice(guid, show_error=False)
 
-        device_box.currentIndexChanged.connect(_device_changed)
-        form.addRow("Device", device_box)
-
-        listen = None
-        if src == "physical":
-            listen = Buttons.getListenWidget(
-                label="Listen...",
-                tooltip="Assign from the next matching physical axis",
-                callback=button_callback(self._listen_graph_series, item, series_id, virtual_only=False),
-            )
-
-        device = None
-        if src == "vjoy":
+            id_box = QDataComboBox()
+            id_box.addItem("(none)", 0)
+            choices = self._input_choices(device, "axis") if device is not None else []
             try:
-                vjoy_id = overlay_virtual_key(device_box.currentData() or 0)
+                current_id = int(series.get("input_id") or 0)
             except (TypeError, ValueError):
-                vjoy_id = 0
-            if bool(vjoy_id):
-                device = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
-        else:
-            guid = str(device_box.currentData() or "").strip()
-            if guid:
-                device = gremlin.joystick_handling.getDevice(guid, show_error=False)
-
-        id_box = QDataComboBox()
-        id_box.addItem("(none)", 0)
-        choices = self._input_choices(device, "axis") if device is not None else []
-        try:
-            current_id = int(series.get("input_id") or 0)
-        except (TypeError, ValueError):
-            current_id = 0
-        if device is None:
-            current_id = 0
-        found = current_id <= 0
-        if found:
-            id_box.setCurrentIndex(0)
-        for axis_id, label in choices:
-            id_box.addItem(label, axis_id)
-            if int(axis_id) == current_id and current_id > 0:
+                current_id = 0
+            if device is None:
+                current_id = 0
+            found = current_id <= 0
+            if found:
+                id_box.setCurrentIndex(0)
+            for axis_id, label in choices:
+                id_box.addItem(label, axis_id)
+                if int(axis_id) == current_id and current_id > 0:
+                    id_box.setCurrentIndex(id_box.count() - 1)
+                    found = True
+            if not found and current_id > 0:
+                id_box.addItem(f"Axis {current_id}", current_id)
                 id_box.setCurrentIndex(id_box.count() - 1)
-                found = True
-        if not found and current_id > 0:
-            id_box.addItem(f"Axis {current_id}", current_id)
-            id_box.setCurrentIndex(id_box.count() - 1)
-        id_box.currentIndexChanged.connect(
-            lambda _i, wid=item["id"], sid=series_id, combo=id_box: self._set_graph_series(
-                wid, sid, rebuild=True, input_id=int(combo.currentData() if combo.currentData() is not None else 0)
+            id_box.currentIndexChanged.connect(
+                lambda _i, wid=item["id"], sid=series_id, combo=id_box: self._set_graph_series(
+                    wid, sid, rebuild=True, input_id=int(combo.currentData() if combo.currentData() is not None else 0)
+                )
             )
-        )
-        form.addRow("Axis", id_box)
+            form.addRow("Axis", id_box)
 
         color = ColorButton(series.get("color") or GRAPH_SERIES_COLORS[index % len(GRAPH_SERIES_COLORS)])
         color.color_changed.connect(lambda v, wid=item["id"], sid=series_id: self._set_graph_series(wid, sid, color=v))
@@ -5389,6 +5659,8 @@ class OverlayInspector(QtWidgets.QWidget):
                 device_name="",
                 vjoy_id=0,
                 input_id=0,
+                telemetry_address="",
+                osc_address="",
             )
         )
         actions = QtWidgets.QHBoxLayout()
@@ -6497,7 +6769,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 "binding",
                 "Arm detection",
                 force_type="button",
-                extra_hint="Physical, vJoy, state, mode, or keyboard. Continuous modes scan while armed; pulse modes fire on press.",
+                extra_hint="Physical, virtual, state, mode, or keyboard. Continuous modes scan while armed; pulse modes fire on press.",
                 form=form,
             )
             return
@@ -6528,11 +6800,14 @@ class OverlayInspector(QtWidgets.QWidget):
             force = "button"
         elif widget_type == "hat":
             force = "hat"
-        elif widget_type and str(widget_type).startswith("axis"):
+        elif widget_type in TAPE_WIDGET_TYPES or (widget_type and str(widget_type).startswith("axis")):
             force = "axis"
         self._build_channel(item, "binding", "", force_type=force, form=form)
 
     def _channel_binding(self, item: dict, channel: str) -> dict:
+        if channel.startswith("led_inputs."):
+            _, slot, index = channel.split(".")
+            return item["led_inputs"][slot][int(index)]
         if channel.startswith("bindings."):
             position = channel.split(".", 1)[1]
             bindings = item.get("bindings")
@@ -6568,17 +6843,25 @@ class OverlayInspector(QtWidgets.QWidget):
             self._look_heading(form, title)
         binding = self._channel_binding(item, channel)
         sources = ["physical", "vjoy"]
-        if force_type != "axis" or not (widget_needs_xy(item.get("type")) or widget_needs_xyz(item.get("type"))):
+        input_kind = force_type or binding.get("input_type") or "axis"
+        is_tape = item.get("type") in TAPE_WIDGET_TYPES and channel == "binding"
+        if not is_tape and (force_type != "axis" or not (widget_needs_xy(item.get("type")) or widget_needs_xyz(item.get("type")))):
             sources.append("state")
-        if force_type == "button" or item.get("type") in ("button", "stopwatch") or widget_is_switch(item.get("type")):
+        is_led = channel.startswith("led_inputs.")
+        if not is_led and not is_tape and (
+            force_type == "button" or item.get("type") in ("button", "stopwatch") or widget_is_switch(item.get("type"))
+        ):
             sources.append("mode")
             sources.append("keyboard")
+        if input_kind in ("axis", "button", "keyboard") and force_type != "hat":
+            sources.extend(MESSAGE_INPUT_SOURCES)
         current_source = binding.get("source") or "physical"
         if current_source in ("keyboard/mouse", "mouse"):
             current_source = "keyboard"
         if current_source not in sources:
             current_source = "physical"
-        source_opts = [("Keyboard/mouse" if value == "keyboard" else ("Virtual Device" if value == "vjoy" else value.capitalize()), value) for value in sources]
+        labels = {"keyboard": "Keyboard/mouse", "vjoy": "Virtual", "telemetry": "Game telemetry", "osc": "OSC"}
+        source_opts = [(labels.get(value, value.capitalize()), value) for value in sources]
 
         def _on_source(v, wid=item["id"], ch=channel, ft=force_type, bind=binding):
             src = str(v or "physical")
@@ -6587,10 +6870,12 @@ class OverlayInspector(QtWidgets.QWidget):
                 ch,
                 rebuild=True,
                 source=src,
-                input_type="keyboard" if src == "keyboard" else (ft or bind.get("input_type") or "button"),
+                input_type="keyboard" if src == "keyboard" else (
+                    ft or ("axis" if bind.get("input_type") == "axis" else "button")
+                ),
             )
 
-        if len(source_opts) <= 4:
+        if len(source_opts) <= 4 and not is_led:
             source = _enum_radios(source_opts, current_source, _on_source)
         else:
             source = QDataComboBox()
@@ -6608,6 +6893,20 @@ class OverlayInspector(QtWidgets.QWidget):
                 active_source = source.currentData() or current_source
             except Exception:
                 active_source = current_source
+
+        if active_source in MESSAGE_INPUT_SOURCES:
+            axis = input_kind == "axis"
+            add_message_binding_fields(
+                form, self._host, binding, active_source,
+                lambda **fields: self._bind(item["id"], channel, **fields), axis=axis, native=is_tape,
+            )
+            if axis and not is_tape:
+                invert = QtWidgets.QCheckBox(self._host)
+                invert.setChecked(bool(binding.get("invert")))
+                invert.toggled.connect(lambda value: self._bind(item["id"], channel, invert=value))
+                form.addRow("Invert", invert)
+            self._finish_channel(form, item, channel, extra_hint, show_clear)
+            return
 
         if active_source == "state":
             combo = QDataComboBox()
@@ -6653,7 +6952,7 @@ class OverlayInspector(QtWidgets.QWidget):
         device_box = QDataComboBox()
         device_box.addItem("(none)", 0 if active_source == "vjoy" else "")
         if active_source == "vjoy":
-            for dev in overlay_vjoy_devices(input_kind):
+            for dev in overlay_virtual_devices(input_kind):
                 device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
             current = overlay_virtual_key(binding)
             selected = 0
@@ -6663,12 +6962,17 @@ class OverlayInspector(QtWidgets.QWidget):
                     break
             if selected == 0 and bool(current):
                 # Bound device not currently connected — keep it visible.
-                missing = binding.get("device_name") or f"vJoy {current}"
+                missing = binding.get("device_name") or f"Virtual device {current}"
                 device_box.addItem(f"{missing} (missing)", current)
                 selected = device_box.count() - 1
             device_box.setCurrentIndex(selected)
         else:
-            for dev in overlay_physical_devices(input_kind):
+            devices = overlay_physical_devices(input_kind)
+            if is_led:
+                loopback = gremlin.joystick_handling.active_loopback()
+                if loopback is not None and loopback.device.button_count:
+                    devices.append(loopback.device)
+            for dev in devices:
                 device_box.addItem(overlay_device_label(dev), str(dev.device_guid))
             current = str(binding.get("device_guid") or "")
             selected = 0
@@ -6703,7 +7007,7 @@ class OverlayInspector(QtWidgets.QWidget):
                         input_id=0,
                     )
                     return
-                dev = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                dev = overlay_virtual_device(vjoy_id)
             else:
                 guid = str(device_box.currentData() or "").strip()
                 if not guid:
@@ -6730,13 +7034,11 @@ class OverlayInspector(QtWidgets.QWidget):
         device_box.currentIndexChanged.connect(_device_changed)
         form.addRow("Device", device_box)
 
-        listen = None
-        if active_source == "physical":
-            listen = Buttons.getListenWidget(
-                label="Listen...",
-                tooltip="Assign from the next matching physical input",
-                callback=button_callback(self._listen, item, channel, input_kind, virtual_only=False),
-            )
+        listen = Buttons.getListenWidget(
+            label="Listen...",
+            tooltip="Assign from the next matching input",
+            callback=button_callback(self._listen, item, channel, input_kind, virtual_only=active_source == "vjoy"),
+        )
 
         device = None
         if active_source == "vjoy":
@@ -6745,7 +7047,7 @@ class OverlayInspector(QtWidgets.QWidget):
             except (TypeError, ValueError):
                 vjoy_id = 0
             if bool(vjoy_id):
-                device = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
+                device = overlay_virtual_device(vjoy_id)
         else:
             guid = str(device_box.currentData() or "").strip()
             if guid:
@@ -6755,6 +7057,10 @@ class OverlayInspector(QtWidgets.QWidget):
         if allow_none:
             id_box.addItem("(none)", 0)
         choices = self._input_choices(device, input_kind) if device is not None else []
+        if device is not None and device.device_guid == gremlin.shared_state.loopback_tab_guid and not choices:
+            hint = QtWidgets.QLabel(f"Use Add {input_kind.capitalize()} in the Loopback tab to create a control.", self._host)
+            hint.setWordWrap(True)
+            form.addRow(hint)
         try:
             current_id = int(binding.get("input_id") or 0)
         except (TypeError, ValueError):
@@ -6821,6 +7127,8 @@ class OverlayInspector(QtWidgets.QWidget):
                         vjoy_id=0,
                         input_id=0,
                         state_name="",
+                        telemetry_address="",
+                        osc_address="",
                         state_id="",
                         mode_name="",
                         mode_id="",
@@ -6835,6 +7143,13 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow("", actions)
 
     def _input_choices(self, device, input_kind: str) -> list[tuple[int, str]]:
+        if input_kind == "button":
+            return overlay_button_choices(device)
+        if device and device.device_guid == gremlin.shared_state.loopback_tab_guid and input_kind == "axis":
+            loopback = gremlin.joystick_handling.active_loopback()
+            if loopback is None:
+                return []
+            return [(index, axis.name) for index, axis in sorted(loopback.controls[InputType.JoystickAxis].items())]
         if input_kind == "axis":
             choices = []
             maps = getattr(device, "axismap_list", None) or [] if device else []
@@ -6858,9 +7173,6 @@ class OverlayInspector(QtWidgets.QWidget):
                 return choices
             count = int(getattr(device, "axis_count", 0) or 0) if device else 0
             return [(i, f"Axis {i}") for i in range(1, count + 1)]
-        if input_kind == "button":
-            count = int(getattr(device, "button_count", 0) or 0) if device else 0
-            return [(i, f"Button {i}") for i in range(1, count + 1)]
         count = int(getattr(device, "hat_count", 0) or 0) if device else 0
         return [(i, f"Hat {i}") for i in range(1, count + 1)]
 
@@ -6934,6 +7246,19 @@ class OverlayInspector(QtWidgets.QWidget):
 
     def _bind(self, widget_id: str, channel: str = "binding", rebuild: bool = False, **fields):
         if self._building:
+            return
+        if channel.startswith("led_inputs."):
+            item = self.scene.widget_by_id(widget_id)
+            _, slot, index = channel.split(".")
+            index = int(index)
+            rows = (item or {}).get("led_inputs", {}).get(slot, [])
+            if index >= len(rows):
+                return
+            updated = list(rows)
+            updated[index] = {**rows[index], **fields}
+            self.scene.apply_widget_update(widget_id, led_inputs={**item["led_inputs"], slot: updated})
+            if rebuild:
+                self._schedule_rebuild()
             return
         if str(widget_id).startswith("stat:"):
             parts = str(widget_id).split(":", 2)

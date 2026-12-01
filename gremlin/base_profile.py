@@ -985,6 +985,7 @@ class Settings:
     """holds profile settings including joystick filters"""
 
     filter_version = 1
+    output_process_changed = Signal(str)
 
     def __init__(self, profile) -> None:
         """Creates a new instance.
@@ -999,10 +1000,22 @@ class Settings:
         self.vjoy_initial_values = {}
         self.startup_mode = None
         self.default_delay = 0.05
+        self._output_process = ""
         self.input_visible_map = {}  # map of input filters for each device, [device_guid][input_type][input_id] = bool (true if visible, false if not) - no data = not visible
         self.default_input_visible_map = {}  # map of default input filters for devices [device_guid][input_type][input_id] = bool (true if visible, false if not) - no data = not visible/selected
         self.default_input_loaded_map = {}  # map of device id to flag indicating if defaults were loaded for the device already or not
         self.reset()  # this loads defaults
+
+    @property
+    def output_process(self) -> str:
+        return self._output_process
+
+    @output_process.setter
+    def output_process(self, value: str):
+        value = value.strip().strip('"').strip()
+        if value != self._output_process:
+            self._output_process = value
+            self.output_process_changed.emit(value)
 
     def reset(self):
         """resets setting"""
@@ -1029,6 +1042,8 @@ class Settings:
             root = tree.getroot()
             settings_node = root.find("settings")
             self.from_xml(settings_node)
+        else:
+            self.output_process = ""
 
     def to_xml(self):
         """Returns an XML node containing the settings.
@@ -1038,6 +1053,8 @@ class Settings:
         from gremlin.remote import ClientOperation, OutputMode, write_client_selection
 
         node = etree.Element("settings")
+        if self.output_process:
+            etree.SubElement(node, "output-process").text = self.output_process
 
         if self.disabled_telemetry or self.msfs_telemetry_points:
             telemetry = etree.SubElement(node, "telemetry")
@@ -1133,10 +1150,13 @@ class Settings:
         self.startup_remote_clients = None
         self.startup_remote_operation = ClientOperation.Select
         self.startup_remote_output_mode = OutputMode.Unchanged
+        self.output_process = ""
         self.disabled_telemetry = frozenset()
         self.msfs_telemetry_points = ()
         if node is None:
+            self.output_process = ""
             return
+        self.output_process = node.findtext("output-process") or ""
 
         self.disabled_telemetry = frozenset(
             address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address"))
@@ -4409,15 +4429,15 @@ class Profile:
         return outputs
 
     def list_unused_vjoy_inputs(self):
-        """Available virtual outputs, keyed by legacy vJoy index or Maestro GUID."""
+        """Available virtual outputs, keyed by legacy vJoy index or device GUID."""
         outputs = {}
-        for device in gremlin.joystick_handling.virtual_devices():
+        for device in gremlin.joystick_handling.virtual_output_devices():
             if device.disabled:
                 continue
             key = gremlin.joystick_handling.virtual_device_key(device)
             outputs[key] = {
                 "axis": [device.axis_sequence_to_input_id(index) for index in range(device.axis_count)],
-                "button": list(range(1, device.button_count + 1)),
+                "button": list(device.get_button_input_ids()),
                 "hat": list(range(1, device.hat_count + 1)),
             }
         for action in self.list_actions():

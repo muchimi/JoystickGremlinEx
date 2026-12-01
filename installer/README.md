@@ -62,6 +62,20 @@ GremlinEx also checks virtual output providers at startup. Missing or unusable v
 
 The bridge release must contain `GEXMaestroBridgeSetup-<version>-x64.exe`, matching the bridge project's Inno Setup output name. HidHide releases must contain `HidHide_<version>_x64.exe`. Source archives and unrelated assets are ignored; missing or ambiguous setup assets produce an optional-install failure.
 
-Silent setup leaves optional tasks unchecked. Select them explicitly with
-`/TASKS="hidhide,maestrobridge,msfswasm"`; selected child installers then also run silently.
+Both installers check **Enable Overlay and Web services** by default. Setup saves
+both settings for the Windows account that launched it and checks the configured
+default HTTP port (9100 on a fresh configuration). If needed, it adds an inbound
+TCP rule for the installed GremlinEx executable from the local subnet on Private
+networks. Clear the task to disable both settings and skip the firewall check.
+
+The portable ZIP includes `_internal\examples\SC Ex Example.gexoverlay`.
+When the release contains the example, managed setup copies it to the
+original user's GremlinEx profile folder, including version-specific profile
+folders when enabled. It preserves an existing file of the same name. Users
+can import the package from the Overlay tab.
+
+Silent setup leaves optional dependencies and simulator add-ons unchecked. Select
+them explicitly with `/TASKS="overlayweb,hidhide,maestrobridge,msfswasm"`; selected
+child installers then also run silently. Omit `overlayweb` from an explicit task
+list to disable Overlay and Web services.
 The online installer's **Extract portable copy** button only extracts files (and the existing optional FFmpeg download); it skips optional installers, including the WASM module.

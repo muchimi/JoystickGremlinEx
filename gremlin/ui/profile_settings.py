@@ -40,6 +40,7 @@ from gremlin.ui.ui_common import (
     ModeSelectorWidget,
     QButtonGrid,
     QDataCheckbox,
+    QDataLineEdit,
     QDataPushButton,
     QDataWidget,
     QDelayWidget,
@@ -52,6 +53,59 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+
+
+class ProfileOutputProcessWidget(QtWidgets.QWidget):
+    """Edit the profile's shared keyboard and mouse target."""
+
+    changed = QtCore.Signal()
+
+    def __init__(self, settings, parent=None):
+        super().__init__(parent)
+        self._settings = settings
+        self._field = QDataLineEdit(settings.output_process, tooltip="Leave blank to send input to the foreground window.")
+        self._field.setAccessibleName("Keyboard and mouse target")
+        self._field.setPlaceholderText("Foreground window")
+        self._field.editingFinished.connect(self._commit)
+        self._field.enterPressed.connect(self._commit)
+        select = QDataPushButton(
+            "Select…",
+            tooltip="Choose a running process or browse to an executable.",
+            clicked=self._select,
+        )
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(getHContainer(
+            [self._field, select], "Keyboard and mouse target", widget_only=True,
+        ))
+        settings.output_process_changed.connect(self._refresh)
+
+    def _commit(self):
+        self._set_process(self._field.text())
+
+    def _set_process(self, value):
+        previous = self._settings.output_process
+        self._settings.output_process = value
+        current = self._settings.output_process
+        self._refresh(current)
+        if previous != current:
+            self.changed.emit()
+
+    def _refresh(self, value):
+        if Shiboken.isValid(self._field) and self._field.text() != value:
+            self._field.setText(value)
+
+    def _select(self):
+        from gremlin.ui.dialogs import ProcessWindow
+
+        picker = ProcessWindow(parent=self)
+        picker.process_selected.connect(self._process_selected)
+        picker.exec()
+        picker.deleteLater()
+
+    def _process_selected(self, _data, path):
+        if path:
+            self._set_process(path)
 
 
 class ProfileSettingsWidget(QDataWidget):
@@ -145,6 +199,8 @@ class ProfileSettingsWidget(QDataWidget):
 
         mode_widget = DefaultModeSelector(self.profile_settings)
         delay_widget = DefaultDelay(self.profile_settings)
+        output_process_widget = ProfileOutputProcessWidget(self.profile_settings)
+        output_process_widget.changed.connect(self.changed.emit)
         remote_clients_group = QtWidgets.QGroupBox("Remote Control at Profile Start")
         remote_clients_layout = QtWidgets.QVBoxLayout(remote_clients_group)
         self._remote_clients = RemoteClientOptionsWidget(
@@ -179,7 +235,7 @@ class ProfileSettingsWidget(QDataWidget):
 
         self.scroll_layout.addWidget(label_widget)
 
-        widgets = [mode_widget, remote_clients_group, delay_widget, virtual_as_input_widget, grid_widget, label_widget]
+        widgets = [mode_widget, output_process_widget, remote_clients_group, delay_widget, virtual_as_input_widget, grid_widget, label_widget]
         loopback = gremlin.joystick_handling.active_loopback()
         if loopback is not None:
             from gremlin.ui.loopback.tab import LoopbackStartupWidget

@@ -2,6 +2,7 @@ site_name: GremlinEx
 site_url: https://github.com/muchimi/JoystickGremlinEx
 theme:
   name: material
+  custom_dir: docs_overrides
   features:
       - navigation.tabs
       - navigation.tabs.sticky  
@@ -20,6 +21,8 @@ plugins:
   - search
   - glightbox
   - autorefs
+extra_css:
+  - assets/made-with-gex.css
 markdown_extensions:
   - attr_list
   - toc:
@@ -29,6 +32,9 @@ nav:
   - Home: index.md
   - Overview: overview.md
   - Usage: usage.md
+  - Overlays:
+      - Overlay Designer: obs_overlay.md
+      - Web Overlay User Guide: web_overlay_user_guide.md
   - Devices:
       - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
       - Loopback Device User Guide: devices/loopback_device_user_guide.md

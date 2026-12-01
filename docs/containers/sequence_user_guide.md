@@ -116,7 +116,7 @@ A command on its own creates one step with one native action. Use `b1` for butto
 | `say "Gear locked"` | Start Play Sound/TTS with the default local voice. |
 | `say "Gear locked" engine=edge` | Start Play Sound/TTS with Edge-TTS. |
 
-Use a Maestro service ID such as `gex-1` or a vJoy slot such as `vjoy-1`. If multiple bridges use the same Maestro ID, supply the full service address shown by export. Quote key combinations, paths, and speech text with double quotes. In a Windows path, use forward slashes or write each backslash twice. Use duration units such as `125ms` or `0.5s`.
+Use a Maestro service ID such as `gex-1`, a vJoy slot such as `vjoy-1`, or `loopback` for an axis or button defined in the current profile. If multiple bridges use the same Maestro ID, supply the full service address shown by export. Quote key combinations, paths, and speech text with double quotes. In a Windows path, use forward slashes or write each backslash twice. Use duration units such as `125ms` or `0.5s`.
 
 ### Group actions and set step options
 

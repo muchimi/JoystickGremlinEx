@@ -1,0 +1,18 @@
+.gex-watermark {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: clamp(94px, 14vw, 132px);
+  height: auto;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+@media (max-width: 60rem) {
+  .gex-watermark {
+    position: static;
+    display: block;
+    margin: 10px calc(12px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px)) auto;
+  }
+}

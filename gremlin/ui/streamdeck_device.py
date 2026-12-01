@@ -96,7 +96,7 @@ def streamdeck_plugin_source_dir() -> Optional[str]:
 
 
 def install_streamdeck_plugin(dest_plugins_dir: str) -> tuple[bool, str]:
-    """Copy the JG Ex Stream Deck plugin into ``dest_plugins_dir``.
+    """Copy the GEX Stream Deck plugin into ``dest_plugins_dir``.
 
     Returns ``(ok, message)``. Caller should ask the user to quit Stream Deck first.
     """
@@ -169,7 +169,7 @@ def friendly_streamdeck_name(name: str = None, device_type=None, device_id: str 
         return str(name).strip()
     try:
         dtype = int(device_type) if device_type is not None and device_type != "" else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         dtype = None
     if dtype is not None and dtype in STREAMDECK_TYPE_NAMES:
         return STREAMDECK_TYPE_NAMES[dtype]
@@ -199,7 +199,7 @@ def normalize_page(page) -> int:
     """
     try:
         n = int(page)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 1
     if n < 1:
         return 1
@@ -218,7 +218,7 @@ DEVICE_GRID_LAYOUTS = {
     9: (4, 2),  # Neo
 }
 
-# Known Elgato types that connect but have no JG Ex key/dial grid yet
+# Known Elgato types that connect but have no GEX key/dial grid yet
 # (e.g. Corsair G Keys = 4, Pedal = 5).
 UNSUPPORTED_STREAMDECK_TYPES = frozenset({4, 5})
 
@@ -228,7 +228,7 @@ def parse_streamdeck_device_type(device_type) -> int | None:
         if device_type is None or device_type == "":
             return None
         return int(device_type)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -252,7 +252,7 @@ def make_slot_key(kind: str = "button", row=None, column=None, button_id: str = 
     if row is not None and column is not None:
         try:
             return f"r{int(row)}c{int(column)}"
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             pass
     bid = normalize_button_id(button_id)
     return bid or f"{kind}-slot"
@@ -279,7 +279,7 @@ def _coords_tuple(item_or_meta) -> tuple | None:
         return None
     try:
         return (int(row), int(column))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -430,7 +430,7 @@ def should_show_streamdeck_tab(device_guid, profile=None) -> bool:
 
 
 class StreamDeckInputItem(gremlin.input_item.InputItem):
-    """Profile input bound to a JG Ex Button / Dial from the Stream Deck plugin.
+    """Profile input bound to a GEX Button / Dial from the Stream Deck plugin.
 
     Like OSC/MIDI: input_id is this item (AbstractInputItem), not a string.
     Config map keys use message_key via ProfileModeNode.addInputItem / getInputIdKey.
@@ -524,11 +524,11 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         """Keep grid order stable when Button ID / title change (avoid keys 'vanishing' off-screen)."""
         try:
             row = int(self._row) if self._row is not None else 999
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             row = 999
         try:
             col = int(self._column) if self._column is not None else 999
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             col = 999
         return (normalize_page(self._page), row, col, str(self._button_id or ""), str(self._kind or ""))
 
@@ -590,7 +590,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         """1-based source page this slot mirrors, or 0 if not linked."""
         try:
             page = int(self._linked_page or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 0
         return page if page > 0 else 0
 
@@ -598,7 +598,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     def linked_page(self, value):
         try:
             page = int(value or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             page = 0
         self._linked_page = page if page > 0 else 0
 
@@ -706,14 +706,14 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     def font_size(self) -> int:
         try:
             return max(8, min(72, int(self._font_size or 18)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 18
 
     @font_size.setter
     def font_size(self, value):
         try:
             self._font_size = max(8, min(72, int(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self._font_size = 18
 
     @property
@@ -792,14 +792,14 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     def font_size_pressed(self) -> int:
         try:
             return max(8, min(72, int(self._font_size_pressed or 18)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 18
 
     @font_size_pressed.setter
     def font_size_pressed(self, value):
         try:
             self._font_size_pressed = max(8, min(72, int(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self._font_size_pressed = 18
 
     @property
@@ -993,7 +993,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     def step_index(self, value):
         try:
             self._step_index = max(0, int(value))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self._step_index = 0
 
     @property
@@ -1384,7 +1384,7 @@ class StreamDeckBridge(QtCore.QObject):
         return bool(self.plugin_is_connected and device_id and device_id in self._devices)
 
     def live_button_coords(self, device_id: str) -> set[tuple[int, int]]:
-        """Physical key slots that currently have a JG Ex Button (willAppear)."""
+        """Physical key slots that currently have a GEX Button (willAppear)."""
         coords = set()
         for meta in self.live_inputs_for_device(device_id):
             kind = meta.get("kind") or "button"
@@ -1395,12 +1395,12 @@ class StreamDeckBridge(QtCore.QObject):
                 continue
             try:
                 coords.add((int(row), int(column)))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
         return coords
 
     def live_dial_columns(self, device_id: str) -> set[int]:
-        """Physical dial columns that currently have a JG Ex Dial (willAppear)."""
+        """Physical dial columns that currently have a GEX Dial (willAppear)."""
         cols = set()
         for meta in self.live_inputs_for_device(device_id):
             kind = meta.get("kind") or ""
@@ -1415,7 +1415,7 @@ class StreamDeckBridge(QtCore.QObject):
                 continue
             try:
                 cols.add(int(column))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
         return cols
 
@@ -1831,7 +1831,7 @@ class StreamDeckBridge(QtCore.QObject):
         """
         try:
             page_i = int(page)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             page_i = 0
         if page_i < 0:
             page_i = 0
@@ -1980,14 +1980,14 @@ class StreamDeckBridge(QtCore.QObject):
             col = None
             try:
                 col = int(item._column) if item._column is not None else None
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 col = None
             if col is None:
                 try:
                     bid = str(item.button_id or "")
                     if bid and ":" not in bid and not bid.endswith((":inc", ":dec")):
                         col = int(bid)
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     col = None
             if col is not None:
                 slots[("dial_press", 0, int(col))] = display
@@ -2011,7 +2011,7 @@ class StreamDeckBridge(QtCore.QObject):
     def find_input_for_slot(self, device_id: str, page: int, meta: dict) -> StreamDeckInputItem | None:
         """Locate profile input for GEX page + physical slot.
 
-        Live JG Ex Dial instances are kind ``dial``; designer appearance lives on
+        Live GEX Dial instances are kind ``dial``; designer appearance lives on
         ``dial_press``. Painting resolves dial → dial_press so LCD backgrounds apply.
 
         Dial Button IDs from the plugin are often ``row:col`` (e.g. ``0:2``). Do **not**
@@ -2060,7 +2060,7 @@ class StreamDeckBridge(QtCore.QObject):
                     try:
                         if item._column is not None and int(item._column) == int(dial_col):
                             return item
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         pass
                     if item_bid == str(dial_col):
                         return item
@@ -3296,10 +3296,10 @@ class StreamDeckDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         elif foreign:
             title.setText("Other plugin key")
             body.setText(
-                "This hardware key is not a JG Ex Button.\n\n"
+                "This hardware key is not a GEX Button.\n\n"
                 "You can still set an icon and background under the deck "
                 "(shown in the designer and overlay). Mappings cannot be added here.\n\n"
-                "Put a JG Ex Button on this key in Stream Deck software to map actions."
+                "Put a GEX Button on this key in Stream Deck software to map actions."
             )
         else:
             title.setText("Dial LCD")

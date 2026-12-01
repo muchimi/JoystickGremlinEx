@@ -41,6 +41,7 @@ syslog = logging.getLogger("system")
 
 GEX_PROFILE_FOLDER = "Joystick Gremlin Ex"
 STATE_VISUALIZER_PAGE_SIZES = (8, 16, 32, 64)
+OVERLAY_WEB_DEFAULT_PORT = 9100
 
 GEX_DEV_ENABLED = "GEX_DEV_ENABLED" in os.environ and os.environ["GEX_DEV_ENABLED"].lower() in ("1", "true", "yes")
 PACKAGED = not GEX_DEV_ENABLED and hasattr(sys, "_MEIPASS")
@@ -3161,6 +3162,34 @@ class Configuration(QtCore.QObject):
     @startup_overlay_enabled.setter
     def startup_overlay_enabled(self, value: bool | None):
         self._set_startup_option("overlay_enabled", value)
+
+    @property
+    def overlay_web_services_enabled(self) -> bool:
+        return self._get_data("overlay_web_services_enabled", True)
+
+    @overlay_web_services_enabled.setter
+    def overlay_web_services_enabled(self, value: bool):
+        self._set_data("overlay_web_services_enabled", value)
+
+    @property
+    def overlay_web_port(self) -> int:
+        try:
+            port = int(self._get_data("overlay_web_port", OVERLAY_WEB_DEFAULT_PORT))
+        except (TypeError, ValueError):
+            port = OVERLAY_WEB_DEFAULT_PORT
+        return max(1024, min(65534, port))
+
+    @overlay_web_port.setter
+    def overlay_web_port(self, value: int):
+        self._set_data("overlay_web_port", value)
+
+    @property
+    def overlay_web_server_in_design_mode(self) -> bool:
+        return self._get_data("overlay_web_server_in_design_mode", False)
+
+    @overlay_web_server_in_design_mode.setter
+    def overlay_web_server_in_design_mode(self, value: bool):
+        self._set_data("overlay_web_server_in_design_mode", value)
 
     @property
     def streamdeck_enabled(self) -> bool:

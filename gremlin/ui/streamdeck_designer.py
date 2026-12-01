@@ -418,7 +418,7 @@ class StreamDeckKeyButton(QtWidgets.QPushButton):
 
     def mousePressEvent(self, event: QtGui.QMouseEvent):
         # Foreign keys are selectable for icon/background, but cannot be
-        # dragged — that would swap mappings onto a non-JG Ex hardware slot.
+        # dragged — that would swap mappings onto a non-GEX hardware slot.
         if event.button() == QtCore.Qt.LeftButton and not getattr(self, "_foreign", False):
             self._drag_start = event.position().toPoint()
         super().mousePressEvent(event)
@@ -461,7 +461,7 @@ class StreamDeckKeyButton(QtWidgets.QPushButton):
         menu = QtWidgets.QMenu(self)
         multi = max(1, int(getattr(self, "_multi_count", 1) or 1))
         if getattr(self, "_foreign", False):
-            info = menu.addAction("Not a JG Ex Button — icon / background only")
+            info = menu.addAction("Not a GEX Button — icon / background only")
             info.setEnabled(False)
             menu.addSeparator()
             act_copy = menu.addAction("Copy look")
@@ -617,9 +617,9 @@ class StreamDeckKeyButton(QtWidgets.QPushButton):
         self.setAcceptDrops(True)
         if self._foreign:
             self.setToolTip(
-                "Not a JG Ex Button on the Stream Deck.\n"
+                "Not a GEX Button on the Stream Deck.\n"
                 "Icon and background only — mappings cannot be added here.\n"
-                "Place a JG Ex Button in Stream Deck software to map this key."
+                "Place a GEX Button in Stream Deck software to map this key."
             )
         elif self._linked_page:
             tip = self._label or f"{self.row}:{self.column}"
@@ -880,7 +880,7 @@ class StreamDeckDialWidget(QtWidgets.QWidget):
         self.setCursor(QtCore.Qt.ForbiddenCursor if self._foreign else QtCore.Qt.PointingHandCursor)
         self.setAcceptDrops(not self._foreign)
         if self._foreign:
-            self.setToolTip("Not a JG Ex Dial on the Stream Deck.")
+            self.setToolTip("Not a GEX Dial on the Stream Deck.")
             self._sel = ""
         else:
             self.setToolTip(
@@ -2415,13 +2415,13 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
             if kind == "button" and item._row is not None and item._column is not None:
                 try:
                     by_coord[(int(item._row), int(item._column))] = item
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     pass
             elif kind == "dial_press":
                 col = None
                 try:
                     col = int(item._column) if item._column is not None else None
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     col = None
                 if col is None:
                     col = self._dial_base_id(item.button_id)
@@ -2512,7 +2512,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         self._restore_selection_highlight()
 
     def _slot_is_foreign(self, row, col, kind: str = "button") -> bool:
-        """True when the plugin is live and this physical slot is not a JG Ex action."""
+        """True when the plugin is live and this physical slot is not a GEX action."""
         if row is None or col is None:
             return False
         bridge = self._bridge()
@@ -2521,7 +2521,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         kind = kind or "button"
         try:
             row_i, col_i = int(row), int(col)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
         if kind == "button":
             return (row_i, col_i) not in bridge.live_button_coords(self._device_id)
@@ -2542,7 +2542,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         modifiers = QtWidgets.QApplication.keyboardModifiers()
         ctrl = bool(modifiers & QtCore.Qt.KeyboardModifier.ControlModifier)
 
-        # Ctrl+click multi-select (JG Ex buttons only).
+        # Ctrl+click multi-select (GEX buttons only).
         if ctrl and kind == "button" and not look_only:
             multi = set(getattr(self, "_multi_selection", set()) or set())
             # Seed with previous primary button if starting a multi-select.
@@ -2690,7 +2690,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         self._set_icon_preview(getattr(self, "_pressed_preview", None))
         # Clear right-pane mappings for the previous page's selection.
         self.selection_changed.emit(None)
-        # Selecting a page in JG Ex also activates that bank on the hardware.
+        # Selecting a page in GEX also activates that bank on the hardware.
         if self._device_id:
             self._bridge().set_virtual_page(self._device_id, self._edit_page)
         self._rebuild_pages()
@@ -3207,7 +3207,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         if isinstance(action, str) and action.startswith("link:"):
             try:
                 target = int(action.split(":", 1)[1])
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 return
             if kind != "button" or look_only:
                 return
@@ -3621,7 +3621,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         try:
             r = int(row) if row is not None else None
             c = int(column) if column is not None else None
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         if r is None or c is None:
             return

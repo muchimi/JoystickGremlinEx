@@ -60,7 +60,15 @@ def _codec():
         label = label.casefold()
         native = re.fullmatch(r"vjoy-(1[0-6]|[1-9])", label)
         devices = joystick_handling.virtual_device_map()
-        if native:
+        if label == "loopback":
+            loopback = joystick_handling.active_loopback()
+            if loopback is None or loopback.device.disabled:
+                raise ValueError('Virtual output "loopback" is unavailable.')
+            valid = loopback.is_axis_valid(index) if control == "a" else loopback.is_button_valid(index)
+            if not valid:
+                raise ValueError(f'Output "loopback" has no {control}{index}.')
+            return DeviceType.Loopback.name, loopback.device.virtual_id
+        elif native:
             request = int(native[1])
             target = joystick_handling.get_output_target(request)
             if target is None:
@@ -105,6 +113,8 @@ def _codec():
         slot = int(slot)
         if provider in ("", "vjoy"):
             return f"vjoy-{slot}" if 1 <= slot <= 16 else None
+        if provider == "loopback" and slot == 0:
+            return "loopback"
         maestro = joystick_handling.maestro_device_map()
         device = maestro.get(slot) if provider == "maestro" else None
         if device is None:
@@ -208,7 +218,7 @@ def import_sequence(parent, install, *, into_empty=False):
 
 def _validate_native_outputs(document):
     """Native imports must resolve the saved slot before the action loader runs."""
-    providers = {"": DeviceType.VJoy, "vjoy": DeviceType.VJoy, "maestro": DeviceType.Maestro}
+    providers = {"": DeviceType.VJoy, "vjoy": DeviceType.VJoy, "maestro": DeviceType.Maestro, "loopback": DeviceType.Loopback}
     devices = joystick_handling.virtual_device_map()
     for action in document.iter("vjoyremap"):
         provider_name = action.get("device-type", "vjoy")

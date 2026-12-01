@@ -996,9 +996,13 @@ class MapToMouseExFunctor(gremlin.base_profile.AbstractFunctor):
             syslog.info(f"MOUSE: set position: {x} {y}")
         match self.action_data.action_mode:
             case MouseAction.MousePosition:
-                win32api.SetCursorPos((x, y))
+                gremlin.sendinput.send_mouse_position(
+                    x, y, use_profile_target=not self.action_data.process_position_relative, precise=False,
+                )
             case MouseAction.MouseSetPrecisionPosition:
-                gremlin.sendinput.send_mouse_position(x, y)
+                gremlin.sendinput.send_mouse_position(
+                    x, y, use_profile_target=not self.action_data.process_position_relative,
+                )
 
     def _handle_process_started(self, started: bool):
         """callback on process start request"""

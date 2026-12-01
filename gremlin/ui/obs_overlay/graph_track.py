@@ -56,6 +56,8 @@ def graph_series_label(series: dict[str, Any] | None) -> str:
     if custom:
         return custom
     source = str(series.get("source") or "physical").casefold()
+    if source in ("telemetry", "osc"):
+        return str(series.get(f"{source}_address") or ("Telemetry" if source == "telemetry" else "OSC"))
     try:
         input_id = int(series.get("input_id") or 0)
     except (TypeError, ValueError):
@@ -73,7 +75,7 @@ def graph_series_label(series: dict[str, Any] | None) -> str:
             vjoy_id = int(series.get("vjoy_id") or 0)
         except (TypeError, ValueError):
             vjoy_id = 0
-        device = str(series.get("device_name") or "").strip() or (f"vJoy {vjoy_id}" if vjoy_id > 0 else "Virtual Device")
+        device = str(series.get("device_name") or "").strip() or (f"Virtual device {vjoy_id}" if vjoy_id > 0 else "Virtual")
     else:
         device = str(series.get("device_name") or "").strip() or "Physical"
     if axis_name:

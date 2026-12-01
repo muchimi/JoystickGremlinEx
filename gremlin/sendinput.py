@@ -26,6 +26,7 @@ import threading
 import time
 import win32api
 import win32con
+import win32gui
 
 
 import gremlin.util
@@ -54,6 +55,11 @@ MOUSEEVENTF_WHEEL = 0x0800
 MOUSEEVENTF_HWHEEL = 0x1000
 MOUSEEVENTF_XDOWN = 0x0080
 MOUSEEVENTF_XUP = 0x0100
+WM_MOUSEHWHEEL = 0x020E
+WM_XBUTTONDOWN = 0x020B
+WM_XBUTTONUP = 0x020C
+MK_XBUTTON1 = 0x0020
+MK_XBUTTON2 = 0x0040
 
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_EXTENDEDKEY = 0x0001
@@ -469,9 +475,27 @@ def send_mouse_motion(dx, dy):
     # https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event
     _send_input(_mouse_input(MOUSEEVENTF_MOVE, dx, dy))
 
-def send_mouse_position(x, y):
+def send_mouse_position(x, y, *, use_profile_target=True, precise=True):
     ''' sends absolute coordinates '''
     # https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event
+
+    from gremlin.process import profile_output_window
+
+    target = profile_output_window() if use_profile_target else None
+    if target is not None:
+        if target:
+            try:
+                _, _, width, height = win32gui.GetClientRect(target)
+                mouse = _mouse_input(MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE,
+                                     round(x * 65535 / max(1, width - 1)),
+                                     round(y * 65535 / max(1, height - 1)))
+                _post_mouse_input(target, mouse.union.mi, False)
+            except (OSError, win32gui.error):
+                pass
+        return
+    if not precise:
+        win32api.SetCursorPos((x, y))
+        return
 
     width = win32api.GetSystemMetrics(win32con.SM_CXSCREEN)
     height = win32api.GetSystemMetrics(win32con.SM_CYSCREEN)
@@ -479,7 +503,7 @@ def send_mouse_position(x, y):
     fy = 65535 / height
     dx = int(x * fx)
     dy = int(y * fy)
-    _send_input(_mouse_input(MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE , dx, dy))
+    _send_native_input(_mouse_input(MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE, dx, dy))
 
 
 def send_mouse_wheel_up():
@@ -518,7 +542,7 @@ def mouse_press_double_click(button, delay = 0.05):
     time.sleep(delay)
     _send_input(release)
     time.sleep(delay)
-    _send_input(press)
+    _send_input(press, double_click=True)
     time.sleep(delay)
     _send_input(release)
 
@@ -575,9 +599,21 @@ _MOUSE_WHEEL_LEFT = _mouse_input(MOUSEEVENTF_HWHEEL, data=-WHEEL_DELTA)
 _MOUSE_WHEEL_RIGHT = _mouse_input(MOUSEEVENTF_HWHEEL, data=WHEEL_DELTA)
 
 
-def send_key(virtual_code, scan_code, flags):
+def send_key(virtual_code, scan_code, flags, *, use_profile_target=True):
     ''' sends a key message via send input '''
-    _send_input(_keyboard_input(virtual_code, scan_code, flags))
+    if use_profile_target:
+        from gremlin.process import profile_output_window
+
+        target = profile_output_window()
+        if target is not None:
+            if not target:
+                return 0
+            from gremlin.keyboard import send_key_codes_to_window
+
+            if scan_code:
+                flags |= win32con.KEYEVENTF_SCANCODE
+            return int(send_key_codes_to_window(target, virtual_code, scan_code, flags))
+    return _send_native_input(_keyboard_input(virtual_code, scan_code, flags))
 
 
 def send_key_hwnd(hwnd, virtual_code, scan_code, flags):
@@ -587,7 +623,89 @@ def send_key_hwnd(hwnd, virtual_code, scan_code, flags):
 
 
 
-def _send_input(*inputs):
+_MOUSE_MESSAGES = {
+    MOUSEEVENTF_LEFTDOWN: (win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, True),
+    MOUSEEVENTF_LEFTUP: (win32con.WM_LBUTTONUP, win32con.MK_LBUTTON, False),
+    MOUSEEVENTF_RIGHTDOWN: (win32con.WM_RBUTTONDOWN, win32con.MK_RBUTTON, True),
+    MOUSEEVENTF_RIGHTUP: (win32con.WM_RBUTTONUP, win32con.MK_RBUTTON, False),
+    MOUSEEVENTF_MIDDLEDOWN: (win32con.WM_MBUTTONDOWN, win32con.MK_MBUTTON, True),
+    MOUSEEVENTF_MIDDLEUP: (win32con.WM_MBUTTONUP, win32con.MK_MBUTTON, False),
+}
+_target_mouse_lock = threading.Lock()
+_target_mouse_window = 0
+_target_mouse_position = (0, 0)
+_target_mouse_buttons = 0
+
+
+def _post_mouse_input(hwnd, mouse, double_click):
+    """Route mouse messages using a client-area pointer without moving the desktop cursor."""
+    global _target_mouse_window, _target_mouse_position, _target_mouse_buttons
+    with _target_mouse_lock:
+        _, _, width, height = win32gui.GetClientRect(hwnd)
+        if not width or not height:
+            return 0
+        if _target_mouse_window != hwnd:
+            x, y = win32gui.ScreenToClient(hwnd, win32gui.GetCursorPos())
+            _target_mouse_position = (x, y) if 0 <= x < width and 0 <= y < height else (width // 2, height // 2)
+            _target_mouse_buttons = 0
+            _target_mouse_window = hwnd
+        x, y = _target_mouse_position
+        flags, data = mouse.dwFlags, mouse.mouseData
+        high_word = 0
+        if flags & MOUSEEVENTF_MOVE:
+            if flags & MOUSEEVENTF_ABSOLUTE:
+                x = round(mouse.dx * (width - 1) / 65535)
+                y = round(mouse.dy * (height - 1) / 65535)
+            else:
+                x, y = x + mouse.dx, y + mouse.dy
+            x, y = max(0, min(width - 1, x)), max(0, min(height - 1, y))
+            _target_mouse_position = x, y
+            message = win32con.WM_MOUSEMOVE
+        elif flags in (MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL):
+            message = win32con.WM_MOUSEWHEEL if flags == MOUSEEVENTF_WHEEL else WM_MOUSEHWHEEL
+            high_word = data
+            x, y = win32gui.ClientToScreen(hwnd, (x, y))
+        else:
+            if flags in (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP):
+                pressed = flags == MOUSEEVENTF_XDOWN
+                message = WM_XBUTTONDOWN if pressed else WM_XBUTTONUP
+                mask = MK_XBUTTON1 if data == XBUTTON1 else MK_XBUTTON2
+                high_word = data
+            else:
+                message, mask, pressed = _MOUSE_MESSAGES[flags]
+            if pressed:
+                _target_mouse_buttons |= mask
+                if double_click:
+                    message += 2  # WM_*BUTTONDBLCLK follows DOWN and UP for each button.
+            else:
+                _target_mouse_buttons &= ~mask
+
+        modifiers = 0
+        if win32api.GetKeyState(win32con.VK_SHIFT) < 0:
+            modifiers |= win32con.MK_SHIFT
+        if win32api.GetKeyState(win32con.VK_CONTROL) < 0:
+            modifiers |= win32con.MK_CONTROL
+        wparam = ((high_word & 0xffff) << 16) | _target_mouse_buttons | modifiers
+        lparam = ((y & 0xffff) << 16) | (x & 0xffff)
+        win32gui.PostMessage(hwnd, message, wparam, lparam)
+        return 1
+
+
+def _send_input(*inputs, double_click=False):
+    from gremlin.process import profile_output_window
+
+    target = profile_output_window()
+    if target is None:
+        return _send_native_input(*inputs)
+    if not target:
+        return 0
+    try:
+        return sum(_post_mouse_input(target, value.union.mi, double_click) for value in inputs)
+    except (OSError, win32gui.error):
+        return 0
+
+
+def _send_native_input(*inputs):
     # https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput
     count = len(inputs)
     if count == 1:

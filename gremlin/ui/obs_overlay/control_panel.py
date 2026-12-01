@@ -379,7 +379,7 @@ class OverlayControlPanel(QtWidgets.QWidget):
         self._keybinds_btn = QDataPushButton(
             "Keybinds…",
             parent=self,
-            tooltip="Assign physical, vJoy, or keyboard/mouse inputs to every control action.",
+            tooltip="Assign physical, virtual, or keyboard/mouse inputs to every control action.",
             clicked=self._open_keybinds,
         )
         root.addWidget(self._keybinds_btn)

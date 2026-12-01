@@ -42,9 +42,22 @@ IDC_ARROW = 32512
 GA_ROOT = 2
 # Standard cursors LoadCursorW understands. A game cursor is none of these.
 _SYSTEM_CURSOR_IDS = (
-    32512, 32513, 32514, 32515, 32516,
-    32640, 32641, 32642, 32643, 32644, 32645, 32646,
-    32648, 32649, 32650, 32651,
+    32512,
+    32513,
+    32514,
+    32515,
+    32516,
+    32640,
+    32641,
+    32642,
+    32643,
+    32644,
+    32645,
+    32646,
+    32648,
+    32649,
+    32650,
+    32651,
 )
 
 
@@ -418,7 +431,7 @@ def place_overlay_in_host(overlay_hwnd: int, host_hwnd: int, width: int, height:
         cw, ch = host_client_size(host_hwnd)
         w = max(1, min(int(width or 1), cw or int(width or 1)))
         h = max(1, min(int(height or 1), ch or int(height or 1)))
-        # NOZORDER: HWND_TOP here was raising the host over JG Ex every tick.
+        # NOZORDER: HWND_TOP here was raising the host over GEX every tick.
         # NOACTIVATE: sizing must not take focus from the shared app.
         user32.SetWindowPos(
             overlay_hwnd,
@@ -462,7 +475,7 @@ def detach_overlay_hwnd(
             except Exception:
                 host = 0
         # Hide while still a child so SetParent(0) cannot flash a full-size
-        # top-level popup over JG Ex.
+        # top-level popup over GEX.
         if hide_window:
             user32.ShowWindow(overlay_hwnd, SW_HIDE)
         apply_noactivate_exstyle(overlay_hwnd)

@@ -514,8 +514,18 @@ class VJoyCondition(AbstractCondition):
 
         target = gremlin.joystick_handling.get_output_target(self.vjoy_id)
         maestro_target = target is not None and target.kind == "maestro"
-        read_output = maestro_target or self._maestro_output
-        if maestro_target:
+        loopback_target = gremlin.joystick_handling.is_loopback_output(self.vjoy_id)
+        read_output = maestro_target or self._maestro_output or loopback_target
+        if loopback_target:
+            if target is None:
+                return False
+            joy = gremlin.joystick_handling.get_output_device(self.vjoy_id, target=target)
+            if joy is None or not (
+                self.input_type == InputType.JoystickAxis and joy.is_axis_valid(self.input_id)
+                or self.input_type == InputType.JoystickButton and joy.is_button_valid(self.input_id)
+            ):
+                return False
+        elif maestro_target:
             joy = target.maestro
         elif self._maestro_output:
             joy = gremlin.joystick_handling.get_output_device(self.vjoy_id)

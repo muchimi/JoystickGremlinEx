@@ -40,12 +40,9 @@ STEP_ALL = "all"
 STEP_ADVANCE = "advance"
 STEP_LATCH = "latch"
 
-# Solid black 72×72 PNG — used when a live JG Ex slot has no designer icon so
+# Solid black 72×72 PNG — used when a live GEX slot has no designer icon so
 # Elgato does not fall back to the default blue action artwork.
-_EMPTY_KEY_PNG_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAIAAADajyQQAAAAJklEQVR42u3BMQEAAADCoPVPbQ0PoA"
-    "AAAAAAAAAAAAAAAAAAAL4MPQgAAXnT8VwAAAAASUVORK5CYII="
-)
+_EMPTY_KEY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAIAAADajyQQAAAAJklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAL4MPQgAAXnT8VwAAAAASUVORK5CYII="
 _EMPTY_KEY_DATA_URL = f"data:image/png;base64,{_EMPTY_KEY_PNG_B64}"
 _empty_image_cache: dict[tuple[int, int], str] = {}
 
@@ -188,9 +185,7 @@ def _align_point(avail_w: int, avail_h: int, obj_w: int, obj_h: int, h_align: st
 def _is_coordinate_placeholder_title(title: str) -> bool:
     """True for Companion ``col/row`` or GEX ``row:col`` empty-key labels."""
     t = str(title or "").strip()
-    return bool(t) and (
-        re.fullmatch(r"\d+/\d+", t) is not None or re.fullmatch(r"\d+:\d+", t) is not None
-    )
+    return bool(t) and (re.fullmatch(r"\d+/\d+", t) is not None or re.fullmatch(r"\d+:\d+", t) is not None)
 
 
 def text_lines_for_item(item, pressed: bool = False) -> list[str]:
@@ -399,9 +394,7 @@ def has_pressed_appearance(item) -> bool:
         return True
     if int(getattr(item, "font_size_pressed", 18) or 18) != int(getattr(item, "font_size", 18) or 18):
         return True
-    if (getattr(item, "font_color_pressed", "#ffffff") or "#ffffff").lower() != (
-        getattr(item, "font_color", "#ffffff") or "#ffffff"
-    ).lower():
+    if (getattr(item, "font_color_pressed", "#ffffff") or "#ffffff").lower() != (getattr(item, "font_color", "#ffffff") or "#ffffff").lower():
         return True
     if (getattr(item, "text_h_align_pressed", "center") or "center") != (getattr(item, "text_h_align", "center") or "center"):
         return True
@@ -880,10 +873,7 @@ def resolved_title(item) -> str:
     Also ignore Companion-style empty-key placeholders (``col/row``).
     """
     if item_needs_composite(item) and (
-        getattr(item, "bg_color", "")
-        or getattr(item, "image", "")
-        or getattr(item, "image_path", "")
-        or text_lines_for_item(item)
+        getattr(item, "bg_color", "") or getattr(item, "image", "") or getattr(item, "image_path", "") or text_lines_for_item(item)
     ):
         return ""
     title = str(getattr(item, "title", None) or "").strip()

@@ -12,6 +12,11 @@
 #if !FileExists(WasmFile)
   #error "Build the JoystickGremlinBridge Release configuration to stage dist\wasm\GremlinExModule.wasm."
 #endif
+#ifdef BundledBuild
+  #if !FileExists(AddBackslash(PackageDir) + "_internal\examples\SC Ex Example.gexoverlay")
+    #error "Run deploy.bat to include the SC Ex example overlay in the application package."
+  #endif
+#endif
 #define AppVersion GetStringFileInfo(PackageExe, "ProductVersion")
 #define AppNumericVersion GetVersionNumbersString(PackageExe)
 #if (AppVersion == "") || (AppNumericVersion == "")
@@ -51,6 +56,7 @@ RestartApplications=no
 UsePreviousTasks=no
 UninstallDisplayName={#AppName} {#AppVersion}
 [Tasks]
+Name: "overlayweb"; Description: "Enable Overlay and Web services (allow HTTP on the Private network)"; GroupDescription: "GremlinEx features:"
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
 Name: "maestrobridge"; Description: "{code:MaestroBridgeDescription}"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: ShowMaestroBridge
 Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simulator"; GroupDescription: "Optional simulator add-ons:"; Flags: unchecked; Check: ShowMsfsWasm
@@ -60,6 +66,8 @@ Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simu
 Source: "..\vjoy\x86\vJoyInterface.dll"; Flags: dontcopy noencryption
 Source: "dependencies.ps1"; Flags: dontcopy
 Source: "release.ps1"; Flags: dontcopy
+Source: "overlay-firewall.ps1"; Flags: dontcopy
+Source: "overlay-settings.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
@@ -87,6 +95,7 @@ Type: files; Name: "{app}\.gremlinex-installed-version"
 #include "dependencies.iss"
 #include "msfs-wasm.iss"
 #include "update.iss"
+#include "overlay.iss"
 
 procedure InitializeWizard;
 begin
@@ -99,6 +108,8 @@ begin
     if not SaveStringToFile(ExpandConstant('{app}\.gremlinex-installed-version'),
       '{#AppVersion}' + #13#10, False) then
       RaiseException('Unable to record the installed GremlinEx version.');
+    InstallExampleOverlay;
+    ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
   end;
@@ -126,6 +137,7 @@ var
 #include "dependencies.iss"
 #include "msfs-wasm.iss"
 #include "update.iss"
+#include "overlay.iss"
 
 function IsManaged: Boolean;
 begin
@@ -264,6 +276,8 @@ begin
     end;
   end;
   if CurStep = ssPostInstall then begin
+    InstallExampleOverlay;
+    ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
   end;

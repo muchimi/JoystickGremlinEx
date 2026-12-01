@@ -34,7 +34,7 @@ PLUGIN_VERSION = "1.0.16"
 DEVICE_SPECS = {
     "xl": {
         "out_name": "jgex-xl",
-        "display_name": "JG Ex XL",
+        "display_name": "GEX XL",
         "device_type": 2,
         "grid": (8, 4),
         "models": ("20GAT9902", "20GAT9901"),
@@ -42,7 +42,7 @@ DEVICE_SPECS = {
     },
     "plus": {
         "out_name": "jgex-plus",
-        "display_name": "JG Ex +",
+        "display_name": "GEX +",
         "device_type": 7,
         "grid": (4, 2),
         "models": ("20GBD9901", "10GBD9901"),
@@ -50,7 +50,7 @@ DEVICE_SPECS = {
     },
     "classic": {
         "out_name": "jgex",
-        "display_name": "JG Ex",
+        "display_name": "GEX",
         "device_type": 0,
         "grid": (5, 3),
         "models": ("20GAA9901", "20GBA9901", "20GBA9902"),
@@ -58,7 +58,7 @@ DEVICE_SPECS = {
     },
     "mini": {
         "out_name": "jgex-mini",
-        "display_name": "JG Ex Mini",
+        "display_name": "GEX Mini",
         "device_type": 1,
         "grid": (3, 2),
         "models": ("20GAI9901", "20GBA9903"),
@@ -66,7 +66,7 @@ DEVICE_SPECS = {
     },
     "neo": {
         "out_name": "jgex-neo",
-        "display_name": "JG Ex Neo",
+        "display_name": "GEX Neo",
         "device_type": 9,
         "grid": (4, 2),
         "models": ("20GEA9901", "20GDH9901"),
@@ -77,7 +77,7 @@ DEVICE_SPECS = {
 
 def _button_action(col: int, row: int, title: str, page: int = 1) -> dict:
     return {
-        "Name": "JG Ex Button",
+        "Name": "GEX Button",
         "Settings": {"buttonId": f"{row}:{col}", "page": int(page), "title": title},
         "State": 0,
         "States": [
@@ -104,9 +104,9 @@ def build_page_actions(cols: int, rows: int, page: int = 1) -> dict:
             actions[f"{c},{r}"] = _button_action(c, r, f"{r}:{c}", page=page)
     # Brand marker on a stable key when the grid is large enough.
     if cols > 1:
-        actions["1,0"] = _button_action(1, 0, "JG Ex", page=page)
+        actions["1,0"] = _button_action(1, 0, "GEX", page=page)
     else:
-        actions["0,0"] = _button_action(0, 0, "JG Ex", page=page)
+        actions["0,0"] = _button_action(0, 0, "GEX", page=page)
     return actions
 
 
@@ -180,7 +180,7 @@ def remove_seeded_jgex_profiles():
             continue
         name = man.get("Name") or ""
         pre = man.get("PreconfiguredName") or ""
-        if name.startswith("JG Ex") or pre.startswith("profiles/jgex"):
+        if name.startswith("GEX") or pre.startswith("profiles/jgex"):
             shutil.rmtree(folder, ignore_errors=True)
             print(f"Removed {name} ({folder.name})")
 
@@ -208,7 +208,7 @@ def _find_connected_device_uuids() -> dict[str, tuple[str, str]]:
 
 
 def seed_profile_for_spec(spec_key: str, device_model: str, device_uuid: str, num_pages: int = 5):
-    """Install one multi-page JG Ex profile into ProfilesV3 for a connected device."""
+    """Install one multi-page GEX profile into ProfilesV3 for a connected device."""
     prefs = Path.home() / "AppData/Roaming/Elgato/StreamDeck/ProfilesV3"
     if not prefs.exists():
         raise SystemExit("ProfilesV3 missing")
@@ -229,7 +229,7 @@ def seed_profile_for_spec(spec_key: str, device_model: str, device_uuid: str, nu
                 actions[f"{c},{r}"] = {
                     "ActionID": str(uuid.uuid4()),
                     "LinkedTitle": True,
-                    "Name": "JG Ex Button",
+                    "Name": "GEX Button",
                     "Plugin": {
                         "Name": "GremlinEx (GEX)",
                         "UUID": "com.joystickgremlin.ex",
@@ -258,8 +258,8 @@ def seed_profile_for_spec(spec_key: str, device_model: str, device_uuid: str, nu
                     "UUID": BUTTON_UUID,
                 }
         marker = "1,0" if cols > 1 else "0,0"
-        actions[marker]["States"][0]["Title"] = f"JG Ex\nPage {page_index + 1}"
-        actions[marker]["Settings"]["title"] = f"JG Ex\nPage {page_index + 1}"
+        actions[marker]["States"][0]["Title"] = f"GEX\nPage {page_index + 1}"
+        actions[marker]["Settings"]["title"] = f"GEX\nPage {page_index + 1}"
         return actions
 
     for i, pid in enumerate(page_ids):
@@ -291,7 +291,7 @@ def seed_profile_for_spec(spec_key: str, device_model: str, device_uuid: str, nu
 
 
 def seed_connected_profiles(num_pages: int = 5):
-    """Seed JG Ex profiles for every supported device type currently present."""
+    """Seed GEX profiles for every supported device type currently present."""
     connected = _find_connected_device_uuids()
     if not connected:
         raise SystemExit("No supported Stream Deck device UUIDs found in ProfilesV3")
@@ -302,10 +302,8 @@ def seed_connected_profiles(num_pages: int = 5):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pages", type=int, default=5, help="Pages inside each seeded JG Ex profile")
-    parser.add_argument(
-        "--seed", action="store_true", help="Install JG Ex profiles into ProfilesV3 for connected decks"
-    )
+    parser.add_argument("--pages", type=int, default=5, help="Pages inside each seeded GEX profile")
+    parser.add_argument("--seed", action="store_true", help="Install GEX profiles into ProfilesV3 for connected decks")
     args = parser.parse_args()
     n = max(1, int(args.pages))
 

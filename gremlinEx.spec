@@ -51,9 +51,13 @@ added_files = [
     ("about", "about"),
     ("doc", "doc"),
     (os.path.join("docs", "command_line.md"), "."),
+    ("docs/assets/made-with-gex.png", "docs/assets"),
     ("installer/dependencies.ps1", "installer"),
+    ("installer/overlay-firewall.ps1", "installer"),
+    ("examples/SC Ex Example.gexoverlay", "examples"),
     ("icons","icons"),
     ("gremlin/ui/streamdeck_icon_library", "gremlin/ui/streamdeck_icon_library"),
+    ("gremlin/ui/obs_overlay/web", "gremlin/ui/obs_overlay/web"),
 ]
 if os.path.isdir("gremlin/ui/obs_overlay/assets"):
     added_files.append(("gremlin/ui/obs_overlay/assets", "gremlin/ui/obs_overlay/assets"))

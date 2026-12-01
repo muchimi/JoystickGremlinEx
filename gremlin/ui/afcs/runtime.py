@@ -182,6 +182,8 @@ def _write_output(vjoy_id, axis_id: int, value: float, is_local: bool = True,
                   is_remote: bool = False, client_list: list | None = None) -> None:
     key = gremlin.joystick_handling.parse_virtual_device_key(vjoy_id)
     aid, current = int(axis_id), float(value)
+    if gremlin.joystick_handling.is_loopback_output(key):
+        is_local, is_remote = True, False
     if is_local:
         try:
             gremlin.joystick_handling.set_axis(key, aid, current)

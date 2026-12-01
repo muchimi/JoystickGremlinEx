@@ -8,6 +8,7 @@
   --warn: #fbbc04;
   --bad: #ea4335;
   --accent: #8ab4f8;
+  --watermark-width: clamp(94px, 14vw, 132px);
   --vv-top: 0px;
   --vv-left: 0px;
   --vv-width: 100%;
@@ -41,10 +42,6 @@ html, body {
   html, body {
     background: #000;
   }
-  #stage {
-    /* Fill the full display; status glyphs sit on top of black/frame. */
-    inset: 0;
-  }
 }
 
 @supports (-webkit-touch-callout: none) {
@@ -59,9 +56,22 @@ html, body {
   }
 }
 
+#viewport {
+  position: fixed;
+  top: var(--vv-top);
+  left: var(--vv-left);
+  width: var(--vv-width);
+  height: var(--vv-height);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #000;
+}
+
 #stage {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -107,6 +117,91 @@ html, body {
 
 .offline[hidden] {
   display: none !important;
+}
+
+#chooser {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: auto;
+  padding: max(32px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    calc(64px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: radial-gradient(ellipse at top, #242f40, var(--bg) 64%);
+  touch-action: pan-y;
+}
+
+.chooser-card {
+  width: min(100%, 32rem);
+  margin: clamp(0px, 8vh, 6rem) auto;
+}
+
+#chooser * {
+  touch-action: pan-y;
+}
+
+.chooser-card h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 6vw, 2.8rem);
+}
+
+#chooser-status {
+  margin: 0.6rem 0 1.5rem;
+  color: var(--muted);
+}
+
+#chooser-pages {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#chooser-pages button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.8rem 1rem;
+  border: 1px solid #394d64;
+  border-radius: 8px;
+  background: #1b2531;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+#chooser-pages button:hover,
+#chooser-pages button:focus-visible {
+  border-color: var(--accent);
+}
+
+.page-state {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+#chooser-error {
+  color: #ff9a91;
+}
+
+#design-mode {
+  position: absolute;
+  z-index: 7;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  padding: 5px 9px;
+  border: 1px solid #977841;
+  border-radius: 6px;
+  background: #2e2415;
+  color: #ffd88c;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .offline-glow {
@@ -171,19 +266,29 @@ html, body {
 }
 
 #toolbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding-right: calc(var(--watermark-width) + 24px + env(safe-area-inset-right, 0px));
   background: var(--bar);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   z-index: 5;
+}
+
+.gex-watermark {
+  position: absolute;
+  z-index: 8;
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  width: var(--watermark-width);
+  height: auto;
+  opacity: 0.72;
+  pointer-events: none;
 }
 
 #toolbar button,
@@ -226,14 +331,7 @@ html, body {
 .badge.warn::before { background: var(--warn); }
 
 body.toolbar-hidden #toolbar {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-
-body:not(.toolbar-hidden) #toolbar {
-  opacity: 1;
-  transition: opacity 0.2s ease;
+  display: none;
 }
 
 /* Native Fullscreen API (iPad Safari) — fill the display once chrome is gone. */
@@ -244,16 +342,6 @@ body:not(.toolbar-hidden) #toolbar {
   height: 100%;
 }
 
-:fullscreen #stage,
-:-webkit-full-screen #stage,
-html:fullscreen,
-html:-webkit-full-screen {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: #000;
-}
-
 :fullscreen body,
 :-webkit-full-screen body,
 html:fullscreen body,
@@ -262,10 +350,6 @@ html:-webkit-full-screen body {
   height: 100%;
   margin: 0;
   background: #000;
-}
-
-body.immersive #stage {
-  inset: 0;
 }
 
 body.immersive #toolbar {
