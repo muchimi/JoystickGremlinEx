@@ -695,10 +695,71 @@
   <a href="#try-the-star-citizen-example" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Try the Star Citizen example
+        Add the Star Citizen demo to your profile
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Add the Star Citizen demo to your profile">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-enable-the-modules-on-the-master-pc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Enable the modules on the master PC
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-import-the-demo-into-your-existing-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Import the demo into your existing profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-check-the-buttons-against-your-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Check the buttons against your mappings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-allow-the-web-port-through-the-master-pcs-firewall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Allow the Web port through the master PC's firewall
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-open-the-panel-on-a-phone-or-tablet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Open the panel on a phone or tablet
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1326,10 +1387,71 @@
   <a href="#try-the-star-citizen-example" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Try the Star Citizen example
+        Add the Star Citizen demo to your profile
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Add the Star Citizen demo to your profile">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-enable-the-modules-on-the-master-pc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Enable the modules on the master PC
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-import-the-demo-into-your-existing-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Import the demo into your existing profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-check-the-buttons-against-your-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Check the buttons against your mappings
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-allow-the-web-port-through-the-master-pcs-firewall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Allow the Web port through the master PC's firewall
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-open-the-panel-on-a-phone-or-tablet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Open the panel on a phone or tablet
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1429,9 +1551,72 @@
 
 <h1 id="web-overlay-user-guide">Web Overlay User Guide<a class="headerlink" href="#web-overlay-user-guide" title="Permanent link">¶</a></h1>
 <p>Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the <strong>Overlay</strong> tab on the Windows computer running GremlinEx, then open the page's <strong>LAN URL</strong> on a device connected to the same local network.</p>
-<h2 id="try-the-star-citizen-example">Try the Star Citizen example<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
-<p>GremlinEx Setup copies <strong>SC Ex Example.gexoverlay</strong> into your GremlinEx profile folder, normally <code>%USERPROFILE%\Joystick Gremlin Ex</code>. In the portable ZIP, look in <code>_internal\examples</code>.</p>
-<p>Open a profile, stop it if it is running, and select <strong>Overlay → Import overlay…</strong>. Choose the example package and save the profile. Importing replaces the profile's current overlay layout, so use a new profile if you want to keep your layout. The example shows gear, wings, engines, flight readiness, power, lights, and shields on a Web page. Enable <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen telemetry</a> and check the button shortcuts against your game bindings.</p>
+<h2 id="try-the-star-citizen-example">Add the Star Citizen demo to your profile<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
+<p>The <strong>Star Citizen Telemetry</strong> page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the <strong>master PC</strong> runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.</p>
+<h3 id="1-enable-the-modules-on-the-master-pc">1. Enable the modules on the master PC<a class="headerlink" href="#1-enable-the-modules-on-the-master-pc" title="Permanent link">¶</a></h3>
+<ol>
+<li>In <strong>Options → Modules</strong>, enable <strong>Overlay</strong> and <strong>Star Citizen</strong>. In <strong>Options → Overlay</strong>, turn on <strong>Enable web services</strong>.</li>
+<li>Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for <strong>Edit environment variables for your account</strong> and add the user variable <code>GRPC_CLIENT_SERVER_ENABLED</code> with the value <code>true</code>.</li>
+<li>Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the <strong>Star Citizen</strong> tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen telemetry setup</a></li>
+</ol>
+<h3 id="2-import-the-demo-into-your-existing-profile">2. Import the demo into your existing profile<a class="headerlink" href="#2-import-the-demo-into-your-existing-profile" title="Permanent link">¶</a></h3>
+<ol>
+<li>Open your Star Citizen profile and deactivate it. If it already has overlay pages, use <strong>Export overlay…</strong> to save a copy before importing. Import replaces the profile's overlay layout. Your regular profile mappings remain available.</li>
+<li>Open the <strong>Overlay</strong> tab and choose <strong>Import overlay…</strong>. Select <strong>SC Ex Example.gexoverlay</strong>. Setup copies it to your GremlinEx profile folder, normally <code>%USERPROFILE%\Joystick Gremlin Ex</code>. In the portable ZIP, look in <code>_internal\examples</code>.</li>
+<li>Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the <strong>Star Citizen Telemetry</strong> page and save the profile.</li>
+</ol>
+<h3 id="3-check-the-buttons-against-your-mappings">3. Check the buttons against your mappings<a class="headerlink" href="#3-check-the-buttons-against-your-mappings" title="Permanent link">¶</a></h3>
+<p>Click empty space to open <strong>Canvas</strong> settings. Confirm the page uses <strong>Web</strong> mode and <strong>Interactive</strong> is enabled. The demo targets <code>StarCitizen.exe</code> for keyboard output. Check <strong>Keyboard target</strong> if the browser and game are on the same PC or if you use a different executable.</p>
+<p>The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer and edit <strong>Bindings → Keyboard/mouse</strong> if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.</p>
+<table>
+<thead>
+<tr>
+<th>Demo button</th>
+<th>Packaged shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Toggle gear</td>
+<td><code>N</code></td>
+</tr>
+<tr>
+<td>Toggle wings</td>
+<td><code>Left Alt+K</code></td>
+</tr>
+<tr>
+<td>Toggle engines</td>
+<td><code>I</code></td>
+</tr>
+<tr>
+<td>Set flight ready</td>
+<td><code>Right Alt+R</code></td>
+</tr>
+<tr>
+<td>Toggle power</td>
+<td><code>U</code></td>
+</tr>
+<tr>
+<td>Toggle lights</td>
+<td><code>L</code></td>
+</tr>
+<tr>
+<td>Toggle shields</td>
+<td><code>O</code></td>
+</tr>
+</tbody>
+</table>
+<p>If you already have a working game binding on a Maestro or vJoy button, choose <strong>Bindings → Virtual</strong> and select that button. To reuse a GremlinEx action, create a named <strong>Loopback</strong> button and bind the overlay to it. Copy the existing container and action to that Loopback input in the same profile mode. For example, both a hardware switch and the tablet's <strong>Toggle gear</strong> button can trigger a shared Loopback mapping. If the game advertises the gear command, the Loopback mapping can also use <strong>Map to Star Citizen</strong>. Save after making changes. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Loopback guide</a> · <a href="../devices/star_citizen_user_guide/#send-a-command-to-the-game">Send a command to Star Citizen</a></p>
+<h3 id="4-allow-the-web-port-through-the-master-pcs-firewall">4. Allow the Web port through the master PC's firewall<a class="headerlink" href="#4-allow-the-web-port-through-the-master-pcs-firewall" title="Permanent link">¶</a></h3>
+<p>Open <strong>Options → Overlay</strong> on the master PC and click <strong>Firewall Setup…</strong> next to <strong>Default port</strong>. A fresh installation uses TCP <code>9100</code>. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows <strong>Private</strong> network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.</p>
+<p>If the <strong>LAN URL</strong> later shows another port because the page has an override or the server used a fallback, allow that actual TCP port as well. For a manual rule or when the page loads in HTTP fallback mode, see <a href="#allow-http-through-windows-firewall">Allow HTTP through Windows Firewall</a>.</p>
+<h3 id="5-open-the-panel-on-a-phone-or-tablet">5. Open the panel on a phone or tablet<a class="headerlink" href="#5-open-the-panel-on-a-phone-or-tablet" title="Permanent link">¶</a></h3>
+<ol>
+<li>In the designer, click <strong>Open in browser</strong> beside <strong>LAN URL</strong> to preview the page on the master PC. For normal use, activate your Star Citizen profile. The Web server offers its page chooser even when no overlay is visible. To keep the server available with the profile stopped, enable <strong>Keep web server running in design mode</strong> under <strong>Options → Overlay</strong>.</li>
+<li>On <strong>Star Citizen Telemetry</strong>, use the copy button beside <strong>LAN URL</strong>. <strong>Options → Overlay</strong> also shows <strong>Host IP</strong> and a copyable URL. If the master PC has several addresses, choose the one on the same LAN as your mobile device.</li>
+<li>Connect the phone or tablet to that LAN and open the copied <code>http://</code> address in its browser. The <code>?page=</code> portion opens the demo directly. If you see the chooser, select <strong>Star Citizen Telemetry</strong>.</li>
+<li>With the profile running and your character seated in a ship, try a control such as <strong>Toggle lights</strong>. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check <strong>Interactive</strong>, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.</li>
+</ol>
 <h2 id="create-and-open-a-web-page">Create and open a web page<a class="headerlink" href="#create-and-open-a-web-page" title="Permanent link">¶</a></h2>
 <ol>
 <li>Open the profile you want to use. If the <strong>Overlay</strong> tab is missing, enable <strong>Overlay</strong> under <strong>Options → Modules</strong>. In <strong>Options → Overlay</strong>, make sure <strong>Enable web services</strong> is checked.</li>
@@ -1450,6 +1635,17 @@
 <h2 id="allow-http-through-windows-firewall">Allow HTTP through Windows Firewall<a class="headerlink" href="#allow-http-through-windows-firewall" title="Permanent link">¶</a></h2>
 <p>With <strong>Enable web services</strong> checked, click <strong>Firewall Setup…</strong> beside <strong>Default port</strong>. GremlinEx checks for an existing rule. If a rule is needed, Windows may ask for administrator approval. The new rule allows inbound TCP on that port for GremlinEx from the local subnet on Private networks. A page using a port override or a fallback port needs a rule for that port.</p>
 <p>GremlinEx Setup offers <strong>Enable Overlay and Web services</strong> and checks it by default. Setup verifies the firewall rule for the saved default HTTP port, or port <code>9100</code> on a fresh configuration.</p>
+<p>To allow a page's override or fallback port manually on the master PC, open
+<code>wf.msc</code> and choose <strong>Inbound Rules → New Rule → Custom</strong>. Select the
+installed GremlinEx executable, set the protocol to <strong>TCP</strong>, and enter the
+port from the <strong>LAN URL</strong> as the local port. In <strong>Scope</strong>, limit remote
+addresses to the local subnet or the phone or tablet's IP. Choose <strong>Allow
+the connection</strong>, apply the rule to <strong>Private</strong>, and give it a name.</p>
+<p>If the browser reports <strong>Live (HTTP)</strong>, it can still use HTTP fallback.
+For WebSocket streaming, also allow the streaming port if the server has
+opened it. It is normally the next TCP port above the active HTTP port, such
+as <code>9101</code> with HTTP on <code>9100</code>. Apply the same app and subnet scope to that
+rule. Use these rules on the trusted LAN.</p>
 <h2 id="add-and-test-a-touch-control">Add and test a touch control<a class="headerlink" href="#add-and-test-a-touch-control" title="Permanent link">¶</a></h2>
 <ol>
 <li>Add a <strong>Button</strong>, select it, and open <strong>Bindings</strong> in the inspector. Choose <strong>Virtual</strong>, then select a device and button. Set the widget's label to the function you plan to assign.</li>
