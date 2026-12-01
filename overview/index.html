@@ -600,6 +600,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#supported-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported inputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#transform-inputs-before-they-reach-the-game" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1391,6 +1402,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#supported-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported inputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#transform-inputs-before-they-reach-the-game" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1543,9 +1565,45 @@
 <td>Outputs on another PC</td>
 <td>Route supported controller, keyboard, or mouse outputs to a GremlinEx client on the local network.</td>
 </tr>
+<tr>
+<td>Graphical overlays on games</td>
+<td>GEX updates graphical overlays that update in real time that you can superimpose on any game.</td>
+</tr>
 </tbody>
 </table>
 <p>For a new virtual controller setup, use <a href="https://github.com/muchimi/GEXMaestroBridgeService">GEX Maestro Bridge</a>. Existing vJoy profiles can continue using vJoy or migrate their outputs to Maestro. Run one virtual controller stack at a time because Maestro and vJoy/ViGEm can conflict at the driver level. See the <a href="../actions/map_to_vjoy_user_guide/">Virtual Remap guide</a> and the <a href="../actions/keyboard_ex_user_guide/">Keyboard/Mouse Ex guide</a>.</p>
+<h3 id="supported-inputs">Supported inputs<a class="headerlink" href="#supported-inputs" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>What GremlinEx can send</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>physical Joystick and gamepads</td>
+<td>GEX supports all game controllers compatible with the Microsoft DINPUT (joystick) or XINPUT (gamepad) standard regardless of manufacturer.</td>
+</tr>
+<tr>
+<td>OSC messages</td>
+<td>GEX can recognize OSC network traffic and trigger on received OSC commands.  For example, this enables GEX and BitFocus Companion to work together and lets GEX use input from any supported BitFocus Companion device.</td>
+</tr>
+<tr>
+<td>Voice Commands</td>
+<td>GEX has a built-in AI voice recognition model to convert your voice to commands.</td>
+</tr>
+<tr>
+<td>Touch screen input</td>
+<td>GEX lets you design overlay pages that function as interactive graphical panels that let you input commands via sliders, buttons or knobs to the game from any touch screen device like a phone or a tablet.  The panels will update in real time.</td>
+</tr>
+<tr>
+<td>Input from a master GEX instance on the network</td>
+<td>Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network.</td>
+</tr>
+</tbody>
+</table>
+<p>GEX also has advanced filtering of input for devices that are "chatty" or "noisy" with full deadzone and curve support.</p>
 <h3 id="transform-inputs-before-they-reach-the-game">Transform inputs before they reach the game<a class="headerlink" href="#transform-inputs-before-they-reach-the-game" title="Permanent link">¶</a></h3>
 <table>
 <thead>
