@@ -627,6 +627,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../overlay_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../overlay_widget_showcase/" class="md-nav__link">
         
   
@@ -1197,6 +1253,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#script-an-overlayweb-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Script an Overlay/Web page
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Script an Overlay/Web page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#drive-a-gauge-with-a-web-fader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drive a gauge with a Web fader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-events-and-widget-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other events and widget changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plugins" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1374,6 +1469,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#script-an-overlayweb-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Script an Overlay/Web page
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Script an Overlay/Web page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#drive-a-gauge-with-a-web-fader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drive a gauge with a Web fader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-events-and-widget-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other events and widget changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plugins" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1508,6 +1642,41 @@
 
 <h1 id="advanced-scripting">Advanced Scripting<a class="headerlink" href="#advanced-scripting" title="Permanent link">¶</a></h1>
 <p>Scripting in GremlinEx (GEX) requires at least a basic understanding of Python programming and the Python language.  As such it is an advanced feature.</p>
+<h2 id="script-an-overlayweb-page">Script an Overlay/Web page<a class="headerlink" href="#script-an-overlayweb-page" title="Permanent link">¶</a></h2>
+<p>Use a Python backing module to change a panel while the profile is running. Attach the file to a page under <strong>Canvas → Python module</strong>. Use the <strong>Plugins</strong> tab for profile-wide input mappings and automation.</p>
+<h3 id="drive-a-gauge-with-a-web-fader">Drive a gauge with a Web fader<a class="headerlink" href="#drive-a-gauge-with-a-web-fader" title="Permanent link">¶</a></h3>
+<ol>
+<li>Create an <strong>Interactive</strong> Web page with a <strong>Fader</strong>, a <strong>Label</strong>, and a <strong>Custom Gauge</strong>. Under <strong>Geometry → Name</strong>, name the fader <code>Level Fader</code> and the label <code>Level Status</code>.</li>
+<li>Bind the fader to the <strong>Custom module</strong> value <code>fader_position</code>. In the gauge’s <strong>Needles</strong> tab, bind one needle to the <strong>Custom module</strong> value <code>level</code> and set its input minimum and maximum to <code>0</code> and <code>100</code>.</li>
+<li>With the profile stopped, save this code as a <code>.py</code> file and choose it under <strong>Canvas → Python module</strong>. Start the profile, open the page in a browser, and drag the fader. The needle and label follow the same value.</li>
+</ol>
+<pre><code class="language-python">from gremlin.overlay_api import on_start, on_widget_change
+
+
+def set_level(ctx, position):
+    # The fader reports -1 to +1. The gauge expects 0 to 100.
+    level = (position + 1) * 50
+    ctx.publish("fader_position", position)
+    ctx.publish("level", level)
+    ctx.page.widget("Level Status").update(label=f"Level {level:.0f} / 100")
+
+
+@on_start
+def initialize(ctx):
+    set_level(ctx, 0)
+
+
+@on_widget_change("Level Fader")
+def move_fader(ctx, position):
+    set_level(ctx, position)
+</code></pre>
+<h3 id="other-events-and-widget-changes">Other events and widget changes<a class="headerlink" href="#other-events-and-widget-changes" title="Permanent link">¶</a></h3>
+<ul>
+<li>Use <code>@on_widget_click(name)</code> for a Web button and <code>@on_widget_change(name)</code> for a fader or two-position rocker. Use <code>@on_telemetry(address)</code> for an exact telemetry address or <code>@on_input(...)</code> for matching controller or keyboard events.</li>
+<li>Use <code>ctx.find_page(name_or_id)</code> to look up another page. A widget handle can show or hide a widget, update its label or style, or set a gauge needle’s range. A Web button can link to another page with <code>widget.link_to(page_name_or_id)</code>.</li>
+<li>Published values feed bindings on the page that owns the module. Live widget changes clear when the profile stops. After editing the Python file, restart the profile to reload it. When sharing an overlay package, include the Python file separately so the recipient can assign it.</li>
+</ul>
+<p><a href="../overlay_module_api/#api-reference">Overlay/Web Backing Module API reference</a> · <a href="../overlay_module_api/#run-the-two-page-demo">Two-page demo</a> · <a href="../overlay_module_api/#build-a-thermometer-with-a-fader-and-two-rockers">Thermometer example</a> · <a href="../gauge_designer_user_guide/">Gauge Designer User Guide</a></p>
 <h2 id="plugins">Plugins<a class="headerlink" href="#plugins" title="Permanent link">¶</a></h2>
 <p>Plugins are the core of the GEX extensible architecture.  Plugins are written in Python and will be loaded and executed by the GEX runtime.
 When GEX runs, it will scan specific folders for plugins and make them available to a profile.</p>

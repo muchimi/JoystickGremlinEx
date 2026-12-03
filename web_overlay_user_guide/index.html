@@ -632,6 +632,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../overlay_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../overlay_widget_showcase/" class="md-nav__link">
         
   
@@ -718,6 +774,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#loopback-demo-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open the standalone Loopback demo
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#try-the-star-citizen-example" class="md-nav__link">
@@ -827,6 +894,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a320-gear-and-exterior-lights-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A320 Gear and Exterior Lights demo
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1451,6 +1529,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#loopback-demo-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open the standalone Loopback demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#try-the-star-citizen-example" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1562,6 +1651,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a320-gear-and-exterior-lights-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A320 Gear and Exterior Lights demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-and-open-a-web-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1656,19 +1756,28 @@
 
 
 <h1 id="web-overlay-user-guide">Web Overlay User Guide<a class="headerlink" href="#web-overlay-user-guide" title="Permanent link">¶</a></h1>
-<p>Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the <strong>Overlay</strong> tab on the Windows computer running GremlinEx, then open the page's <strong>LAN URL</strong> on a device connected to the same local network.</p>
+<p>Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the <strong>Overlay/Web</strong> tab on the Windows computer running GremlinEx, then open the page's <strong>LAN URL</strong> on a device connected to the same local network.</p>
+<h2 id="loopback-demo-profile">Open the standalone Loopback demo<a class="headerlink" href="#loopback-demo-profile" title="Permanent link">¶</a></h2>
+<p>The standalone profile contains <strong>Demo Home</strong>, three widget galleries, and the pages from all eight bundled overlay demos. It uses the built-in <strong>Loopback</strong> device and sample readings. <a href="https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples/Overlay%20Demo%20Profile">Overlay Demo Profile folder</a></p>
+<ol>
+<li>Find <strong>Overlay Demo Profile</strong> in your GremlinEx profile folder’s <code>examples</code> subfolder if you selected <strong>Install examples</strong> in Setup. You can also find it under <code>_internal\examples</code> in the installed or portable GEX distribution. Keep <strong>Overlay Demo.xml</strong>, <strong>Overlay Demo.json</strong>, and the <strong>artwork</strong> folder together.</li>
+<li>In GEX, choose <strong>File → Open Profile</strong> and open <strong>Overlay Demo.xml</strong>. If you disabled <strong>Overlay</strong>, <strong>Loopback</strong>, or <strong>Enable web services</strong>, enable them in Options.</li>
+<li>Activate the profile. On <strong>Overlay/Web → Web</strong>, select <strong>Demo Home</strong> and click <strong>Open in browser</strong>. Choose any panel from the home page and use <strong>Demo home</strong> at the bottom to return.</li>
+</ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-demo-home.png" data-desc-position="bottom"><img alt="Demo Home with links to the widget galleries and the bundled cockpit, telemetry, and monitor panels" src="../assets/loopback-demo-demo-home.png"></a></p>
+<p>Open <strong>Switch Gallery</strong> to see latching and spring-return controls, <strong>Knob Gallery</strong> to turn encoders and select detents, or <strong>Display Gallery</strong> to drive a gauge, heading tape, and history plot with a shared fader. On the A320 gear page, select <strong>DOWN</strong> to light the three green triangles or hold <strong>Lamp Test</strong> to light all six lamps. The stand-alone adaptations use local inputs, so simulator and hardware readouts show sample values. <a href="../overlay_widget_showcase/#standalone-loopback-demo-profile">Widget gallery previews</a></p>
 <h2 id="try-the-star-citizen-example">Add the Star Citizen demo to your profile<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
 <p>The <strong>Star Citizen Telemetry</strong> page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the <strong>master PC</strong> runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.</p>
 <h3 id="1-enable-the-modules-on-the-master-pc">1. Enable the modules on the master PC<a class="headerlink" href="#1-enable-the-modules-on-the-master-pc" title="Permanent link">¶</a></h3>
 <ol>
-<li>In <strong>Options → Modules</strong>, enable <strong>Overlay</strong> and <strong>Star Citizen</strong>. In <strong>Options → Overlay</strong>, turn on <strong>Enable web services</strong>.</li>
+<li>In <strong>Options → Modules</strong>, enable <strong>Overlay</strong> and <strong>Star Citizen</strong>. In <strong>Options → Overlay/Web</strong>, turn on <strong>Enable web services</strong>.</li>
 <li>Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for <strong>Edit environment variables for your account</strong> and add the user variable <code>GRPC_CLIENT_SERVER_ENABLED</code> with the value <code>true</code>.</li>
 <li>Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the <strong>Star Citizen</strong> tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen telemetry setup</a></li>
 </ol>
 <h3 id="2-import-the-demo-into-your-existing-profile">2. Import the demo into your existing profile<a class="headerlink" href="#2-import-the-demo-into-your-existing-profile" title="Permanent link">¶</a></h3>
 <ol>
-<li>Open your Star Citizen profile and deactivate it. If it already has overlay pages, use <strong>Export overlay…</strong> to save a copy before importing. Import replaces the profile's overlay layout. Your regular profile mappings remain available.</li>
-<li>Open the <strong>Overlay</strong> tab and choose <strong>Import overlay…</strong>. Select <strong>SC Ex Example.gexoverlay</strong>. Setup copies it to your GremlinEx profile folder, normally <code>%USERPROFILE%\Joystick Gremlin Ex</code>. In the portable ZIP, look in <code>_internal\examples</code>.</li>
+<li>Open your Star Citizen profile and deactivate it. Import adds pages to the existing layout by default. To swap out the entire layout, select <strong>Replace existing pages</strong> in the import dialog.</li>
+<li>Open <strong>Overlay/Web</strong> and click the yellow <strong>Import Overlay/Web</strong> folder icon next to <strong>New Page</strong>. Select <strong>SC Ex Example.gexoverlay</strong>. If you selected <strong>Install examples</strong> in Setup, look in your GremlinEx profile folder’s <code>examples</code> subfolder. In the portable ZIP, look in <code>_internal\examples</code>.</li>
 <li>Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the <strong>Star Citizen Telemetry</strong> page and save the profile.</li>
 </ol>
 <h3 id="3-check-the-buttons-against-your-mappings">3. Check the buttons against your mappings<a class="headerlink" href="#3-check-the-buttons-against-your-mappings" title="Permanent link">¶</a></h3>
@@ -1714,17 +1823,17 @@
 </table>
 <p>If you already have a working game binding on a Maestro or vJoy button, choose <strong>Bindings → Virtual</strong> and select that button. To reuse a GremlinEx action, create a named <strong>Loopback</strong> button and bind the overlay to it. Copy the existing container and action to that Loopback input in the same profile mode. For example, both a hardware switch and the tablet's <strong>Toggle gear</strong> button can trigger a shared Loopback mapping. If the game advertises the gear command, the Loopback mapping can also use <strong>Map to Star Citizen</strong>. Save after making changes. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Loopback guide</a> · <a href="../devices/star_citizen_user_guide/#send-a-command-to-the-game">Send a command to Star Citizen</a></p>
 <h3 id="4-allow-the-web-port-through-the-master-pcs-firewall">4. Allow the Web port through the master PC's firewall<a class="headerlink" href="#4-allow-the-web-port-through-the-master-pcs-firewall" title="Permanent link">¶</a></h3>
-<p>Open <strong>Options → Overlay</strong> on the master PC and click <strong>Firewall Setup…</strong> next to <strong>Default port</strong>. A fresh installation uses TCP <code>9100</code>. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows <strong>Private</strong> network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.</p>
+<p>Open <strong>Options → Overlay/Web</strong> on the master PC and click <strong>Firewall Setup…</strong> next to <strong>Web server port</strong>. A fresh installation uses TCP <code>9100</code>. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows <strong>Private</strong> network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.</p>
 <p>If the <strong>LAN URL</strong> later shows another port because the page has an override or the server used a fallback, allow that actual TCP port as well. For a manual rule or when the page loads in HTTP fallback mode, see <a href="#allow-http-through-windows-firewall">Allow HTTP through Windows Firewall</a>.</p>
 <h3 id="5-open-the-panel-on-a-phone-or-tablet">5. Open the panel on a phone or tablet<a class="headerlink" href="#5-open-the-panel-on-a-phone-or-tablet" title="Permanent link">¶</a></h3>
 <ol>
-<li>In the designer, click <strong>Open in browser</strong> beside <strong>LAN URL</strong> to preview the page on the master PC. For normal use, activate your Star Citizen profile. The Web server offers its page chooser even when no overlay is visible. To keep the server available with the profile stopped, enable <strong>Keep web server running in design mode</strong> under <strong>Options → Overlay</strong>.</li>
-<li>On <strong>Star Citizen Telemetry</strong>, use the copy button beside <strong>LAN URL</strong>. <strong>Options → Overlay</strong> also shows <strong>Host IP</strong> and a copyable URL. If the master PC has several addresses, choose the one on the same LAN as your mobile device.</li>
+<li>In the designer, click <strong>Open in browser</strong> beside <strong>LAN URL</strong> to preview the page on the master PC. For normal use, activate your Star Citizen profile. The Web server offers its page chooser even when no overlay is visible. To keep the server available with the profile stopped, enable <strong>Keep web server running in design mode</strong> under <strong>Options → Overlay/Web</strong>.</li>
+<li>On <strong>Star Citizen Telemetry</strong>, use the copy button beside <strong>LAN URL</strong>. <strong>Options → Overlay/Web</strong> also shows <strong>Host IP</strong> and a copyable URL. If the master PC has several addresses, choose the one on the same LAN as your mobile device.</li>
 <li>Connect the phone or tablet to that LAN and open the copied <code>http://</code> address in its browser. The <code>?page=</code> portion opens the demo directly. If you see the chooser, select <strong>Star Citizen Telemetry</strong>.</li>
 <li>With the profile running and your character seated in a ship, try a control such as <strong>Toggle lights</strong>. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check <strong>Interactive</strong>, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.</li>
 </ol>
 <h2 id="star-citizen-flight-operations-demo">Star Citizen Flight Operations demo<a class="headerlink" href="#star-citizen-flight-operations-demo" title="Permanent link">¶</a></h2>
-<p><a href="../examples/SC%20Flight%20Operations.gexoverlay">Download SC Flight Operations.gexoverlay</a> or find it in <code>_internal\examples</code> in a packaged GremlinEx build. Import it from the <strong>Overlay</strong> tab with the profile stopped. Import replaces the profile's overlay pages, so export any current layout you want to keep. Open <strong>Star Citizen Flight Operations</strong> with <strong>Open in browser</strong> or use its <strong>LAN URL</strong> on a tablet. The panel is already interactive and targets <code>StarCitizen.exe</code>.</p>
+<p><a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay">Download SC Flight Operations.gexoverlay</a>, find it in your GremlinEx profile folder’s <code>examples</code> subfolder if you selected <strong>Install examples</strong> in Setup, or look in <code>_internal\examples</code> in the portable ZIP. Import it from the <strong>Overlay/Web</strong> tab with the profile stopped. Leave <strong>Replace existing pages</strong> unchecked to add it to your current layout. Open <strong>Star Citizen Flight Operations</strong> with <strong>Open in browser</strong> or use its <strong>LAN URL</strong> on a tablet. The panel is already interactive and targets <code>StarCitizen.exe</code>.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Flight Operations panel showing example Star Citizen telemetry" src="../assets/sc_flight_operations.png"></a></p>
 <p>The vehicle and master-mode displays and the VTOL, gear, lights, power, flight-ready, engines, wings, and shield indicators follow Star Citizen telemetry. The gear and wing backlights are amber while deploying or retracting, green when deployed, and off when retracted. The ATC, night-vision, and door lights show a button press. Enable the game's telemetry using the <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen setup guide</a>.</p>
 <table>
@@ -1871,7 +1980,7 @@
 <p><strong>Use your existing Star Citizen axis mappings</strong></p>
 <ol>
 <li>In Star Citizen, open <strong>Options → Keybindings → Advanced Controls Customization</strong> and select <strong>Joystick/HOTAS</strong>. Note the joystick and axis already assigned to each action you want to control. Use GremlinEx’s <strong>Input Viewer</strong> to identify the matching virtual device and axis if the joystick is listed by number. <a href="https://support.robertsspaceindustries.com/hc/en-us/articles/360000134267-Set-up-keybindings-for-your-peripherals">RSI keybinding setup</a></li>
-<li>In GremlinEx, open the <strong>Overlay</strong> designer, select the page, and click the fader itself. In <strong>Bindings</strong>, set <strong>Source</strong> to <strong>Virtual</strong>. Choose the matching output under <strong>Device</strong>, then choose the action’s existing axis under <strong>Axis</strong>. Repeat for each fader and save the profile. Use <strong>Invert</strong> if the axis moves in the opposite direction.</li>
+<li>In GremlinEx, open the <strong>Overlay/Web</strong> designer, select the page, and click the fader itself. In <strong>Bindings</strong>, set <strong>Source</strong> to <strong>Virtual</strong>. Choose the matching output under <strong>Device</strong>, then choose the action’s existing axis under <strong>Axis</strong>. Repeat for each fader and save the profile. Use <strong>Invert</strong> if the axis moves in the opposite direction.</li>
 <li>Open the interactive web panel and drag each fader to test it. For an action you haven’t mapped yet, select it in Star Citizen’s <strong>Joystick/HOTAS</strong> binding editor and move the web fader while the game is listening for an axis.</li>
 </ol>
 <p>Buttons with amber dots use the custom shortcuts below. Assign the listed shortcut to the corresponding in-game action, or edit the demo button to send your existing shortcut. Hold buttons marked <strong>HOLD</strong> for the game’s hold action. The table shows the key to press with <strong>Right Ctrl</strong>.</p>
@@ -2049,25 +2158,30 @@
 </tr>
 </tbody>
 </table>
+<h2 id="a320-gear-and-exterior-lights-demo">A320 Gear and Exterior Lights demo<a class="headerlink" href="#a320-gear-and-exterior-lights-demo" title="Permanent link">¶</a></h2>
+<p>The A320 demo pairs a landing gear lever and three gear indicators with eight exterior light switches on recessed cockpit backplates. This screenshot shows <strong>Lamp Test</strong> active, with all three red <strong>UNLK</strong> lamps and all three green downlock triangles illuminated.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/a320-gear-and-exterior-lights.png" data-desc-position="bottom"><img alt="A320 Web panel showing all six gear lamps lit during Lamp Test, with the exterior light switches on the right" src="../assets/a320-gear-and-exterior-lights.png"></a></p>
+<p>The local lamp test uses the demo’s Python backing module. <a href="../overlay_widget_showcase/#a320-gear-and-exterior-lights">Download the demo and follow the setup steps</a></p>
 <h2 id="create-and-open-a-web-page">Create and open a web page<a class="headerlink" href="#create-and-open-a-web-page" title="Permanent link">¶</a></h2>
 <ol>
-<li>Open the profile you want to use. If the <strong>Overlay</strong> tab is missing, enable <strong>Overlay</strong> under <strong>Options → Modules</strong>. In <strong>Options → Overlay</strong>, make sure <strong>Enable web services</strong> is checked.</li>
-<li>In <strong>Overlay</strong>, click <strong>+</strong> to add a page. Double-click its tab to name it.</li>
-<li>Click empty space on the canvas to show the <strong>Canvas</strong> settings. Under <strong>Mode</strong>, select <strong>Web</strong>.</li>
-<li>Choose a <strong>Device preset</strong> that matches how you'll hold the phone or tablet, or use <strong>Custom (canvas size)</strong> and set the width and height yourself. Add controls and indicators from the palette. Leave a patch of empty canvas so you can reach the mobile toolbar.</li>
-<li>Set <strong>Default port</strong> in <strong>Options → Overlay</strong> if you want a port other than <code>9100</code>. To use a different port for this page, set <strong>Port override</strong> in <strong>Canvas</strong> or click <strong>Suggest free port</strong>. Turn on <strong>Interactive</strong> if the page should send inputs.</li>
+<li>Open the profile you want to use. If the <strong>Overlay/Web</strong> tab is missing, enable <strong>Overlay</strong> under <strong>Options → Modules</strong>. In <strong>Options → Overlay/Web</strong>, check <strong>Enable web services</strong>.</li>
+<li>In <strong>Overlay/Web</strong>, select the vertical <strong>Web</strong> tab in the page list and click <strong>New Page</strong>. Double-click the page in the list to name it.</li>
+<li>Click empty canvas space to show the <strong>Canvas</strong> inspector.</li>
+<li>Choose a <strong>Device preset</strong> that matches how you’ll hold the phone or tablet, or use <strong>Custom (canvas size)</strong> and set the width and height yourself. Add controls and indicators from the palette. Leave a patch of empty canvas so you can reach the mobile toolbar.</li>
+<li>For a port other than <code>9100</code>, set <strong>Web server port</strong> in <strong>Options → Overlay/Web</strong> or in the Web editor’s <strong>Configure…</strong> dialog. The saved HTTP port serves all Web pages. <strong>Find available port</strong> helps if the chosen port is in use. Turn on <strong>Interactive</strong> if the page should accept input.</li>
 <li>Click <strong>Open in browser</strong> next to <strong>LAN URL</strong> to open the selected overlay in the default browser on the GremlinEx computer. The button starts a preview if the server is stopped.</li>
-<li>For another device, copy the <strong>LAN URL</strong> from the designer or <strong>Options → Overlay</strong>. If several host IP addresses are listed, select one on the network both devices share. Use <strong>Pages</strong> in the browser toolbar to choose another overlay.</li>
+<li>For another device, copy the <strong>LAN URL</strong> from the designer or <strong>Options → Overlay/Web</strong>. If several host IP addresses are listed, select one on the network both devices share. Use <strong>Pages</strong> in the browser toolbar to choose another overlay.</li>
 <li>Save the profile. The layout and page settings are stored in its companion JSON file.</li>
 </ol>
-<p>On the GremlinEx computer, the <strong>Connection</strong> field shows whether the page chooser is ready or how many streaming clients are connected. <strong>Hide overlay</strong> closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.</p>
+<p>On the GremlinEx computer, the <strong>Connection</strong> field shows whether the page chooser is ready or how many streaming clients are connected. <strong>Hide Overlay/Web</strong> closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.</p>
 <h2 id="link-directly-to-a-page">Link directly to a page<a class="headerlink" href="#link-directly-to-a-page" title="Permanent link">¶</a></h2>
-<p>Copied links use <code>?page=&lt;page-id&gt;</code>, so they keep working if you rename the page. You can also enter a unique page name, for example <code>http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry</code>. The address must reach a running GremlinEx Web server. It opens the requested page and switches to that page's port if needed. If GremlinEx cannot find a unique match, the browser shows the page chooser.</p>
-<p><strong>Options → Overlay</strong> shows the host IP and the selected Web page's URL. If the selected overlay is a different type, it shows the first Web page's URL, or the default server address if there are no Web pages.</p>
+<p>Copied links use <code>?page=&lt;page-id&gt;</code>, so they keep working if you rename the page. You can also enter a unique page name, for example <code>http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry</code>. All pages share the same Web server port. If GremlinEx cannot find a unique match, the browser shows the page chooser.</p>
+<p>To open another panel from an Interactive Web page, select a button and choose <strong>Bindings → Open web page</strong>. A Python module can also set the destination. The <a href="../overlay_module_api/#run-the-two-page-demo">Backing Module API demo</a> shows working links in both directions.</p>
+<p><strong>Options → Overlay/Web</strong> shows the host IP and the selected Web page's URL. If the selected overlay is a different type, it shows the first Web page's URL, or the default server address if there are no Web pages.</p>
 <h2 id="allow-http-through-windows-firewall">Allow HTTP through Windows Firewall<a class="headerlink" href="#allow-http-through-windows-firewall" title="Permanent link">¶</a></h2>
-<p>With <strong>Enable web services</strong> checked, click <strong>Firewall Setup…</strong> beside <strong>Default port</strong>. GremlinEx checks for an existing rule. If a rule is needed, Windows may ask for administrator approval. The new rule allows inbound TCP on that port for GremlinEx from the local subnet on Private networks. A page using a port override or a fallback port needs a rule for that port.</p>
+<p>With <strong>Enable web services</strong> checked, click <strong>Firewall Setup…</strong> beside <strong>Web server port</strong>. GremlinEx checks for an existing rule. If a rule is needed, Windows may ask for administrator approval. The new rule allows inbound TCP on that port for GremlinEx from the local subnet on Private networks.</p>
 <p>GremlinEx Setup offers <strong>Enable Overlay and Web services</strong> and checks it by default. Setup verifies the firewall rule for the saved default HTTP port, or port <code>9100</code> on a fresh configuration.</p>
-<p>To allow a page's override or fallback port manually on the master PC, open
+<p>To allow the configured Web server port manually on the master PC, open
 <code>wf.msc</code> and choose <strong>Inbound Rules → New Rule → Custom</strong>. Select the
 installed GremlinEx executable, set the protocol to <strong>TCP</strong>, and enter the
 port from the <strong>LAN URL</strong> as the local port. In <strong>Scope</strong>, limit remote
@@ -2120,7 +2234,7 @@ in GremlinEx. The browser displays the resulting axis or button state.</p>
 </table>
 <h2 id="start-the-panel-with-your-profile">Start the panel with your profile<a class="headerlink" href="#start-the-panel-with-your-profile" title="Permanent link">¶</a></h2>
 <p>To display a particular page immediately, enable <strong>Visible</strong> and <strong>Show at profile start</strong> in <strong>Canvas</strong> and save. Starting the profile makes every Web page available in the chooser, including pages that start hidden. An open browser tab retries the same address if the server goes offline.</p>
-<p>To keep the chooser and pages available while you edit, enable <strong>Options → Overlay → Keep web server running in design mode</strong>. The browser shows <strong>Design mode</strong> while the profile is stopped. When you stop a running profile, its panels close and the browser returns to the chooser at the same address.</p>
+<p>To keep the chooser and pages available while you edit, enable <strong>Options → Overlay/Web → Keep web server running in design mode</strong>. The browser shows <strong>Design mode</strong> while the profile is stopped. When you stop a running profile, its panels close and the browser returns to the chooser at the same address.</p>
 <p>Clear <strong>Enable web services</strong> to stop serving Web pages, including previews. Changing the default port can change the LAN URLs of pages that use it. Copy the current URL after changing the setting.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <table>
@@ -2133,15 +2247,15 @@ in GremlinEx. The browser displays the resulting axis or button state.</p>
 <tbody>
 <tr>
 <td>The browser cannot open the URL</td>
-<td>Start the profile or click <strong>Show overlay</strong> for a preview, then copy the current URL. Test it in a browser on the GremlinEx computer first. If it works there, verify that both devices are on the same LAN, that the Wi-Fi allows devices to reach each other, and that Windows Firewall allows inbound traffic for GremlinEx on the private network.</td>
+<td>Start the profile or click <strong>Show Overlay/Web</strong> for a preview, then copy the current URL. Test it in a browser on the GremlinEx computer first. If it works there, verify that both devices are on the same LAN, that the Wi-Fi allows devices to reach each other, and that Windows Firewall allows inbound traffic for GremlinEx on the private network.</td>
 </tr>
 <tr>
 <td><strong>Web: disabled in Options</strong></td>
-<td>Check <strong>Enable web services</strong> under <strong>Options → Overlay</strong>.</td>
+<td>Check <strong>Enable web services</strong> under <strong>Options → Overlay/Web</strong>.</td>
 </tr>
 <tr>
-<td><strong>Web: stopped</strong> after clicking <strong>Show overlay</strong></td>
-<td>Click <strong>Suggest free port</strong>, show the page again, and copy the updated URL.</td>
+<td><strong>Web: stopped</strong> after clicking <strong>Show Overlay/Web</strong></td>
+<td>Check <strong>Web server port</strong> in <strong>Configure…</strong>. If another app is using it, click <strong>Find available port</strong>, apply the new port, and copy the updated URL.</td>
 </tr>
 <tr>
 <td><strong>Live (HTTP)</strong> or the client count stays at zero</td>

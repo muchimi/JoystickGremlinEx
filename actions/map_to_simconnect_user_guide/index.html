@@ -627,6 +627,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overlay_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../overlay_widget_showcase/" class="md-nav__link">
         
   
@@ -1574,7 +1630,7 @@
 <p>The <strong>Fenix A320 FCU</strong> Web overlay in the local <strong>msfs</strong> profile uses named Loopback buttons and Map to SimConnect calculator actions in the <strong>FENIX A320</strong> mode. Load the Fenix aircraft, activate that profile and mode, then select <strong>Fenix A320 FCU</strong> under <strong>Overlay</strong> and choose <strong>Open in browser</strong>. The profile publishes the Fenix display values and annunciators under <code>/msfs/custom/fenix-fcu/</code>.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/fenix_a320_fcu_overlay.png" data-desc-position="bottom"><img alt="Fenix FCU and captain barometric controls with sample telemetry" src="../../assets/fenix_a320_fcu_overlay.png"></a></p>
 <p>Drag a knob’s rim or scroll over it to change its setting. Right-click a knob to pull it. On a touchscreen, hold <strong>PUSH</strong> or <strong>PULL</strong> on the cap. The altitude outer selector sets <strong>100</strong> or <strong>1000</strong> ft steps. Select <strong>inHg</strong> or <strong>hPa</strong> using the labeled buttons above the captain’s barometric knob or the outer ring. Push the barometric knob for the local reference and pull for <strong>STD</strong>. The button lights and display windows reflect simulator data. <a href="https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/autopilot/">Fenix autopilot presets</a> · <a href="https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/efis/">Fenix EFIS presets</a></p>
-<p>The <a href="../../examples/Fenix%20A320%20FCU.gexoverlay">Fenix A320 FCU overlay package</a> contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.</p>
+<p>The <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Fenix%20A320%20FCU.gexoverlay">Fenix A320 FCU overlay package</a> contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.</p>
 <h2 id="install-the-wasm-bridge-for-calculator-code">Install the WASM bridge for calculator code<a class="headerlink" href="#install-the-wasm-bridge-for-calculator-code" title="Permanent link">¶</a></h2>
 <ol>
 <li>Close MSFS and extract the GremlinEx WASM release archive. Copy the whole <code>gremlinex-module</code> folder into your simulator’s <strong>Community</strong> folder so the package manifest is at <code>Community/gremlinex-module/manifest.json</code>. See the <a href="../../resources/#gremlinex-wasm-msfs-module">WASM module download and compatibility notes</a>.</li>
