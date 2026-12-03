@@ -68,9 +68,9 @@ Fix: API (SimConnect): initial connection handshake could timeout on profile sta
 
 ## Demo panels examples for Star Citizen and MSFS 2024
 
-[MSFS 2024](https://muchimi.github.io/JoystickGremlinEx/assets/fenix_a320_fcu_overlay.png)  
+![MSFS 2024](https://muchimi.github.io/JoystickGremlinEx/assets/fenix_a320_fcu_overlay.png)  
 
-[Star Citizen](https://muchimi.github.io/JoystickGremlinEx/assets/sc_flight_operations.png)
+![Star Citizen](https://muchimi.github.io/JoystickGremlinEx/assets/sc_flight_operations.png)
 
 ## Widget showcase
 
