@@ -11,7 +11,7 @@
         <link rel="prev" href="../usage/">
       
       
-        <link rel="next" href="../web_overlay_user_guide/">
+        <link rel="next" href="../overlay_widget_showcase/">
       
       
         
@@ -780,6 +780,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#push-buttons-and-rockers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Push buttons and rockers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cockpit-controls-and-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cockpit controls and panels
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#segment-display" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Segment display
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#led-status-lights" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -838,6 +871,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1522,6 +1583,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#push-buttons-and-rockers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Push buttons and rockers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cockpit-controls-and-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cockpit controls and panels
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#segment-display" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Segment display
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#led-status-lights" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1660,6 +1754,7 @@
 <h2 id="designer">Designer<a class="headerlink" href="#designer" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong>Palette:</strong> click to add a widget at the center of the current canvas view. If a widget is already selected, the click changes it to this type and keeps compatible settings (geometry, colors, fonts, and bindings when they still apply).</li>
+<li>Hover over a widget in the palette to see a preview. Choose <strong>Thumbnails</strong> in the <strong>Widgets</strong> menu to browse image tiles grouped by type. <strong>List</strong> and <strong>Wrap</strong> show the widget names.</li>
 <li><strong>Templates:</strong> dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (<code>overlay_templates/</code>), not in the profile. Use <strong>+</strong> next to <strong>Saved templates</strong> to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a <strong>saved</strong> template to overwrite it with the current widgets and properties, or to delete it.</li>
 <li>Drag, resize, snap-to-grid, Shift+click multi-select. Hold the <strong>middle mouse button</strong> to pan the designer canvas. Hold <strong>Shift</strong> while resizing to keep the aspect ratio (widgets and groups). Right-click selected widgets to duplicate, <strong>copy/paste properties</strong> (position, size, visibility, label, appearance), delete, bring forward, send backward, group, or ungroup. A grouped (or multi-selected) set resizes together from the dashed bounding-box handles. Delete, Ctrl+D, Ctrl+G / Ctrl+Shift+G, Ctrl+Z, and arrow-key nudge still work. After a widget snaps to a guide, further arrow keys move it off the guide instead of sticking. Widgets that sit outside a smaller canvas (after a resize or leaving on-screen mode) stay visible in the dark overflow area and can be dragged back; the live overlay still only shows what is on the canvas. The <strong>Hints</strong> banner at the top of the canvas lists the mouse and key actions that apply to the current selection (or the canvas when nothing is selected). Uncheck <strong>Hints</strong> on the toolbar, or close the banner, to hide it. <strong>Selection pane</strong> (toolbar, off by default) lists widgets on this page: sort by <strong>Name</strong> or <strong>Type</strong>, click the eye to show/hide, the lock to freeze position, a row to select and center the canvas, and Group / Ungroup for a multi-selection.</li>
 <li>Inspector <strong>Geometry</strong> includes <strong>Name</strong> (selection pane), <strong>Lock position</strong>, and <strong>Scale font with size</strong>. <strong>Visibility</strong> (right pane) has the master <strong>Visible</strong> checkbox plus live conditions: mode, GEX state, physical button, virtual button, or <strong>keyboard/mouse</strong>. Each condition is assigned a letter (A, B, C…). Type a boolean <strong>Expression</strong> such as <code>A AND (B OR C)</code> or <code>A XOR B</code> (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). <strong>Preview</strong> opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. <strong>Boolean operators</strong> shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (<strong>Select...</strong> opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts <strong>Opacity</strong> (percent slider) above fill color, then widget-specific fill/dot controls. A fill with <strong>alpha 0</strong> draws outline only (the border stays visible). <strong>Blinking</strong> is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. <strong>Grid</strong>, <strong>Crosshairs</strong>, <strong>Axis</strong> (N/S/E/W labels, distance, font), and <strong>Border</strong> (color, width, corner radius) are separate groups. Grids reach the widget border; <strong>Fade at border</strong> tapers them toward the edge.</li>
@@ -1687,6 +1782,34 @@
 <tr>
 <td>LED Status Light</td>
 <td>Single, dual, or triple round indicator for telemetry, states, or device buttons</td>
+</tr>
+<tr>
+<td>Push Button</td>
+<td>Resizable square button with an optional label, LED colors, and gray plastic</td>
+</tr>
+<tr>
+<td>GPS Push Button</td>
+<td>Rectangular plastic key with an optional label and a backlit bar or pair of dots</td>
+</tr>
+<tr>
+<td>Display Button</td>
+<td>Backlit square key with an icon, label, or both</td>
+</tr>
+<tr>
+<td>Backlit Label</td>
+<td>Text on a colored backlight that can follow an input</td>
+</tr>
+<tr>
+<td>Segment Display</td>
+<td>Cockpit readout for text or numbers with 7 or 14 segments and a separate power input</td>
+</tr>
+<tr>
+<td>2-position Rocker</td>
+<td>Latching rocker with two positions in either orientation</td>
+</tr>
+<tr>
+<td>3-position Rocker</td>
+<td>Latching rocker with a selectable center position in either orientation</td>
 </tr>
 <tr>
 <td>Speed Tape, Altitude Tape, Heading Tape</td>
@@ -1782,6 +1905,33 @@
 </tr>
 </tbody>
 </table>
+<h2 id="push-buttons-and-rockers">Push buttons and rockers<a class="headerlink" href="#push-buttons-and-rockers" title="Permanent link">¶</a></h2>
+<p>Add <strong>Push Button</strong> from <strong>Buttons</strong>. Drag a resize handle to change its size. The cap stays square. Use <strong>Appearance → Cap color</strong> to pick gray plastic, an LED preset, or a custom color. Edit the optional text under <strong>Label</strong>. The cap recesses while its bound button is pressed or while you hold it on an interactive overlay.</p>
+<p>Add <strong>GPS Push Button</strong> from <strong>Buttons</strong> for a rectangular cap you can resize in either direction. The cap defaults to black plastic with white lettering. Enter optional text under <strong>Label</strong>, and choose gray plastic or another cap color under <strong>Appearance</strong>.</p>
+<p>On either push button, use <strong>Appearance → Status light</strong> to select <strong>Airbus rectangle</strong>, <strong>Boeing stacked dots</strong>, <strong>Bar</strong>, <strong>Two horizontal dots</strong>, or <strong>None</strong>. The Airbus rectangle and Boeing dots are inset into the cap beneath the optional text. Set the light color separately and use <strong>Bindings → Status light</strong> to light it from an enabled state or input. When left unbound, it lights while the button is pressed.</p>
+<p>Add <strong>Display Button</strong> for a backlit key. Choose an image or SVG under <strong>Appearance → Icon</strong>, and optionally select a <strong>Pressed icon</strong>. Enter text under <strong>Label</strong> or turn <strong>Show label</strong> off for an icon-only key. A key with both an icon and a label shows the text below the icon. The key recesses while pressed.</p>
+<p>Add <strong>Backlit Label</strong> from <strong>Other</strong> for panel text. Enter the text under <strong>Label</strong>, and choose an LED preset or custom <strong>Backlight color</strong> under <strong>Appearance</strong>. It stays lit by default. Assign a <strong>Backlight</strong> binding to let a device button, state, or telemetry value light it.
+Choose <strong>Appearance → Style → Laser-cut text</strong> for an unlit brushed metal face with light coming through the letters. Set <strong>Metal color</strong> to match your panel. <strong>Lit face</strong> illuminates the whole label.</p>
+<p>Use <strong>2-position Rocker</strong> or <strong>3-position Rocker</strong> for a switch that holds the last selected position. Set <strong>Orientation</strong> to <strong>Vertical</strong> or <strong>Horizontal</strong> in Appearance. In <strong>Bindings</strong>, assign each position separately. The three-position rocker also has a center binding.</p>
+<h2 id="cockpit-controls-and-panels">Cockpit controls and panels<a class="headerlink" href="#cockpit-controls-and-panels" title="Permanent link">¶</a></h2>
+<p>The <strong>Encoders</strong> palette section includes the <strong>Encoder</strong>, <strong>Endless Knob</strong>, <strong>Dual-shaft Knob</strong>, and <strong>Thumbwheel</strong>.</p>
+<ul>
+<li><strong>Endless Knob</strong> has separate clockwise, counterclockwise, and push bindings. On an interactive overlay, drag around the rim to turn it through detents and hold the center to press it. Choose aircraft gray, black, or a custom color, and turn <strong>Ridges</strong> off for a smooth cap.</li>
+<li><strong>Dual-shaft Knob</strong> has five bindings for outer clockwise and counterclockwise, inner clockwise and counterclockwise, and center push. Each ring has its own color setting with gray, green, amber, red, and blue presets. With <strong>Interactive</strong> on, start a circular drag on either ring to turn that shaft, or hold the center to push. A drag stays on its starting shaft even if your pointer crosses into the other ring.</li>
+<li><strong>Thumbwheel</strong> is a recessed black-plastic encoder. Choose <strong>Vertical</strong> or <strong>Horizontal</strong> in <strong>Appearance</strong> and drag along the wheel to send detents. <strong>Return to center</strong> restores its visual position on release. Enable <strong>Press mode</strong> to reveal a separate momentary <strong>PUSH</strong> area in the center.</li>
+<li>Find the <strong>Airbus Speed</strong>, <strong>Heading</strong>, <strong>Altitude</strong>, and <strong>Baro</strong> knobs under <strong>Special</strong>. They have separate clockwise, counterclockwise, push, and pull bindings. Drag the ridged rim to turn it. Hold <strong>PUSH</strong> or <strong>PULL</strong> on the cap to activate that binding. Tap the altitude knob’s outer ring to select <strong>100</strong> or <strong>1000</strong> ft, or the barometric knob’s outer ring to select <strong>inHg</strong> or <strong>hPa</strong>.</li>
+<li>The <strong>Airbus Range Knob</strong> under <strong>Special</strong> has six individually bindable detents from <strong>10</strong> to <strong>320 NM</strong>. Tap a range marking or drag around the dial. The selected range stays highlighted after release.</li>
+<li>Under <strong>Special</strong>, the <strong>Boeing Course</strong>, <strong>IAS/Mach</strong>, and <strong>Altitude</strong> knobs send separate clockwise and counterclockwise inputs when you drag the rim. Add two Course knobs for independent captain and first-officer bindings.</li>
+<li>The <strong>Boeing Heading Knob</strong> has an inner heading encoder and an outer selector with individual bindings for <strong>10°, 15°, 20°, 25°, and 30°</strong> bank limits. Tap the desired marking to select it. The <strong>Boeing Vertical Speed Thumbwheel</strong> sends increase or decrease inputs when you drag it up or down.</li>
+<li><strong>Selector Knob</strong> has 2–12 detents. Enter comma-separated position labels in <strong>Appearance</strong>, then assign each detent in <strong>Bindings</strong>. Click a position or drag around the knob to select it.</li>
+<li><strong>Metal Rocker</strong> is a two-position lever switch with horizontal and vertical layouts.</li>
+<li><strong>Cockpit Back Panel</strong> is in <strong>Other</strong>. It sits behind existing controls when added. Resize it to fit the panel and toggle <strong>Corner screws</strong> in Appearance.</li>
+</ul>
+<p>Choose <strong>Retro</strong> or <strong>Modern</strong> under <strong>Appearance</strong> on these controls, the LED Status Light, the Push Button, and both paddle rockers. Modern uses recessed lamps, brushed-metal surrounds, and aluminum knob faces, while Retro uses darker bezels and molded surfaces.</p>
+<h2 id="segment-display">Segment display<a class="headerlink" href="#segment-display" title="Permanent link">¶</a></h2>
+<p>Add <strong>Segment Display</strong> from <strong>Meters</strong>. Under <strong>Appearance</strong>, choose <strong>7</strong> segments for a numeric readout or <strong>14</strong> for letters and numbers. Set <strong>Characters</strong> to 1–24 and choose a <strong>Segment color</strong>. A decimal point belongs to the digit before it. Numeric values align right. A number too wide for the display appears as dashes.</p>
+<p>Under <strong>Bindings → Data</strong>, enter static text or a number, use a %variable%, or select a state, telemetry argument, or OSC argument. <strong>Decimal places</strong> formats native numbers. Text keeps its original formatting, including leading zeros.</p>
+<p>Use <strong>Bindings → Power</strong> to switch the display on and off. It is powered on by default when unbound. A powered display with no data shows dim segments. When power is off, all segments go dark.</p>
 <h2 id="led-status-lights">LED status lights<a class="headerlink" href="#led-status-lights" title="Permanent link">¶</a></h2>
 <p>Add <strong>LED Status Light</strong> from the <strong>Meters</strong> palette. Pick <strong>Single</strong>, <strong>Dual</strong>, or <strong>Triple</strong> in the inspector. Set <strong>Orientation</strong> to <strong>Horizontal</strong> or <strong>Vertical</strong>. A vertical stack keeps the same lamp order from top to bottom, with the left lamp becoming the top lamp. Under <strong>Appearance</strong>, choose a lens color from red, amber, orange, green, and blue, or click the color swatch for a custom color. Toggle <strong>Round bezel</strong> to show or hide the housing. A dim lamp keeps its lens color. You can resize the widget and the lenses stay round.</p>
 <ul>
