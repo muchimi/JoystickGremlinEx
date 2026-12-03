@@ -35,6 +35,7 @@ GEX is optimized for low latency at profile runtime.  The algorithms and data st
 - GEX provides advanced processing of linear (axis) and momentary (button/key) inputs and lets you combine them for specific behaviors
 - Rich set of containers and actions to simplify typical mapping tasks, each with basic and advanced functions.  GEX can thus handle simple mapping tasks or very advanced layered/branching for simulation/simpit applications.
 - Create a graphical game overlay that responds and displays your inputs on any game or application, for streaming, or instructional purposes or just visual feedback.
+- Build custom cockpit instruments and meters for desktop overlays and Web panels with the [Gauge Designer](gauge_designer_user_guide.md). Add your own artwork, generate tick marks, and bind each needle to a live input.
 - Trigger commands using your own voice using the voice recognition module (experimental)
 - Supplement actions with audio cues through the abilty to play multiple sounds at once, including text to speech
 - Design a state machine that branches profile execution extremely efficiently
@@ -205,7 +206,7 @@ Please see the [resources section](resources.md) for a list of required and opti
 
 ### Optional WASM module
 
-The Microsoft Flight Simulator SimConnect module in GremlinEx requires the installation of the WASM module in the MSFS community folder.  This module is what provides GremlinEx with the ability to execute calculator code in MSFS and thus read/write variables and simulator controls not otherwise exposed by the SimConnect SDK (as of this writing).
+Use the built-in SimConnect connection for standard MSFS events and simulator variables. Install the optional GremlinEx WASM module into the MSFS Community folder for calculator expressions and the associated custom simulator variables. [Microsoft Flight Simulator SimConnect User Guide](devices/msfs_simconnect_user_guide.md)
 
 ### Running from source
 

@@ -41,7 +41,7 @@ syslog = logging.getLogger("system")
 
 GEX_PROFILE_FOLDER = "Joystick Gremlin Ex"
 STATE_VISUALIZER_PAGE_SIZES = (8, 16, 32, 64)
-OVERLAY_WEB_DEFAULT_PORT = 9100
+OVERLAY_WEB_DEFAULT_PORT = 9100 # default port for the web server serving web panel pages
 
 GEX_DEV_ENABLED = "GEX_DEV_ENABLED" in os.environ and os.environ["GEX_DEV_ENABLED"].lower() in ("1", "true", "yes")
 PACKAGED = not GEX_DEV_ENABLED and hasattr(sys, "_MEIPASS")
@@ -706,13 +706,13 @@ class Configuration(QtCore.QObject):
                         time.sleep(delay)
                         delay *= 2
                     else:
-                        raise ex
+                        raise ex  # noqa: TRY201
                 except OSError as ex:
                     if getattr(ex, "winerror", None) in (5, 32) and attempt < max_retries - 1:
                         time.sleep(delay)
                         delay *= 2
                     else:
-                        raise ex
+                        raise ex  # noqa: TRY201
 
             return False
 
@@ -878,7 +878,7 @@ class Configuration(QtCore.QObject):
                         os.unlink(tmp)
                     except OSError:
                         pass
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001
                 syslog.error(f"CONFIG: unable to save profile: {fname}")
                 syslog.error(ex)
         finally:
@@ -4063,7 +4063,7 @@ class Configuration(QtCore.QObject):
 
     @device_filter_max_hat.setter
     def device_filter_max_hat(self, value: int):
-        self._set_data("device_filter_max_hat", value) 
+        self._set_data("device_filter_max_hat", value)
 
     @property
     def axis_spam_delay(self) -> float:

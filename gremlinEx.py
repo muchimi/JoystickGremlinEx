@@ -65,6 +65,7 @@ from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 from shiboken6 import Shiboken
 
+import action_plugins.map_to_application.win32_core
 import dinput
 import gremlin.base_classes
 import gremlin.base_profile
@@ -93,7 +94,6 @@ import gremlin.remote
 import gremlin.repeater
 import gremlin.reporting
 import gremlin.shared_state
-from gremlin.telemetry import TelemetryHub
 import gremlin.sound
 import gremlin.startup
 import gremlin.tabstate
@@ -120,9 +120,8 @@ import gremlin.util
 import gremlin.version
 import gremlin.virtual_output_startup
 import gremlin.voice
-import gremlin.windows_event_hook  # reference needed for packaging
-import action_plugins.map_to_application.win32_core
 import gremlin.window_picker
+import gremlin.windows_event_hook  # reference needed for packaging
 from dinput import DeviceSummary
 from gremlin.input_item import BaseDeviceTabWidget, InputItem, InputItemWidget, ansiFail
 
@@ -130,6 +129,7 @@ from gremlin.input_item import BaseDeviceTabWidget, InputItem, InputItemWidget, 
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.tabstate import TabData
+from gremlin.telemetry import TelemetryHub
 from gremlin.types import DeviceCategory, DeviceType, TabDeviceType
 from gremlin.ui.ui_common import (
     Color,
@@ -538,7 +538,7 @@ class GremlinUi(QRememberMainWindow):
             from gremlin.remote_video import RemoteVideoPublisher
 
             RemoteVideoPublisher().stop()
-        except Exception:  # noqa: S110
+        except Exception:  # noqa: BLE001, S110
             pass
 
     def _update_start_tab(self):
@@ -7134,6 +7134,12 @@ if __name__ == "__main__":
 
         # input map tracking instance
         iim_tracker = WidgetCacheTracker()
+
+        from gremlin.hardware_telemetry import HardwareTelemetry
+
+        hardware_telemetry = HardwareTelemetry()
+        hardware_telemetry.start()
+        app.aboutToQuit.connect(hardware_telemetry.stop)
 
         # Create Gremlin UI
         ui = GremlinUi()

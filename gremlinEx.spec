@@ -55,6 +55,8 @@ added_files = [
     ("installer/dependencies.ps1", "installer"),
     ("installer/overlay-firewall.ps1", "installer"),
     ("examples/*.gexoverlay", "examples"),
+    ("examples/*.py", "examples"),
+    ("examples/Overlay Demo Profile", "examples/Overlay Demo Profile"),
     ("icons","icons"),
     ("gremlin/ui/streamdeck_icon_library", "gremlin/ui/streamdeck_icon_library"),
     ("gremlin/ui/obs_overlay/web", "gremlin/ui/obs_overlay/web"),

@@ -35,6 +35,7 @@ RANGE_CONDITIONS = {
 TIMED_OUTPUTS = {"pulse", "pulse_repeat"}
 
 CONDITIONS = (
+    ("received", "Message received"),
     ("nonzero", "Nonzero / zero"),
     *RANGE_CONDITIONS.items(),
     ("above", "Greater than"),
@@ -61,6 +62,54 @@ OUTPUTS = (
 _CHANGES = {"changed", "text_changed"}
 _RANGE_EDGES = {"range_enter", "range_exit"}
 _MISSING = object()
+
+MESSAGE_CONDITIONS = (
+    ("received", "Message received"),
+    ("changed", "Argument changed"),
+    ("pressed", "Pressed (nonzero)"),
+    ("released", "Unpressed (zero)"),
+    ("range_enter", "Range entered"),
+    ("range_exit", "Range exited"),
+    ("inside", "In range"),
+)
+MESSAGE_EVENT_CONDITIONS = frozenset(("received", "changed", "range_enter", "range_exit"))
+
+
+@dataclass(frozen=True, slots=True)
+class MessageConditionSample:
+    source: str
+    address: str
+    args: tuple
+    previous: tuple | None = None
+
+
+def message_condition_matches(comparison, parameter, minimum, maximum, args, previous=None):
+    """Evaluate a condition against original message arguments and the previous packet."""
+    if args is None:
+        return False
+    if comparison == "received":
+        return True
+    if not 0 <= parameter < len(args):
+        return False
+    value = args[parameter]
+    before = previous[parameter] if previous is not None and parameter < len(previous) else _MISSING
+    if comparison == "changed":
+        return before is not _MISSING and value != before
+    if not is_number(value):
+        return False
+    if comparison == "pressed":
+        return value != 0
+    if comparison == "released":
+        return value == 0
+    if isinstance(value, bool):
+        return False
+    inside = minimum <= value <= maximum
+    if comparison == "inside":
+        return inside
+    if comparison in _RANGE_EDGES and is_number(before) and not isinstance(before, bool):
+        was_inside = minimum <= before <= maximum
+        return was_inside != inside and inside == (comparison == "range_enter")
+    return False
 
 
 def default_trigger(mode, parameter):
@@ -174,10 +223,12 @@ class OscTriggerState:
         self.previous = {}
         self.held = False
         self.last_button_output = None
+        self.last_button_sample = None
         self.pulses = {}
         self.pressing_pulses = set()
+        self.pulse_samples = {}
 
-    def update(self, triggers, args, minimum, maximum, *, repeat_press=False):
+    def update(self, triggers, args, minimum, maximum, *, repeat_press=False, message_received=True):
         results = []
         momentary = []
         held = False
@@ -185,8 +236,10 @@ class OscTriggerState:
         for index, rule in enumerate(triggers):
             raw = args[rule.parameter] if rule.parameter < len(args) else _MISSING
             previous = self.active.get(index, False)
-            edge = rule.condition in GATE_CONDITIONS or rule.condition in _RANGE_EDGES
-            if edge:
+            edge = rule.condition in GATE_CONDITIONS or rule.condition in _RANGE_EDGES or rule.condition == "received"
+            if rule.condition == "received":
+                fired, active = message_received, False
+            elif edge:
                 fired, active = self._edge(index, rule, raw, previous)
             elif rule.condition in _CHANGES:
                 fired, active = self._changed(index, rule, raw), False
@@ -197,11 +250,12 @@ class OscTriggerState:
             if rule.output in TIMED_OUTPUTS:
                 if fired:
                     interval = rule.interval_ms if rule.output == "pulse_repeat" and active else None
-                    results.append(OscPulse(index, rule.parameter, raw, rule.delay_ms, interval))
+                    results.append(OscPulse(index, rule.parameter, None if raw is _MISSING else raw,
+                                            rule.delay_ms, interval))
                 elif rule.output == "pulse_repeat" and previous and not active:
                     results.append(OscPulse(index, rule.parameter, raw))
                 continue
-            level = rule.condition not in _CHANGES and rule.condition != "gate"
+            level = rule.condition not in _CHANGES and rule.condition not in ("gate", "received")
             if (rule.output == "state" and not edge and level) or (rule.output == "hold" and level):
                 held |= active
                 if state_rule is None or active != previous or (repeat_press and active):
@@ -263,6 +317,8 @@ class OscTriggerState:
 
     @staticmethod
     def _output(rule, raw, minimum, maximum):
+        if raw is _MISSING:
+            raw = None
         if rule.output == "scaled":
             if not (is_number(raw) and is_number(minimum) and is_number(maximum) and minimum < maximum):
                 return None

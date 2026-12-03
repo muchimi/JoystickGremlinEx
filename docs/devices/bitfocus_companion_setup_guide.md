@@ -38,6 +38,8 @@ The example also receives return messages on Companion UDP port `8001`. To repro
 3. Add a **Basic** container and **Map to Keyboard/Mouse Ex**. Set the key to **N**, choose **Pulse** with a **125 ms** duration, and enable execution on press only. If you changed the Star Citizen landing gear binding, use your own key or chord. [Map to Keyboard/Mouse Ex User Guide](../actions/keyboard_ex_user_guide.md)
 4. Save and activate the profile. With Star Citizen focused, press and release the Stream Deck key. The press sends a single key pulse and the release resets the OSC input for the next press.
 
+![GEX OSC Input Mapper showing the Cmd field, Button action mode, Message only, and the Listen button.](../assets/osc-input-mapper.png)
+
 ## Check where a signal stops
 
 | What you see | What to check |

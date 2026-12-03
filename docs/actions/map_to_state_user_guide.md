@@ -42,9 +42,13 @@ Create and organize states in the [State Device](../devices/state_device_user_gu
 7. Save and start the profile.
 8. Watch `shift_held` in the input viewer while pressing and releasing the source.
 
+![Map to State editor with State (single), shift_held, and Hold selected, and the press and release controls below.](../assets/map-to-state-editor.png)
+
 Hold sends the source's pressed/released value to the state. The state should be On while the button is held and Off after release.
 
 The action offers button, hat, and keyboard input types according to the surrounding input configuration. Start with a joystick button when testing a new state setup. A raw hat uses the direction table described below.
+
+![Add State dialog showing the name, description, and default value fields.](../assets/action_state_add.png)
 
 ## Choose the target states
 

@@ -223,7 +223,7 @@ def _init_special_device_guids():
     _virtual_device_guid_to_name_map[str(midi_tab_guid).casefold()] = "MIDI"
     _virtual_device_guid_to_name_map[str(settings_tab_guid).casefold()] = "Settings"
     _virtual_device_guid_to_name_map[str(plugins_tab_guid).casefold()] = "Plugins"
-    _virtual_device_guid_to_name_map[str(overlay_tab_guid).casefold()] = "Overlay"
+    _virtual_device_guid_to_name_map[str(overlay_tab_guid).casefold()] = "Overlay/Web"
     _virtual_device_guid_to_name_map[str(afcs_tab_guid).casefold()] = "AFCS"
     _virtual_device_guid_to_name_map[str(mode_tab_guid).casefold()] = "Modes"
     _virtual_device_guid_to_name_map[str(streamdeck_tab_guid).casefold()] = "Stream Deck (legacy)"

@@ -30,7 +30,21 @@ import gremlin.event_handler
 import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.ui.ui_common import Color, QDataComboBox, QDataLineEdit, QDataPushButton, QTabHeader
+from gremlin.ui.ui_common import (
+    Buttons,
+    Color,
+    Icons,
+    QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
+    QHeaderLabel,
+    QHorizontalLine,
+    QIconPushButton,
+    QInfoBox,
+    QStepTile,
+    getFlowContainer,
+    getHContainer,
+)
 
 from .images import (
     apply_image_to_item,
@@ -42,9 +56,23 @@ from .images import (
     save_qimage,
 )
 from .inspector import OverlayInspector, button_callback
-from .overlay_package import PACKAGE_FILTER, PACKAGE_SUFFIX, PackageImport, export_package, read_package, review_package
+from .model import (
+    AIRCRAFT_CONTROL_PRESETS,
+    DEFAULT_SIZES,
+    PALETTE_GROUPS,
+    SQUARE_BUTTON_TYPES,
+    OverlayScene,
+    is_interactive_overlay,
+    is_websocket_mode,
+    normalize_background_mode,
+    overlay_path_for_profile,
+    profile_display_name,
+    profile_xml_path,
+    widget_is_locked,
+)
+from .overlay_package import PACKAGE_FILTER, PACKAGE_SUFFIX, PackageImport, export_package, read_package, review_import
+from .overlay_window import CROP_HANDLE_BASE, ROTATE_HANDLE, OverlayView
 from .palette_preview import palette_icon, palette_tooltip
-from .variables_dialog import OverlayVariablesDialog
 from .property_clipboard import (
     PropertyGroupsDialog,
     clipboard_groups,
@@ -52,34 +80,8 @@ from .property_clipboard import (
     has_property_clipboard,
     paste_clipboard_to_widgets,
 )
-from .selection_pane import OverlaySelectionPane
-from .model import (
-    DEFAULT_SIZES,
-    SQUARE_BUTTON_TYPES,
-    PALETTE_GROUPS,
-    OverlayScene,
-    is_interactive_overlay,
-    is_websocket_mode,
-    overlay_path_for_profile,
-    profile_display_name,
-    profile_xml_path,
-    web_page_port,
-    widget_is_locked,
-)
-from .overlay_window import CROP_HANDLE_BASE, OverlayView, ROTATE_HANDLE
 from .qt_guard import alive, on_ui
-from .websocket_server import lan_ipv4_addresses, overlay_web_url
-from .widgets import (
-    apply_group_rotation_delta,
-    apply_widget_rotation,
-    normalize_rotation,
-    scene_to_widget_local,
-    widget_contains_point,
-    widget_center,
-    widget_local_to_scene,
-    widget_rotated_bounds,
-    widget_rotation_deg,
-)
+from .selection_pane import OverlaySelectionPane
 from .shapes import (
     _abs_point,
     _handle_point,
@@ -87,16 +89,16 @@ from .shapes import (
     button_uses_shape_path,
     closest_segment,
     default_shape_points,
-    expand_shape_widget_to_controls,
     ensure_shape_points,
+    expand_shape_widget_to_controls,
     insert_shape_point,
     is_shape_widget,
     normalize_shape_kind,
     remove_shape_point,
     save_custom_shape,
     scene_to_normalized,
-    snapshot_shape_points,
     snap_handle_offset,
+    snapshot_shape_points,
     uses_bezier_edit,
     uses_editable_points,
 )
@@ -107,20 +109,26 @@ from .templates import (
     save_user_template,
     update_user_template,
 )
-from gremlin.ui.ui_common import (
-    Buttons,
-    Icons,
-    QHorizontalLine,
-    getFlowContainer,
-    getHContainer,
+from .variables_dialog import OverlayVariablesDialog
+from .websocket_server import lan_ipv4_addresses, overlay_web_url
+from .widgets import (
+    apply_group_rotation_delta,
+    apply_widget_rotation,
+    normalize_rotation,
+    scene_to_widget_local,
+    widget_center,
+    widget_contains_point,
+    widget_local_to_scene,
+    widget_rotated_bounds,
+    widget_rotation_deg,
 )
-
 
 WIDGET_TITLES = {
     "axis_bar": "Bar",
     "axis_radio": "Radio",
     "axis_fader": "Fader",
     "axis_radial": "Radial",
+    "custom_gauge": "Custom Gauge",
     "axis_encoder": "Encoder",
     "axis_paddle": "Paddle",
     "axis_stick_square": "X/Y",
@@ -133,6 +141,7 @@ WIDGET_TITLES = {
     "axis_radar": "Radar FoV",
     "axis_graph": "Temporal graph",
     "axis_bars": "Bar graph",
+    "history": "History",
     "button": "Button",
     "push_button": "Push Button",
     "gps_button": "GPS Push Button",
@@ -214,6 +223,7 @@ WIDGET_TOOLTIPS = {
     "axis_radio": "Horizontal radio-style axis strip.",
     "axis_fader": "Slider / fader for one axis.",
     "axis_radial": "Radial gauge for one axis.",
+    "custom_gauge": "Open the gauge designer for artwork, needles, input calibration, or example gauges.",
     "axis_encoder": "Rotary encoder-style display.",
     "axis_paddle": "Paddle / throttle arc.",
     "axis_stick_square": "Two-axis stick in a square pad.",
@@ -226,6 +236,7 @@ WIDGET_TOOLTIPS = {
     "axis_radar": "Plan-position radar FoV. Angle off (slew), field of regard (±10°…±180°), and range. No tip dot — the wedge is the live value.",
     "axis_graph": "Scrolling temporal graph of one or more axes.",
     "axis_bars": "Bar graph of several axis datasets.",
+    "history": "Live numeric value and a sparkline with a configurable number of points and an optional trend line.",
     "sys_stats": "Counter / stats (time, FPS, temperature, manual).",
     "speed_tape": "Scrolling HUD speed scale driven by an axis or numeric telemetry.",
     "altitude_tape": "Scrolling HUD altitude scale driven by an axis or numeric telemetry.",
@@ -242,6 +253,27 @@ WIDGET_TOOLTIPS = {
     "browser": "Web page inside the widget. Windows default browser, or another installed browser.",
     "efb": "Local Star Citizen Electronic Flight Bag: browse and view JPG plates from a Delta Consulting install folder.",
     "ocr": "Detect on-screen text in the widget region (or full screen) and fire bindings.",
+}
+
+_OUTPUT_MODES = {
+    "windowed": ("Windowed", "Windowed (OBS)"),
+    "onscreen": ("On-screen", "On-screen (Game HUD)"),
+    "websocket": ("Web", "Web Panel (Browser)"),
+}
+
+_OUTPUT_INSTRUCTIONS = {
+    "windowed": (
+        "Click <b>Show Overlay/Web</b> to open a separate window at the canvas size. In OBS, add it as a "
+        "<b>Window Capture</b> source. If you use a solid key color, apply a <b>Chroma Key</b> filter."
+    ),
+    "onscreen": (
+        "Choose a <b>Monitor</b> in the canvas inspector, then click <b>Show Overlay/Web</b>. The transparent HUD "
+        "fills that monitor. Turn on <b>Interactive</b> to let supported widgets receive clicks or touch."
+    ),
+    "websocket": (
+        "Turn on <b>Enable web services</b> in <b>Options → Overlay/Web</b>. Use <b>Open in browser</b> to preview "
+        "locally, or click <b>Show Overlay/Web</b> and open the <b>LAN URL</b> on a device on the same network."
+    ),
 }
 
 _BANNER_SETTINGS = ("Gremlin Ex", "Overlay")
@@ -521,10 +553,10 @@ def action_banner_content(scene: OverlayScene) -> tuple[str, str]:
             "<b>Keys</b> — Ctrl+A select all. Ctrl+C / Ctrl+V copy and paste widgets. "
             "Ctrl+V also pastes a screenshot as an Image when no widgets were copied. "
             "Ctrl+Z / Ctrl+Y undo/redo. Ctrl+0 reset zoom. Ctrl++ / Ctrl+− zoom.<br>"
-            "<b>Pages</b> — Double-click a tab to rename. Right-click a tab to duplicate or delete. + adds a page. "
-            "Show overlay and Interactive apply to the selected page.<br>"
+            "<b>Pages</b> — Choose an output on the left. + adds a page to that output. "
+            "Drag pages to reorder them or right-click a page to rename, duplicate, move, or delete it.<br>"
             "<b>Palette</b> — Click a type to add it at the center of the current view. Templates add a ready layout.<br>"
-            "<b>Inspector</b> — Mode (Windowed / On-screen), Visible, Interactive, Toggle overlay, "
+            "<b>Inspector</b> — Visible, Interactive, Toggle overlay, "
             "Show at profile start, Guides, and canvas size. Variables defines %name% tokens for labels."
         )
         return title, body
@@ -1795,16 +1827,46 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         root.setContentsMargins(8, 8, 8, 8)
         self._toolbar_bar = self._toolbar()
         root.addWidget(self._toolbar_bar)
-        self._page_bar_widget = self._page_bar()
-        root.addWidget(self._page_bar_widget)
+
+        body = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
+        root.addWidget(body, 1)
+        workspace = QtWidgets.QWidget()
+        workspace_layout = QtWidgets.QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        self._output_headers = QtWidgets.QStackedWidget()
+        for _, title in _OUTPUT_MODES.values():
+            header = QStepTile(title)
+            header.main_layout.setContentsMargins(0, 0, 0, 0)
+            self._output_headers.addWidget(header)
+        workspace_layout.addWidget(self._output_headers)
+        self._output_info = QInfoBox(parent=self)
+        self._output_info.setAccessibleName("Output instructions")
+        self._output_info_mode = None
+        self._active_page_key = None
+        workspace_layout.addWidget(self._output_info)
         self._websocket_url_bar = self._build_websocket_url_bar()
         self._websocket_url_signature = None
-        root.addWidget(self._websocket_url_bar)
+        workspace_layout.addWidget(self._websocket_url_bar)
         self._refresh_overlay_button()
 
-        splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
+        sidebar = QtWidgets.QWidget()
+        sidebar.setMinimumWidth(_PALETTE_MIN_WIDTH)
+        sidebar.setMaximumWidth(_PALETTE_MAX_WIDTH)
+        sidebar_layout = QtWidgets.QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        self._page_bar_widget = self._page_bar()
+        sidebar_layout.addWidget(self._page_bar_widget, alignment=QtCore.Qt.AlignmentFlag.AlignTop)
         self._palette_panel = self._palette()
-        splitter.addWidget(self._palette_panel)
+        sidebar_layout.addWidget(self._palette_panel, 1)
+        sidebar_layout.addStretch()
+        body.addWidget(sidebar)
+        body.addWidget(workspace)
+        body.setCollapsible(0, False)
+        body.setCollapsible(1, False)
+        body.setStretchFactor(1, 1)
+        body.setSizes([_PALETTE_DEFAULT_WIDTH, 700 + _PANE_DEFAULT_WIDTH + _INSPECTOR_WIDTH])
+
+        splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         self.canvas = DesignerCanvas(scene)
         scroll = QtWidgets.QScrollArea()
         self._canvas_scroll = scroll
@@ -1818,13 +1880,24 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         scroll.viewport().setStyleSheet(f"background: {bg};")
         center = QtWidgets.QWidget()
         center.setMinimumWidth(200)
-        center_layout = QtWidgets.QVBoxLayout(center)
+        self._canvas_page = QtWidgets.QWidget()
+        center_layout = QtWidgets.QVBoxLayout(self._canvas_page)
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setSpacing(6)
         self._action_banner = ActionBanner()
         self._action_banner.hide_requested.connect(lambda: self._set_hints_visible(False))
         center_layout.addWidget(self._action_banner)
         center_layout.addWidget(scroll, 1)
+        self._canvas_stack = QtWidgets.QStackedWidget()
+        self._canvas_stack.addWidget(self._canvas_page)
+        self._empty_output = QtWidgets.QLabel("No overlays in this output. Click + to add one.")
+        self._empty_output.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignHCenter)
+        self._empty_output.setContentsMargins(8, 8, 8, 0)
+        self._empty_output.setWordWrap(True)
+        self._canvas_stack.addWidget(self._empty_output)
+        stack_layout = QtWidgets.QVBoxLayout(center)
+        stack_layout.setContentsMargins(0, 0, 0, 0)
+        stack_layout.addWidget(self._canvas_stack)
         splitter.addWidget(center)
         self._selection_pane = OverlaySelectionPane(scene, canvas=self.canvas)
         self._configure_pane_widget(False)
@@ -1833,21 +1906,16 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self.inspector.setMinimumWidth(_INSPECTOR_MIN_WIDTH)
         self.inspector.setMaximumWidth(_INSPECTOR_WIDTH)
         splitter.addWidget(self.inspector)
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setStretchFactor(2, 0)
-        splitter.setStretchFactor(3, 0)
+        splitter.setStretchFactor(0, 1)
         splitter.setCollapsible(0, False)
-        splitter.setCollapsible(1, False)
-        splitter.setCollapsible(2, True)
-        splitter.setCollapsible(3, False)
-        # Open all side panels at full default width; selection pane starts expanded.
-        splitter.setSizes([_PALETTE_DEFAULT_WIDTH, 700, _PANE_DEFAULT_WIDTH, _INSPECTOR_WIDTH])
+        splitter.setCollapsible(1, True)
+        splitter.setCollapsible(2, False)
+        splitter.setSizes([700, _PANE_DEFAULT_WIDTH, _INSPECTOR_WIDTH])
         self._splitter = splitter
         self._pane_width = _PANE_DEFAULT_WIDTH
         self._pane_collapsed = False
         self._did_initial_fit = False
-        root.addWidget(splitter, 1)
+        workspace_layout.addWidget(splitter, 1)
         self.canvas.zoom_changed.connect(self._on_canvas_zoom)
         self.scene.changed.connect(self._on_scene_ui)
         self.scene.selection_changed.connect(self._refresh_action_banner)
@@ -1864,7 +1932,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._hints_box.toggled.connect(self._set_hints_visible)
         self._pane_box.toggled.connect(self._set_pane_visible)
         self._set_pane_visible(_pane_pref_visible(), persist=False)
-        self._refresh_action_banner()
+        self._on_scene_ui()
         paste = QtGui.QShortcut(QtGui.QKeySequence.StandardKey.Paste, self)
         paste.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
         paste.activated.connect(self._paste_shortcut)
@@ -1923,12 +1991,13 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             if focus is not None and hasattr(focus, "paste"):
                 focus.paste()
             return
+        if not self._selected_page_id():
+            return
         canvas = getattr(self, "canvas", None)
         if canvas is not None and alive(canvas) and canvas.scene.has_widget_clipboard():
             canvas.scene.paste_clipboard()
             return
-        if clipboard_has_image():
-            if self.canvas.paste_clipboard_image():
+        if clipboard_has_image() and self.canvas.paste_clipboard_image():
                 return
 
     def _cleanup_ui(self, *_args):
@@ -1940,20 +2009,20 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self.scene.save_later()
         try:
             self.scene.changed.disconnect(self._on_scene_ui)
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         try:
             self.scene.selection_changed.disconnect(self._refresh_action_banner)
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         if self._overlay_manager is not None:
             try:
                 self._overlay_manager.visibility_changed.disconnect(self._refresh_overlay_button)
                 try:
                     self._overlay_manager.websocket_status_changed.disconnect(self._refresh_overlay_button)
-                except Exception:
+                except Exception: # noqa: BLE001, S110
                     pass
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
         if getattr(self, "_profile_hooks", False):
             try:
@@ -1962,24 +2031,24 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                 el.profile_unloaded.disconnect(self.refresh_profile_title)
                 el.profile_start.disconnect(self._on_profile_runtime_changed)
                 el.profile_stopped.disconnect(self._on_profile_runtime_changed)
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
             self._profile_hooks = False
         canvas = getattr(self, "canvas", None)
         if canvas is not None and alive(canvas):
             try:
                 canvas.detach_from_scene()
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
             try:
                 canvas.detach_bus()
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
         inspector = getattr(self, "inspector", None)
         if inspector is not None and alive(inspector):
             try:
                 inspector._detach_scene()
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
 
     @property
@@ -2020,7 +2089,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self._on_zoom_slider(int(percent))
 
     def _on_canvas_zoom(self, zoom: float):
-        percent = int(round(float(zoom) * 100))
+        percent = round(float(zoom) * 100)
         slider = getattr(self, "_zoom_slider", None)
         if slider is not None and alive(slider):
             with QtCore.QSignalBlocker(slider):
@@ -2034,9 +2103,9 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         layout = QtWidgets.QHBoxLayout(bar)
         layout.setContentsMargins(0, 0, 0, 0)
         self._overlay_button = QDataPushButton(
-            "Show overlay",
+            "Show Overlay/Web",
             tooltip=(
-                "Show or hide the live window for the selected overlay page. "
+                "Show or hide the selected page in a live window or a browser. "
                 "While shown from this button, all designer-visible widgets are drawn "
                 "(visibility conditions are ignored until Hide or profile Activate)."
             ),
@@ -2045,7 +2114,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._overlay_button_base_tip = self._overlay_button.toolTip()
         self._control_button = QDataPushButton(
             "Runtime control…",
-            tooltip="Open the overlay control panel. Controls are active while the profile is running.",
+            tooltip="Open the Overlay/Web control panel. Controls are active while the profile is running.",
             clicked=self._open_runtime_control,
         )
         self._interactive_box = QtWidgets.QCheckBox("Interactive")
@@ -2063,19 +2132,6 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._pane_box = QtWidgets.QCheckBox("Selection pane")
         self._pane_box.setToolTip("Show a PowerPoint-style list of widgets: name, type, show/hide, lock, group.")
         self._pane_box.setChecked(_pane_pref_visible())
-        export = QDataPushButton(
-            "Export overlay...",
-            tooltip="Export all overlay pages as a shareable package, or as a layout JSON file.",
-            clicked=self._export_overlay,
-        )
-        export.setIcon(Icons.saveIcon())
-        self._export_btn = export
-        import_btn = QDataPushButton(
-            "Import overlay...",
-            tooltip="Import an overlay package or a layout JSON file into this profile.",
-            clicked=self._import_overlay,
-        )
-        self._import_btn = import_btn
         vars_btn = QDataPushButton(
             "Variables",
             tooltip="Define overlay variables such as %mining_signature%. Right-click a row to copy, edit, or delete.",
@@ -2091,8 +2147,6 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self._pane_box,
             self._overlay_button,
             self._control_button,
-            export,
-            import_btn,
             vars_btn,
             undo,
             redo,
@@ -2125,31 +2179,66 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         return bar
 
     def _page_bar(self) -> QtWidgets.QWidget:
-        self._page_tabs = QTabHeader()
-        self._page_tabs.setContentsMargins(0, 0, 0, 0)
-        self._page_tabs.setMovable(True)
-        self._page_tabs.setUsesScrollButtons(True)
-        self._page_tabs.setObjectName("overlay_pages")
-        self._page_tabs.setStyleSheet(Color().cssTab())
-        self._page_tabs.setToolTip(
-            "Each tab is a separate overlay. Double-click to rename. Right-click to add, duplicate, or delete. Drag to reorder."
+        panel = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        add_widget = Buttons.getAddWidget(label="New Page", tooltip="Add a page to this output", callback=self._add_page)
+        add_widget.setAccessibleName("Add a new page")
+        import_btn = Buttons.getFolderWidget(
+            tooltip="Import Overlay/Web from a package or layout JSON file",
+            callback=self._import_overlay,
         )
-        self._page_tabs.currentChanged.connect(self._on_page_tab_changed)
-        self._page_tabs.tabBarDoubleClicked.connect(self._rename_page_tab)
-        self._page_tabs.tabContextMenu.connect(self._page_tab_context)
-        self._page_tabs.tabMoveCompleted.connect(self._on_page_tab_moved)
-        add = Buttons.getAddWidget(
-            label=None,
-            tooltip="Add overlay page",
-            callback=self._add_page,
+        import_btn.setAccessibleName("Import Overlay/Web")
+        export_btn = Buttons.getSaveWidget(
+            tooltip="Export all Overlay/Web pages as a package or layout JSON file",
+            callback=self._export_overlay,
         )
-        add.setFixedSize(24, 24)
-        row = getHContainer([add, self._page_tabs], widget_only=True)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setMaximumHeight(30)
-        self._page_tabs_sig = None
-        self._refresh_page_tabs()
-        return row
+        export_btn.setAccessibleName("Export Overlay/Web")
+        self._delete_page_button = Buttons.getDeleteWidget(
+            tooltip="Delete the selected page", callback=self._delete_selected_page
+        )
+        self._delete_page_button.setAccessibleName("Delete the selected page")
+        layout.addWidget(
+            getHContainer(
+                ["Overlays", "||", add_widget, import_btn, export_btn, self._delete_page_button],
+                right_stretch=False,
+                widget_only=True,
+            )
+        )
+
+        self._output_tabs = QtWidgets.QTabWidget()
+        self._output_tabs.setAccessibleName("Overlay output")
+        self._output_tabs.setTabPosition(QtWidgets.QTabWidget.TabPosition.West)
+        self._output_tabs.setStyleSheet(Color().cssVerticalTab() + "QTabBar::tab { min-height: 44px; }")
+        self._page_lists = {}
+        for mode, (label, description) in _OUTPUT_MODES.items():
+            pages = QtWidgets.QListWidget()
+            pages.setAccessibleName(description + " overlays")
+            pages.setDragDropMode(QtWidgets.QAbstractItemView.DragDropMode.InternalMove)
+            pages.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+            pages.currentItemChanged.connect(self._on_page_selected)
+            pages.itemDoubleClicked.connect(lambda item: self._rename_page(item.data(QtCore.Qt.ItemDataRole.UserRole)))
+            pages.customContextMenuRequested.connect(lambda pos, view=pages: self._page_menu(view, pos))
+            pages.model().rowsMoved.connect(lambda *_, view=pages, output=mode: self._reorder_pages(view, output))
+            index = self._output_tabs.addTab(pages, label)
+            self._output_tabs.tabBar().setTabData(index, mode)
+            self._output_tabs.setTabToolTip(index, description)
+            self._page_lists[mode] = pages
+        self._output_tabs.setFixedHeight(self._output_tabs.tabBar().sizeHint().height() + 4)
+        self._output_tabs.currentChanged.connect(self._on_output_changed)
+        layout.addWidget(self._output_tabs)
+        return panel
+
+    def _selected_output(self) -> str:
+        return self._output_tabs.tabBar().tabData(self._output_tabs.currentIndex())
+
+    def _selected_page_id(self) -> str | None:
+        page_id = self.scene.active_page_id
+        if hasattr(self, "_output_tabs"):
+            mode = normalize_background_mode(self.scene.canvas.get("background_mode"))
+            if mode != self._selected_output():
+                return None
+        return page_id
 
     def _on_scene_ui(self):
         if not alive(self):
@@ -2157,7 +2246,19 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         if not gremlin.util.is_ui_thread():
             on_ui(self, self._on_scene_ui)
             return
-        self._refresh_page_tabs()
+        self._refresh_page_lists()
+        mode = self._selected_output()
+        if mode != self._output_info_mode:
+            self._output_headers.setCurrentIndex(self._output_tabs.currentIndex())
+            self._output_info.setText(_OUTPUT_INSTRUCTIONS[mode])
+            self._output_info_mode = mode
+        has_page = bool(self._selected_page_id())
+        self._delete_page_button.setEnabled(has_page and len(self.scene.pages) > 1)
+        self._canvas_stack.setCurrentWidget(self._canvas_page if has_page else self._empty_output)
+        self._palette_panel.setVisible(has_page)
+        self.inspector.setVisible(has_page)
+        self._interactive_box.setVisible(has_page)
+        self._configure_pane_widget(has_page and self._pane_box.isChecked())
         self._refresh_interactive_box()
         self._refresh_overlay_button()
         self._refresh_action_banner()
@@ -2177,7 +2278,25 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             tooltip="Open this page in the default browser. Starts a Web preview if needed.",
             clicked=self._open_websocket_url,
         )
-        return getHContainer(["LAN URL", self._websocket_url, copy_button, open_button, "||"], widget_only=True)
+        self._websocket_link_controls = getHContainer(
+            ["LAN URL", self._websocket_url, copy_button, open_button],
+            right_stretch=False,
+            widget_only=True,
+        )
+
+        config_widget = QIconPushButton(
+            "Configure…",
+            icon=Icons.gearIcon(), icon_size=18,
+            tooltip="Configures the web server",
+            clicked=self._configure_web_overlay,
+        )
+        return getHContainer([self._websocket_link_controls, config_widget, "||"], widget_only=True)
+
+    def _configure_web_overlay(self):
+        from gremlin.ui.dialogs import OverlayWebConfigureDialog
+
+        if OverlayWebConfigureDialog(self).exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._refresh_overlay_button()
 
     def _copy_websocket_url(self):
         url = self._websocket_url.currentText()
@@ -2187,21 +2306,21 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
 
     def _open_websocket_url(self):
         manager = self._overlay_manager
-        page_id = self.scene.active_page_id
+        page_id = self._selected_page_id()
         if not page_id or not self._web_controls_enabled():
             return
         if manager is not None and not manager.websocket_http_port(page_id):
             manager.show_overlay(auto=bool(gremlin.shared_state.is_running), page_ids=[page_id])
             if not manager.websocket_http_port(page_id):
                 gremlin.ui.ui_common.MessageBoxWarning(
-                    "Web overlay", "Could not start the Web overlay server.",
+                    "Web Server", "Could not start the Web server.",
                     informative_text=manager.websocket_last_error(page_id) or None, parent=self,
                 )
                 return
             self._refresh_overlay_button()
         url = self._websocket_url.currentText()
         if url and not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
-            gremlin.ui.ui_common.MessageBoxWarning("Web overlay", "Could not open the default browser.", parent=self)
+            gremlin.ui.ui_common.MessageBoxWarning("Web Server", "Could not open the default browser.", parent=self)
 
     def _refresh_websocket_url(self, page_id, visible):
         row = getattr(self, "_websocket_url_bar", None)
@@ -2209,20 +2328,17 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         canvas = self.scene.canvas_for(page_id)
         enabled = bool(page_id and is_websocket_mode(canvas) and self._web_controls_enabled())
-        row.setVisible(enabled)
+        row.setVisible(hasattr(self, "_output_tabs") and self._selected_output() == "websocket")
+        self._websocket_link_controls.setVisible(enabled)
         if not enabled:
             self._websocket_url_signature = None
             return
 
-        manager = self._overlay_manager
-        bound_port = manager.websocket_http_port(page_id) if manager is not None else 0
-        port = bound_port or web_page_port(canvas)
+        port = gremlin.config.Configuration().overlay_web_port
         signature = (page_id, port, visible)
         if signature == self._websocket_url_signature:
             return
-        urls = manager.websocket_live_urls(page_id) if manager is not None else []
-        if not urls:
-            urls = [overlay_web_url(ip, port, page_id) for ip in lan_ipv4_addresses()]
+        urls = [overlay_web_url(ip, port, page_id) for ip in lan_ipv4_addresses()]
         box = self._websocket_url
         selected_host = QtCore.QUrl(box.currentText()).host()
         index = next((i for i, url in enumerate(urls) if QtCore.QUrl(url).host() == selected_host), 0)
@@ -2265,7 +2381,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         pane = getattr(self, "_selection_pane", None)
         if pane is None or not Shiboken.isValid(pane):
             return
-        if visible:
+        if visible and self._selected_page_id():
             pane.setMinimumWidth(_PANE_MIN_WIDTH)
             pane.setMaximumWidth(_PANE_MAX_WIDTH)
             pane.setVisible(True)
@@ -2279,7 +2395,6 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         if splitter is None or not Shiboken.isValid(splitter):
             return
         # Always open side panels at their full default widths (not a shrunk remnant).
-        pal = _PALETTE_DEFAULT_WIDTH
         insp = _INSPECTOR_WIDTH
         pane_w = _PANE_DEFAULT_WIDTH if visible else 0
         if visible:
@@ -2288,13 +2403,12 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                 pane_w = min(_PANE_MAX_WIDTH, stored)
         total = splitter.width()
         if total < 200:
-            total = pal + 700 + pane_w + insp
+            total = 700 + pane_w + insp
         handles = splitter.handleWidth() * max(0, splitter.count() - 1)
-        canvas_w = total - pal - pane_w - insp - handles
-        if canvas_w < 200:
-            canvas_w = 200
-        splitter.setCollapsible(2, not visible)
-        splitter.setSizes([pal, canvas_w, pane_w, insp])
+        canvas_w = total - pane_w - insp - handles
+        canvas_w = max(canvas_w, 200)
+        splitter.setCollapsible(1, not visible)
+        splitter.setSizes([canvas_w, pane_w, insp])
 
     def _ensure_splitter_layout(self):
         if not alive(self):
@@ -2306,14 +2420,9 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         visible = bool(box.isChecked()) if box is not None and Shiboken.isValid(box) else False
         self._configure_pane_widget(visible)
-        sizes = splitter.sizes()
-        if len(sizes) < 4:
-            return
-        pane_ok = (sizes[2] >= _PANE_MIN_WIDTH) if visible else (sizes[2] <= 2)
-        # Re-apply when palette/inspector shrank below full defaults.
-        pal_ok = sizes[0] >= (_PALETTE_DEFAULT_WIDTH - 8)
-        insp_ok = sizes[3] >= (_INSPECTOR_WIDTH - 8)
-        if sizes[1] >= 160 and pane_ok and pal_ok and insp_ok:
+        canvas_w, pane_w, inspector_w = splitter.sizes()
+        pane_ok = (pane_w >= _PANE_MIN_WIDTH) if visible else (pane_w <= 2)
+        if canvas_w >= 160 and pane_ok and inspector_w >= _INSPECTOR_WIDTH - 8:
             return
         self._apply_splitter_sizes(visible)
 
@@ -2338,7 +2447,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         zoom = min(vw / cw, vh / ch, 1.0)
         zoom = max(0.25, min(4.0, zoom))
         zoom = round(zoom * 100.0) / 100.0
-        self._set_zoom_percent(int(round(zoom * 100)))
+        self._set_zoom_percent(round(zoom * 100))
         # Center after the canvas resizes to the new zoom.
         QtCore.QTimer.singleShot(0, lambda: self._center_canvas_viewport())
 
@@ -2349,11 +2458,13 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         try:
             rect = QtCore.QRectF(canvas._content_rect())
             canvas.center_on_scene_rect(rect)
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
 
     def _initial_layout_pass(self):
         """Full side panels + autofit canvas once the Overlay tab is shown."""
+        if not self._selected_page_id():
+            return
         self._ensure_splitter_layout()
         self._apply_splitter_sizes(
             bool(self._pane_box.isChecked()) if getattr(self, "_pane_box", None) is not None else True
@@ -2369,8 +2480,8 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         splitter = getattr(self, "_splitter", None)
         if splitter is not None and Shiboken.isValid(splitter) and not visible:
             sizes = splitter.sizes()
-            if len(sizes) >= 4 and sizes[2] >= _PANE_MIN_WIDTH:
-                self._pane_width = sizes[2]
+            if sizes[1] >= _PANE_MIN_WIDTH:
+                self._pane_width = sizes[1]
         self._configure_pane_widget(bool(visible))
         self._pane_collapsed = not bool(visible)
         if splitter is not None and Shiboken.isValid(splitter):
@@ -2378,101 +2489,119 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         if persist:
             _set_pane_pref_visible(bool(visible))
 
-    def _refresh_page_tabs(self):
-        if not Shiboken.isValid(self):
-            return
-        tabs = getattr(self, "_page_tabs", None)
-        if tabs is None or not Shiboken.isValid(tabs):
-            return
-        if getattr(tabs, "moveInProgress", False):
-            return
-        sig = (
-            self.scene.active_page_id,
-            tuple((page["id"], page.get("name") or "Overlay") for page in self.scene.pages),
-        )
-        if getattr(self, "_page_tabs_sig", None) == sig:
-            return
-        self._page_tabs_sig = sig
-        with QtCore.QSignalBlocker(tabs):
-            while tabs.count():
-                tabs.removeTab(0)
-            current = 0
-            for index, page in enumerate(self.scene.pages):
-                tabs.addTab(str(page.get("name") or "Overlay"))
-                tabs.setTabData(index, page["id"])
-                if page["id"] == self.scene.active_page_id:
-                    current = index
-            if tabs.count():
-                tabs.setCurrentIndex(current)
+    def _refresh_page_lists(self):
+        grouped = {mode: [] for mode in _OUTPUT_MODES}
+        for page in self.scene.pages:
+            mode = normalize_background_mode(page["canvas"].get("background_mode"))
+            grouped[mode].append((page["id"], str(page.get("name") or "Overlay")))
+        active_mode = normalize_background_mode(self.scene.canvas.get("background_mode"))
+        active_key = (self.scene.active_page_id, active_mode)
+        if active_key != self._active_page_key:
+            self._active_page_key = active_key
+            with QtCore.QSignalBlocker(self._output_tabs):
+                self._output_tabs.setCurrentWidget(self._page_lists[active_mode])
 
-    def _on_page_tab_changed(self, index: int):
-        if index < 0:
+        role = QtCore.Qt.ItemDataRole.UserRole
+        for mode, pages in self._page_lists.items():
+            previous = [(pages.item(row).data(role), pages.item(row).text()) for row in range(pages.count())]
+            with QtCore.QSignalBlocker(pages):
+                if previous != grouped[mode]:
+                    pages.clear()
+                    for page_id, name in grouped[mode]:
+                        item = QtWidgets.QListWidgetItem(name)
+                        item.setData(role, page_id)
+                        item.setToolTip(name)
+                        pages.addItem(item)
+                if mode == active_mode:
+                    for row, (page_id, _) in enumerate(grouped[mode]):
+                        if page_id == self.scene.active_page_id:
+                            pages.setCurrentRow(row)
+                            break
+
+    def _on_output_changed(self, _index: int):
+        pages = self._output_tabs.currentWidget()
+        item = pages.currentItem() or pages.item(0)
+        if item:
+            self._on_page_selected(item)
+        else:
+            self._on_scene_ui()
+
+    def _on_page_selected(self, item, _previous=None):
+        if item is None:
             return
-        page_id = self._page_tabs.tabData(index)
-        if page_id:
-            self.scene.set_active_page(str(page_id))
+        if not self.scene.set_active_page(item.data(QtCore.Qt.ItemDataRole.UserRole)):
+            self._on_scene_ui()
         QtCore.QTimer.singleShot(0, self._initial_layout_pass)
 
-    def _rename_page_tab(self, index: int):
-        if index < 0:
-            return
-        page_id = self._page_tabs.tabData(index)
+    def _rename_page(self, page_id):
         page = self.scene.page_by_id(page_id)
         if page is None:
             return
         name, ok = QtWidgets.QInputDialog.getText(
-            self, "Rename overlay page", "Name:", text=str(page.get("name") or "")
+            self, "Rename Overlay/Web page", "Name:", text=str(page.get("name") or "")
         )
-        if ok:
+        if ok and not gremlin.shared_state.is_running and self.scene.page_by_id(page_id):
             self.scene.rename_page(name, page_id)
 
-    def _on_page_tab_moved(self, _from_index: int, _to_index: int):
-        tabs = getattr(self, "_page_tabs", None)
-        if tabs is None:
-            return
-        order = []
-        for index in range(tabs.count()):
-            page_id = tabs.tabData(index)
-            if page_id:
-                order.append(str(page_id))
-        if order:
-            self.scene.reorder_pages(order)
+    def _reorder_pages(self, pages, mode):
+        role = QtCore.Qt.ItemDataRole.UserRole
+        reordered = iter(pages.item(row).data(role) for row in range(pages.count()))
+        order = [
+            next(reordered) if normalize_background_mode(page["canvas"].get("background_mode")) == mode else page["id"]
+            for page in self.scene.pages
+        ]
+        self.scene.reorder_pages(order)
 
-    def _page_tab_context(self, index: int):
-        if index < 0:
+    def _page_menu(self, pages, pos):
+        item = pages.itemAt(pos)
+        if item is None or gremlin.shared_state.is_running:
             return
-        page_id = self._page_tabs.tabData(index)
+        page_id = item.data(QtCore.Qt.ItemDataRole.UserRole)
         menu = QtWidgets.QMenu(self)
-        add = menu.addAction("Add page")
         rename = menu.addAction("Rename")
         duplicate = menu.addAction("Duplicate")
+        move = menu.addMenu("Move to output")
+        destinations = {
+            move.addAction(label): mode for mode, (_, label) in _OUTPUT_MODES.items()
+            if mode != self._selected_output()
+        }
         delete = menu.addAction("Delete")
         delete.setEnabled(len(self.scene.pages) > 1)
-        chosen = menu.exec(QtGui.QCursor.pos())
-        if chosen is add:
-            self._add_page()
-        elif chosen is rename:
-            self._rename_page_tab(index)
+        chosen = menu.exec(pages.viewport().mapToGlobal(pos))
+        if gremlin.shared_state.is_running or self.scene.page_by_id(page_id) is None:
+            return
+        if chosen is rename:
+            self._rename_page(page_id)
         elif chosen is duplicate:
             self.scene.duplicate_page(page_id)
+        elif chosen in destinations:
+            self.scene.set_active_page(page_id)
+            self.scene.set_page_output_mode(destinations[chosen])
         elif chosen is delete:
             self._delete_page(page_id)
 
     def _add_page(self):
-        self.scene.add_page()
+        if not gremlin.shared_state.is_running:
+            self.scene.add_page(output_mode=self._selected_output())
+            QtCore.QTimer.singleShot(0, self._initial_layout_pass)
+
+    def _delete_selected_page(self):
+        page_id = self._selected_page_id()
+        if page_id and not gremlin.shared_state.is_running:
+            self._delete_page(page_id)
 
     def _delete_page(self, page_id):
         if len(self.scene.pages) <= 1:
-            QtWidgets.QMessageBox.information(self, "OBS Overlay", "Keep at least one overlay page.")
+            QtWidgets.QMessageBox.information(self, "Overlay/Web", "Keep at least one overlay page.")
             return
         page = self.scene.page_by_id(page_id)
         name = (page or {}).get("name") or "this page"
         confirm = QtWidgets.QMessageBox.question(
             self,
-            "Delete overlay page",
+            "Delete Overlay/Web page",
             f"Delete “{name}”? Widgets on this page are removed from the layout.",
         )
-        if confirm == QtWidgets.QMessageBox.Yes:
+        if confirm == QtWidgets.QMessageBox.Yes and not gremlin.shared_state.is_running and self.scene.page_by_id(page_id):
             self.scene.delete_page(page_id)
 
     def _palette(self) -> QtWidgets.QWidget:
@@ -2555,9 +2684,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._rebuild_palette_widgets()
 
     def _palette_type_button(self, widget_type: str) -> QDataPushButton:
-        title = WIDGET_TITLES.get(widget_type, widget_type)
+        preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+        title = preset[0] if preset else WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
-        if widget_type != "cockpit_panel":
+        if not preset and widget_type not in ("cockpit_panel", "custom_gauge"):
             tip = f"{tip}\n\nClick to add. With a widget selected, click to change its type."
         return WidgetPaletteButton(
             widget_type,
@@ -2596,10 +2726,14 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _add_widget(self, widget_type: str):
         if gremlin.shared_state.is_running:
             return
-        if widget_type != "cockpit_panel" and self.scene.convert_selected(widget_type):
+        if widget_type == "custom_gauge":
+            self._add_custom_gauge()
+            return
+        preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+        if not preset and widget_type != "cockpit_panel" and self.scene.convert_selected(widget_type):
             self.canvas.setFocus()
             return
-        size = DEFAULT_SIZES.get(widget_type, (80, 80))
+        size = preset[2] if preset else DEFAULT_SIZES.get(widget_type, (80, 80))
         if widget_type == "streamdeck":
             size = self._streamdeck_add_size()
         x, y = self._viewport_add_origin(int(size[0]), int(size[1]))
@@ -2610,16 +2744,33 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self.scene._emit()
         self.canvas.setFocus()
 
+    def _add_custom_gauge(self):
+        from .gauge_designer import GaugeDesigner
+
+        page_id = self._selected_page_id()
+        if not page_id:
+            return
+        dialog = GaugeDesigner(self.scene, parent=self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        if gremlin.shared_state.is_running or self._selected_page_id() != page_id:
+            return
+        item = dialog.result_widget()
+        item["x"], item["y"] = self._viewport_add_origin(item["w"], item["h"])
+        self.scene.add_widgets([item])
+        self.canvas.setFocus()
+
     def _streamdeck_add_size(self) -> tuple[int, int]:
         try:
             from gremlin.ui.streamdeck_device import StreamDeckBridge
+
             from .widgets import streamdeck_preferred_size
 
             bridge = StreamDeckBridge()
             device_id = bridge.resolve_overlay_device_id("")
             info = bridge.devices.get(device_id, {}) if device_id else {}
             return streamdeck_preferred_size((info or {}).get("type"))
-        except Exception:
+        except Exception: # noqa: BLE001
             return DEFAULT_SIZES.get("streamdeck", (320, 208))
 
     def _viewport_add_origin(self, width: int, height: int) -> tuple[int, int]:
@@ -2672,12 +2823,12 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
 
     def _update_template(self, filename: str, title: str):
         if not self.scene.widgets:
-            QtWidgets.QMessageBox.information(self, "OBS Overlay", "Add widgets before updating a template.")
+            QtWidgets.QMessageBox.information(self, "Overlay/Web", "Add widgets before updating a template.")
             return
         try:
             update_user_template(filename, self.scene.widgets)
-        except Exception as err:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not update template:\n{err}")
+        except Exception as err: # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not update template:\n{err}")
             return
         self._refresh_user_templates()
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Updated {title}", self)
@@ -2685,23 +2836,23 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _delete_template(self, filename: str, title: str):
         try:
             delete_user_template(filename)
-        except Exception as err:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not delete template:\n{err}")
+        except Exception as err:  # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not delete template:\n{err}")
             return
         self._refresh_user_templates()
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Deleted {title}", self)
 
     def _save_template(self):
         if not self.scene.widgets:
-            QtWidgets.QMessageBox.information(self, "OBS Overlay", "Add widgets before saving a template.")
+            QtWidgets.QMessageBox.information(self, "Overlay/Web", "Add widgets before saving a template.")
             return
         name, ok = QtWidgets.QInputDialog.getText(self, "Save template", "Template name:")
         if not ok or not str(name).strip():
             return
         try:
             path = save_user_template(str(name).strip(), self.scene.widgets)
-        except Exception as err:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not save template:\n{err}")
+        except Exception as err:  # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not save template:\n{err}")
             return
         self._refresh_user_templates()
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Saved {path}", self)
@@ -2726,8 +2877,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
 
     def _toggle_overlay(self):
         manager = self._overlay_manager
-        page_id = self.scene.active_page_id
-        if manager is not None and page_id:
+        page_id = self._selected_page_id()
+        if not page_id:
+            return
+        if manager is not None:
             if manager.page_is_visible(page_id):
                 manager.hide_overlay_page(page_id)
             else:
@@ -2756,26 +2909,26 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         button = getattr(self, "_overlay_button", None)
         if button is None or not alive(button):
             return
-        page_id = self.scene.active_page_id
+        page_id = self._selected_page_id()
         visible = bool(self._overlay_manager and page_id and self._overlay_manager.page_is_visible(page_id))
         self._refresh_websocket_url(page_id, visible)
-        button.setText("Hide overlay" if visible else "Show overlay")
+        button.setText("Hide Overlay/Web" if visible else "Show Overlay/Web")
         web = bool(page_id and is_websocket_mode(self.scene.canvas_for(page_id)))
         if web and not self._web_controls_enabled():
             button.setEnabled(False)
-            button.setToolTip("Enable web services in Options → Overlay.")
+            button.setToolTip("Enable web services in Options → Overlay/Web.")
             return
-        button.setEnabled(True)
-        base_tip = getattr(self, "_overlay_button_base_tip", "") or button.toolTip()
+        button.setEnabled(bool(page_id))
+        base_tip = self._overlay_button_base_tip if page_id else "Add a page to this output to preview it."
         try:
             if visible and web and self._overlay_manager is not None:
                 n = self._overlay_manager.websocket_client_count(page_id)
                 if n > 0:
-                    button.setToolTip(f"Web overlay live — {n} client{'s' if n != 1 else ''} connected.")
+                    button.setToolTip(f"Web server live — {n} client{'s' if n != 1 else ''} connected.")
                 else:
-                    button.setToolTip("Web overlay is live (waiting for LAN clients).")
+                    button.setToolTip("Web server is live (waiting for LAN clients).")
                 return
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         button.setToolTip(base_tip)
 
@@ -2787,7 +2940,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         title = getattr(self, "_title", None)
         if title is not None and alive(title):
-            title.setText(f"Overlay — {profile_display_name()}")
+            title.setText(f"Overlay/Web — {profile_display_name()}")
         self._refresh_overlay_button()
         # Profile switch replaces scene contents; force panes/canvas to catch up.
         pane = getattr(self, "_selection_pane", None)
@@ -2797,8 +2950,8 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         canvas = getattr(self, "canvas", None)
         if canvas is not None and alive(canvas):
             canvas._on_scene_changed()
-        self._refresh_page_tabs()
-        self._refresh_action_banner()
+        self._active_page_key = None
+        self._on_scene_ui()
 
     def _overlay_file_start(self) -> str:
         sidecar = overlay_path_for_profile()
@@ -2817,9 +2970,9 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         start = self._overlay_file_start().removesuffix(".overlay.json") + PACKAGE_SUFFIX
         path, selected = QtWidgets.QFileDialog.getSaveFileName(
             self,
-            "Export overlay",
+            "Export Overlay/Web",
             start,
-            f"{PACKAGE_FILTER};;Overlay JSON (*.overlay.json *.json)",
+            f"{PACKAGE_FILTER};;Overlay/Web JSON (*.overlay.json *.json)",
         )
         if not path:
             return
@@ -2835,8 +2988,8 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                     path += ".overlay.json"
                 if not self.scene.save(path):
                     raise OSError(path)
-        except Exception as err:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not export overlay:\n{err}")
+        except Exception as err:  # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not export overlay:\n{err}")
             return
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Exported {os.path.basename(path)}", self)
 
@@ -2847,28 +3000,29 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         directory = os.path.dirname(start) if start else ""
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
-            "Import overlay",
+            "Import Overlay/Web",
             directory,
-            f"Overlay files (*{PACKAGE_SUFFIX} *.json);;{PACKAGE_FILTER};;Overlay JSON (*.overlay.json *.json)",
+            f"Overlay/Web files (*{PACKAGE_SUFFIX} *.json);;{PACKAGE_FILTER};;Overlay/Web JSON (*.overlay.json *.json)",
         )
         if not path:
             return
         try:
-            if path.casefold().endswith(PACKAGE_SUFFIX):
-                plan = PackageImport(*read_package(path))
-                result = review_package(plan, self)
-                if result is None:
-                    return
-                unbound = plan.install(self.scene, *result)
+            plan = PackageImport(*read_package(path)) if path.casefold().endswith(PACKAGE_SUFFIX) else None
+            result = review_import(self, plan)
+            if result is None or gremlin.shared_state.is_running:
+                return
+            choices, create_states, replace = result
+            if plan is not None:
+                unbound = plan.install(self.scene, choices, create_states, replace=replace)
                 if unbound:
                     QtWidgets.QMessageBox.information(
-                        self, "OBS Overlay",
+                        self, "Overlay/Web",
                         f"Imported overlay with {unbound} unbound device input(s). Assign them in the inspector.",
                     )
-            elif not self.scene.load(path):
+            elif not self.scene.load(path, replace=replace):
                 raise ValueError("The overlay JSON could not be loaded.")
-        except Exception as err:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", f"Could not import overlay:\n{err}")
+        except Exception as err: # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not import overlay:\n{err}")
             return
         self.refresh_profile_title()
 
@@ -2903,6 +3057,8 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             on_ui(self, self._on_profile_runtime_changed)
             return
         self._apply_runtime_lock()
+        if not gremlin.shared_state.is_running:
+            self.inspector.rebuild()
 
     def _apply_runtime_lock(self):
         """While a profile runs: no live input preview and no designer edits."""
@@ -2921,11 +3077,9 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             widget = getattr(self, attr, None)
             if widget is not None and alive(widget):
                 widget.setEnabled(not locked)
-        # Keep Show overlay / Runtime control / Hints / Zoom usable; lock edit actions.
+        # Keep Show Overlay/Web / Runtime control / Hints / Zoom usable; lock edit actions.
         for attr in (
             "_interactive_box",
-            "_export_btn",
-            "_import_btn",
             "_vars_btn",
             "_undo_btn",
             "_redo_btn",
@@ -2937,15 +3091,15 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         if control is not None and alive(control):
             control.setEnabled(True)
             control.setToolTip(
-                "Open the overlay control panel. Controls inside are active while the profile is running."
+                "Open the Overlay/Web control panel. Controls inside are active while the profile is running."
             )
         banner = getattr(self, "_action_banner", None)
         if locked:
             if banner is not None and alive(banner):
                 banner.set_content(
-                    "Overlay locked",
-                    "The profile is running. The Overlay tab is view-only: widgets stay idle (off), "
-                    "and editing is disabled until the profile stops. Use <b>Show overlay</b> for the live window.",
+                    "Overlay/Web locked",
+                    "The profile is running. The Overlay/Web tab is view-only: widgets stay idle (off), "
+                    "and editing is disabled until the profile stops. Use <b>Show Overlay/Web</b> to display the selected page.",
                 )
                 banner.setVisible(True)
         else:

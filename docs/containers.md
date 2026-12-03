@@ -11,6 +11,8 @@ Containers must have at least one [action](actions.md#actions).
 When you add an action to a mapping, it will be placed in a container, and the default container is the basic container.
 
 
+![Container dropdown and its Add button, shown with TempoEx selected.](assets/tempoex-container-selector.png)
+
 ## Available containers
 
 GremlinEx includes several containers that can be used to solve various mapping challenges.
@@ -28,7 +30,7 @@ GremlinEx includes several containers that can be used to solve various mapping 
 | Switch | This container is designed to support two way and three way hardware switches. | This container simplifies the mapping of actions to hardware buttons that only trigger in specific positions such as on, but not off.  The container makes it easy to do these mapping without having to use conditions, or to detect input state changes. |
 | [State](devices/state_device_user_guide.md#use-the-state-container) | Groups actions with a built-in state selection. | Enable a group of commands using an ordinary state or a compound expression state. |
 | Tempo | This is a container that performs actions on short press, or long press. | This is a legacy container for compatibiliy with older profiles. |
-| TempoEx | This is a container that defines separate actions for short press, long press our double click of the input.  This container does not work for actions that require a release trigger at the onset. | Use this container instead of Tempo although both work pretty much the same. |
+| [TempoEx](containers/tempoex_user_guide.md) | Runs separate action groups for a short press, a long press, or a double tap. Double taps are available in release mode. | Assign multiple gestures to one button, with configurable timing. |
 
 ## Implementation
 

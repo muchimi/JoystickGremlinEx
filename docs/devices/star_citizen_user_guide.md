@@ -13,6 +13,8 @@ The integration is experimental. The available telemetry fields and commands dep
 5. If the tab is missing, check **Options → Modules → Star Citizen**, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit `GEX_STAR_CITIZEN_ENABLED=false` environment variable disables it. Remove that override or set it to `true` before starting GEX.
 6. Check the status at the top of the tab. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.
 
+![Star Citizen tab header with connection status, telemetry search, Configure, and Filter Inputs.](../assets/star-citizen-device-controls.png)
+
 The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.
 
 If Windows reserves port 2942 and the game's log reports a gRPC startup failure, set `GRPC_CLIENT_SERVER_ADDRESS` to a free loopback address such as `127.0.0.1:12942`. GEX reads the same address. Fully exit the RSI Launcher and Star Citizen, then launch the game again. Restart GEX if it already has a different address in its process environment.
@@ -24,6 +26,8 @@ To use the bundled cockpit panel with this profile, follow the [Star Citizen Web
 Use **Search telemetry inputs** to search by label or telemetry address. Use **Filter Inputs…** to choose which rows the tab displays. Hiding a row keeps its mappings active.
 
 After switching or updating game builds, stop the profile and open **Configure…** on the Star Citizen tab. Use the folder button to select a build folder such as LIVE or PTU, or select the parent folder and choose a build from the list. GEX remembers the selected folder. Click **Refresh Telemetry Inputs** to read the embedded schema from `Bin64\StarCitizen.exe` and update the button list. You can refresh with the game closed.
+
+![Star Citizen Configure dialog showing the installation folder picker and Refresh Telemetry Inputs.](../assets/star-citizen-configuration.png)
 
 If a mapped input is unavailable in the selected build, GEX offers to remove its mappings across the current profile’s modes. Choose **No** to keep them so they can be used again after refreshing against a build that supports them. Choose **Yes** and save the profile to remove them. If GEX cannot read a compatible schema, it shows the refresh error and keeps the previous list.
 
@@ -50,6 +54,8 @@ The same patterns apply to inputs such as **Lights**, **VTOL**, and **Wing trans
 3. Pick a command from **Game action**. The running game supplies the dropdown entries. Click **Refresh Game Actions** to request an updated list.
 4. Leave **Hold duration** at `0 ms` for a normal press. Enter a duration only if the server supports holds for that command. The duration is fixed in the mapping.
 5. Save and activate the profile. Press the source control in the game and verify the result.
+
+![Map to Star Citizen action showing the Game action picker, Refresh Game Actions, and Hold duration.](../assets/star-citizen-action.png)
 
 ## Add a game-default binding
 

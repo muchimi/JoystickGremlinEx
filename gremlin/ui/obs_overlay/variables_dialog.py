@@ -167,7 +167,7 @@ class OverlayVariablesDialog(QtWidgets.QDialog):
     def __init__(self, scene: OverlayScene, parent=None):
         super().__init__(parent)
         self.scene = scene
-        self.setWindowTitle("Overlay variables")
+        self.setWindowTitle("Overlay/Web variables")
         self.setModal(True)
         self.setMinimumSize(520, 360)
         self.resize(560, 420)
@@ -301,12 +301,12 @@ class OverlayVariablesDialog(QtWidgets.QDialog):
         if not overlay_variable_name_ok(name):
             QtWidgets.QMessageBox.warning(
                 self,
-                "Overlay variables",
+                "Overlay/Web variables",
                 "Use letters, digits, and underscore. The name must start with a letter or underscore.",
             )
             return
         if self.scene.overlay_variable_by_name(name):
-            QtWidgets.QMessageBox.warning(self, "Overlay variables", f"%{name}% already exists.")
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web variables", f"%{name}% already exists.")
             return
         added = self.scene.add_overlay_variable(name)
         if added:
@@ -326,18 +326,18 @@ class OverlayVariablesDialog(QtWidgets.QDialog):
         if not overlay_variable_name_ok(values["name"]):
             QtWidgets.QMessageBox.warning(
                 self,
-                "Overlay variables",
+                "Overlay/Web variables",
                 "Use letters, digits, and underscore. The name must start with a letter or underscore.",
             )
             return
         if not self.scene.update_overlay_variable(str(row.get("id") or ""), **values):
-            QtWidgets.QMessageBox.warning(self, "Overlay variables", "Could not save that name (duplicate or invalid).")
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web variables", "Could not save that name (duplicate or invalid).")
 
     def _delete(self, row: dict):
         token = overlay_variable_token(row.get("name"))
         answer = QtWidgets.QMessageBox.question(
             self,
-            "Overlay variables",
+            "Overlay/Web variables",
             f"Delete {token}?",
         )
         if answer == QtWidgets.QMessageBox.Yes:

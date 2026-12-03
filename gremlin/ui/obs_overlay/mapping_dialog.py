@@ -38,11 +38,11 @@ class OverlayMappingDialog(QtWidgets.QDialog):
 
         if self._rule is not None:
             rule_name = str(self._rule.get("name") or self._rule.get("display_name") or "Rule")
-            self.setWindowTitle(f"Overlay · OCR · {rule_name}")
+            self.setWindowTitle(f"Overlay/Web · OCR · {rule_name}")
             input_id = ocr_rule_input_id(str(widget.get("id") or ""), str(self._rule.get("id") or ""))
             title = f"OCR · {rule_name}"
         else:
-            self.setWindowTitle(f"Overlay · Button · {widget_display_name(widget)}")
+            self.setWindowTitle(f"Overlay/Web · Button · {widget_display_name(widget)}")
             input_id = str(widget.get("id") or "")
             title = widget_display_name(widget)
 

@@ -178,11 +178,11 @@ class OverlayControlPanel(QtWidgets.QWidget):
 
     def __init__(self, scene: OverlayScene, parent=None):
         # Always a true top-level window. Parenting to the designer/inspector
-        # makes Qt disable this panel when the Overlay tab is runtime-locked.
+        # makes Qt disable this panel when the Overlay/Web tab is runtime-locked.
         super().__init__(None)
         self.scene = scene
         self.setObjectName("overlayControlPanel")
-        self.setWindowTitle("Overlay control")
+        self.setWindowTitle("Overlay/Web control")
         self.setWindowFlags(
             QtCore.Qt.Window
             | QtCore.Qt.WindowStaysOnTopHint
@@ -208,7 +208,7 @@ class OverlayControlPanel(QtWidgets.QWidget):
 
         self._auto_launch = QtWidgets.QCheckBox("Auto launch at profile start", self)
         self._auto_launch.setToolTip(
-            "When checked, this Overlay control panel opens automatically when the profile starts."
+            "When checked, this Overlay/Web control panel opens automatically when the profile starts."
         )
         self._auto_launch.toggled.connect(self._on_auto_launch_toggled)
         root.addWidget(self._auto_launch)
@@ -498,7 +498,7 @@ class OverlayControlPanel(QtWidgets.QWidget):
             if not (self._status.text() or "").strip():
                 self._status.setText("")
         else:
-            self._status.setText("Start the profile to use Overlay control.")
+            self._status.setText("Start the profile to use Overlay/Web control.")
 
     def _ensure_interactive(self):
         # Back-compat alias used by show/rebuild paths.
@@ -667,9 +667,9 @@ class OverlayControlPanel(QtWidgets.QWidget):
         self.scene._dirty = True
         self.scene.changed.emit()
         self._status.setText(
-            "Overlay control will open when the profile starts."
+            "Overlay/Web control will open when the profile starts."
             if checked
-            else "Overlay control will not auto-open on profile start."
+            else "Overlay/Web control will not auto-open on profile start."
         )
 
     def _current_page_id(self) -> str | None:

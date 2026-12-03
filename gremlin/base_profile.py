@@ -3549,16 +3549,23 @@ class Profile:
             self._removed_devices.remove(id)
 
     def mapped_osc_telemetry_addresses(self) -> set[str]:
-        """Return telemetry addresses with OSC mappings in any profile mode."""
+        """Return telemetry addresses used by mappings and conditions in the profile."""
         device = self.devices.get(gremlin.shared_state.osc_tab_guid)
-        if device is None:
-            return set()
-        return {
+        addresses = {
             item.message
-            for mode in device.modes.values()
+            for mode in (device.modes.values() if device is not None else ())
             for item in mode.config.get(InputType.OpenSoundControl, {}).values()
             if item and item.is_telemetry and item.message and item.containers
         }
+        for _, _, container, _, action in self._iter_mode_mappings():
+            activation = (container if action is None else action).activation_condition
+            if activation is not None:
+                addresses.update(
+                    condition.address for condition in activation.conditions
+                    if isinstance(condition, gremlin.input_item.BaseTelemetryCondition)
+                    and condition.source == "telemetry" and condition.is_valid()
+                )
+        return addresses
 
     def hasMapping(self, device_guid, any_mode=False) -> bool:
         """true if the device has mappings"""

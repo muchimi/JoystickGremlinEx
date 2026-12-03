@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-"""Select an OSC address from registered game telemetry commands.
+"""Select an OSC address from registered telemetry commands.
 
 Each telemetry module specifies a set of commands that can be selected through this picker specific to the module
 
@@ -34,12 +34,7 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
 
     def __init__(self, address="", parent=None):
         super().__init__(parent)
-        hub = TelemetryHub()
         self.module_combo = QDataComboBox(parent=self, auto_adjust=False)
-        self.module_combo.addItem("All modules", None)
-        for prefix, name in hub.modules().items():
-            self.module_combo.addItem(f"{name} (/{prefix}/)", prefix)
-
         self.command_combo = QDataComboBox(parent=self, auto_adjust=False)
         self.command_combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.command_combo.setMinimumContentsLength(32)
@@ -55,12 +50,28 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
         module = Configuration().telemetry_last_module
         if address and address.startswith("/"):
             module = address[1:].partition("/")[0]
-        self.module_combo.setCurrentIndex(max(0, self.module_combo.findData(module)))
+        self._populate_modules(module)
         self._populate_commands(address)
         self._update_details()
         self.module_combo.currentIndexChanged.connect(self._module_changed)
         self.module_combo.activated.connect(self._remember_module)
         self.command_combo.currentIndexChanged.connect(self._command_changed)
+        TelemetryHub.events().commands_changed.connect(self._refresh_catalog, QtCore.Qt.ConnectionType.QueuedConnection)
+
+    def _populate_modules(self, module):
+        with QtCore.QSignalBlocker(self.module_combo):
+            self.module_combo.clear()
+            self.module_combo.addItem("All modules", None)
+            for prefix, name in TelemetryHub().modules().items():
+                self.module_combo.addItem(f"{name} (/{prefix}/)", prefix)
+            self.module_combo.setCurrentIndex(max(0, self.module_combo.findData(module)))
+
+    @QtCore.Slot()
+    def _refresh_catalog(self):
+        address = self.address
+        self._populate_modules(self.module_combo.currentData())
+        self._populate_commands(address)
+        self._update_details()
 
     @property
     def address(self):
@@ -69,16 +80,21 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
     def _populate_commands(self, address):
         with QtCore.QSignalBlocker(self.command_combo):
             self.command_combo.clear()
-            self.command_combo.addItem("Select a game command…", None)
+            self.command_combo.addItem("Select a telemetry command…", None)
             hub = TelemetryHub()
             for path, definition in hub.commands(self.module_combo.currentData()).items():
                 suffix = " — disabled in this profile" if not hub.is_enabled(path) else ""
                 self.command_combo.addItem(f"{definition.label} ({path}){suffix}", path)
-            self.command_combo.setCurrentIndex(max(0, self.command_combo.findData(address)))
+            index = self.command_combo.findData(address)
+            if address and index < 0:
+                self.command_combo.addItem(f"Unavailable ({address})", address)
+                index = self.command_combo.count() - 1
+            self.command_combo.setCurrentIndex(max(0, index))
 
     def _module_changed(self):
         previous = self.address
-        self._populate_commands(previous)
+        module = self.module_combo.currentData()
+        self._populate_commands(previous if not module or previous.startswith(f"/{module}/") else "")
         if self.address != previous:
             self._command_changed()
 

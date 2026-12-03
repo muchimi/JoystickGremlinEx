@@ -1,63 +1,29 @@
-function CopyExampleOverlay(Name: String; ReplaceExisting: Boolean): Integer;
+procedure InstallExamples;
 var
-  ProgramPath, Params: String;
+  Params, Failure: String;
   ExitCode: Integer;
 begin
-  ProgramPath := ExpandConstant('{app}\gremlinEx.exe');
+  if not WizardIsTaskSelected('demopanels') then exit;
+
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{app}\overlay-settings.ps1') + '" -Program "' +
-    ProgramPath + '" -ExampleName "' + Name + '"';
-  if ReplaceExisting then Params := Params + ' -ReplaceExisting';
-  if ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    ExpandConstant('{app}\gremlinEx.exe') + '" -InstallExamples';
+  if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    Result := ExitCode
-  else
-    Result := 1;
-end;
-
-procedure InstallExampleOverlay(Name: String);
-var
-  Outcome: Integer;
-  Failure: String;
-begin
-  Outcome := CopyExampleOverlay(Name, False);
-  if Outcome = 2 then begin
-    if not WizardSilent then begin
-      if SuppressibleMsgBox('Your GremlinEx profile folder already contains "' + Name + '".' + #13#10#13#10 +
-        'Replace it with the version included in this installer?',
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
-        Outcome := CopyExampleOverlay(Name, True);
-    end;
-    if Outcome = 2 then
-      Log('Kept the existing demo overlay: ' + Name);
+    Failure := 'Setup could not run the examples copy for your Windows account.'
+  else if ExitCode = 0 then
+    Log('Installed the GremlinEx examples in the user profile.')
+  else if ExitCode = 2 then
+    Log('Kept the existing examples and installed a complete copy in a Bundled examples subfolder.')
+  else begin
+    Failure := 'Setup could not copy the examples to your GremlinEx profile folder.';
+    Log('Examples copy process returned exit code ' + IntToStr(ExitCode) + '.');
   end;
-  if (Outcome <> 0) and (Outcome <> 2) then begin
-    Failure := 'Setup could not copy "' + Name + '" to your GremlinEx profile folder.';
+  if Failure <> '' then begin
     Log(Failure);
     SuppressibleMsgBox(Failure + #13#10 +
-      'You can import it from _internal\examples in the installation folder.', mbError, MB_OK, IDOK);
-  end
-  else if not DeleteFile(ExpandConstant('{app}\_internal\examples\') + Name) then begin
-    Log('Unable to remove the staged demo overlay: ' + Name);
-  end;
-end;
-
-procedure InstallExampleOverlays;
-var
-  Example: TFindRec;
-begin
-  { Older releases selected in online setup may not contain demos. }
-  if FindFirst(ExpandConstant('{app}\_internal\examples\*.gexoverlay'), Example) then begin
-    try
-      repeat
-        if (Example.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
-          InstallExampleOverlay(Example.Name);
-      until not FindNext(Example);
-    finally
-      FindClose(Example);
-    end;
-    { Remove the staging directory if all demos were handled and no other files remain. }
-    RemoveDir(ExpandConstant('{app}\_internal\examples'));
+      'The bundled files are available in _internal\examples in the installation folder.',
+      mbError, MB_OK, IDOK);
   end;
 end;
 

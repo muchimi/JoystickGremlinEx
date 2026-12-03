@@ -177,6 +177,46 @@ class KeyboardCondition(AbstractCondition):
         return self.condition_name()
 
 
+class TelemetryCondition(AbstractCondition):
+    """Evaluate message edges on the triggering packet and levels on the latest reading."""
+
+    def __init__(self, condition, target=None):
+        super().__init__(condition.comparison, target=target)
+        self.source = condition.source
+        self.address = condition.address.casefold() if self.source == "osc" else condition.address
+        self.parameter = condition.parameter
+        self.minimum = condition.minimum
+        self.maximum = condition.maximum
+        self.valid = condition.is_valid()
+
+    def __call__(self, event, value, extra_data=None):
+        return self.process_event(event, value, extra_data)
+
+    def process_event(self, event, value, extra_data=None):
+        from gremlin.osc_triggers import MESSAGE_EVENT_CONDITIONS, message_condition_matches
+
+        if not self.valid:
+            return False
+        sample = (getattr(event, "extra_data", None) or {}).get("message_condition_sample")
+        previous = None
+        if sample is not None and (sample.source, sample.address) == (self.source, self.address):
+            args, previous = sample.args, sample.previous
+        elif self.comparison in MESSAGE_EVENT_CONDITIONS:
+            return False
+        elif self.source == "telemetry":
+            from gremlin.telemetry import TelemetryHub
+
+            args = TelemetryHub().latest(self.address)
+        else:
+            from gremlin.ui.osc_device import OscInterface
+
+            args = OscInterface().latest_message(self.address)
+        return message_condition_matches(self.comparison, self.parameter, self.minimum, self.maximum, args, previous)
+
+    def condition_name(self):
+        return f"{self.source.upper()} {self.address} · {self.comparison}"
+
+
 class StateCondition(AbstractCondition):
     """Condition verifying a state"""
 
@@ -979,5 +1019,7 @@ def convert_condition(condition):
         return gremlin.actions.StateCondition(condition, target=condition.target)
     elif isinstance(condition, gremlin.input_item.BaseModeCondition):
         return gremlin.actions.ModeCondition(condition, target=condition.target)
+    elif isinstance(condition, gremlin.input_item.BaseTelemetryCondition):
+        return TelemetryCondition(condition, target=condition.target)
 
     assert False, f"Invalid base condition to convert: {type(condition).__name__}"

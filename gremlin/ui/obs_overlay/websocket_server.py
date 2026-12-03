@@ -31,6 +31,7 @@ import statistics
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from itertools import chain
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -46,7 +47,6 @@ from .model import (
     is_interactive_overlay,
     normalize_ws_fit_mode,
     web_button_target,
-    web_page_port,
 )
 from .overlay_window import OverlayView
 from .widgets import chroma_fill_color
@@ -69,7 +69,7 @@ def lan_ipv4_addresses() -> list[str]:
             addr = info[4][0]
             if addr and not addr.startswith("127.") and addr not in found:
                 found.append(addr)
-    except Exception:
+    except Exception: # noqa: BLE001, S110
         pass
     try:
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -80,7 +80,7 @@ def lan_ipv4_addresses() -> list[str]:
                 found.insert(0, addr)
         finally:
             probe.close()
-    except Exception:
+    except Exception: # noqa: BLE001, S110
         pass
     return found or ["127.0.0.1"]
 
@@ -91,42 +91,34 @@ def overlay_web_url(host: str, port: int, page_id: str | None = None) -> str:
 
 
 def port_is_bindable(port: int, host: str = "0.0.0.0") -> bool:
-    """True if nothing is listening on the port (does not bind — avoids Windows reuse races)."""
-    if port in WS_RESERVED_PORTS or port < 1024 or port > 65535:
+    """Probe a TCP bind without claiming a port already in use."""
+    if port in WS_RESERVED_PORTS or not 1024 <= port <= 65535:
         return False
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        sock.settimeout(0.2)
-        result = sock.connect_ex((host if host not in ("0.0.0.0", "") else "127.0.0.1", int(port)))
-        # 0 = something accepted the connection → occupied
-        return result != 0
-    except OSError:
-        return True
-    finally:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         try:
-            sock.close()
-        except Exception:
-            pass
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((host, port))
+        except OSError:
+            return False
+    return True
 
 
 def find_free_http_ws_ports(preferred: int | None = None) -> tuple[int, int]:
-    """Suggest consecutive free ports for HTTP then WebSocket (best-effort; start still binds)."""
-    start = int(preferred if preferred is not None else OVERLAY_WEB_DEFAULT_PORT)
-    start = max(1024, min(65534, start))
-    for http_port in range(start, 65535):
-        ws_port = http_port + 1
-        if http_port in WS_RESERVED_PORTS or ws_port in WS_RESERVED_PORTS:
-            continue
-        if port_is_bindable(http_port) and port_is_bindable(ws_port):
-            return http_port, ws_port
+    """Suggest an available HTTP port with room for WebSocket on the next port."""
+    start = max(1024, min(65534, int(preferred if preferred is not None else OVERLAY_WEB_DEFAULT_PORT)))
+    for http_port in chain(range(start, 65535), range(1024, start)):
+        if port_is_bindable(http_port) and port_is_bindable(http_port + 1):
+            return http_port, http_port + 1
     raise RuntimeError("No free HTTP/WebSocket port pair available")
 
 
 class _OverlayHttpHandler(SimpleHTTPRequestHandler):
     """Serves static web/ assets, session JSON, JPEG frames, and input POSTs."""
 
-    session_info: dict[str, Any] = {}
-    owner: Any = None  # OverlayWebsocketSession
+    listener: OverlayWebListener
 
     def __init__(self, *args, directory: str | None = None, **kwargs):
         super().__init__(*args, directory=directory or WEB_ROOT, **kwargs)
@@ -167,13 +159,15 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
+        qs = parse_qs(parsed.query)
+        page_id = qs.get("page", [None])[0]
+        owner = self.listener.page_session(page_id)
+        info = self.listener.session_info(owner)
         if path in ("/api/session", "/api/session/"):
-            body = json.dumps(self.session_info).encode("utf-8")
+            body = json.dumps(info).encode("utf-8")
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
         if path in ("/api/hit", "/api/hit/"):
-            owner = self.owner
-            qs = parse_qs(parsed.query or "")
             try:
                 x = float((qs.get("x") or ["0"])[0])
                 y = float((qs.get("y") or ["0"])[0])
@@ -189,11 +183,10 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
         if path in ("/frame.jpg", "/frame.jpeg"):
-            owner = self.owner
-            if owner is not None and owner.running and not owner.visible:
+            if owner is None or not owner.visible:
                 self._send_bytes(204, b"", "text/plain")
                 return
-            jpeg = owner.latest_jpeg() if owner is not None else None
+            jpeg = owner.latest_jpeg()
             if not jpeg:
                 self._send_bytes(503, b"no frame", "text/plain; charset=utf-8")
                 return
@@ -204,7 +197,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             seq = getattr(owner, "_frame_seq", 0) if owner is not None else 0
             self.send_header("X-Gex-Frame-Seq", str(seq))
-            self.send_header("X-Gex-Design-Mode", "1" if self.session_info.get("design_mode") else "0")
+            self.send_header("X-Gex-Design-Mode", "1" if info.get("design_mode") else "0")
             self.end_headers()
             try:
                 self.wfile.write(jpeg)
@@ -222,7 +215,10 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         if not show and parsed.path not in ("/api/input", "/api/input/"):
             self.send_error(404)
             return
-        owner = self.owner
+        page_id = parse_qs(parsed.query).get("page", [None])[0]
+        owner = self.listener.page_session(page_id)
+        if show and owner is None:
+            owner = self.listener.directory_session()
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -248,7 +244,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             return
         if show:
             page_id = payload.get("page_id") if isinstance(payload, dict) else None
-            page = next((page for page in self.session_info["pages"] if page["id"] == page_id), None)
+            page = next((page for page in owner.session_info["pages"] if page["id"] == page_id), None)
             if page is None:
                 self._send_bytes(404, b'{"ok":false}', "application/json")
                 return
@@ -280,20 +276,27 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class _OverlayHttpServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR can allow a second listener to claim the same port.
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def _try_listen_http(http_port: int, handler_cls) -> ThreadingHTTPServer | None:
-    # On Windows SO_REUSEADDR can let a second HTTP server claim a live port.
-    if not port_is_bindable(http_port):
+    if not 1024 <= http_port <= 65534:
         return None
     try:
-        http = ThreadingHTTPServer(("0.0.0.0", http_port), handler_cls)
-        http.daemon_threads = True
-        return http
+        return _OverlayHttpServer(("0.0.0.0", http_port), handler_cls)
     except OSError:
         return None
 
 
 def _try_listen_ws(ws_port: int) -> QtWebSockets.QWebSocketServer | None:
-    if ws_port in WS_RESERVED_PORTS or ws_port < 1024 or ws_port > 65535:
+    if not port_is_bindable(ws_port):
         return None
     server = QtWebSockets.QWebSocketServer(
         "GremlinEx-Overlay",
@@ -316,12 +319,83 @@ def _try_listen_pair(
     http = _try_listen_http(http_port, handler_cls)
     if http is None:
         return None
-    ws = _try_listen_ws(http_port + 1)
+    try:
+        ws = _try_listen_ws(http_port + 1)
+    except (OSError, RuntimeError) as err:
+        syslog.warning(f"OBS OVERLAY WS: using HTTP only: {err}")
+        ws = None
     ws_port = (http_port + 1) if ws is not None else 0
     return http, ws, http_port, ws_port
 
+class OverlayWebListener:
+    """Share one fixed HTTP/WebSocket listener between pages using the same port."""
+
+    def __init__(self, port: int):
+        self._sessions: tuple[OverlayWebsocketSession, ...] = ()
+        handler = type("OverlayHttpHandlerBound", (_OverlayHttpHandler,), {"listener": self})
+        bound = _try_listen_pair(port, handler)
+        if bound is None:
+            raise RuntimeError(f"Could not open Web server port {port}. Choose another port in Overlay/Web settings.")
+        self._http, self._ws_server, self.http_port, self.ws_port = bound
+        if self._ws_server is not None:
+            self._ws_server.newConnection.connect(self._on_new_connection)
+        self._http_thread = threading.Thread(
+            target=self._http.serve_forever,
+            kwargs={"poll_interval": 0.1},
+            name=f"overlay-web-http-{self.http_port}",
+            daemon=True,
+        )
+        self._http_thread.start()
+
+    def attach(self, session: OverlayWebsocketSession):
+        self._sessions = (*self._sessions, session)
+
+    def detach(self, session: OverlayWebsocketSession):
+        self._sessions = tuple(page for page in self._sessions if page is not session)
+        if self._sessions:
+            return
+        if self._ws_server is not None:
+            self._ws_server.close()
+            self._ws_server.deleteLater()
+            self._ws_server = None
+        self._http.shutdown()
+        self._http.server_close()
+        self._http_thread.join()
+        syslog.info(f"OBS OVERLAY WS: listener on port {self.http_port} stopped")
+
+    def page_session(self, page_id: str | None) -> OverlayWebsocketSession | None:
+        return next(
+            (session for session in self._sessions if session.running and session.page_id
+             and (page_id is None or session.page_id == page_id)),
+            None,
+        )
+
+    def directory_session(self) -> OverlayWebsocketSession | None:
+        return next((session for session in self._sessions if session.running), None)
+
+    def session_info(self, session: OverlayWebsocketSession | None) -> dict[str, Any]:
+        if session is not None:
+            return session.session_info
+        directory = self.directory_session()
+        info = directory.session_info if directory is not None else {}
+        return {**info, "page_id": "", "visible": False, "interactive": False, "page_links": False}
+
+    def _on_new_connection(self):
+        while self._ws_server is not None and self._ws_server.hasPendingConnections():
+            sock = self._ws_server.nextPendingConnection()
+            if sock is None:
+                continue
+            page_id = QtCore.QUrlQuery(sock.requestUrl()).queryItemValue("page") or None
+            session = self.page_session(page_id)
+            if session is not None and session.visible:
+                session.accept_client(sock)
+            else:
+                sock.close()
+                sock.deleteLater()
+
+
 class OverlayWebsocketSession(QtCore.QObject):
-    """Offscreen OverlayView + HTTP static server + QWebSocketServer for one page."""
+    """Offscreen rendering, browser clients and input for one Web server page."""
 
     clients_changed = QtCore.Signal(int)
     status_changed = QtCore.Signal()
@@ -331,12 +405,10 @@ class OverlayWebsocketSession(QtCore.QObject):
         super().__init__(parent)
         self.scene = scene
         self.page_id = str(page_id)
-        self._http: ThreadingHTTPServer | None = None
-        self._http_thread: threading.Thread | None = None
-        self._ws_server: QtWebSockets.QWebSocketServer | None = None
+        self.listener: OverlayWebListener | None = None
+        self.session_info: dict[str, Any] = {"pages": []}
         self._clients: list[QtWebSockets.QWebSocket] = []
         self._view: OverlayView | None = None
-        self.preferred_http_port = 0
         self._http_port = 0
         self._ws_port = 0
         self._running = False
@@ -368,7 +440,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         view = self._view
         if view is None or not Shiboken.isValid(view):
             return True
-        item = self.scene.hit_test(float(x), float(y), self.page_id)
+        item = self.scene.hit_test(float(x), float(y), self.page_id, live=True)
         if item and web_button_target(item):
             return False
         if not item or not widget_accepts_touch(item):
@@ -387,10 +459,11 @@ class OverlayWebsocketSession(QtCore.QObject):
 
         if self._view is None or not is_interactive_overlay(self.scene.canvas_for(self.page_id)):
             return None
-        item = self.scene.hit_test(x, y, self.page_id)
+        item = self.scene.hit_test(x, y, self.page_id, live=True)
         if not item or not (target := web_button_target(item)) or not widget_is_live_visible(item):
             return None
-        if self.scene.hit_test(*start, self.page_id) is not item:
+        started_on = self.scene.hit_test(*start, self.page_id, live=True)
+        if started_on is None or started_on["id"] != item["id"]:
             return None
         return next((page for page in self._pages if page["id"] == target and target != self.page_id), None)
 
@@ -407,8 +480,8 @@ class OverlayWebsocketSession(QtCore.QObject):
             nonlocal result
             try:
                 result = probe()
-            except Exception:
-                box["empty"] = True
+            except Exception:  # noqa: BLE001
+                result = default
             finally:
                 done.set()
 
@@ -431,12 +504,10 @@ class OverlayWebsocketSession(QtCore.QObject):
             self._pages = pages
             self._refresh_session_info()
 
-    def set_page(self, page_id: str, preferred_http_port: int | None = None):
-        """Reuse the listener for a new page, or keep it as a chooser with no page."""
+    def set_page(self, page_id: str):
+        """Reuse the session for a new page, or keep its listener as a chooser."""
         self.set_visible(False)
         self.page_id = page_id
-        if preferred_http_port is not None:
-            self.preferred_http_port = preferred_http_port
         self._refresh_session_info()
 
     def set_design_mode(self, enabled: bool):
@@ -484,7 +555,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             if not samples:
                 return None
             ordered = sorted(samples)
-            idx = min(len(ordered) - 1, max(0, int(round((p / 100.0) * (len(ordered) - 1)))))
+            idx = min(len(ordered) - 1, max(0, round((p / 100.0) * (len(ordered) - 1))))
             return ordered[idx]
 
         return {
@@ -500,59 +571,30 @@ class OverlayWebsocketSession(QtCore.QObject):
             "ws_port": self._ws_port,
         }
 
-    def start(self, *, visible: bool = True) -> bool:
+    def start(self, port: int, *, visible: bool = True, listener: OverlayWebListener | None = None) -> bool:
         if self._running:
             if visible:
                 self.set_visible(True)
             return True
-        preferred = web_page_port(self.scene.canvas_for(self.page_id))
-
-        handler = type(
-            "OverlayHttpHandlerBound",
-            (_OverlayHttpHandler,),
-            {"session_info": {}, "owner": self},
-        )
-
-        bound = None
-        last_err = ""
-        for http_port in range(preferred, min(preferred + 64, 65535)):
+        if listener is None:
             try:
-                bound = _try_listen_pair(http_port, handler)
-            except Exception as err:
-                last_err = str(err)
-                bound = None
-            if bound is not None:
-                break
-        if bound is None:
-            self._last_error = last_err or f"Could not bind HTTP near port {preferred}"
-            syslog.error(f"OBS OVERLAY WS: {self._last_error}")
-            self.status_changed.emit()
-            return False
+                listener = OverlayWebListener(port)
+            except (OSError, RuntimeError) as err:
+                self._last_error = str(err)
+                syslog.error(f"OBS OVERLAY WS: {self._last_error}")
+                self.status_changed.emit()
+                return False
 
-        self._http, self._ws_server, http_port, ws_port = bound
-        if self._ws_server is not None:
-            self._ws_server.setParent(self)
-            self._ws_server.newConnection.connect(self._on_new_connection)
-        self.preferred_http_port = preferred
-        self._http_port = http_port
-        self._ws_port = ws_port
-        self._http_thread = threading.Thread(
-            target=self._http.serve_forever,
-            kwargs={"poll_interval": 0.1},
-            name=f"overlay-ws-http-{self.page_id[:8]}",
-            daemon=True,
-        )
+        self.listener = listener
+        self._http_port = listener.http_port
+        self._ws_port = listener.ws_port
         self._running = True
         self._last_error = ""
         self._refresh_session_info()
-        self._http_thread.start()
+        listener.attach(self)
         if visible:
             self.set_visible(True)
-        mode = f"HTTP :{http_port}" + (f" WS :{ws_port}" if ws_port else " (WS unavailable)")
-        syslog.info(
-            f"OBS OVERLAY WS: page {self.page_id} listening {mode} "
-            f"({', '.join(self.urls)})"
-        )
+        syslog.info(f"OBS OVERLAY WS: page {self.page_id} listening on HTTP :{self._http_port} (WS :{self._ws_port})")
         self.status_changed.emit()
         self.clients_changed.emit(0)
         return True
@@ -581,36 +623,17 @@ class OverlayWebsocketSession(QtCore.QObject):
         self.status_changed.emit()
 
     def stop(self):
-        if not self._running and self._view is None and self._http is None:
+        if not self._running and self._view is None and self.listener is None:
             return
         self._running = False
         self._frame_timer.stop()
         for sock in list(self._clients):
             self._silence_socket(sock)
         self._clients.clear()
-        server = self._ws_server
-        self._ws_server = None
-        if server is not None:
-            try:
-                server.blockSignals(True)
-            except Exception:
-                pass
-            try:
-                server.newConnection.disconnect(self._on_new_connection)
-            except Exception:
-                pass
-            try:
-                server.close()
-            except Exception:
-                pass
-            # Drop the parent link before this session is deleted. Destroying
-            # the server as a child emits disconnected into a dead session.
-            try:
-                server.setParent(None)
-                server.deleteLater()
-            except Exception:
-                pass
-        self._stop_http()
+        listener = self.listener
+        self.listener = None
+        if listener is not None:
+            listener.detach(self)
         self._teardown_view()
         self._http_port = 0
         self._ws_port = 0
@@ -621,43 +644,36 @@ class OverlayWebsocketSession(QtCore.QObject):
         self.status_changed.emit()
 
     def _refresh_session_info(self):
-        if self._http is None:
+        if self.listener is None:
             return
         canvas = self.scene.canvas_for(self.page_id) if self.page_id else {}
         cw = max(64, int(canvas.get("width") or 1280))
         ch = max(64, int(canvas.get("height") or 720))
-        info = {
+        page_query = f"?{urlencode({'page': self.page_id})}" if self.page_id else ""
+        widgets = self._view.page_widgets if self._view is not None else (
+            self.scene.widgets_for(self.page_id) if self.page_id else ()
+        )
+        self.session_info = {
             "page_id": self.page_id,
             "http_port": self._http_port,
             "ws_port": self._ws_port,
-            "ws_path": "/",
-            "frame_url": "/frame.jpg",
-            "input_url": "/api/input",
+            "ws_path": "/" + page_query,
+            "frame_url": "/frame.jpg" + page_query,
+            "input_url": "/api/input" + page_query,
             "canvas_w": cw,
             "canvas_h": ch,
             "fit": normalize_ws_fit_mode(canvas.get("ws_fit_mode")),
             "device_preset": str(canvas.get("ws_device_preset") or "custom"),
             "visible": self.visible,
             "interactive": self.visible and is_interactive_overlay(canvas),
-            "page_links": bool(self.page_id) and any(web_button_target(item) for item in self.scene.widgets_for(self.page_id)),
+            "page_links": bool(self.page_id) and (
+                bool(canvas.get("custom_module_path"))
+                or any(web_button_target(item) for item in widgets)
+            ),
             "design_mode": self._design_mode,
             "pages": self._pages,
             "urls": self.urls,
         }
-        self._http.RequestHandlerClass.session_info = info
-
-    def _stop_http(self):
-        if self._http is not None:
-            try:
-                self._http.shutdown()
-            except Exception:
-                pass
-            try:
-                self._http.server_close()
-            except Exception:
-                pass
-            self._http = None
-        self._http_thread = None
 
     def _teardown_view(self):
         view = self._view
@@ -666,61 +682,52 @@ class OverlayWebsocketSession(QtCore.QObject):
             return
         try:
             view.detach_from_scene()
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         try:
             gremlin.util.delete_widget(view)
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
 
-    def _on_new_connection(self):
-        if self._ws_server is None:
-            return
-        while self._ws_server.hasPendingConnections():
-            sock = self._ws_server.nextPendingConnection()
-            if sock is None:
-                continue
-            if not self.visible:
-                self._silence_socket(sock)
-                continue
-            sock.textMessageReceived.connect(
-                lambda msg, s=sock: self._on_text_message(s, msg)
-            )
-            sock.disconnected.connect(lambda s=sock: self._on_disconnected(s))
-            self._clients.append(sock)
-            peer = sock.peerAddress().toString()
-            syslog.info(f"OBS OVERLAY WS: client connected from {peer} (n={len(self._clients)})")
-            self._send_json(
-                sock,
-                {
-                    "type": "hello",
-                    "page_id": self.page_id,
-                    "canvas_w": self._view.canvas_size()[0] if self._view else 1280,
-                    "canvas_h": self._view.canvas_size()[1] if self._view else 720,
-                    "interactive": is_interactive_overlay(self.scene.canvas_for(self.page_id)),
-                },
-            )
-            self.clients_changed.emit(len(self._clients))
-            self.status_changed.emit()
-            # Force a fresh frame for the new client.
-            self._last_frame_key = None
-            self._on_frame_tick(force=True)
+    def accept_client(self, sock: QtWebSockets.QWebSocket):
+        sock.textMessageReceived.connect(
+            lambda msg, s=sock: self._on_text_message(s, msg)
+        )
+        sock.disconnected.connect(lambda s=sock: self._on_disconnected(s))
+        self._clients.append(sock)
+        peer = sock.peerAddress().toString()
+        syslog.info(f"OBS OVERLAY WS: client connected from {peer} (n={len(self._clients)})")
+        self._send_json(
+            sock,
+            {
+                "type": "hello",
+                "page_id": self.page_id,
+                "canvas_w": self._view.canvas_size()[0] if self._view else 1280,
+                "canvas_h": self._view.canvas_size()[1] if self._view else 720,
+                "interactive": is_interactive_overlay(self.scene.canvas_for(self.page_id)),
+            },
+        )
+        self.clients_changed.emit(len(self._clients))
+        self.status_changed.emit()
+        # Force a fresh frame for the new client.
+        self._last_frame_key = None
+        self._on_frame_tick(force=True)
 
     def _silence_socket(self, sock: QtWebSockets.QWebSocket) -> None:
         """Close a client without letting it call back into this session."""
         try:
             sock.blockSignals(True)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         for signal in (sock.disconnected, sock.textMessageReceived):
             try:
                 signal.disconnect()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
         try:
             sock.close()
             sock.deleteLater()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     def _on_disconnected(self, sock: QtWebSockets.QWebSocket):
@@ -730,13 +737,13 @@ class OverlayWebsocketSession(QtCore.QObject):
             self._clients.remove(sock)
         try:
             sock.deleteLater()
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         syslog.info(f"OBS OVERLAY WS: client disconnected (n={len(self._clients)})")
         if self._view is not None and hasattr(self._view, "release_touch"):
             try:
                 self._view.release_touch()
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
         try:
             self.clients_changed.emit(len(self._clients))
@@ -747,7 +754,7 @@ class OverlayWebsocketSession(QtCore.QObject):
     def _send_json(self, sock: QtWebSockets.QWebSocket, payload: dict):
         try:
             sock.sendTextMessage(json.dumps(payload, separators=(",", ":")))
-        except Exception as err:
+        except Exception as err: # noqa: BLE001
             self._last_error = str(err)
 
     def _broadcast_json(self, payload: dict):
@@ -755,7 +762,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         for sock in list(self._clients):
             try:
                 sock.sendTextMessage(raw)
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
 
     def _broadcast_binary(self, data: bytes):
@@ -763,13 +770,13 @@ class OverlayWebsocketSession(QtCore.QObject):
         for sock in list(self._clients):
             try:
                 sock.sendBinaryMessage(ba)
-            except Exception:
+            except Exception: # noqa: BLE001, S110
                 pass
 
     def _on_text_message(self, sock: QtWebSockets.QWebSocket, message: str):
         try:
             payload = json.loads(message)
-        except Exception:
+        except Exception: # noqa: BLE001
             return
         if not isinstance(payload, dict):
             return
@@ -816,9 +823,11 @@ class OverlayWebsocketSession(QtCore.QObject):
                 steps = payload.get("steps")
                 if type(steps) is int and 0 < abs(steps) <= 8 and math.isfinite(x) and math.isfinite(y):
                     handled = view._touch.wheel(pos, steps)
-            elif event in ("up", "release", "pointerup", "cancel", "pointercancel"):
+            elif event in ("up", "release", "pointerup"):
+                handled = bool(view._touch.release(pointer_id, pos))
+            elif event in ("cancel", "pointercancel"):
                 handled = bool(view._touch.release(pointer_id))
-        except Exception as err:
+        except Exception as err: # noqa: BLE001
             self._last_error = f"input: {err}"
             syslog.debug(f"OBS OVERLAY WS: input error: {err}")
             return
@@ -862,7 +871,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         t0 = time.perf_counter()
         try:
             frame = view._ensure_frame_pm()
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             self._last_error = f"frame: {err}"
             syslog.warning(f"OBS OVERLAY WS: frame encode failed: {err}")
             return

@@ -52,6 +52,7 @@ UsePreviousTasks=no
 UninstallDisplayName={#AppName} {#AppVersion}
 [Tasks]
 Name: "overlayweb"; Description: "Enable Overlay and Web services (allow HTTP on the Private network)"; GroupDescription: "GremlinEx features:"
+Name: "demopanels"; Description: "Install examples in your GremlinEx profile folder"; GroupDescription: "GremlinEx features:"
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
 Name: "maestrobridge"; Description: "{code:MaestroBridgeDescription}"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: ShowMaestroBridge
 Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simulator"; GroupDescription: "Optional simulator add-ons:"; Flags: unchecked; Check: ShowMsfsWasm
@@ -67,12 +68,14 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-; Stage the repository demos for installation into the original user's profile folder.
-Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples\*.gexoverlay"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
+; Stage the complete set for both installers, including when Online installs an older release.
+Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
+Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
+Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs
 [Run]
 ; Use the shell so Windows can display any required elevation/security prompt.
 ; Show the main window on this launch even if the user normally starts in the tray.
@@ -105,7 +108,7 @@ begin
     if not SaveStringToFile(ExpandConstant('{app}\.gremlinex-installed-version'),
       '{#AppVersion}' + #13#10, False) then
       RaiseException('Unable to record the installed GremlinEx version.');
-    InstallExampleOverlays;
+    InstallExamples;
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
@@ -273,7 +276,7 @@ begin
     end;
   end;
   if CurStep = ssPostInstall then begin
-    InstallExampleOverlays;
+    InstallExamples;
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;

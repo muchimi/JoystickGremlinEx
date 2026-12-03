@@ -14,6 +14,8 @@ This path does **not** require Bitfocus Companion or OSC for those keys. The mod
 4. Property Inspector should show **Connected to JG Ex**. Each connected deck gets its own GEX device tab.
 5. On the GEX Stream Deck tab: **left = pages**, **center = grid**, **right = actions** for the selected key (Overlay-inspired layout).
 
+![Stream Deck tab in Options showing the bridge checkbox, port, and plugin installer button.](assets/gex-options-streamdeck.png)
+
 ## Virtual pages (unlimited)
 
 GEX identifies each mapping as `deviceId : kind : gexPage : slot` (1-based GEX page, slot from grid coordinates).

@@ -28,14 +28,14 @@ def _launch_designer():
 
 
 launch = ButtonVariable(
-    "Open Overlay tab",
-    "Switch to the Overlay tab for the current profile. Layouts are stored with that profile.",
+    "Open Overlay/Web tab",
+    "Switch to the Overlay/Web tab for the current profile. Layouts are stored with that profile.",
     callback=_launch_designer,
 )
 
 auto_show = BoolVariable(
     "Show overlay when profile starts",
-    "Also open the overlay when this plugin instance starts. Prefer the Overlay tab option of the same name.",
+    "Also open the overlay when this plugin instance starts. Use Show at profile start in the Overlay/Web canvas settings to configure individual pages.",
     False,
     is_optional=True,
 )

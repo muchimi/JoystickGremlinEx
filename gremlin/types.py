@@ -238,9 +238,9 @@ _control_action_display = {
     ControlAction.VoiceEnable: "Enable Voice Recognition",
     ControlAction.VoiceDisable: "Disable Voice Recognition",
     ControlAction.VoiceToggle: "Toggle Voice Recognition",
-    ControlAction.OverlayEnable: "Enable Overlay",
-    ControlAction.OverlayDisable: "Disable Overlay",
-    ControlAction.OverlayToggle: "Toggle Overlay",
+    ControlAction.OverlayEnable: "Enable Overlay/Web",
+    ControlAction.OverlayDisable: "Disable Overlay/Web",
+    ControlAction.OverlayToggle: "Toggle Overlay/Web",
     ControlAction.OCRStop: "Stop OCR (discard pending results)",
 }
 
@@ -397,7 +397,7 @@ _DeviceType_to_display_name = {
     DeviceType.Maestro: "Maestro",
     DeviceType.StreamDeck: "Stream Deck",
     DeviceType.Voice: "Voice",
-    DeviceType.Overlay: "Overlay",
+    DeviceType.Overlay: "Overlay/Web",
     DeviceType.Afcs: "AFCS",
     DeviceType.StarCitizen: "Star Citizen",
     DeviceType.SpaceMouse: "SpaceMouse",

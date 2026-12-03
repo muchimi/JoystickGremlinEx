@@ -182,7 +182,7 @@
       ws.send(JSON.stringify(payload));
       return pt;
     }
-    fetch("/api/input", {
+    fetch(pageEndpoint("/api/input"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -203,7 +203,7 @@
   async function probeEmpty(x, y) {
     try {
       const res = await fetch(
-        "/api/hit?x=" + encodeURIComponent(x) + "&y=" + encodeURIComponent(y),
+        pageEndpoint("/api/hit?x=" + encodeURIComponent(x) + "&y=" + encodeURIComponent(y)),
         { cache: "no-store" }
       );
       if (!res.ok) return true;
@@ -218,7 +218,7 @@
     const generation = bootGeneration;
     const query = new URLSearchParams({ x: end.x, y: end.y, start_x: start.x, start_y: start.y });
     try {
-      const res = await fetch("/api/hit?" + query, { cache: "no-store" });
+      const res = await fetch(pageEndpoint("/api/hit?" + query), { cache: "no-store" });
       if (!res.ok) return;
       const { page } = await res.json();
       if (page && generation === bootGeneration) await openPage(page);
@@ -291,7 +291,7 @@
     };
     const onUp = (ev) => {
       if (!activePointers.delete(ev.pointerId)) return;
-      const pt = sendInput("up", ev);
+      const pt = sendInput(ev.type === "pointerup" ? "up" : "cancel", ev);
       const start = tapStarts.get(ev.pointerId);
       tapStarts.delete(ev.pointerId);
       if (start && ev.type === "pointerup") followPanelLink(start, pt);
@@ -472,7 +472,7 @@
 
   async function pollFrameOnce(generation) {
     try {
-      const res = await fetch("/frame.jpg?t=" + Date.now(), { cache: "no-store" });
+      const res = await fetch(pageEndpoint("/frame.jpg?t=" + Date.now()), { cache: "no-store" });
       if (generation !== pollGeneration) return;
       if (res.status === 204) {
         boot();
@@ -521,7 +521,7 @@
       return;
     }
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${proto}//${location.hostname}:${wsPort}/`;
+    const url = pageEndpoint(`${proto}//${location.hostname}:${wsPort}/`);
     try {
       ws = new WebSocket(url);
     } catch (_) {
@@ -571,6 +571,12 @@
     reconnectTimer = setTimeout(boot, 1500);
   }
 
+  function pageEndpoint(path, pageId = session && session.page_id) {
+    const url = new URL(path, location.href);
+    if (pageId) url.searchParams.set("page", pageId);
+    return url;
+  }
+
   function findRequestedPage(pages, value) {
     const byId = pages.find((page) => page.id === value);
     if (byId) return byId;
@@ -583,12 +589,11 @@
     const target = new URL(location.href);
     target.searchParams.set("page", page.id);
     if (page.id !== session.page_id) {
-      target.port = String(page.http_port);
       location.assign(target);
       return false;
     }
     if (!session.visible) {
-      const res = await fetch("/api/show", {
+      const res = await fetch(pageEndpoint("/api/show"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ page_id: page.id }),
@@ -664,7 +669,7 @@
     if (!offline) setStatus("Connecting…", "warn");
     else setStatus("GEX Offline", "bad");
     try {
-      const res = await fetch("/api/session", { cache: "no-store" });
+      const res = await fetch(pageEndpoint("/api/session", new URL(location.href).searchParams.get("page")), { cache: "no-store" });
       if (!res.ok) throw new Error("session " + res.status);
       const info = await res.json();
       if (generation !== bootGeneration) return;

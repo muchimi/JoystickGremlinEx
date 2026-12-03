@@ -45,7 +45,7 @@ from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryHub
 from gremlin.osc_triggers import (
     CONDITIONS, GATE_CONDITIONS, OUTPUTS, RANGE_CONDITIONS, TIMED_OUTPUTS,
-    OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number,
+    MessageConditionSample, OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number,
 )
 from gremlin.repeater import PulseWorker
 
@@ -3492,7 +3492,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                 isfinite(self._min_range) and isfinite(self._max_range) and self._min_range < self._max_range
             ):
                 return "Scaled output requires a finite minimum below the maximum."
-            if command and command.arguments:
+            if command and command.arguments and (rule.condition != "received" or rule.output in ("raw", "scaled")):
                 index = 0 if command.repeated_argument else rule.parameter
                 if index >= len(command.arguments):
                     return "The command does not define a selected argument."
@@ -4943,6 +4943,7 @@ class InputOscClient(QtCore.QObject):
         self._autorelease_tracker = {}
         self._trigger_states = {}
         self._trigger_lock = threading.RLock()
+        self._condition_messages = collections.OrderedDict()
         self._telemetry_timer = QtCore.QTimer(self, interval=500)
         self._telemetry_timer.timeout.connect(self._expire_telemetry_inputs)
         telemetry = TelemetryHub.events()
@@ -4983,7 +4984,11 @@ class InputOscClient(QtCore.QObject):
 
     def _request_telemetry_sources(self):
         hub = TelemetryHub()
-        games = {item.message.split("/")[1] for item in self._mapped_inputs(telemetry=True) if hub.is_enabled(item.message)}
+        addresses = {item.message for item in self._mapped_inputs(telemetry=True)}
+        profile = gremlin.shared_state.current_profile
+        if profile is not None:
+            addresses.update(profile.mapped_osc_telemetry_addresses())
+        games = {address.split("/")[1] for address in addresses if address.startswith("/") and hub.is_enabled(address)}
         if games:
             if not self._telemetry_timer.isActive():
                 self._telemetry_timer.start()
@@ -4995,6 +5000,7 @@ class InputOscClient(QtCore.QObject):
     @QtCore.Slot()
     def _stop_telemetry_mappings(self):
         self._telemetry_timer.stop()
+        self._condition_messages.clear()
         for telemetry in (False, True):
             for item in self._mapped_inputs(telemetry=telemetry):
                 self._clear_trigger_state(item, emit_release=False)
@@ -5022,10 +5028,12 @@ class InputOscClient(QtCore.QObject):
             if item.message_key not in self._trigger_states:
                 continue
             if hub.latest(item.message) is None:
+                self._condition_messages.pop(("telemetry", item.message), None)
                 self._clear_trigger_state(item, emit_release=True)
 
     @QtCore.Slot(str)
     def _telemetry_cleared(self, address):
+        self._condition_messages.pop(("telemetry", address), None)
         for item in self._mapped_inputs(address, telemetry=True):
             self._clear_trigger_state(item, emit_release=True)
 
@@ -5043,7 +5051,8 @@ class InputOscClient(QtCore.QObject):
                 if emit_release and state is not None and state.last_button_output is not None:
                     telemetry = getattr(item, "is_telemetry", False)
                     value = 0 if state.pressing_pulses else False
-                    self._emit_trigger_event(item, OscTriggerEvent(state.last_button_output, None, value, False), telemetry=telemetry)
+                    self._emit_trigger_event(item, OscTriggerEvent(state.last_button_output, None, value, False),
+                                             telemetry=telemetry, sample=state.last_button_sample)
                     self._state_data.pop(item.message_key, None)
                 else:
                     item.setButtonValue(False)
@@ -5051,14 +5060,25 @@ class InputOscClient(QtCore.QObject):
     @QtCore.Slot(str, object)
     def _telemetry_message(self, address, args):
         if self._started and TelemetryHub().is_enabled(address):
+            sample = self._record_condition_message("telemetry", address, args)
             for item in self._mapped_inputs(address, telemetry=True):
-                self._process_triggers(item, args, telemetry=True)
+                self._process_triggers(item, args, telemetry=True, sample=sample)
 
-    def _process_triggers(self, item, args, *, telemetry):
+    def _record_condition_message(self, source, address, args):
+        key = (source, address)
+        current = tuple(args)
         with self._trigger_lock:
-            self._process_trigger_sample(item, args, telemetry=telemetry)
+            previous = self._condition_messages.pop(key, None)
+            self._condition_messages[key] = current
+            if len(self._condition_messages) > 2048:
+                self._condition_messages.popitem(last=False)
+        return MessageConditionSample(source, address, current, previous)
 
-    def _process_trigger_sample(self, item, args, *, telemetry):
+    def _process_triggers(self, item, args, *, telemetry, sample=None):
+        with self._trigger_lock:
+            self._process_trigger_sample(item, args, telemetry=telemetry, sample=sample)
+
+    def _process_trigger_sample(self, item, args, *, telemetry, sample=None):
         if item.mode == OscInputItem.InputMode.Trigger:
             rules = item.triggers
             if not rules:
@@ -5076,31 +5096,33 @@ class InputOscClient(QtCore.QObject):
         state = self._trigger_states.setdefault(item.message_key, OscTriggerState())
         minimum = getattr(item, "min_range", 0.0)
         maximum = getattr(item, "max_range", 1.0)
-        if telemetry and not any(rule.parameter < len(args) for rule in rules):
+        if telemetry and not any(rule.condition == "received" or rule.parameter < len(args) for rule in rules):
             self._clear_trigger_state(item, emit_release=True)
             return
         if implicit_change and not telemetry:
             # Legacy OSC Change inputs press for each numeric message.
             state.previous.clear()
         priming_telemetry = implicit_change and telemetry and not state.previous
-        results = state.update(rules, args, minimum, maximum, repeat_press=autorelease)
+        results = state.update(rules, args, minimum, maximum, repeat_press=autorelease,
+                               message_received=sample is not None)
         for result in results if not priming_telemetry else ():
             if isinstance(result, OscPulse):
-                self._update_trigger_pulse(item, state, result, telemetry)
+                self._update_trigger_pulse(item, state, result, telemetry, sample)
                 continue
             if item.mode == OscInputItem.InputMode.Axis:
                 if not is_number(result.value):
                     continue
-            self._emit_trigger_event(item, result, telemetry=telemetry)
+            self._emit_trigger_event(item, result, telemetry=telemetry, sample=sample)
             if legacy_button and not result.pressed and getattr(item, "autorelease_timer", None) is not None:
                 item.autorelease_timer = None
             if autorelease and result.pressed:
-                timer = threading.Timer(item.autorelease_delay / 1000, self._autorelease_callback, args=(item, state, result.parameter))
+                timer = threading.Timer(item.autorelease_delay / 1000, self._autorelease_callback,
+                                        args=(item, state, result.parameter, sample))
                 timer.daemon = True
                 item.autorelease_timer = timer
                 timer.start()
 
-    def _update_trigger_pulse(self, item, state, pulse, telemetry):
+    def _update_trigger_pulse(self, item, state, pulse, telemetry, sample=None):
         current = state.pulses.pop(pulse.rule_index, None)
         if current is not None:
             current_pulse, worker = current
@@ -5109,34 +5131,48 @@ class InputOscClient(QtCore.QObject):
         if pulse.delay_ms is None or self._trigger_states.get(item.message_key) is not state:
             return
         interval = -1 if pulse.interval_ms is None else pulse.interval_ms / 1000
+        current_sample = sample
+
+        def press():
+            self._trigger_pulse_phase(item, state, pulse, telemetry, True, current_sample)
+
+        def release():
+            nonlocal current_sample
+            self._trigger_pulse_phase(item, state, pulse, telemetry, False)
+            current_sample = None
+
         worker = PulseWorker(
             pulse.delay_ms / 1000, interval,
-            lambda: self._trigger_pulse_phase(item, state, pulse, telemetry, True),
-            lambda: self._trigger_pulse_phase(item, state, pulse, telemetry, False),
+            press, release,
         )
         state.pulses[pulse.rule_index] = (pulse, worker)
         worker.start()
 
-    def _trigger_pulse_phase(self, item, state, pulse, telemetry, pressed):
+    def _trigger_pulse_phase(self, item, state, pulse, telemetry, pressed, sample=None):
         with self._trigger_lock:
             current = state.pulses.get(pulse.rule_index)
             if self._trigger_states.get(item.message_key) is not state or current is None or current[0] is not pulse:
                 return
             if pressed:
                 state.pressing_pulses.add(pulse.rule_index)
-                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 1, True), telemetry=telemetry)
+                if sample is not None:
+                    state.pulse_samples[pulse.rule_index] = sample
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 1, True),
+                                         telemetry=telemetry, sample=sample)
             else:
                 if pulse.interval_ms is None:
                     del state.pulses[pulse.rule_index]
                 self._release_trigger_pulse(item, state, pulse, telemetry)
 
     def _release_trigger_pulse(self, item, state, pulse, telemetry):
+        sample = state.pulse_samples.pop(pulse.rule_index, None)
         if pulse.rule_index in state.pressing_pulses:
             state.pressing_pulses.remove(pulse.rule_index)
             if not state.held and not state.pressing_pulses:
-                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 0, False), telemetry=telemetry)
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 0, False),
+                                         telemetry=telemetry, sample=sample)
 
-    def _emit_trigger_event(self, item, result, *, telemetry):
+    def _emit_trigger_event(self, item, result, *, telemetry, sample=None):
         is_axis = item.mode == OscInputItem.InputMode.Axis
         pressed = result.pressed and not is_axis
         self._state_data[item.message_key] = result.value
@@ -5146,10 +5182,13 @@ class InputOscClient(QtCore.QObject):
             state = self._trigger_states.get(item.message_key)
             if state is not None:
                 state.last_button_output = result.parameter if pressed else None
+                state.last_button_sample = sample if pressed else None
             item.setButtonValue(pressed)
         extra_data = {"input_item": item, "osc_trigger_output": True}
         if telemetry:
             extra_data["telemetry_address"] = item.message
+        if sample is not None:
+            extra_data["message_condition_sample"] = sample
         event = gremlin.event_handler.Event(
             event_type=InputType.OpenSoundControl,
             device_guid=OscDeviceTabWidget.device_guid,
@@ -5199,6 +5238,7 @@ class InputOscClient(QtCore.QObject):
             return
 
         self.start()  # start if not started
+        self._condition_messages.clear()
 
         verbose = config.verbose_mode_osc
         # syslog = logging.getLogger("system")
@@ -5339,12 +5379,13 @@ class InputOscClient(QtCore.QObject):
 
     def _handle_osc_message_received(self, message, args):
         """Route UDP OSC through the same rule evaluator as game telemetry."""
+        sample = self._record_condition_message("osc", message, args)
         matching = [
             item for item in self._mapped_inputs(message, telemetry=False)
             if getattr(item, "command_mode", None) != OscInputItem.CommandMode.Data or tuple(item.data or ()) == tuple(args)
         ]
         for item in matching:
-            self._process_triggers(item, args, telemetry=False)
+            self._process_triggers(item, args, telemetry=False, sample=sample)
 
         if gremlin.shared_state.is_running:
             callbacks = gremlin.input_devices.callback_registry.registry
@@ -5360,14 +5401,16 @@ class InputOscClient(QtCore.QObject):
                     event.value = event.raw_value = args[item.source_index]
                     event.data = [gremlin.util.scale_to_range(value, source_min=0, source_max=1)
                                   if is_number(value) else value for value in args]
+                    event.set_extra_data("message_condition_sample", sample)
                     self._event_listener.osc_event.emit(event)
 
-    def _autorelease_callback(self, item, state, parameter):
+    def _autorelease_callback(self, item, state, parameter, sample=None):
         with self._trigger_lock:
             if self._trigger_states.get(item.message_key) is state and item.autorelease_timer is threading.current_thread():
                 item.autorelease_timer = None
                 self._trigger_states.pop(item.message_key, None)
-                self._emit_trigger_event(item, OscTriggerEvent(parameter, None, False, False), telemetry=False)
+                self._emit_trigger_event(item, OscTriggerEvent(parameter, None, False, False),
+                                         telemetry=False, sample=sample)
 
 
 # listen to OSC input

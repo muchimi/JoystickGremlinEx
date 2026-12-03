@@ -36,7 +36,7 @@ import gremlin.ui.ui_common
 import gremlin.ui.virtual_keyboard
 import gremlin.util
 from gremlin.input_types import InputType
-from gremlin.ui.ui_common import Buttons, Color, QDataComboBox, QDataPushButton, QDataRadioButtonGroup
+from gremlin.ui.ui_common import Buttons, Color, QDataComboBox, QDataPushButton, QDataRadioButtonGroup, QDelayWidget
 
 
 def button_callback(func, *args, **kwargs):
@@ -126,6 +126,7 @@ from .model import (
     selector_labels,
     switch_positions,
     MESSAGE_INPUT_SOURCES,
+    VALUE_INPUT_SOURCES,
     TAPE_WIDGET_TYPES,
     NO_BINDING_WIDGET_TYPES,
     NO_CORNER_RADIUS_TYPES,
@@ -151,7 +152,6 @@ from .model import (
     led_input_slots,
     led_is_vertical,
     led_lamp_slots,
-    normalize_background_mode,
     normalize_graph_series,
     normalize_ocr_arm_mode,
     normalize_ocr_arm_pulse_spacing_ms,
@@ -186,7 +186,6 @@ from .model import (
     widget_display_name,
     widget_is_switch,
     WS_DEVICE_PRESETS,
-    web_page_port,
     ws_preset_size,
 )
 from .shapes import (
@@ -844,7 +843,12 @@ def add_message_binding_fields(form, parent, binding, source, save, *, axis=Fals
     """Build the address and argument editor shared by overlay input pickers."""
     prefix = f"{source}_"
     address = str(binding.get(prefix + "address") or "")
-    if source == "telemetry":
+    if source == "custom":
+        field = QtWidgets.QLineEdit(str(binding.get("custom_name") or ""), parent)
+        field.setToolTip("Name passed to context.publish() in this page's Python module.")
+        field.editingFinished.connect(lambda: save(custom_name=field.text().strip()))
+        form.addRow("Published value", field)
+    elif source == "telemetry":
         from gremlin.ui.telemetry_picker import TelemetryCommandPicker
 
         picker = TelemetryCommandPicker(address, parent)
@@ -857,14 +861,15 @@ def add_message_binding_fields(form, parent, binding, source, save, *, axis=Fals
         field.editingFinished.connect(lambda: save(osc_address=field.text().strip()))
         form.addRow("OSC address", field)
 
-    argument = QtWidgets.QSpinBox(parent)
-    argument.setRange(1, 256)
-    try:
-        argument.setValue(int(binding.get(prefix + "argument") or 1))
-    except (TypeError, ValueError, OverflowError):
-        argument.setValue(1)
-    argument.valueChanged.connect(lambda value: save(**{prefix + "argument": value}))
-    form.addRow("Argument", argument)
+    if source != "custom":
+        argument = QtWidgets.QSpinBox(parent)
+        argument.setRange(1, 256)
+        try:
+            argument.setValue(int(binding.get(prefix + "argument") or 1))
+        except (TypeError, ValueError, OverflowError):
+            argument.setValue(1)
+        argument.valueChanged.connect(lambda value: save(**{prefix + "argument": value}))
+        form.addRow("Argument", argument)
     if axis and not native:
         for field, label, default in (("signal_min", "Input minimum", 0), ("signal_max", "Input maximum", 1)):
             spin = QtWidgets.QDoubleSpinBox(parent)
@@ -1082,16 +1087,18 @@ class OverlayInspector(QtWidgets.QWidget):
     def _canvas_signature(self):
         canvas = self.scene.canvas
         page = self.scene.active_page() or {}
+        modules = self.scene.custom_modules
         return (
             self.scene.active_page_id,
             page.get("name"),
+            canvas.get("custom_module_path"),
+            modules.status.get(page.get("id")) if modules is not None else None,
             page.get("visible"),
             page.get("window_x"),
             page.get("window_y"),
             canvas.get("width"),
             canvas.get("height"),
             canvas.get("background_mode"),
-            canvas.get("web_port"),
             canvas.get("web_keyboard_window_title"),
             canvas.get("web_keyboard_window_exe"),
             canvas.get("monitor_index"),
@@ -1177,7 +1184,7 @@ class OverlayInspector(QtWidgets.QWidget):
         if self._building:
             # Mark dirty only — the active builder must call _schedule_rebuild()
             # when it clears _building. Setting pending without arming a timer
-            # used to make the next _schedule_rebuild() a no-op (mode radios).
+            # used to make the next _schedule_rebuild() a no-op.
             self._rebuild_pending = True
             return
         if self._rebuild_pending and self._rebuild_armed:
@@ -1412,9 +1419,28 @@ class OverlayInspector(QtWidgets.QWidget):
         name.editingFinished.connect(lambda edit=name, pid=page_id: self._on_page_name(edit.text(), page_id=pid))
         form.addRow("Name", name)
 
+        module_path = str(canvas.get("custom_module_path") or "")
+        module_field = QtWidgets.QLineEdit(module_path, self._host)
+        module_field.setReadOnly(True)
+        module_field.setPlaceholderText("No Python module assigned")
+        module_field.setToolTip("The selected Python file runs when this profile starts.")
+        browse = QDataPushButton(
+            "Choose…", clicked=button_callback(self._choose_custom_module, page_id, module_path)
+        )
+        clear = QDataPushButton("Clear", clicked=button_callback(self._set_custom_module, page_id, ""))
+        clear.setEnabled(bool(module_path))
+        form.addRow("Python module", getHContainer([module_field, browse, clear], widget_only=True))
+        modules = self.scene.custom_modules
+        status = modules.status.get(page_id) if modules is not None else ""
+        if module_path and status:
+            note = QtWidgets.QLabel(status, self._host)
+            note.setTextFormat(QtCore.Qt.PlainText)
+            note.setWordWrap(True)
+            form.addRow("Module status", note)
+
         visible = QtWidgets.QCheckBox(self._host)
         visible.setChecked(bool(page.get("visible", True)))
-        visible.setToolTip("When off, this page’s live window is closed. Show overlay still only opens the selected page.")
+        visible.setToolTip("When off, this page’s live window is closed. Show Overlay/Web still only opens the selected page.")
         visible.toggled.connect(lambda v: self.scene.set_page_visible(bool(v)))
         form.addRow("Visible", visible)
 
@@ -1438,21 +1464,7 @@ class OverlayInspector(QtWidgets.QWidget):
         touch_hint.setWordWrap(True)
         form.addRow(touch_hint)
 
-        current = normalize_background_mode(canvas.get("background_mode"))
         websocket = is_websocket_mode(canvas)
-        mode = _enum_radios(
-            [
-                ("Windowed", "windowed", "Capture window with a solid background (OBS chromakey / custom size)."),
-                ("On-screen", "onscreen", "Transparent HUD sized to a monitor."),
-                ("Web", "websocket", "LAN browser stream + touch control (no local overlay window)."),
-            ],
-            current,
-            self._on_background_mode,
-            tooltip="Live overlay mode for this page.",
-            parent=self._host,
-        )
-        form.addRow("Mode", mode)
-
         if websocket:
             self._build_websocket_canvas_rows(form, canvas)
         elif onscreen:
@@ -1544,7 +1556,7 @@ class OverlayInspector(QtWidgets.QWidget):
             drag = QtWidgets.QCheckBox(self._host)
             drag.setChecked(bool(canvas.get("show_drag_bar", True)))
             drag.toggled.connect(lambda v: self._set_canvas("show_drag_bar", v))
-            form.addRow("Overlay drag bar", drag)
+            form.addRow("Window drag bar", drag)
 
         if onscreen and not websocket:
             attach = QtWidgets.QCheckBox(self._host)
@@ -1620,31 +1632,7 @@ class OverlayInspector(QtWidgets.QWidget):
         self._build_runtime_bindings()
 
     def _build_websocket_canvas_rows(self, form, canvas: dict):
-        """Port override, fit, device preset, and connection status for Web mode."""
-        from .websocket_server import find_free_http_ws_ports
-
-        port = QtWidgets.QSpinBox(self._host)
-        port.setRange(1023, 65534)
-        port.setSpecialValueText("Use default")
-        port.setKeyboardTracking(False)
-        port.setValue(canvas.get("web_port") or port.minimum())
-        port.setToolTip("Override the preferred HTTP port for this page. The default is set in Options → Overlay.")
-        port.valueChanged.connect(lambda v: self._set_canvas("web_port", v if v > port.minimum() else 0))
-        form.addRow("Port override", port)
-
-        suggest = QDataPushButton("Suggest free port", parent=self._host)
-        suggest.setToolTip("Probe for a free HTTP/WS port pair starting near the current value.")
-
-        def _suggest():
-            try:
-                http_port, _ws = find_free_http_ws_ports(web_page_port(canvas))
-                port.setValue(http_port)
-            except Exception as err:
-                QtWidgets.QMessageBox.warning(self._host, "Web overlay", f"No free port found:\n{err}")
-
-        suggest.clicked.connect(_suggest)
-        form.addRow(suggest)
-
+        """Fit, device preset, and connection status for Web mode."""
         status = QtWidgets.QLabel(self._ws_status_text(), self._host)
         status.setObjectName("overlayWsStatus")
         status.setWordWrap(True)
@@ -1815,38 +1803,6 @@ class OverlayInspector(QtWidgets.QWidget):
         layout.addStretch(1)
         return row
 
-    def _on_background_mode(self, stored: str):
-        if self._building:
-            return
-        stored = normalize_background_mode(stored)
-        previous = normalize_background_mode(self.scene.canvas.get("background_mode"))
-        if stored == previous:
-            return
-        self._building = True
-        try:
-            if stored == "onscreen" and previous != "onscreen":
-                self.scene.canvas["capture_width"] = int(self.scene.canvas.get("width") or 1280)
-                self.scene.canvas["capture_height"] = int(self.scene.canvas.get("height") or 720)
-                self.scene.canvas["background_mode"] = stored
-                if not apply_onscreen_geometry(self.scene):
-                    self.scene._dirty = True
-                    self.scene.changed.emit()
-            elif stored != "onscreen" and previous == "onscreen":
-                self.scene.canvas["background_mode"] = stored
-                restore_w = int(self.scene.canvas.get("capture_width") or 1280)
-                restore_h = int(self.scene.canvas.get("capture_height") or 720)
-                self.scene.canvas["width"] = restore_w
-                self.scene.canvas["height"] = restore_h
-                self.scene._dirty = True
-                self.scene.changed.emit()
-            else:
-                self.scene.canvas["background_mode"] = stored
-                self.scene._dirty = True
-                self.scene.changed.emit()
-        finally:
-            self._building = False
-        self._schedule_rebuild()
-
     def _on_monitor(self, index):
         if self._building or index is None:
             return
@@ -1868,6 +1824,32 @@ class OverlayInspector(QtWidgets.QWidget):
         self.scene.canvas[key] = value
         self.scene._dirty = True
         self.scene.changed.emit()
+
+    def _choose_custom_module(self, page_id, current):
+        from .custom_modules import approve_module
+
+        if gremlin.shared_state.is_running:
+            return
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Choose a trusted Overlay/Web Python module", current, "Python files (*.py)"
+        )
+        if path:
+            try:
+                self._set_custom_module(page_id, approve_module(path))
+            except (OSError, ValueError) as error:
+                QtWidgets.QMessageBox.warning(self, "Overlay/Web Python module", str(error))
+
+    def _set_custom_module(self, page_id, path):
+        page = self.scene.page_by_id(page_id)
+        if gremlin.shared_state.is_running or page is None or page["canvas"].get("custom_module_path") == path:
+            return
+        self.scene.push_undo()
+        page["canvas"]["custom_module_path"] = path
+        if self.scene.custom_modules is not None:
+            self.scene.custom_modules.status.pop(page_id, None)
+        self.scene._dirty = True
+        self.scene.changed.emit()
+        self.rebuild()
 
     def _on_page_name(self, name: str, page_id: str | None = None):
         if self._building:
@@ -2251,8 +2233,10 @@ class OverlayInspector(QtWidgets.QWidget):
             return
         elif widget_type in ROCKER_WIDGET_TYPES:
             self._hardware_style(look, item)
-            self._orientation_combo(look, item)
-            self._style_color(look, item, "fill", "Rocker color")
+            gear = widget_type == "rocker_2way" and item["style"].get("aircraft_landing_gear")
+            if not gear:
+                self._orientation_combo(look, item)
+            self._style_color(look, item, "fill", "Handle color" if gear else "Rocker color")
             self._style_color(look, item, "border", "Recess color")
             return
         elif widget_type == "thumbwheel":
@@ -2284,6 +2268,13 @@ class OverlayInspector(QtWidgets.QWidget):
         elif widget_type == "cockpit_panel":
             self._hardware_style(look, item)
             self._style_color(look, item, "fill", "Panel color")
+            fasteners = QDataComboBox(
+                parent=self._host,
+                source=[("Raised screws", "raised"), ("A320 recessed screws", "recessed")],
+                value=item["style"].get("panel_screw_style"),
+                callback=lambda value, wid=item["id"]: self._style(wid, panel_screw_style=value),
+            )
+            look.addRow("Corner style", fasteners)
             self._style_bool(look, item, "panel_screws", "Corner screws")
             return
         elif widget_type == "led":
@@ -2424,6 +2415,9 @@ class OverlayInspector(QtWidgets.QWidget):
             self._mouse_look(look, item)
         elif widget_type == "axis_graph":
             self._graph_look(look, item)
+        elif widget_type == "history":
+            self._style_color(look, item, "fill", "Fill")
+            self._style_color(look, item, "indicator", "Sparkline")
         elif widget_type == "axis_bars":
             self._bars_look(look, item)
         elif widget_type == "sys_stats":
@@ -2439,6 +2433,15 @@ class OverlayInspector(QtWidgets.QWidget):
 
     def _build_widget_core(self, item: dict, widget_type: str):
         """Identity / source / behavior controls sit under Geometry, not Appearance."""
+        from .model import METER_POLL_WIDGET_TYPES, meter_poll_interval_ms
+
+        if widget_type in METER_POLL_WIDGET_TYPES and not self._multi:
+            button = QDataPushButton(
+                f"{meter_poll_interval_ms(item):,} ms…",
+                tooltip="Configure how often this widget reads its inputs.",
+                clicked=button_callback(self._configure_meter_polling, item["id"]),
+            )
+            self._section("Polling").addRow("Interval", button)
         if widget_type == "application":
             self._application_source(self._section("Application"), item)
         elif widget_type == "remote_view":
@@ -2451,12 +2454,19 @@ class OverlayInspector(QtWidgets.QWidget):
             self._efb_source(self._section("EFB Pack"), item)
         elif widget_type == "image":
             self._image_source(self._section("Image"), item)
+        elif widget_type == "custom_gauge" and not self._multi:
+            edit = QDataPushButton(
+                "Edit Gauge…", parent=self._host, clicked=button_callback(self._edit_gauge, item["id"])
+            )
+            self._section("Gauge").addRow(edit)
         elif widget_type == "axis_mouse":
             self._mouse_source(self._section("Mouse"), item)
         elif widget_type == "axis_graph":
             self._graph_source(self._section("Graph"), item)
             if not self._multi:
                 self._build_graph_datasets(item)
+        elif widget_type == "history":
+            self._history_source(self._section("History"), item)
         elif widget_type == "axis_bars":
             self._bars_source(self._section("Bars"), item)
             if not self._multi:
@@ -2484,6 +2494,59 @@ class OverlayInspector(QtWidgets.QWidget):
             self._hat_source(self._section("Hat"), item)
         if widget_type != "ocr" and widget_type not in NO_BINDING_WIDGET_TYPES and not self._multi:
             self._build_binding(item)
+
+    def _configure_meter_polling(self, widget_id):
+        from .model import METER_POLL_MAX_MS, METER_POLL_MIN_MS, meter_poll_interval_ms
+
+        if gremlin.shared_state.is_running:
+            return
+        item = self.scene.widget_by_id(widget_id)
+        if item is None:
+            return
+        dialog = QtWidgets.QDialog(self.window())
+        dialog.setWindowTitle("Widget polling interval")
+        layout = QtWidgets.QVBoxLayout(dialog)
+        delay = QDelayWidget(
+            value=meter_poll_interval_ms(item),
+            min_value_seconds=METER_POLL_MIN_MS / 1000,
+            max_value_seconds=METER_POLL_MAX_MS / 1000,
+            label="Interval (ms)",
+        )
+        layout.addWidget(delay)
+        buttons = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(lambda: delay.isValid() and dialog.accept())
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted or gremlin.shared_state.is_running:
+            return
+        if self.scene.widget_by_id(widget_id) is item and delay.value() != meter_poll_interval_ms(item):
+            self.scene.push_undo()
+            self.scene.apply_widget_update(widget_id, style={"poll_interval_ms": int(delay.value())})
+            self.rebuild()
+
+    def _edit_gauge(self, widget_id):
+        from .gauge_designer import GaugeDesigner
+
+        if gremlin.shared_state.is_running:
+            return
+        item = self.scene.widget_by_id(widget_id)
+        if item is None:
+            return
+        dialog = GaugeDesigner(self.scene, item, parent=self.window())
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        if gremlin.shared_state.is_running or self.scene.widget_by_id(widget_id) is not item:
+            return
+        updated = dialog.result_widget()
+        if updated == item:
+            return
+        self.scene.push_undo()
+        self.scene.apply_widget_update(
+            widget_id, name=updated["name"], w=updated["w"], h=updated["h"],
+            style={"gauge": updated["style"]["gauge"]},
+        )
 
     def _build_mixed(self, items: list[dict]):
         types = {item.get("type") for item in items}
@@ -2892,7 +2955,7 @@ class OverlayInspector(QtWidgets.QWidget):
             if current_id:
                 var_box.setItemData(selected, current_id, QtCore.Qt.UserRole + 1)
         var_box.setCurrentIndex(selected)
-        var_box.setToolTip("Overlay variable from Variables…")
+        var_box.setToolTip("Overlay/Web variable from Variables…")
 
         def _on_var(_i=None, combo=var_box, wid=item["id"], cid=cond_id):
             name = overlay_variable_name(combo.currentData())
@@ -3614,7 +3677,7 @@ class OverlayInspector(QtWidgets.QWidget):
         dead.setRange(0.0, 0.9)
         dead.setSingleStep(0.01)
         dead.setValue(float(item["style"].get("deadzone") or 0))
-        dead.setToolTip("Overlay only: axis values inside this range around center are drawn as zero. Does not change GEX mappings.")
+        dead.setToolTip("Overlay/Web only: axis values inside this range around center are drawn as zero. Does not change GEX mappings.")
         dead.valueChanged.connect(lambda v, wid=item["id"]: self._style(wid, deadzone=float(v)))
         form.addRow("Deadzone display", dead)
 
@@ -4451,6 +4514,22 @@ class OverlayInspector(QtWidgets.QWidget):
         self._style_bool(form, item, "show_legend", "Show legend")
         self._grid_appearance(form, item)
 
+    def _history_source(self, form, item: dict):
+        from .graph_track import MAX_HISTORY_POINTS, MIN_HISTORY_POINTS, history_points
+
+        points = QtWidgets.QSpinBox(self._host)
+        points.setRange(MIN_HISTORY_POINTS, MAX_HISTORY_POINTS)
+        points.setValue(history_points(item["style"]))
+        points.setToolTip("Maximum number of samples shown. History records one data point per polling interval.")
+        points.valueChanged.connect(lambda value: self._style(item["id"], history_points=value))
+        form.addRow("Data points", points)
+        self._style_bool(form, item, "history_trend", "Show trend line", "Draw a dashed linear fit over the visible samples.")
+
+        unit = QtWidgets.QLineEdit(str(item["style"].get("unit") or ""), self._host)
+        unit.setPlaceholderText("%, °C, or leave blank")
+        unit.editingFinished.connect(lambda: self._style(item["id"], unit=unit.text()))
+        form.addRow("Unit", unit)
+
     def _bars_source(self, form, item: dict):
         from .model import bars_value_range
 
@@ -4521,8 +4600,9 @@ class OverlayInspector(QtWidgets.QWidget):
         self._style_bool(form, item, "segment_power_default", "Power on when unbound")
 
     def _build_led_appearance(self, form, item: dict):
-        self._hardware_style(form, item)
-        self._style_bool(form, item, "led_bezel", "Round bezel")
+        if not item["style"].get("airbus_gear_indicator"):
+            self._hardware_style(form, item)
+            self._style_bool(form, item, "led_bezel", "Round bezel")
         slots = led_lamp_slots(item["style"])
         for slot in slots:
             key = f"led_{slot}_color"
@@ -4611,6 +4691,8 @@ class OverlayInspector(QtWidgets.QWidget):
 
     @staticmethod
     def _led_slot_label(item: dict, slot: str) -> str:
+        if item["style"].get("airbus_gear_indicator"):
+            return {"left": "UNLK", "right": "Downlocked"}[slot]
         if led_is_vertical(item["style"]):
             return {"left": "Top", "middle": "Middle", "right": "Bottom"}[slot]
         return slot.title()
@@ -4618,18 +4700,19 @@ class OverlayInspector(QtWidgets.QWidget):
     def _build_led_inputs(self, item: dict):
         form = self._section("LED Status Light")
         slots = led_lamp_slots(item["style"])
-        variant = QDataComboBox()
-        for key in LED_VARIANTS:
-            variant.addItem(key.title(), key)
-        variant.setCurrentIndex(len(slots) - 1)
-        variant.currentIndexChanged.connect(lambda _i: self._set_led_variant(item, variant.currentData()))
-        form.addRow("Variant", variant)
-        orientation = QDataComboBox()
-        orientation.addItem("Horizontal", "horizontal")
-        orientation.addItem("Vertical", "vertical")
-        orientation.setCurrentIndex(int(led_is_vertical(item["style"])))
-        orientation.currentIndexChanged.connect(lambda _i: self._set_led_orientation(item, orientation.currentData()))
-        form.addRow("Orientation", orientation)
+        if not item["style"].get("airbus_gear_indicator"):
+            variant = QDataComboBox()
+            for key in LED_VARIANTS:
+                variant.addItem(key.title(), key)
+            variant.setCurrentIndex(len(slots) - 1)
+            variant.currentIndexChanged.connect(lambda _i: self._set_led_variant(item, variant.currentData()))
+            form.addRow("Variant", variant)
+            orientation = QDataComboBox()
+            orientation.addItem("Horizontal", "horizontal")
+            orientation.addItem("Vertical", "vertical")
+            orientation.setCurrentIndex(int(led_is_vertical(item["style"])))
+            orientation.currentIndexChanged.connect(lambda _i: self._set_led_orientation(item, orientation.currentData()))
+            form.addRow("Orientation", orientation)
         if len(slots) == 2:
             self._style_bool(form, item, "led_reverse", "Reverse shared input")
             note = QtWidgets.QLabel(
@@ -4773,6 +4856,12 @@ class OverlayInspector(QtWidgets.QWidget):
         )
         label.editingFinished.connect(lambda wid=item["id"], ident=sid, w=label: self._set_stat_entry(wid, ident, label=w.text()))
         form.addRow("Caption", label)
+        if kind == "custom":
+            add_message_binding_fields(
+                form, box, entry, "custom",
+                lambda **fields: self._set_stat_entry(item["id"], sid, **fields),
+                axis=True, native=True,
+            )
         if kind == "telemetry":
             from gremlin.ui.telemetry_picker import TelemetryCommandPicker
 
@@ -5677,17 +5766,18 @@ class OverlayInspector(QtWidgets.QWidget):
         form.setLabelAlignment(QtCore.Qt.AlignRight)
         series_id = str(series.get("id") or "")
         src = str(series.get("source") or "physical").casefold()
-        if src not in ("physical", "vjoy", *MESSAGE_INPUT_SOURCES):
+        if src not in ("physical", "vjoy", *VALUE_INPUT_SOURCES):
             src = "physical"
         source = _enum_radios(
-            [("Physical", "physical"), ("Virtual", "vjoy"), ("Game telemetry", "telemetry"), ("OSC", "osc")],
+            [("Physical", "physical"), ("Virtual", "vjoy"), ("Game telemetry", "telemetry"),
+             ("OSC", "osc"), ("Custom module", "custom")],
             src,
             lambda v, wid=item["id"], sid=series_id: self._set_graph_series(wid, sid, rebuild=True, source=str(v or "physical")),
         )
         form.addRow("Source", source)
 
         listen = None
-        if src in MESSAGE_INPUT_SOURCES:
+        if src in VALUE_INPUT_SOURCES:
             add_message_binding_fields(
                 form, self._host, series, src,
                 lambda **fields: self._set_graph_series(item["id"], series_id, **fields), axis=True,
@@ -6294,7 +6384,7 @@ class OverlayInspector(QtWidgets.QWidget):
         start = (item.get("style") or {}).get("image_path") or ""
         fname, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
-            "Overlay image",
+            "Overlay/Web image",
             start,
             IMAGE_FILE_FILTER,
         )
@@ -6339,7 +6429,7 @@ class OverlayInspector(QtWidgets.QWidget):
         style = item.get("style") or {}
         ok, err = launch_application(style.get("launch_path"), style.get("launch_args"))
         if not ok:
-            QtWidgets.QMessageBox.warning(self, "OBS Overlay", err or "Could not launch the application.")
+            QtWidgets.QMessageBox.warning(self, "Overlay/Web", err or "Could not launch the application.")
             return
         QtCore.QTimer.singleShot(800, self.rebuild)
 
@@ -6833,7 +6923,7 @@ class OverlayInspector(QtWidgets.QWidget):
             "(page / group / widget) to an anchor, nudge it, toggle visibility, save, "
             "cycle anchors, or open the control panel. "
             "Use rising-edge button or key bindings (nudge binds repeat while held). "
-            "The Overlay control panel Keybinds… button edits the same list.",
+            "The Overlay/Web control panel Keybinds… button edits the same list.",
             self._host,
         )
         hint.setWordWrap(True)
@@ -7018,6 +7108,10 @@ class OverlayInspector(QtWidgets.QWidget):
                 ),
             }
             rows = list(SWITCH_POSITION_TITLES.get(widget_type) or ())
+            hint = hints.get(widget_type)
+            if widget_type == "rocker_2way" and item["style"].get("aircraft_landing_gear"):
+                rows = [("off", "Gear Up"), ("on", "Gear Down")]
+                hint = "Bind separate Gear Up and Gear Down commands. The lever shows the selected position."
             if widget_type in SELECTOR_KNOB_TYPES:
                 labels = selector_labels(item["style"], widget_type)
                 if widget_type == "efis_range_knob":
@@ -7029,7 +7123,7 @@ class OverlayInspector(QtWidgets.QWidget):
                     switch_channel(position),
                     title,
                     force_type="button",
-                    extra_hint=hints.get(widget_type) if index == 0 else None,
+                    extra_hint=hint if index == 0 else None,
                     form=form,
                 )
             if widget_type in OUTER_ROTARY_SELECTORS:
@@ -7048,7 +7142,7 @@ class OverlayInspector(QtWidgets.QWidget):
             force = "button"
         elif widget_type == "hat":
             force = "hat"
-        elif widget_type in TAPE_WIDGET_TYPES or (widget_type and str(widget_type).startswith("axis")):
+        elif widget_type in (*TAPE_WIDGET_TYPES, "history") or (widget_type and str(widget_type).startswith("axis")):
             force = "axis"
         self._build_channel(item, "binding", "", force_type=force, form=form)
 
@@ -7095,6 +7189,8 @@ class OverlayInspector(QtWidgets.QWidget):
         is_tape = item.get("type") in TAPE_WIDGET_TYPES and channel == "binding"
         is_segment_data = item.get("type") == "segment_display" and channel == "binding"
         is_selector_feedback = item.get("type") in OUTER_ROTARY_SELECTORS and channel == "binding_y"
+        item_id = str(item.get("id") or "")
+        page_control = item_id == CANVAS_TOGGLE_ID or item_id.startswith(CANVAS_RUNTIME_PREFIX)
         if not is_tape and (force_type != "axis" or not (widget_needs_xy(item.get("type")) or widget_needs_xyz(item.get("type")))):
             sources.append("state")
         is_led = channel.startswith("led_inputs.")
@@ -7104,17 +7200,20 @@ class OverlayInspector(QtWidgets.QWidget):
             sources.append("mode")
             sources.append("keyboard")
         if input_kind in ("axis", "button", "keyboard") and force_type != "hat":
-            sources.extend(MESSAGE_INPUT_SOURCES)
+            sources.extend(MESSAGE_INPUT_SOURCES if page_control else VALUE_INPUT_SOURCES)
         if is_segment_data:
             sources.remove("vjoy")
         if is_selector_feedback:
-            sources = list(MESSAGE_INPUT_SOURCES)
+            sources = list(VALUE_INPUT_SOURCES)
         current_source = binding.get("source") or "physical"
         if current_source in ("keyboard/mouse", "mouse"):
             current_source = "keyboard"
         if current_source not in sources:
             current_source = sources[0]
-        labels = {"keyboard": "Keyboard/mouse", "vjoy": "Virtual", "telemetry": "Game telemetry", "osc": "OSC"}
+        labels = {
+            "keyboard": "Keyboard/mouse", "vjoy": "Virtual", "telemetry": "Game telemetry",
+            "osc": "OSC", "custom": "Custom module",
+        }
         if is_segment_data:
             labels["physical"] = "Display text"
         source_opts = [(labels.get(value, value.capitalize()), value) for value in sources]
@@ -7157,12 +7256,12 @@ class OverlayInspector(QtWidgets.QWidget):
             form.addRow("Text", text)
             return
 
-        if active_source in MESSAGE_INPUT_SOURCES:
+        if active_source in VALUE_INPUT_SOURCES:
             axis = input_kind == "axis"
             add_message_binding_fields(
                 form, self._host, binding, active_source,
                 lambda **fields: self._bind(item["id"], channel, source=active_source, **fields),
-                axis=axis, native=is_tape or is_segment_data or is_selector_feedback,
+                axis=axis, native=is_tape or is_segment_data or is_selector_feedback or item.get("type") == "history",
             )
             if channel == "binding_y" and item.get("type") in STATUS_PUSH_BUTTON_TYPES:
                 transitions = QtWidgets.QLineEdit(str(binding.get("transition_values") or ""), self._host)

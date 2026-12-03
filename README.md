@@ -6,6 +6,8 @@ GremlinEx (GEX) is a universal controller integrator: it allows you to take inpu
 
 The feature set is available [in the documentation here](https://muchimi.github.io/JoystickGremlinEx/overview/#key-features-what-is-gremlinex).
 
+The **Gauge Designer** builds custom dials and sliding-bar gauges for desktop overlays and Web panels. Start with a built-in instrument, add your own artwork, and bind each needle independently. [Gauge Designer User Guide](docs/gauge_designer_user_guide.md) · [Overlay Designer](docs/obs_overlay.md) · [Overlay Widget Showcase](docs/overlay_widget_showcase.md) · [Overlay/Web Backing Module API](docs/overlay_module_api.md)
+
 As of m77T90, for virtual programmable joysticks and gamepads, GEX supports both vJoy/VIGEM and the newer HID Maestro virtual devices.  The support for HID Maestro is built-in the GEX Maestro Bridge service.  Note that you cannot have both vJoy/VIGEM and the bridge service running concurrently due to driver level conflicts external to GEX.
 
 With OSC support, GremlinEx can receive input from custom designed glass (touch screen) surfaces, and supports two way communication to any device supported by BitFocus Companion such as the Elgato Streamdeck.  This communication is two-way so GremlinEx can also send data to a glass surface or an external hardware panel.
@@ -57,6 +59,16 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T118)
+- New: UI (Overlay/Web): Polish pass on overlay/web UI rework, updated overlay/web widgets and updated documentation.
+- New: API (telemetry): added a hardware telemetry module that can capture data from [LibreHardwareMonitor](https://github.com/LibreHardwaRemonitor/LibreHardwareMonitor).  This should be running in the background to make sensors available however fallbacks provided by the video card driver and other Windows APIs will be attempted as well, but these have typically reduced data sets.
+- New: UI (Overlay): Added a basic gauge designer. Lets you design a traditional needle based gauge with various options.  Added demo gauges as examples.  This may be refined in the future with more options. Supports SVG (recommended for speed and scaling) and PNG for custom backgrounds.  See the widget showcase for examples.
+- New: API (Conditions): (experimental) Add a new telemetry condition type.  This reads OSC data (telemetry or not) and apply conditions to inputs.  This in particular enables profiles to respond to telemetry data, and other conditions through the existing condition logic engine.  This does a couple of things for GEX: (1) as all telemetry data is piped through the OSC engine, allows testing against telemetry data. (2) allows, in general, received OSC information to act as conditions using the last provided value, which enables profiles to respond to external controls, not just those from telemetry.
+- Change: UI (Overlay): tweaked the UI so the overlay mode (OBS window, game overlay, web panel) are clear, decluttered, and shows only the pages associated with that type.  Pages can still be moved from one type to the other using the context menu.  There is still some polish to come on the UI.
+- Fix: API (web): web server no longer changes ports with each session. 
+- Fix: Installer: create the default user profile folder if it does not exist and demo files were requested, and fix an error with the examples.
+ 
+
 ### (m77T117A)
 - Fix: demo files not where expected
 
@@ -65,9 +77,10 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 - New: UI: added navigation hotkeys (shift left and right arrows) when highlight mode is enabled to navigate to the prior input or next input based on what had been selected.  
 - New: UI: added a jump button when selecting an output of loopback or state to jump to that device/input in the UI.  The back hotkey can be used to navigate back (if highlighting is enabled).
 - New: Overlay/web: added additional demo panels for Star Citizen showcasing new controls and telemetry wiring/output control.
+
 Fix: UI (SimConnect): repeated messages on profile start if MSFS is not running/detected.
 Fix: UI (web): enable mouse wheel on encoders and knobs. Enable right click to pull.
-Fix: API (SimConnect): initial connection handshake could timeout on profile start before GEX did anything with a valid connect from the sim.  
+Fix: API (SimConnect): initial connection handshake could timeout on profile start before GEX did anything with a valid connect from the sim.
 
 ## Demo panels examples for Star Citizen and MSFS 2024
 

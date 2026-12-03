@@ -2,12 +2,16 @@
 
 GremlinEx (GEX) uses SimConnect to send commands to Microsoft Flight Simulator 2020 and 2024 and read flight data. Use **Map to SimConnect** to bind a button or axis directly to a cockpit control. Use **Simconnect Options** to switch GEX profile modes when you change aircraft. To use simulator readings as inputs, see [Use MSFS telemetry](#use-msfs-telemetry).
 
+For a first-time walkthrough from connecting to MSFS through adding a live gauge, see the [Microsoft Flight Simulator SimConnect User Guide](../devices/msfs_simconnect_user_guide.md).
+
 ## Enable SimConnect and connect to MSFS
 
 1. In GEX, open **Options → Modules**, enable **SimConnect (MSFS)**, and restart GEX if you changed the setting.
 2. Start MSFS on the same PC and load into the aircraft you want to test.
 3. Open your GEX profile and select the edit mode, device, and input you want to map. Add **Map to SimConnect** in a **Basic** container.
 4. With the profile stopped, click **Connect to MSFS** in the action. Wait for **MSFS Connected** and check the aircraft name shown beneath the connection controls. You can also open the connection from **Tools → Simconnect...**.
+
+![Map to SimConnect showing the Connect to MSFS, Test Command, Command Catalog, and Simconnect Options buttons, with a landing-light trigger example.](../assets/simconnect-button-action.png)
 
 Standard SimConnect events and writable simulator variables work with this setup. Install the [GremlinEx WASM bridge](#install-the-wasm-bridge-for-calculator-code) to run calculator expressions.
 
@@ -19,6 +23,8 @@ In **Map to SimConnect**, open **Command Catalog**. Search by command name, expr
 - Choose **Refresh HubHop** to download or update community presets for MSFS. GEX saves them for offline use in the plugin catalog when running from source and in the user catalog in a packaged build. HubHop potentiometer presets use the 0–1023 input range. [HubHop](https://hubhop.mobiflight.com/)
 - With MSFS connected, select **Read from MSFS** to preview a SimVar or a calculator preset that reads a single A: or L: variable. Compound output expressions and SDK events that require multiple parameters are available to browse and copy. Use **Open reference** to view the source and any parameter details.
 - Open **Edit Catalog** and select a built-in or HubHop entry. **Create override** fills in its settings and saves your version in the local catalog. Removing an override of a bundled entry brings the original back. **Duplicate selected** creates a separate entry from the same settings. Use **Export mine** to share your entries and **Import** to add a shared catalog. Imports update matching entries by ID.
+
+![SimConnect Command Catalog showing the search field, four filter dropdowns, results and command details, and Use command at the bottom.](../assets/simconnect-command-catalog.png)
 
 ### Maintain the GEX distribution catalog
 
@@ -42,6 +48,8 @@ Use **Value** for a command that expects a specific number, such as a set event 
 2. Choose **Ranged**. GEX maps the normalized input range of `−1…+1` to the command’s output range. The catalogue lists `−16383…+16383` for this event. Check the displayed output range and use the inversion control if the throttle moves backward.
 3. With the profile stopped and MSFS connected, move the lever to a safe position and click **Test Command** to send the current axis value once. Save and activate the profile, then check both ends of the lever’s travel. Clear any overlapping throttle assignment in MSFS if the cockpit lever jumps or fights the GEX mapping.
 
+![Map to SimConnect axis example showing Selected command, Ranged output, inversion, and input and output ranges.](../assets/action_map_to_simconnect.png)
+
 Aircraft can respond to different events for the same control. If the standard event has no effect, use the event or calculator expression documented for that aircraft.
 
 ## Fenix A320 series FCU demo
@@ -52,7 +60,7 @@ The **Fenix A320 FCU** Web overlay in the local **msfs** profile uses named Loop
 
 Drag a knob’s rim or scroll over it to change its setting. Right-click a knob to pull it. On a touchscreen, hold **PUSH** or **PULL** on the cap. The altitude outer selector sets **100** or **1000** ft steps. Select **inHg** or **hPa** using the labeled buttons above the captain’s barometric knob or the outer ring. Push the barometric knob for the local reference and pull for **STD**. The button lights and display windows reflect simulator data. [Fenix autopilot presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/autopilot/) · [Fenix EFIS presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/efis/)
 
-The [Fenix A320 FCU overlay package](../../examples/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
+The [Fenix A320 FCU overlay package](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
 
 ## Install the WASM bridge for calculator code
 
@@ -62,6 +70,8 @@ The [Fenix A320 FCU overlay package](../../examples/Fenix%20A320%20FCU.gexoverla
 4. Use **Calculator (value)** for an expression that takes the mapped input value. Put `{#}` where GEX should insert the number, as in `{#} (>K:AXIS_THROTTLE1_SET)`. Set the output range to match the command’s expected values.
 
 For add-on aircraft, use the event or variable name, units, and value documented for the specific cockpit control.
+
+![Map to SimConnect in calculator mode, with the expression editor visible.](../assets/action_map_to_simconnect_calculator.png)
 
 ## Switch profile modes by aircraft
 

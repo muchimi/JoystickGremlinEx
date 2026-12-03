@@ -114,11 +114,18 @@ def palette_preview(widget_type: str) -> QtGui.QImage:
             return image
 
         item = new_widget(widget_type, 0, 0)
-        value = _SAMPLE_VALUES.get(widget_type, 0.43)
-        if widget_type == "axis_bars":
+        value = _SAMPLE_VALUES.get(item["type"], 0.43)
+        if widget_type == "airbus_gear_indicator":
+            value = (True, True)
+        elif widget_type == "axis_bars":
             item["series"] = [default_graph_series(index) for index in range(3)]
             item["style"].update(orientation="vertical", show_legend=False)
             value = tuple((series["id"], percent) for series, percent in zip(item["series"], (70, 42, 57)))
+        elif widget_type == "history":
+            from .graph_track import HistoryReading
+
+            value = HistoryReading(64, (25, 31, 43, 36, 48, 42, 60, 53, 68, 64))
+            item["style"]["unit"] = "%"
         elif widget_type == "shape":
             item["style"].update(shape_kind="triangle", fill="#365975")
             item["points"] = default_shape_points("triangle")

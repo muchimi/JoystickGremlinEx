@@ -109,6 +109,10 @@ The full span is **2.0 units**. A change of `0.05` is 2.5% of the full span. Cen
 7. Operate the source control and observe the virtual output.
 8. Bind that virtual output in the target game or application.
 
+![Virtual Remap with Button (Hold) selected under Mode, Loopback under Device, and gear-command under Output.](../assets/virtual-remap-editor.png)
+
+The example shows a Loopback button. Choose your own virtual controller and output in the same two fields.
+
 **Next Unused** selects an available output according to the profile's usage information. It does not guarantee that the output is unused by other applications.
 
 **Show disconnected** includes unavailable virtual devices in the selector. Selecting one does not connect it. Resolve the device warning before relying on the mapping.

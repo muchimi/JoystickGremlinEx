@@ -173,6 +173,21 @@ TAPE_PRESETS = {
     "heading_tape": {"tape_min": 0, "tape_max": 360, "tape_span": 100, "tape_step": 5, "tape_units": "°"},
 }
 TAPE_WIDGET_TYPES = tuple(TAPE_PRESETS)
+METER_POLL_WIDGET_TYPES = (
+    "custom_gauge", "segment_display", "history", "sys_stats", "axis_graph", "axis_bars", *TAPE_WIDGET_TYPES,
+)
+METER_POLL_MIN_MS = 100
+METER_POLL_DEFAULT_MS = 500
+METER_POLL_MAX_MS = 60_000
+
+
+def meter_poll_interval_ms(item: dict[str, Any]) -> int:
+    style = item.get("style") or {}
+    try:
+        interval = int(style.get("poll_interval_ms", METER_POLL_DEFAULT_MS))
+    except (TypeError, ValueError, OverflowError):
+        return METER_POLL_DEFAULT_MS
+    return max(METER_POLL_MIN_MS, min(METER_POLL_MAX_MS, interval))
 
 
 def tape_scale(widget_type: str, style: dict) -> tuple[float, float, float, float]:
@@ -200,6 +215,7 @@ BOEING_ROTARY_TYPES = (
 THUMBWHEEL_TYPES = ("thumbwheel", "boeing_vs_wheel")
 
 WIDGET_TYPES = (
+    "custom_gauge",
     "axis_bar",
     "axis_radio",
     "axis_fader",
@@ -208,6 +224,7 @@ WIDGET_TYPES = (
     "axis_paddle",
     "axis_graph",
     "axis_bars",
+    "history",
     "axis_stick_square",
     "axis_crosshair",
     "axis_stick_circle",
@@ -260,6 +277,7 @@ WIDGET_TYPES = (
 )
 
 PALETTE_TYPES = (
+    "custom_gauge",
     "button",
     "push_button",
     "gps_button",
@@ -303,6 +321,7 @@ PALETTE_TYPES = (
     "stopwatch",
     "axis_graph",
     "axis_bars",
+    "history",
     "label",
     "backlit_label",
     "segment_display",
@@ -317,14 +336,67 @@ PALETTE_TYPES = (
     "ocr",
 )
 
+AIRCRAFT_CONTROL_PRESETS = {
+    "landing_gear_lever": (
+        "Landing Gear Lever", "rocker_2way", (84, 154),
+        {"aircraft_landing_gear": True, "hardware_style": "modern", "fill": "#ced5dc"},
+    ),
+    "aircraft_flap_selector": (
+        "Flap Selector", "selector_knob", (162, 162),
+        {"selector_labels": ("UP", "10°", "20°", "FULL"), "fill": "#e4e0d0"},
+    ),
+    "aircraft_magneto_selector": (
+        "Magneto Selector", "selector_knob", (170, 170),
+        {"selector_labels": ("OFF", "R", "L", "BOTH"), "fill": "#383b40"},
+    ),
+    "aircraft_fuel_selector": (
+        "Fuel Tank Selector", "selector_knob", (170, 170),
+        {"selector_labels": ("OFF", "LEFT", "BOTH", "RIGHT"), "fill": "#9a4d42"},
+    ),
+    "aircraft_battery_master": (
+        "Battery Master Switch", "metal_rocker", (65, 105),
+        {"hardware_style": "retro", "fill": "#c57768"},
+    ),
+    "aircraft_trim_switch": (
+        "Elevator Trim Switch", "switch_3way", (58, 120),
+        {"fill": "#5d626b"},
+    ),
+    "aircraft_autopilot_selector": (
+        "Autopilot Mode Selector", "selector_knob", (176, 176),
+        {"selector_labels": ("OFF", "HDG", "NAV", "APR"), "hardware_style": "modern", "fill": "#69747f"},
+    ),
+    "aircraft_radio_tuning": (
+        "Radio Tuning Knob", "dual_shaft_knob", (132, 132),
+        {"hardware_style": "modern", "fill": "#444d56"},
+    ),
+    "airbus_recessed_panel": (
+        "A320 Recessed Panel", "cockpit_panel", (460, 260),
+        {"fill": "#485965", "panel_screw_style": "recessed"},
+    ),
+    "airbus_gear_indicator": (
+        "A320 Gear Indicator", "led", (86, 92),
+        {"airbus_gear_indicator": True, "led_variant": "dual", "led_orientation": "vertical",
+         "led_left_color": "#ff5454", "led_right_color": "#6eee83"},
+    ),
+    "airbus_light_2way": (
+        "A320 Two-position Light Switch", "rocker_2way", (56, 100),
+        {"airbus_light_switch": True, "fill": "#d5d7d6", "hardware_style": "modern"},
+    ),
+    "airbus_light_3way": (
+        "A320 Three-position Light Switch", "rocker_3way", (56, 112),
+        {"airbus_light_switch": True, "fill": "#d5d7d6", "hardware_style": "modern"},
+    ),
+}
+
 PALETTE_GROUPS = (
     ("Buttons", ("button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
                  "selector_knob", "hat", "switch_4way", "switch_2way", "switch_3way")),
     ("Encoders", ("axis_encoder", "rotary_knob", "dual_shaft_knob", "thumbwheel")),
+    ("Aircraft", tuple(AIRCRAFT_CONTROL_PRESETS)),
     ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_paddle")),
     ("Double axis", ("axis_stick_square", "axis_crosshair", "axis_stick_circle", "axis_mouse")),
     ("3 Axis", ("axis_xyz", "axis_polar", "axis_ternary", "axis_radar")),
-    ("Meters", ("led", "segment_display", *TAPE_WIDGET_TYPES, "sys_stats", "stopwatch")),
+    ("Meters", ("custom_gauge", "led", "segment_display", *TAPE_WIDGET_TYPES, "history", "sys_stats", "stopwatch")),
     ("Special", ("fcu_speed_knob", "fcu_heading_knob", "fcu_altitude_knob", "efis_baro_knob", "efis_range_knob",
                  *BOEING_ROTARY_TYPES)),
     ("Other", ("cockpit_panel", "axis_graph", "axis_bars", "label", "backlit_label", "input_display",
@@ -332,6 +404,7 @@ PALETTE_GROUPS = (
 )
 
 DEFAULT_SIZES = {
+    "custom_gauge": (220, 220),
     "speed_tape": (100, 250),
     "altitude_tape": (100, 250),
     "heading_tape": (300, 84),
@@ -343,6 +416,7 @@ DEFAULT_SIZES = {
     "axis_paddle": (160, 160),
     "axis_graph": (420, 180),
     "axis_bars": (220, 180),
+    "history": (220, 96),
     "axis_dial": (150, 150),
     "axis_stick_square": (168, 168),
     "axis_stick_circle": (180, 180),
@@ -406,6 +480,7 @@ DEFAULT_LABELS = {
     "axis_paddle": "",
     "axis_graph": "",
     "axis_bars": "",
+    "history": "History",
     "axis_dial": "",
     "axis_stick_square": "",
     "axis_stick_circle": "",
@@ -480,11 +555,13 @@ LED_VARIANTS = {
 
 
 def led_lamp_slots(style: dict) -> tuple[str, ...]:
+    if style.get("airbus_gear_indicator"):
+        return LED_VARIANTS["dual"]
     return LED_VARIANTS.get(str(style.get("led_variant")), LED_VARIANTS["single"])
 
 
 def led_is_vertical(style: dict) -> bool:
-    return style.get("led_orientation") == "vertical"
+    return bool(style.get("airbus_gear_indicator")) or style.get("led_orientation") == "vertical"
 
 
 def led_input_slots(style: dict) -> tuple[str, ...]:
@@ -772,6 +849,17 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "grid_width": 1.0,
             }
         )
+    elif widget_type == "history":
+        from .graph_track import DEFAULT_HISTORY_POINTS
+
+        style.update(
+            show_label=True,
+            indicator="#6ce5cf",
+            font_size=12,
+            history_points=DEFAULT_HISTORY_POINTS,
+            history_trend=False,
+            unit="",
+        )
     elif widget_type == "axis_bars":
         style.update(
             {
@@ -1042,7 +1130,7 @@ def default_style(widget_type: str) -> dict[str, Any]:
         color = "#333940" if widget_type in ("boeing_speed_knob", "boeing_vs_wheel") else "#747b83"
         style.update(fill=color, indicator="#ffbf70", hardware_style="retro", knob_ridges=True, show_label=False)
     elif widget_type == "cockpit_panel":
-        style.update(fill="#363f47", hardware_style="retro", panel_screws=True, show_label=False,
+        style.update(fill="#363f47", hardware_style="retro", panel_screws=True, panel_screw_style="raised", show_label=False,
                      corner_radius=8.0)
     elif widget_type == "toggle":
         style.update(
@@ -1333,6 +1421,12 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "section_buttons": default_section_buttons(),
             }
         )
+    if widget_type == "custom_gauge":
+        from .gauges import default_gauge
+
+        style["gauge"] = default_gauge()
+    if widget_type in METER_POLL_WIDGET_TYPES:
+        style["poll_interval_ms"] = METER_POLL_DEFAULT_MS
     return style
 
 
@@ -1442,6 +1536,7 @@ NO_CORNER_RADIUS_TYPES = (
 )
 SINGLE_AXIS_TYPES = (
     *TAPE_WIDGET_TYPES,
+    "history",
     "axis_bar",
     "axis_radio",
     "axis_fader",
@@ -1452,6 +1547,7 @@ SINGLE_AXIS_TYPES = (
 )
 SERIES_WIDGET_TYPES = ("axis_graph", "axis_bars")
 NO_BINDING_WIDGET_TYPES = (
+    "custom_gauge",
     "cockpit_panel",
     "led",
     "label",
@@ -1471,6 +1567,7 @@ NO_BINDING_WIDGET_TYPES = (
 )
 NO_DEADZONE_WIDGET_TYPES = NO_BINDING_WIDGET_TYPES + (
     *TAPE_WIDGET_TYPES,
+    "history",
     "stopwatch",
     "ocr",
     "toggle",
@@ -1754,6 +1851,7 @@ def normalize_overlay_keys(raw) -> list[dict[str, Any]]:
 
 
 MESSAGE_INPUT_SOURCES = ("telemetry", "osc")
+VALUE_INPUT_SOURCES = (*MESSAGE_INPUT_SOURCES, "custom")
 MESSAGE_INPUT_FIELDS = (
     "telemetry_address", "telemetry_argument", "telemetry_match",
     "osc_address", "osc_argument", "osc_match", "signal_min", "signal_max",
@@ -1824,8 +1922,9 @@ def normalize_graph_series(raw) -> list[dict[str, Any]]:
         entry = default_graph_series(index)
         entry.update({key: item[key] for key in entry.keys() if key in item})
         entry.update({key: item[key] for key in MESSAGE_INPUT_FIELDS if key in item})
+        entry["custom_name"] = str(item.get("custom_name") or "").strip()
         source = normalize_overlay_device_source(entry.get("source"), entry.get("device_guid"))
-        entry["source"] = source if source in ("physical", "vjoy", *MESSAGE_INPUT_SOURCES) else "physical"
+        entry["source"] = source if source in ("physical", "vjoy", *VALUE_INPUT_SOURCES) else "physical"
         entry["device_guid"] = str(entry.get("device_guid") or "")
         entry["device_name"] = str(entry.get("device_name") or "")
         entry["label"] = str(entry.get("label") or "")
@@ -1878,6 +1977,8 @@ def normalize_stat_series(raw, fallback_stat: str = "time") -> list[dict[str, An
         entry.update({key: item[key] for key in entry.keys() if key in item})
         entry["stat"] = normalize_stat(entry.get("stat"))
         entry["label"] = str(entry.get("label") or "")
+        if entry["stat"] == "custom":
+            entry["custom_name"] = str(item.get("custom_name") or "").strip()
         if entry["stat"] == "telemetry" or "telemetry_address" in item:
             entry["telemetry_address"] = str(item.get("telemetry_address") or "").strip()
             try:
@@ -2051,7 +2152,7 @@ def normalize_led_inputs(raw) -> dict[str, list[dict[str, Any]]]:
                 continue
             binding = normalize_toggle_binding(row)
             source = binding.get("source")
-            binding["source"] = source if source in ("physical", "vjoy", "state", *MESSAGE_INPUT_SOURCES) else "physical"
+            binding["source"] = source if source in ("physical", "vjoy", "state", *VALUE_INPUT_SOURCES) else "physical"
             binding["input_type"] = "button"
             if source == "telemetry":
                 binding["telemetry_address"] = str(row.get("telemetry_address") or "").strip()
@@ -2271,6 +2372,7 @@ def default_canvas() -> dict[str, Any]:
         "width": 1280,
         "height": 720,
         "background_mode": "windowed",
+        "custom_module_path": "",
         "chroma_color": "#00FF00",
         "image_path": "",
         "grid_size": 8,
@@ -2291,12 +2393,20 @@ def default_canvas() -> dict[str, Any]:
         "capture_width": 1280,
         "capture_height": 720,
         "guides": [],
-        "web_port": 0,
         "web_keyboard_window_title": "",
         "web_keyboard_window_exe": "",
         "ws_fit_mode": "contain",
         "ws_device_preset": "custom",
     }
+
+
+def strip_custom_module_paths(layout):
+    """Keep a local script assignment out of shared layouts."""
+    for page in [layout, *(layout.get("pages") or ())]:
+        canvas = page.get("canvas") if isinstance(page, dict) else None
+        if isinstance(canvas, dict):
+            canvas.pop("custom_module_path", None)
+    return layout
 
 
 def default_page(name: str = "Overlay") -> dict[str, Any]:
@@ -2313,13 +2423,8 @@ def default_page(name: str = "Overlay") -> dict[str, Any]:
 
 DEFAULT_GUIDE_COLOR = "#c44cff"
 
-# Preferred LAN port for overlay websocket HTTP; WS uses preferred+1 (or next free).
+# Ports reserved for other services. Overlay WebSocket uses HTTP port + 1.
 WS_RESERVED_PORTS = frozenset({6012, 6013, 8000, 8001, 9020})
-
-
-def web_page_port(canvas: dict[str, Any]) -> int:
-    """Resolve a page's port override or use the application default."""
-    return canvas.get("web_port") or gremlin.config.Configuration().overlay_web_port
 
 
 # Logical canvas size hints for tablet / phone browsing (id, label, width, height).
@@ -2702,6 +2807,9 @@ def canonical_widget_type(widget_type: str) -> str:
 
 
 def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
+    preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+    if preset:
+        title, widget_type, size, style = preset
     widget_type = canonical_widget_type(widget_type)
     if widget_type not in WIDGET_TYPES:
         widget_type = "button"
@@ -2733,6 +2841,9 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         "stats": [],
         "ocr_rules": [],
     }
+    if preset:
+        item.update(name=title, w=size[0], h=size[1])
+        item["style"].update(style)
     if widget_uses_series(widget_type):
         item["series"] = [default_graph_series(0)]
     if widget_type == "sys_stats":
@@ -2829,6 +2940,7 @@ class OverlayScene(QtCore.QObject):
     """Versioned overlay layout: pages of canvas + widgets. canvas/widgets alias the active page."""
 
     changed = Signal()
+    module_widgets_changed = Signal(object)
     # Position/size/rotation only — views should repaint; do not rebuild panels/trees.
     geometry_changed = Signal()
     selection_changed = Signal()
@@ -2840,6 +2952,7 @@ class OverlayScene(QtCore.QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.custom_modules = None
         self.pages: list[dict[str, Any]] = []
         self.variables: list[dict[str, Any]] = []
         self._variable_reset_at: dict[str, float] = {}
@@ -2978,21 +3091,15 @@ class OverlayScene(QtCore.QObject):
         if isinstance(raw, dict):
             canvas.update(raw)
         canvas["background_mode"] = normalize_background_mode(canvas.get("background_mode"))
+        canvas["custom_module_path"] = str(canvas.get("custom_module_path") or "").strip()
         canvas["toggle_binding"] = normalize_toggle_binding(canvas.get("toggle_binding"))
         canvas["runtime_bindings"] = normalize_runtime_bindings(canvas.get("runtime_bindings"))
         canvas["attach_to_window"] = bool(canvas.get("attach_to_window"))
         canvas["attach_window_title"] = str(canvas.get("attach_window_title") or "").strip()
         canvas["attach_window_exe"] = str(canvas.get("attach_window_exe") or "").strip()
-        legacy_port = canvas.pop("ws_port", None)
-        # Older layouts stored 9100 even when no port had been chosen.
-        port = raw.get("web_port", legacy_port) if isinstance(raw, dict) else 0
-        try:
-            port = int(port or 0)
-        except TypeError, ValueError:
-            port = 0
-        if isinstance(raw, dict) and "web_port" not in raw and port == gremlin.config.OVERLAY_WEB_DEFAULT_PORT:
-            port = 0
-        canvas["web_port"] = max(1024, min(65534, port)) if port > 0 else 0
+        # Older layouts could store a port per page. The listener now uses the application setting.
+        canvas.pop("ws_port", None)
+        canvas.pop("web_port", None)
         canvas["web_keyboard_window_title"] = str(canvas.get("web_keyboard_window_title") or "").strip()
         canvas["web_keyboard_window_exe"] = str(canvas.get("web_keyboard_window_exe") or "").strip()
         canvas["ws_fit_mode"] = normalize_ws_fit_mode(canvas.get("ws_fit_mode"))
@@ -3092,10 +3199,37 @@ class OverlayScene(QtCore.QObject):
             index += 1
         return f"{base} {index}"
 
-    def add_page(self, name: str | None = None, activate: bool = True) -> dict[str, Any]:
+    def set_page_output_mode(self, value: str):
+        page = self.active_page()
+        mode = normalize_background_mode(value)
+        if page is None or mode == normalize_background_mode(page["canvas"].get("background_mode")):
+            return
+        self.push_undo()
+        self._apply_page_output_mode(page, mode)
+        self._dirty = True
+        self._emit()
+
+    def _apply_page_output_mode(self, page: dict[str, Any], mode: str):
+        canvas = page["canvas"]
+        was_onscreen = is_onscreen_mode(canvas)
+        canvas["background_mode"] = mode
+        if mode == "onscreen":
+            from .overlay_window import apply_onscreen_geometry
+
+            canvas["capture_width"] = int(canvas.get("width") or 1280)
+            canvas["capture_height"] = int(canvas.get("height") or 720)
+            apply_onscreen_geometry(self, emit=False, page_id=page["id"])
+        elif was_onscreen:
+            canvas["width"] = int(canvas.get("capture_width") or 1280)
+            canvas["height"] = int(canvas.get("capture_height") or 720)
+
+    def add_page(
+        self, name: str | None = None, activate: bool = True, *, output_mode: str = "windowed"
+    ) -> dict[str, Any]:
         self.push_undo()
         page = default_page(self._unique_page_name(name or "Page"))
         self.pages.append(page)
+        self._apply_page_output_mode(page, normalize_background_mode(output_mode))
         self._dirty = True
         if activate:
             self.set_active_page(page["id"], emit=True)
@@ -3304,15 +3438,17 @@ class OverlayScene(QtCore.QObject):
             "variables": copy.deepcopy(self.variables),
         }
 
-    def from_dict(self, data: dict[str, Any] | None):
-        data = data or {}
+    def _layout_pages(self, data: dict[str, Any]) -> list[dict[str, Any]]:
         raw_pages = data.get("pages")
         if isinstance(raw_pages, list) and raw_pages:
-            pages = [self._normalize_page(raw) for raw in raw_pages]
-        elif data.get("canvas") is not None or data.get("widgets") is not None:
-            pages = [self._legacy_page(data)]
-        else:
-            pages = [default_page("Overlay")]
+            return [self._normalize_page(raw) for raw in raw_pages]
+        if data.get("canvas") is not None or data.get("widgets") is not None:
+            return [self._legacy_page(data)]
+        return []
+
+    def from_dict(self, data: dict[str, Any] | None):
+        data = data or {}
+        pages = self._layout_pages(data)
         seen: set[str] = set()
         for page in pages:
             pid = str(page.get("id") or "")
@@ -3524,6 +3660,10 @@ class OverlayScene(QtCore.QObject):
         )
         style = default_style(widget_type)
         style.update(raw.get("style") or {})
+        if widget_type == "custom_gauge":
+            from .gauges import normalize_gauge
+
+            style["gauge"] = normalize_gauge(style.get("gauge"))
         item["style"] = style
         if widget_type == "led":
             item["led_inputs"] = normalize_led_inputs(raw.get("led_inputs"))
@@ -3694,6 +3834,8 @@ class OverlayScene(QtCore.QObject):
 
     def _emit(self):
         self._sorted_cache = None
+        if self.custom_modules is not None:
+            self.custom_modules.invalidate_layout()
         if self._suspend <= 0:
             self.changed.emit()
 
@@ -3702,6 +3844,8 @@ class OverlayScene(QtCore.QObject):
 
         Coalesce rapid drag updates (~60 Hz) so large group rotates do not flood the UI thread.
         """
+        if self.custom_modules is not None:
+            self.custom_modules.invalidate_layout()
         if self._suspend > 0:
             return
         self._geometry_pending = True
@@ -3773,6 +3917,17 @@ class OverlayScene(QtCore.QObject):
             return self._sorted_cache
         order = {id(widget): index for index, widget in enumerate(widgets)}
         return sorted(widgets, key=lambda w: (w.get("z", 0), order.get(id(w), 0)))
+
+    def live_widget(self, item, page_id=None):
+        if self.custom_modules is not None and self.custom_modules.active:
+            return self.custom_modules.project(item, page_id or self.active_page_id)
+        return item
+
+    def live_widgets(self, items, page_id=None):
+        if self.custom_modules is None or not self.custom_modules.active:
+            return items
+        page_id = page_id or self.active_page_id
+        return [self.custom_modules.project(item, page_id) for item in items]
 
     def add_widget(self, widget_type: str, x: int = 40, y: int = 40, push_undo: bool = True) -> dict[str, Any]:
         if push_undo:
@@ -4682,11 +4837,15 @@ class OverlayScene(QtCore.QObject):
         self._emit()
         self.selection_changed.emit()
 
-    def hit_test(self, x: float, y: float, page_id: str | None = None) -> dict[str, Any] | None:
+    def hit_test(self, x: float, y: float, page_id: str | None = None, *, live: bool = False) -> dict[str, Any] | None:
+        from .bindings import widget_is_live_visible
         from .widgets import widget_contains_point
 
-        for item in reversed(self.sorted_widgets(page_id)):
-            if not item.get("visible", True):
+        widgets = self.sorted_widgets(page_id)
+        if live:
+            widgets = self.live_widgets(widgets, page_id)
+        for item in reversed(widgets):
+            if not (widget_is_live_visible(item) if live else item.get("visible", True)):
                 continue
             if widget_contains_point(item, x, y):
                 return item
@@ -5004,6 +5163,10 @@ class OverlayScene(QtCore.QObject):
         for key, value in fields.items():
             if key == "style":
                 item["style"].update(value)
+                if item.get("type") == "custom_gauge" and "gauge" in value:
+                    from .gauges import normalize_gauge
+
+                    item["style"]["gauge"] = normalize_gauge(value["gauge"])
                 if item.get("type") == "selector_knob" and "selector_labels" in value:
                     item["bindings"] = normalize_switch_bindings(item, item["bindings"])
                 if item.get("type") in ("switch_4way", "switch_2way") and "switch_appearance" in (value or {}):
@@ -5171,6 +5334,10 @@ class OverlayScene(QtCore.QObject):
             self._profile_key = path
             self._path = json_path
             self.from_dict(data)
+            if path:
+                from .package_media import resolve_profile_images
+
+                resolve_profile_images(self.pages, path)
             self.sync_identity_refs(emit=False)
             try:
                 from .overlay_input import restore_overlay_mappings_from_widgets
@@ -5195,17 +5362,103 @@ class OverlayScene(QtCore.QObject):
         self._dirty = False
         return False
 
-    def load(self, path: str) -> bool:
+    def load(self, path: str, *, replace: bool = True) -> bool:
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 data = json.load(handle)
-            self.import_layout(data)
+            self.import_layout(data, replace=replace)
             return True
         except Exception as err:
             syslog.error(f"OBS OVERLAY: failed to load layout {path}: {err}")
             return False
 
-    def import_layout(self, data: dict):
+    def _append_layout(self, data: dict):
+        from .overlay_input import remap_overlay_mapping, restore_overlay_mappings_from_widgets
+
+        pages = self._layout_pages(data)
+        if not pages:
+            raise ValueError("The overlay layout contains no pages.")
+
+        page_ids = {page["id"] for page in self.pages}
+        widget_ids = {widget["id"] for page in self.pages for widget in page["widgets"]}
+        groups = normalize_group_registry(data.get("groups"))
+        occupied_groups = self.groups.keys() | {widget["group"] for page in self.pages for widget in page["widgets"]}
+        group_remap = {key: _new_id() for key in occupied_groups if key and key in groups}
+        page_remap = {}
+        widget_remap = {}
+        renamed_widgets = set()
+        active_import = None
+        for page in pages:
+            page_id = page["id"]
+            if page_id in page_ids:
+                page["id"] = _new_id()
+            page_remap.setdefault(page_id, page["id"])
+            page_ids.add(page["id"])
+            if page_id == data.get("active_page_id") and active_import is None:
+                active_import = page["id"]
+            for widget in page["widgets"]:
+                widget_id = widget["id"]
+                if not widget_id or widget_id in widget_ids:
+                    widget["id"] = _new_id()
+                    renamed_widgets.add(widget["id"])
+                if widget_id:
+                    widget_remap.setdefault(widget_id, widget["id"])
+                widget_ids.add(widget["id"])
+                group_id = widget["group"]
+                if group_id and group_id in occupied_groups:
+                    if group_id not in group_remap:
+                        group_remap[group_id] = _new_id()
+                    widget["group"] = group_remap[group_id]
+
+        variables_by_name = {row["name"].casefold(): row for row in self.variables}
+        variable_ids = {row["id"] for row in self.variables}
+        new_variables = []
+        variable_remap = {}
+        for variable in normalize_overlay_variables(data.get("variables")):
+            original_id = variable["id"]
+            existing = variables_by_name.get(variable["name"].casefold())
+            if existing is not None:
+                variable_remap[original_id] = existing["id"]
+                continue
+            if original_id in variable_ids:
+                variable["id"] = _new_id()
+                variable_remap[original_id] = variable["id"]
+            variable_ids.add(variable["id"])
+            new_variables.append(variable)
+
+        page_remap = {old: new for old, new in page_remap.items() if old != new}
+        widget_remap = {old: new for old, new in widget_remap.items() if old != new}
+        remaps = {"page": page_remap, "group": group_remap, "widget": widget_remap}
+        remap_actions = any(remaps.values())
+        for page in pages:
+            for widget in page["widgets"]:
+                target_page = web_button_target(widget)
+                if target_page in page_remap:
+                    widget["style"]["web_target_page_id"] = page_remap[target_page]
+                for condition in widget["visibility"]["conditions"]:
+                    if condition["variable_id"] in variable_remap:
+                        condition["variable_id"] = variable_remap[condition["variable_id"]]
+                widget_id = widget["id"]
+                renamed = widget_id in renamed_widgets
+                if remap_actions or renamed:
+                    remap_overlay_mapping(widget, remaps, input_id=widget_id if renamed else None)
+                    for rule in widget["ocr_rules"]:
+                        input_id = ocr_rule_input_id(widget_id, rule["id"]) if renamed else None
+                        remap_overlay_mapping(rule, remaps, input_id=input_id)
+
+        for page in pages:
+            page["name"] = self._unique_page_name(page["name"])
+            self.pages.append(page)
+        self.groups.update({group_remap.get(key, key): value for key, value in groups.items()})
+        self._ensure_group_registry_from_widgets()
+        self.variables.extend(new_variables)
+        self.variables.sort(key=lambda row: row["name"].casefold())
+        self.set_active_page(active_import or pages[0]["id"], emit=False)
+        self._ensure_control_target()
+        self.sync_identity_refs(emit=False)
+        restore_overlay_mappings_from_widgets(self, pages=pages)
+
+    def import_layout(self, data: dict, *, replace: bool = True):
         from .overlay_input import remove_overlay_input, restore_overlay_mappings_from_widgets
 
         def mapped_ids(pages):
@@ -5217,15 +5470,25 @@ class OverlayScene(QtCore.QObject):
                         for rule in widget["ocr_rules"]:
                             yield ocr_rule_input_id(widget["id"], rule["id"])
 
-        previous = set(mapped_ids(self.pages))
-        self.from_dict(data)
-        self.sync_identity_refs(emit=False)
-        for input_id in previous.difference(mapped_ids(self.pages)):
-            remove_overlay_input(input_id)
-        restore_overlay_mappings_from_widgets(self)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid overlay layout.")
+        data = strip_custom_module_paths(copy.deepcopy(data))
+        if replace:
+            previous = set(mapped_ids(self.pages))
+            self.from_dict(data)
+            self.sync_identity_refs(emit=False)
+            for input_id in previous.difference(mapped_ids(self.pages)):
+                remove_overlay_input(input_id)
+            restore_overlay_mappings_from_widgets(self)
+        else:
+            self._append_layout(data)
         self._dirty = True
         self._undo.clear()
         self._redo.clear()
+        if not replace:
+            self._emit()
+            self.selection_changed.emit()
+            self.control_target_changed.emit()
 
     def save(self, path: str | None = None) -> bool:
         """Export to an explicit path, or persist with the GEX profile save path."""
@@ -5236,7 +5499,7 @@ class OverlayScene(QtCore.QObject):
                 sync_overlay_mappings_to_widgets(self)
             except Exception as err:
                 syslog.warning(f"OBS OVERLAY: sync OCR/button mappings failed: {err}")
-            return self._write_json_file(path, self.to_dict())
+            return self._write_json_file(path, strip_custom_module_paths(self.to_dict()))
         return self.save_to_profile()
 
     def save_to_profile(self, profile=None, dest_xml: str | None = None) -> bool:
@@ -5253,6 +5516,9 @@ class OverlayScene(QtCore.QObject):
         except Exception as err:
             syslog.warning(f"OBS OVERLAY: sync OCR/button mappings failed: {err}")
         data = self.to_dict()
+        from .package_media import relativize_profile_images
+
+        relativize_profile_images(data["pages"], path)
         current = profile_xml_path(profile)
         # Prefer Profile._setConfig so we merge against the live sidecar and keep
         # _config_data in sync — a direct file write can be overwritten moments

@@ -105,7 +105,7 @@ class InputType(enum.IntEnum):
             case InputType.Voice:
                 return "Voice"
             case InputType.OverlayButton:
-                return "Overlay"
+                return "Overlay/Web"
             case InputType.StarCitizen:
                 return "StarCitizen"
             case InputType.SpaceMouse:
@@ -190,7 +190,7 @@ _InputType_to_display_lookup = {
     InputType.StreamDeck: "Stream Deck",
     InputType.Mouse: "Mouse",
     InputType.Voice: "Voice",
-    InputType.OverlayButton: "Overlay Button",
+    InputType.OverlayButton: "Overlay/Web Button",
     InputType.StarCitizen: "Star Citizen",
     InputType.SpaceMouse: "SpaceMouse",
     InputType.Tobii: "Tobii",

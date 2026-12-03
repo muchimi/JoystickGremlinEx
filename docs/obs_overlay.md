@@ -1,61 +1,89 @@
-# Overlay / Web
+# Overlay/Web Designer
 
-The Overlay tab draws interactive widgets corresponding, for example, to live physical or virtual devices, GEX states, telemetry and other data.  The graphical elements can be drawn on either a chromakey (or image) window for OBS, or a transparent on-screen HUD. It complements other mechanisms in GEX such as support for Open Stage Control or Hexler Touch OSC and OSC round-trip.
+Build display-only instruments or interactive controls in the **Overlay/Web** tab. Each page has its own canvas, widgets, output type, and **Interactive** setting. Pages can show controller inputs, GEX states, telemetry, OSC, or values from a page’s Python module.
 
-It also supports input through interactive web clients through the integrated GEX web server (if enabled).  Web clients only require a browser, and this enables tablets and phones, including non-Windows devices, to be used as input or displays part of a simpit setup.
+![Star Citizen panel displayed in a browser](assets/sc_web_overlay_example.png)
 
-To display or operate a page on web enabled clients, such as phones or tablets, see the [Web Overlay User Guide](web_overlay_user_guide.md).
+## Open the designer
 
-![Example](assets/sc_web_overlay_example.png)
+Open the profile you want to use and stop it before editing. If the **Overlay/Web** tab is missing, enable **Overlay** under **Options → Modules**. Each profile stores its layout under `obs_overlay` in its companion JSON file. Save the GEX profile to keep page and widget changes.
 
-## Enable it on a profile
+### Find your way around the editor
 
-Open the **Overlay** tab (next to Settings and Plugins). Each GEX profile has its own overlay; switching profiles loads that profile’s layout. The tab title shows the active profile name.
+![Overlay/Web editor with numbered callouts for the Show button, output tabs, Custom Gauge palette entry, canvas, gauge inspector, and Web controls](assets/overlay-editor-workspace.png)
 
-Layouts are stored in the profile companion JSON (`<profile>.json`, key `obs_overlay`) next to the profile XML. Saving the GEX profile writes the overlay into that same file.
-
-A user plugin is **not** required. [`user_plugins/obs_overlay.py`](../user_plugins/obs_overlay.py) only adds a Plugins-tab button that jumps to Overlay.
-
-## Share an overlay package
-
-1. Stop the profile and click **Export overlay...** (the yellow save icon). Choose **Overlay package** to save a `.gexoverlay` file with the profile's overlay pages, settings, and local media.
-2. In the receiving profile, stop the profile, click **Import overlay...**, and select the package. The review dialog shows the page count, physical and virtual device assignments, and any missing named states.
-3. Review the device assignments. GremlinEx suggests matches by device identity or a unique device name. Choose **Leave unbound** if you want to assign an input later in the inspector. Telemetry bindings keep their original command and argument. Loopback bindings match existing controls by name when the package includes control names.
-4. Check the missing states you want to create. Each starts off. Click **Import** to replace the profile's overlay layout, then save the profile.
-
-Packages include canvas and widget artwork, local images linked inside SVGs, audio used by overlay button and OCR mappings, and JPEG plates under a configured EFB folder. They also include supported local media files opened directly by a Web browser widget. Missing referenced files are reported during export. Sites, live application views, device connections, and installed fonts still depend on the receiving setup. Choose **Overlay JSON** for layout-only exchange.
+1. **Show Overlay/Web** opens the selected page’s live output. The **Interactive** checkbox on the same toolbar enables supported input for that page.
+2. **Output tabs** run down the left edge. The list beside them shows the pages for the selected output.
+3. **Widgets** is below the page list. Scroll to **Meters** for **Custom Gauge** and **History**.
+4. **Canvas** is in the center. Click a widget to edit it, or click empty canvas space to open page settings.
+5. **Inspector** is on the right. This screenshot shows a selected gauge with **Polling** and **Gauge → Edit Gauge…** in view.
+6. **Web controls** appear above the canvas when **Web** is selected. Copy the **LAN URL**, click **Open in browser**, or use the gear icon labeled **Configure…**.
 
 ## Pages
 
-The Overlay tab can hold several independent **pages** (sub-tabs under the toolbar). Each page has its own widgets, background, Interactive flag, and live window.
+Use the vertical output tabs on the left to choose what you’re building. The list shows the pages for that output, and the heading and instructions above the canvas explain how the selected output runs.
 
-- **Add** with the **+** button. **Rename** by double-clicking a tab (or Canvas → **Name**). Right-click a tab to **Duplicate** or **Delete** (at least one page remains).
-- **Show overlay** and **Interactive** on the toolbar apply only to the **selected** page. Other pages keep their own windows and Interactive setting. **Hide overlay** closes that page’s window.
-- **Visible** (Canvas, when nothing is selected) closes this page’s live window when unchecked. Per-page **Toggle overlay** and **Show at profile start** can still open other pages.
-- Designer edits one page at a time (the active tab). Widgets do not drag between tabs; Duplicate page copies the layout.
-- Older layouts load as a single tab named **Overlay**.
+| Output tab | Where it appears | What to configure |
+| --- | --- | --- |
+| **Windowed** | A separate desktop window for OBS capture or desktop use | Canvas size and **Background color**. Use a solid key color for OBS. |
+| **On-screen** | A transparent HUD covering the selected monitor | **Monitor** and **Interactive** when you want the HUD to accept supported input. |
+| **Web** | A browser on the GEX computer or another device on the local network | **Enable web services**, canvas size or **Device preset**, and **Fit mode**. |
+
+![Close-up of the controls above the page list, numbered from left to right](assets/overlay-editor-page-controls.png)
+
+1. **New Page** uses the blue plus icon and adds a page to the current output.
+2. The **yellow folder** imports an Overlay/Web package or JSON layout.
+3. The **yellow disk** exports the profile’s Overlay/Web layout.
+4. The **trash can** deletes the selected page after confirmation. GEX keeps at least one page in the profile.
+
+### Create and organize pages
+
+1. Choose an output and select **New Page**. This is also how you start when the output has no pages.
+2. Double-click the page in the list to rename it, or deselect every widget and use **Canvas → Name**. Drag rows to reorder them within the output. Right-click a page for **Rename**, **Duplicate**, **Move to output**, or **Delete**.
+3. Click a widget in the palette to add it. Select the widget to edit it in the inspector. Click empty canvas space to get back to the page settings.
+4. Click **Show Overlay/Web** to open the selected page’s live output. For a Web page, use **Open in browser** to preview on the GEX computer or copy the **LAN URL** to another device. Use **Hide Overlay/Web** to close the selected output.
+5. Save the profile.
+
+**Interactive**, **Visible**, and **Show at profile start** apply to the selected page.
+
+## Share an overlay package
+
+1. Stop the profile. Click the yellow **Export Overlay/Web** save icon beside **New Page**. Choose **Overlay/Web package** to save all pages and supported local media in a `.gexoverlay` file.
+2. In the receiving profile, stop the profile and click the yellow **Import Overlay/Web** folder icon. Select the package and review the page count, device assignments, and missing named states.
+3. Leave **Replace existing pages** unchecked to add the imported pages. Check it to replace the current layout. Layout JSON imports offer the same choice.
+4. Save the receiving profile and verify its bindings. Telemetry keeps its command and argument. Loopback matches named controls when the package contains those names. Choose **Leave unbound** when a device needs to be assigned later.
+
+Packages can include canvas and widget artwork, local images linked inside SVGs, audio used by button or OCR mappings, and JPEG plates in a configured EFB folder. Choose **Overlay/Web JSON** for layout-only exchange. Share backing Python files separately and assign them on the receiving PC.
+
+### Back a page with Python
+
+With the profile stopped, click empty canvas space and select a trusted file under **Canvas → Python module**. The module loads when the profile starts. It can react to Web button clicks, controller input, or telemetry and update the live display. See the [Backing Module API guide](overlay_module_api.md) for setup, method and decorator references, and the two-page demo.
 
 ## Background modes
 
-### Chroma / image (OBS)
+### Windowed for OBS
 
-1. Set **Background** to **chroma** or **image**.
-2. Click **Show overlay**. That opens the selected page’s window, titled `GEX Overlay — {page name}` (for example `GEX Overlay — HUD`). Switch tabs and click Show overlay again to open another page.
+1. Select a **Windowed** page. With no widget selected, set **Width**, **Height**, and **Background color** in the Canvas inspector.
+2. Click **Show Overlay/Web**. The separate window is titled `GEX Overlay — {page name}`, for example `GEX Overlay — HUD`. To open another window, select its page and click **Show Overlay/Web** again.
 3. In OBS, add a **Window Capture** source for that title.
 4. For chroma, add a **Chroma Key** filter. The default key color is `#00FF00`. Set the color’s **alpha to 0** if you want the overlay itself to be transparent so the desktop shows through. That live window is frameless (use the drag bar to move it). The designer canvas shows a checkerboard. OBS window capture still needs an opaque chroma color.
 5. Hide the overlay drag bar (right-click the overlay, or uncheck **Overlay drag bar**) before going live.
 
-A background **image** can be used instead of chroma if you want a static HUD plate.
+For a static HUD plate, place an **Image** widget behind the controls.
 
 Chroma/image windows remember their **screen position**. **Reset position** (Canvas) clears the saved coordinates and recenters the window. The same reset runs automatically if the saved monitor is gone. On-screen pages cover a chosen monitor instead; Reset position falls back to the primary display.
 
 ### On-screen HUD
 
-1. Set **Background** to **on-screen**.
+1. Select or create a page under **On-screen**.
 2. Pick the **Monitor**. The canvas width and height update to that monitor’s resolution.
-3. Click **Show overlay** (or enable **Show at profile start**). The overlay covers that monitor and stays on top. With **Interactive** off it is click-through so games keep mouse and keyboard focus. With **Interactive** on it captures touch on that screen.
+3. Click **Show Overlay/Web** or enable **Show at profile start**. The overlay covers that monitor and stays on top. With **Interactive** off it is click-through. With **Interactive** on it captures supported input on that screen.
 
-Use **Hide overlay** on the Overlay tab to close the selected page’s on-screen HUD.
+Use **Hide Overlay/Web** to close the selected page’s HUD.
+
+### Web panel
+
+Select or create a page under **Web**. Enable **Enable web services** in **Options → Overlay/Web**, or use **Configure…** near the Web page’s **LAN URL**. **Web server port** is a saved HTTP port shared by all Web pages, with a fresh-install default of `9100`. Use **Find available port** if you need to choose a different one. See the [Web Overlay User Guide](web_overlay_user_guide.md#create-and-open-a-web-page) for opening the panel, browser navigation, and firewall setup.
 
 ### Discord / application share
 
@@ -63,9 +91,9 @@ A separate overlay window is composed into a **screen** share, but Discord **app
 
 This is best-effort: use **windowed or borderless**. Exclusive full-screen and many DirectX/Vulkan game captures still omit a foreign overlay. If the game is not running, the overlay stays a normal window (screen share still works). OBS window capture of the GEX overlay is unchanged.
 
-## Interactive (touch → virtual devices and states)
+## Interactive controls
 
-Check **Interactive** on the Overlay toolbar (or Canvas when nothing is selected). It applies to the selected page only. Touch or click a widget on that page’s live overlay window — not the designer canvas, and not an OBS preview. Physical device bindings stay display-only.
+Check **Interactive** on the Overlay/Web toolbar or in the Canvas inspector. It applies to the selected page. Test clicks or taps in the live output window or browser. Physical device bindings stay display-only.
 
 - **Virtual button** stays held until you lift.
 - **State button:** tap inverts the state.
@@ -75,7 +103,9 @@ Check **Interactive** on the Overlay toolbar (or Canvas when nothing is selected
 - **3-way switch:** press an end; lift returns to center.
 - **Sticks / radar / circular / hat:** drag; lift returns to center.
 - **Bar / fader / radio / radial / encoder:** drag; lift keeps the value.
-- Multi-touch is supported (one finger per widget). Empty space is click-through so the desktop or game keeps the mouse.
+- **Web page links** open another Web page when clicked. Choose **Bindings → Open web page** on a Web button or assign its destination with the [Backing Module API](overlay_module_api.md#example-link-two-web-pages).
+- **Module buttons** can run a Python handler on click or tap. The profile must be active.
+- Multi-touch supports one finger per widget. Empty space on the desktop overlay is click-through.
 
 Interactive output is sent to the virtual device. Hide the overlay to release held buttons. Loopback controls can drive GremlinEx mappings while the profile is active.
 
@@ -87,7 +117,7 @@ Check **Show at profile start** on a page (Canvas). Activating the profile opens
 
 ## Designer
 
-- **Palette:** click to add a widget at the center of the current canvas view. If a widget is already selected, the click changes it to this type and keeps compatible settings (geometry, colors, fonts, and bindings when they still apply).
+- **Palette:** click to add a widget at the center of the current canvas view. With a widget selected, most palette buttons convert it and keep compatible settings. **Custom Gauge** opens its own designer to create a gauge, and **Cockpit Panel** adds a new widget.
 - Hover over a widget in the palette to see a preview. Choose **Thumbnails** in the **Widgets** menu to browse image tiles grouped by type. **List** and **Wrap** show the widget names.
 - **Templates:** dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (`overlay_templates/`), not in the profile. Use **+** next to **Saved templates** to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a **saved** template to overwrite it with the current widgets and properties, or to delete it.
 - Drag, resize, snap-to-grid, Shift+click multi-select. Hold the **middle mouse button** to pan the designer canvas. Hold **Shift** while resizing to keep the aspect ratio (widgets and groups). Right-click selected widgets to duplicate, **copy/paste properties** (position, size, visibility, label, appearance), delete, bring forward, send backward, group, or ungroup. A grouped (or multi-selected) set resizes together from the dashed bounding-box handles. Delete, Ctrl+D, Ctrl+G / Ctrl+Shift+G, Ctrl+Z, and arrow-key nudge still work. After a widget snaps to a guide, further arrow keys move it off the guide instead of sticking. Widgets that sit outside a smaller canvas (after a resize or leaving on-screen mode) stay visible in the dark overflow area and can be dragged back; the live overlay still only shows what is on the canvas. The **Hints** banner at the top of the canvas lists the mouse and key actions that apply to the current selection (or the canvas when nothing is selected). Uncheck **Hints** on the toolbar, or close the banner, to hide it. **Selection pane** (toolbar, off by default) lists widgets on this page: sort by **Name** or **Type**, click the eye to show/hide, the lock to freeze position, a row to select and center the canvas, and Group / Ungroup for a multi-selection.
@@ -104,13 +134,14 @@ Widget mapping (Touch OSC-style names in the palette):
 
 | Palette | What it is |
 |---|---|
-| Button | Momentary / state / mode / keyboard button |
+| Button | Momentary, state, mode, or keyboard control. A Web button can also open a page or call a Python module handler. |
 | LED Status Light | Single, dual, or triple round indicator for telemetry, states, or device buttons |
 | Push Button | Resizable square button with an optional label, LED colors, and gray plastic |
 | GPS Push Button | Rectangular plastic key with an optional label and a backlit bar or pair of dots |
 | Display Button | Backlit square key with an icon, label, or both |
 | Backlit Label | Text on a colored backlight that can follow an input |
 | Segment Display | Cockpit readout for text or numbers with 7 or 14 segments and a separate power input |
+| Custom Gauge | Analog dial with configurable artwork, tick marks, and one or more needles. See the [Gauge Designer User Guide](gauge_designer_user_guide.md). |
 | 2-position Rocker | Latching rocker with two positions in either orientation |
 | 3-position Rocker | Latching rocker with a selectable center position in either orientation |
 | Speed Tape, Altitude Tape, Heading Tape | Scrolling HUD scales for an axis or numeric telemetry |
@@ -125,7 +156,8 @@ Widget mapping (Touch OSC-style names in the palette):
 | Encoder | Full donut with ticks and one moving highlighted wedge |
 | Temporal graph | One or more physical or virtual axes over time (Input Viewer–style). Add or remove datasets, set period, min/max, and unit |
 | Bar graph | One or more physical or virtual axes as moving bars. Horizontal or vertical. Auto range is −100…+100 if any axis is centered, otherwise 0…100. Per-axis color and range |
-| Counter | One or more live stats in the same widget, each with its own color: time, in-game FPS, CPU, GPU, memory, temperatures, or a keybind tally |
+| History | Current value and a sparkline for a single input, including a value published by a page module. Set the number of data points and optionally show a dashed trend line. |
+| Counter | One or more live readouts with independent colors for time, FPS, hardware metrics, telemetry, module values, or a keybind tally. |
 | Stopwatch | Digital mm:ss / hh:mm:ss or analog watch. Bind start/stop and optional reset. Analog hour/minute/second needles have color, width, and arrow |
 | Keyboard / Mouse | Live key and mouse-button overlay. Presets (WASD + mouse, full keyboard, mouse only) or pick keys on the virtual keyboard. Separate mouse silhouette / button-map graphics |
 | X/Y | 2D square pad; optional lines through the dot, circle/square dot, shadow |
@@ -219,7 +251,7 @@ drive displays and conditions. Interactive widgets can also write to a named
 Loopback button or axis. Add a mapping on the **Loopback** tab if that
 control should trigger another action while the profile runs.
 
-Each widget (except labels, shapes, images, Application widgets, Stream Deck widgets, **Mouse** widgets, **Temporal graph** widgets, **Bar graph** widgets, **Counter** widgets, and **Keyboard / Mouse** widgets) can bind to:
+The inspector shows the input sources supported by the selected widget. A display may bind directly, through **Datasets**, or through individual gauge needles.
 
 - a **physical** device axis, button, or hat (use **Listen...** or pick from the lists)
 - a **Virtual** axis, button, or hat
@@ -228,6 +260,7 @@ Each widget (except labels, shapes, images, Application widgets, Stream Deck wid
 - a **keyboard/mouse** combination (buttons, Toggle overlay, Stopwatch, and Counter increment/decrement/reset): **Select...** opens the Keyboard & Mouse Input Mapper; the inspector shows the current key combination
 - telemetry data (axis or button): inbound telemetry data from telemetry modules can be mapped here to adjust visuals on the canvas.
 - OSC events: events received from other devices on the network including things like Bitfocus or other stage control equipment can be mapped here as well.
+- **Custom module** reads a named value from the page’s [backing Python module](overlay_module_api.md#example-feed-a-history-widget-from-telemetry).
 
 Button widgets also have **Appearance from**: **Pressed / released** (default) uses the binding above for Released/Pressed fill and border, or **GEX state** to drive State OFF / State ON colors from a state you pick (independent of the binding used for touch/output).
 
@@ -237,13 +270,17 @@ A **Label** can check **Show current mode** to display the active profile mode n
 
 2D sticks and the radar widget have **two independent bindings** (Axis X and Axis Y). Each axis has its own device and axis picker (or Listen). You can mix devices — for example physical X on a stick and virtual Y on another device.
 
-A **Temporal graph** has a **Datasets** list instead of a single binding. Each dataset is a physical or virtual axis (Listen or pick). **Period** is how many seconds of history are shown. **Min** / **Max** set the vertical scale; **Unit** is drawn next to those labels. The live overlay samples at the same 60 Hz poll as other widgets.
+A **Temporal graph** has a **Datasets** list. A dataset can use a physical or virtual axis, telemetry, OSC, or a custom module value. **Period** sets the time window, **Min** and **Max** set the vertical scale, and **Unit** labels it. **Polling → Interval** controls how often the graph samples its inputs.
 
 A **Bar graph** uses the same Datasets list. **Orientation** is vertical (bars grow up) or horizontal (bars grow right). Each dataset has a **Range**: Auto, Centered (−100 to +100), or 0 to 100%. Auto treats sliders/throttles as 0–100 and stick axes as centered. If any selected axis is centered, the scale includes negatives; if every axis is 0–100, there is no negative region. Uncheck **Auto range** to type Min / Max. Bar color is per dataset.
 
-A **Counter** has no joystick binding on the widget itself. **Datasets** list the values to show (time, in-game FPS, CPU usage/clock/temperature, GPU usage/temperature, memory, or a **Manual counter**). Each row has its own color and optional caption. **Orientation** stacks rows or places them side by side. FPS is the foreground game’s frame rate when **MSI Afterburner / RTSS** is running; otherwise it shows n/a. CPU/GPU temperature and GPU usage come from Libre Hardware Monitor, NVIDIA NVML, or Windows GPU Engine counters when those are available.
+Find **History** under **Meters**. Bind a physical or virtual axis, state, or numeric telemetry or OSC value. In the **History** inspector, set **Data points** from 2 to 600 (default 60), enter an optional **Unit**, and check **Show trend line** to draw a dashed linear fit. The graph scales to the visible samples. Missing readings show as `n/a` and leave gaps in the trail.
 
-For live game data, choose **Game telemetry (OSC)** in a Counter dataset. Choose a **Module** and select one of its registered **Commands**. **Argument** selects which value to display, starting at 1. **All** displays every argument. A disconnected or stale feed shows **n/a**.
+For gauges, tapes, numeric displays, counters, and graphs, open **Polling → Interval** in the selected widget’s inspector. The default is **500 ms**. History records one point per interval and starts a new trail if the interval changes. Hardware data is shared, so a faster active meter can speed up GEX’s hardware sampler. The underlying sensor provider still determines how often a new reading is available.
+
+A **Counter** shows one or more readings in **Datasets**. These include time, FPS, CPU and GPU metrics, telemetry, a custom module value, or a manual tally. Each row has its own color and optional caption. **Orientation** stacks rows or places them side by side. FPS comes from RTSS or a supported GPU monitor sensor when available. Hardware readings may come from Libre Hardware Monitor, NVIDIA NVML, or Windows counters depending on the metric. Try the [Hardware Monitor demo](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Hardware%20Monitor.gexoverlay) for gauges, numeric readings, and History widgets.
+
+For live game data, choose **Telemetry (OSC)** in a Counter dataset. Choose a **Module** and select one of its registered **Commands**. **Argument** selects which value to display, starting at 1. **All** displays every argument. A disconnected or stale feed shows **n/a**.
 
 The game adapters define the available commands and their arguments. You can map those arguments to profile actions with **Add Telemetry** in the [OSC device](devices/osc_device_user_guide.md#map-game-telemetry).
 

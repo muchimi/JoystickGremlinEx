@@ -1,6 +1,5 @@
 """Check that browser URLs survive design-time overlay profile switches."""
 
-from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import socket
@@ -44,7 +43,7 @@ def local_http(port, handler):
     if not websocket_server.port_is_bindable(port):
         return None
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        server = websocket_server._OverlayHttpServer(("127.0.0.1", port), handler)
     except OSError:
         return None
     return server, None, port, 0
@@ -56,12 +55,13 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def web_page(page_id, name, port):
-    return {"id": page_id, "name": name, "canvas": {"background_mode": "websocket", "web_port": port}}
+def web_page(page_id, name):
+    return {"id": page_id, "name": name, "canvas": {"background_mode": "websocket"}}
 
 
-def session_info(port):
-    with urlopen(f"http://127.0.0.1:{port}/api/session", timeout=2) as response:
+def session_info(port, page_id=None):
+    query = f"?page={page_id}" if page_id else ""
+    with urlopen(f"http://127.0.0.1:{port}/api/session{query}", timeout=2) as response:
         return json.load(response)
 
 
@@ -73,12 +73,13 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.manager = manager = OverlayManager.klass.__new__(OverlayManager.klass)
         self.addCleanup(manager._stop_all_ws_sessions)
         manager.scene = Scene()
-        manager._web_options = (True, True, True, 9000)
+        self.port = free_port()
+        manager._web_options = (True, True, True, self.port)
         manager._profile_active = False
         manager._suspend_web_sync = False
         manager._page_chrome = {}
         manager._ws_sessions = {}
-        manager._ws_directory_sessions = {}
+        manager._ws_directory_sessions = []
         manager._emit_visibility = Mock()
         manager._sync_telemetry_settings = Mock()
         manager._apply_all_onscreen = Mock()
@@ -89,51 +90,68 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.manager.scene.next_pages = list(pages)
         self.manager._load_current_profile_scene()
 
-    def test_same_port_is_reused_and_directory_replaces_old_pages(self):
-        preferred = free_port()
-        self.load_profile(web_page("old", "Old profile", preferred), web_page("old-extra", "Another old page", preferred))
+    def test_pages_share_the_configured_port_across_profiles(self):
+        old = web_page("old", "Old profile")
+        other = web_page("old-extra", "Another old page")
+        other["canvas"]["web_port"] = free_port()  # Old layouts can carry a per-page override.
+        self.load_profile(old, other)
         first = self.manager._ws_sessions["old"]
         second = self.manager._ws_sessions["old-extra"]
-        self.assertEqual([page["id"] for page in session_info(first.http_port)["pages"]], ["old", "old-extra"])
+        self.assertIs(second.listener, first.listener)
+        self.assertEqual(first.http_port, self.port)
+        self.assertEqual(second.http_port, self.port)
+        self.assertEqual(session_info(self.port, "old-extra")["page_id"], "old-extra")
+        self.assertEqual([page["id"] for page in session_info(self.port)["pages"]], ["old", "old-extra"])
 
-        self.load_profile(web_page("new", "New profile", preferred), web_page("new-extra", "New extra page", preferred))
+        self.load_profile(web_page("new", "New profile"), web_page("new-extra", "New extra page"))
         self.assertIs(self.manager._ws_sessions["new"], first)
         self.assertIs(self.manager._ws_sessions["new-extra"], second)
-        info = session_info(first.http_port)
+        info = session_info(self.port, "new-extra")
         self.assertTrue(info["design_mode"])
-        self.assertEqual(info["page_id"], "new")
+        self.assertEqual(info["page_id"], "new-extra")
         self.assertEqual([page["id"] for page in info["pages"]], ["new", "new-extra"])
+        old_link = session_info(self.port, "old-extra")
+        self.assertEqual(old_link["page_id"], "")
+        self.assertFalse(old_link["visible"])
+        self.assertEqual(old_link["pages"], info["pages"])
 
-    def test_old_url_lists_new_ports_and_stays_online_for_empty_profiles(self):
-        self.load_profile(web_page("old", "Old profile", free_port()))
+    def test_listener_stays_online_for_empty_profiles(self):
+        self.load_profile(web_page("old", "Old profile"))
         first = self.manager._ws_sessions["old"]
-        old_port = first.http_port
-        self.load_profile(web_page("new", "New profile", free_port()))
-        new_port = self.manager._ws_sessions["new"].http_port
-        self.assertNotEqual(old_port, new_port)
-        info = session_info(old_port)
-        self.assertEqual(info["page_id"], "")
-        self.assertFalse(info["visible"])
-        self.assertEqual(info["pages"], [{"id": "new", "name": "New profile", "http_port": new_port, "visible": False}])
-
         self.load_profile()
-        self.assertEqual(session_info(old_port)["pages"], [])
-        self.assertEqual(session_info(new_port)["pages"], [])
-        self.manager._read_web_options = Mock(return_value=(True, True, False, 9000))
+        self.assertEqual(session_info(self.port)["pages"], [])
+        self.manager._read_web_options = Mock(return_value=(True, True, False, self.port))
         self.manager._on_web_options_changed_ui()
         self.assertFalse(first.running)
         self.assertFalse(self.manager._ws_directory_sessions)
 
+    def test_shutdown_releases_the_configured_port_and_restart_reuses_it(self):
+        self.load_profile(web_page("first", "First"), web_page("second", "Second"))
+        self.assertEqual(session_info(self.port, "second")["page_id"], "second")
+        self.manager._stop_all_ws_sessions()
+        self.load_profile(web_page("restarted", "Restarted"))
+        self.assertEqual(session_info(self.port)["page_id"], "restarted")
+        self.assertEqual(self.manager._ws_sessions["restarted"].http_port, self.port)
+
+    def test_explicit_port_change_rebinds_all_pages(self):
+        self.load_profile(web_page("first", "First"), web_page("second", "Second"))
+        new_port = free_port()
+        self.manager._read_web_options = Mock(return_value=(True, True, True, new_port))
+        self.manager._on_web_options_changed_ui()
+        self.assertEqual(session_info(new_port, "second")["page_id"], "second")
+        self.assertEqual({page["http_port"] for page in session_info(new_port)["pages"]}, {new_port})
+        self.assertTrue(websocket_server.port_is_bindable(self.port))
+
     def test_profile_unload_clears_old_pages_without_closing_the_browser_url(self):
-        port = free_port()
-        self.load_profile(web_page("old", "Old profile", port))
+        port = self.port
+        self.load_profile(web_page("old", "Old profile"))
         self.manager._flush_dirty_scene = Mock()
         self.manager._stop_runtime_toggle = Mock()
         self.manager._hide_overlay_ui = Mock()
         with patch.object(gremlin.shared_state, "current_profile", None):
             self.manager._on_profile_unloaded_ui()
         self.assertEqual(session_info(port)["pages"], [])
-        self.load_profile(web_page("new", "New profile", port))
+        self.load_profile(web_page("new", "New profile"))
         self.assertEqual([page["id"] for page in session_info(port)["pages"]], ["new"])
 
 

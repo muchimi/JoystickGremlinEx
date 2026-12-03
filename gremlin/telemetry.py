@@ -17,10 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""In-process game telemetry using OSC addresses and ordered arguments."""
+"""In-process telemetry using OSC addresses and ordered arguments."""
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
 
@@ -91,6 +91,7 @@ class _TelemetryEvents(QtCore.QObject):
     message_received = QtCore.Signal(str, object)
     address_cleared = QtCore.Signal(str)
     settings_changed = QtCore.Signal()
+    commands_changed = QtCore.Signal()
 
 
 def _check_address(address):
@@ -238,6 +239,8 @@ class TelemetryHub:
             self._commands.update(addresses)
             channel = self._channels[module]
         channel._discard(removed | changed)
+        if removed or changed:
+            self.events().commands_changed.emit()
 
     def modules(self):
         """Return the names of modules with registered telemetry commands."""

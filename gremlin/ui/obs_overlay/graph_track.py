@@ -20,9 +20,72 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from gremlin.singleton_decorator import SingletonDecorator
+from .model import meter_poll_interval_ms
+
+
+MIN_HISTORY_POINTS = 2
+MAX_HISTORY_POINTS = 600
+DEFAULT_HISTORY_POINTS = 60
+
+
+def history_points(style: dict[str, Any] | None) -> int:
+    try:
+        points = int((style or {}).get("history_points", DEFAULT_HISTORY_POINTS))
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_HISTORY_POINTS
+    return max(MIN_HISTORY_POINTS, min(MAX_HISTORY_POINTS, points))
+
+
+@dataclass(frozen=True)
+class HistoryReading:
+    current: float | None = None
+    samples: tuple[float | None, ...] = ()
+
+
+@dataclass
+class _HistoryBuffer:
+    binding: dict[str, Any]
+    interval: float
+    sampled_at: float
+    samples: tuple[float | None, ...]
+
+
+@SingletonDecorator
+class HistoryOverlayTracker:
+    """Keep a bounded trail at the widget's polling interval."""
+
+    def __init__(self):
+        self._buffers: dict[str, _HistoryBuffer] = {}
+
+    def retain(self, widget_ids: set[str]):
+        for widget_id in self._buffers.keys() - widget_ids:
+            del self._buffers[widget_id]
+
+    def sample(self, item: dict[str, Any], value: float | None, *, now: float | None = None) -> HistoryReading:
+        widget_id = item["id"]
+        binding = item.get("binding") or {}
+        if now is None:
+            now = time.monotonic()
+        interval = meter_poll_interval_ms(item) / 1000
+        limit = history_points(item.get("style"))
+        buffer = self._buffers.get(widget_id)
+        if buffer is None or buffer.binding != binding or buffer.interval != interval:
+            buffer = _HistoryBuffer(binding.copy(), interval, now, (value,))
+            self._buffers[widget_id] = buffer
+        else:
+            if now >= buffer.sampled_at + interval:
+                elapsed = max(1, int((now - buffer.sampled_at) / interval + 1e-9))
+                # Leave a gap when the widget was not being sampled.
+                missing = (None,) * min(limit - 1, elapsed - 1)
+                buffer.samples += (*missing, value)
+                buffer.sampled_at = now
+            if len(buffer.samples) > limit:
+                buffer.samples = buffer.samples[-limit:]
+        return HistoryReading(value, buffer.samples)
 
 
 def graph_period_s(style: dict[str, Any] | None) -> float:
@@ -56,6 +119,8 @@ def graph_series_label(series: dict[str, Any] | None) -> str:
     if custom:
         return custom
     source = str(series.get("source") or "physical").casefold()
+    if source == "custom":
+        return str(series.get("custom_name") or "Custom module")
     if source in ("telemetry", "osc"):
         return str(series.get(f"{source}_address") or ("Telemetry" if source == "telemetry" else "OSC"))
     try:

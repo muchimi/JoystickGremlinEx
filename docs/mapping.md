@@ -5,6 +5,8 @@ This section contains some general tips and solutions to typical mapping and set
 ## General approach to mapping
 
 
+![Annotated GEX editor showing the input list on the left and the action and container controls on the right.](assets/ui_overview_2.png)
+
 | Scenario | Description |
 | --- | --- |
 | Keep it simple! | Whether trying out GremlinEx for the first time, or later when you are a veteran, use the simplest mapping scenario even if more complex options exist. GEX can do extremely complicated mappings, however most scenarios usually require a simple setup to accomplish what you want. The more complex, the harder it is to maintain. |

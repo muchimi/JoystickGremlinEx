@@ -239,7 +239,7 @@ class Ui_Gremlin:
         self.actionOverlayControl = QtGui.QAction(main_window)
         self.actionOverlayControl.setObjectName("actionOverlayControl")
         self.actionOverlayControl.setToolTip(
-            "Show or hide the Overlay control panel (anchors, visibility, save). Stays available while the profile is running."
+            "Show or hide the Overlay/Web control panel (anchors, visibility, save). Stays available while the profile is running."
         )
 
         self.actionConvertLegacy = QtGui.QAction(main_window)
@@ -445,4 +445,4 @@ class Ui_Gremlin:
         self.actionEmpty.setText(_translate("GremlinEx", "Empty"))
         # self.actionSwapDevices.setText(_translate("GremlinEx", "Swap Devices"))
         self.actionInputViewer.setText(_translate("GremlinEx", "Input Viewer"))
-        self.actionOverlayControl.setText(_translate("GremlinEx", "Overlay Control"))
+        self.actionOverlayControl.setText(_translate("GremlinEx", "Overlay/Web Control"))

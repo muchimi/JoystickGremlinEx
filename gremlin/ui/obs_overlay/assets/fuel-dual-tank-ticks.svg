@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="200" height="200" viewBox="0 0 200 200">
+  <defs>
+    <g id="tank-scale" fill="none">
+      <path d="M46.72 153.24 A65 65 0 0 1 46.72 46.76"
+            stroke="#87949d" stroke-width="8.5"/>
+      <g stroke-width="6">
+        <path d="M46.72 153.24 A65 65 0 0 1 33.13 140.46" stroke="#fa5556"/>
+        <path d="M33.13 140.46 A65 65 0 0 1 23.73 124.35" stroke="#f8d451"/>
+        <path d="M23.73 124.35 A65 65 0 0 1 21.68 81.54" stroke="#080909"/>
+        <path d="M21.68 81.54 A65 65 0 0 1 46.72 46.76" stroke="#53cb82"/>
+      </g>
+      <path d="M49.01 149.97 L44.42 156.52 M36.26 137.97 L30 142.95
+               M27.44 122.85 L20.02 125.85 M23 100 L15 100 M25.51 82.68 L17.84 80.40
+               M29.89 71.83 L22.80 68.14 M49.01 50.03 L44.42 43.48"
+            stroke="#f8f6ea" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <use xlink:href="#tank-scale"/>
+  <use xlink:href="#tank-scale" transform="translate(200 0) scale(-1 1)"/>
+  <g fill="#f8f6ea" font-family="sans-serif" font-weight="bold" text-anchor="middle">
+    <text x="100" y="37" font-size="16">FUEL</text>
+    <text x="100" y="169" font-size="9">PERCENT</text>
+    <g font-size="10">
+      <text x="58" y="56">F</text>
+      <text x="142" y="56">F</text>
+      <text x="58" y="150">E</text>
+      <text x="142" y="150">E</text>
+    </g>
+  </g>
+</svg>

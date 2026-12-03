@@ -19,16 +19,19 @@
 
 from __future__ import annotations
 
+import ctypes
 import logging
+import math
 import sys
 import time
-
-import math
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
 import gremlin.shared_state
+from gremlin.ui.ui_common import (
+    Color,
+)
 
 from .bindings import OverlayValueBus, widget_accepts_touch, widget_conditions_match, widget_is_live_visible
 from .model import (
@@ -43,13 +46,14 @@ from .model import (
 from .qt_guard import alive
 from .touch import OverlayTouchHandler
 from .widgets import (
+    apply_widget_rotation,
     chroma_fill_color,
-    live_window_is_layered,
-    paint_background,
     crop_edit_uses_handles,
     crop_insets,
     crop_is_active,
     cropped_rect,
+    live_window_is_layered,
+    paint_background,
     paint_widget,
     paint_widget_drop_shadow,
     qcolor,
@@ -61,10 +65,6 @@ from .widgets import (
     widget_rect,
     widget_rotated_bounds,
     widget_rotation_deg,
-    apply_widget_rotation,
-)
-from gremlin.ui.ui_common import (
-    Color,
 )
 
 ROTATE_HANDLE = 8
@@ -88,11 +88,12 @@ def _transparent_palette(widget: QtWidgets.QWidget):
 def touchable_item_at(scene: OverlayScene, x: float, y: float, page_id: str | None = None):
     """Topmost overlay widget that may receive touch, or None for pass-through."""
     for item in reversed(scene.sorted_widgets(page_id)):
+        item = scene.live_widget(item, page_id)
         if not widget_is_live_visible(item):
             continue
         try:
-            ix, iy = float(item["x"]), float(item["y"])
-            iw, ih = float(item["w"]), float(item["h"])
+            _ix, _iy = float(item["x"]), float(item["y"])
+            _iw, _ih = float(item["w"]), float(item["h"])
         except TypeError, ValueError, KeyError:
             continue
         if widget_contains_point(item, x, y) and widget_accepts_touch(item):
@@ -113,7 +114,7 @@ def _screen_point_from_lparam(lparam) -> QtCore.QPoint:
         pos = QtGui.QCursor.pos()
         if pos is not None:
             return QtCore.QPoint(int(pos.x()), int(pos.y()))
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
     import ctypes
 
@@ -197,7 +198,7 @@ def _handle_nchittest(widget: QtWidgets.QWidget, eventType, message):
             return None
         if _nchittest_passthrough(widget, msg.lParam):
             return True, -1
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     return None
 
@@ -207,8 +208,7 @@ def _extend_frame_into_client(widget: QtWidgets.QWidget):
     if sys.platform != "win32":
         return
     try:
-        import ctypes
-        from shiboken6 import Shiboken
+
 
         if widget is None or not Shiboken.isValid(widget):
             return
@@ -226,7 +226,7 @@ def _extend_frame_into_client(widget: QtWidgets.QWidget):
 
         margins = _Margins(-1, -1, -1, -1)
         ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
 
 
@@ -361,9 +361,10 @@ class OverlayView(QtWidgets.QWidget):
         self._apply_size()
         self._scene_connected = False
         self.scene.changed.connect(self._on_scene_changed)
+        self.scene.module_widgets_changed.connect(self._on_module_widgets_changed)
         try:
             self.scene.geometry_changed.connect(self._on_geometry_changed)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         self._scene_connected = True
         try:
@@ -371,7 +372,7 @@ class OverlayView(QtWidgets.QWidget):
             self.scene.control_target_changed.connect(self._on_selection_or_target_changed)
             self.scene.control_highlight_changed.connect(self._on_selection_or_target_changed)
             self._selection_hooks = True
-        except Exception:
+        except Exception:  # noqa: BLE001
             self._selection_hooks = False
         self._bus_connected = False
         self._scene_queued = False
@@ -399,31 +400,54 @@ class OverlayView(QtWidgets.QWidget):
 
     @property
     def page_widgets(self) -> list:
-        return self.scene.widgets_for(self._page_id)
+        return self.scene.live_widgets(self.scene.widgets_for(self._page_id), self._page_id)
+
+    def _sorted_widgets(self):
+        widgets = self.scene.sorted_widgets(self._page_id)
+        if self.interactive:
+            return widgets
+        return self.scene.live_widgets(widgets, self._page_id)
+
+    def _view_widget(self, widget_id):
+        item = self.scene.widget_by_id(widget_id, self._page_id)
+        return item if self.interactive else self.scene.live_widget(item, self._page_id)
+
+    def _on_module_widgets_changed(self, widget_ids):
+        changed = [item for item in self.scene.widgets_for(self._page_id) if item["id"] in widget_ids]
+        if not changed:
+            return
+        if self._bus_connected:
+            self.bus.set_widgets(self.page_widgets, source=self)
+        if not self.interactive:
+            self._invalidate_static_layer()
+            self._schedule_update(None)
+            if any(item["type"] in ("browser", "efb") for item in changed):
+                self._sync_browsers()
 
     def detach_from_scene(self):
         if self._scene_connected:
             try:
                 self.scene.changed.disconnect(self._on_scene_changed)
-            except Exception:
+                self.scene.module_widgets_changed.disconnect(self._on_module_widgets_changed)
+            except Exception:  # noqa: BLE001, S110
                 pass
             try:
                 self.scene.geometry_changed.disconnect(self._on_geometry_changed)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             self._scene_connected = False
         if getattr(self, "_selection_hooks", False):
             try:
                 self.scene.selection_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             try:
                 self.scene.control_target_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             try:
                 self.scene.control_highlight_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             self._selection_hooks = False
         self._end_reposition_drag()
@@ -526,7 +550,7 @@ class OverlayView(QtWidgets.QWidget):
             return
         try:
             self.bus.values_changed.disconnect(self._on_values_changed)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         self._bus_connected = False
         self.bus.detach(source=self)
@@ -562,7 +586,7 @@ class OverlayView(QtWidgets.QWidget):
             return
         united = QtCore.QRect()
         for widget_id in self._dirty_body_ids:
-            item = self.scene.widget_by_id(widget_id, self._page_id)
+            item = self._view_widget(widget_id)
             if not item:
                 continue
             rect = self._widget_rect(widget_dirty_rect(item))
@@ -621,7 +645,8 @@ class OverlayView(QtWidgets.QWidget):
             QtCore.QTimer.singleShot(0, self, self._on_scene_changed)
             return
         self._scene_queued = False
-        self.bus.set_widgets(self.page_widgets, source=self)
+        if self._bus_connected:
+            self.bus.set_widgets(self.page_widgets, source=self)
         self._grid_pm = None
         self._invalidate_static_layer()
         self._sync_paint_mode()
@@ -651,13 +676,13 @@ class OverlayView(QtWidgets.QWidget):
             from .browser_host import sync_browser_surfaces
 
             sync_browser_surfaces(self)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         try:
             from .efb_host import sync_efb_surfaces
 
             sync_efb_surfaces(self)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
     def _sync_paint_mode(self):
@@ -679,8 +704,8 @@ class OverlayView(QtWidgets.QWidget):
         old_origin = QtCore.QPoint(self._scene_origin)
         origin = content.topLeft()
         z = self._zoom if self.interactive else 1.0
-        zw = max(64, int(round(content.width() * z)))
-        zh = max(64, int(round(content.height() * z)))
+        zw = max(64, round(content.width() * z))
+        zh = max(64, round(content.height() * z))
         if self._scene_origin != origin or self.width() != zw or self.height() != zh:
             self._grid_pm = None
             self._invalidate_static_layer()
@@ -703,8 +728,8 @@ class OverlayView(QtWidgets.QWidget):
         viewport = parent.viewport()
         if viewport is None:
             return
-        parent.horizontalScrollBar().setValue(int(round(cx - viewport.width() / 2.0)))
-        parent.verticalScrollBar().setValue(int(round(cy - viewport.height() / 2.0)))
+        parent.horizontalScrollBar().setValue(round(cx - viewport.width() / 2.0))
+        parent.verticalScrollBar().setValue(round(cy - viewport.height() / 2.0))
 
     def _nudge_scroll(self, dx: float, dy: float):
         parent = self.parent()
@@ -715,11 +740,11 @@ class OverlayView(QtWidgets.QWidget):
         if abs(dx) >= 1:
             bar = parent.horizontalScrollBar()
             if alive(bar):
-                bar.setValue(bar.value() + int(round(dx)))
+                bar.setValue(bar.value() + round(dx))
         if abs(dy) >= 1:
             bar = parent.verticalScrollBar()
             if alive(bar):
-                bar.setValue(bar.value() + int(round(dy)))
+                bar.setValue(bar.value() + round(dy))
 
     def _invalidate_static_layer(self):
         self._static_pm = None
@@ -740,7 +765,7 @@ class OverlayView(QtWidgets.QWidget):
             str(canvas.get("fill") or ""),
             str(canvas.get("background_image") or ""),
         ]
-        for item in self.scene.sorted_widgets(self._page_id):
+        for item in self._sorted_widgets():
             wid = str(item.get("id") or "")
             if not widget_is_live_visible(item):
                 parts.append((wid, False))
@@ -792,7 +817,7 @@ class OverlayView(QtWidgets.QWidget):
                 paint_background(painter, self.page_canvas, canvas_rect, preview=False, fallback_chroma=False)
             set_live_fast_paint(True)
             try:
-                for item in self.scene.sorted_widgets(self._page_id):
+                for item in self._sorted_widgets():
                     if not widget_is_live_visible(item):
                         continue
                     if abs(widget_rotation_deg(item)) < 0.001:
@@ -844,7 +869,7 @@ class OverlayView(QtWidgets.QWidget):
         reposition = bool(getattr(self.scene, "mouse_reposition_enabled", False))
         if not interactive and not reposition:
             return
-        for item in items if items is not None else self.scene.sorted_widgets(self._page_id):
+        for item in items if items is not None else self._sorted_widgets():
             if not self._runtime_hit_target(item):
                 continue
             if interactive and not reposition and not widget_accepts_touch(item):
@@ -896,7 +921,7 @@ class OverlayView(QtWidgets.QWidget):
             self._paint_live_clear(painter, canvas_rect)
             if static_pm is not None and not static_pm.isNull():
                 painter.drawPixmap(0, 0, static_pm)
-            self._paint_live_bodies(painter, self.scene.sorted_widgets(self._page_id))
+            self._paint_live_bodies(painter, self._sorted_widgets())
         finally:
             if painter.isActive():
                 painter.end()
@@ -925,7 +950,7 @@ class OverlayView(QtWidgets.QWidget):
         canvas_rect = QtCore.QRect(0, 0, cw, ch)
         united = QtCore.QRect()
         for wid in dirty_ids:
-            item = self.scene.widget_by_id(wid, self._page_id)
+            item = self._view_widget(wid)
             if not item:
                 continue
             united = united.united(widget_dirty_rect(item)) if not united.isNull() else widget_dirty_rect(item)
@@ -936,7 +961,7 @@ class OverlayView(QtWidgets.QWidget):
 
         # Any widget overlapping the dirty region must be redrawn for z-order.
         overlapping = []
-        for item in self.scene.sorted_widgets(self._page_id):
+        for item in self._sorted_widgets():
             if not widget_is_live_visible(item):
                 continue
             if widget_dirty_rect(item).intersects(united):
@@ -955,7 +980,7 @@ class OverlayView(QtWidgets.QWidget):
             painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
             # Include condition-hidden visible widgets so reposition pads survive dirty patches.
             pad_items = []
-            for item in self.scene.sorted_widgets(self._page_id):
+            for item in self._sorted_widgets():
                 if not self._runtime_hit_target(item):
                     continue
                 if widget_dirty_rect(item).intersects(united):
@@ -1032,7 +1057,7 @@ class OverlayView(QtWidgets.QWidget):
             if self.interactive and self.page_canvas.get("snap_to_grid"):
                 self._paint_grid(painter)
             paint_clip = scene_clip
-            for item in self.scene.sorted_widgets(self._page_id):
+            for item in self._sorted_widgets():
                 dirty = widget_dirty_rect(item)
                 if not dirty.intersects(paint_clip):
                     continue
@@ -1220,7 +1245,7 @@ class OverlayView(QtWidgets.QWidget):
         bounds = QtCore.QRectF()
         found = False
         for widget_id in self.scene.selected_ids:
-            item = self.scene.widget_by_id(widget_id, self._page_id)
+            item = self._view_widget(widget_id)
             if not item:
                 continue
             rect = widget_rotated_bounds(item)
@@ -1236,7 +1261,7 @@ class OverlayView(QtWidgets.QWidget):
         # for large groups (20+ image widgets) is a major drag/rotate hitch.
         if not multi:
             for widget_id in self.scene.selected_ids:
-                item = self.scene.widget_by_id(widget_id, self._page_id)
+                item = self._view_widget(widget_id)
                 if not item:
                     continue
                 rect = widget_rect(item)
@@ -1315,10 +1340,10 @@ class OverlayView(QtWidgets.QWidget):
         gap = 16.0 / max(self._zoom, 0.25)
         gap_x = min(gap, max(0.0, (full.width() - 8.0) * 0.5))
         gap_y = min(gap, max(0.0, (full.height() - 8.0) * 0.5))
-        top = crop.top() if crop.top() >= full.top() + gap_y else full.top() + gap_y
-        bottom = crop.bottom() if crop.bottom() <= full.bottom() - gap_y else full.bottom() - gap_y
-        left = crop.left() if crop.left() >= full.left() + gap_x else full.left() + gap_x
-        right = crop.right() if crop.right() <= full.right() - gap_x else full.right() - gap_x
+        top = max(crop.top(), full.top() + gap_y)
+        bottom = min(crop.bottom(), full.bottom() - gap_y)
+        left = max(crop.left(), full.left() + gap_x)
+        right = min(crop.right(), full.right() - gap_x)
         if top > bottom:
             mid = (full.top() + full.bottom()) * 0.5
             top, bottom = mid - gap_y * 0.5, mid + gap_y * 0.5
@@ -1413,7 +1438,8 @@ class OverlayView(QtWidgets.QWidget):
             elif state == QtGui.QEventPoint.State.Updated:
                 handled = self._touch.move(pid, scene) or handled
             elif state == QtGui.QEventPoint.State.Released:
-                handled = self._touch.release(pid) or handled
+                release_pos = None if event.type() == QtCore.QEvent.Type.TouchCancel else scene
+                handled = self._touch.release(pid, release_pos) or handled
         if event.type() == QtCore.QEvent.Type.TouchCancel:
             self.release_touch()
             return True
@@ -1428,7 +1454,7 @@ class OverlayView(QtWidgets.QWidget):
                 # Clicking a widget selects it as the control target, then drags.
                 try:
                     self.scene.set_control_target("widget", hit.get("id"))
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
                 self._begin_reposition_drag(scene)
                 event.accept()
@@ -1455,8 +1481,8 @@ class OverlayView(QtWidgets.QWidget):
                 event.accept()
                 return
             scene = self.map_to_scene(event.position())
-            dx = int(round(scene.x() - self._reposition_last.x()))
-            dy = int(round(scene.y() - self._reposition_last.y()))
+            dx = round(scene.x() - self._reposition_last.x())
+            dy = round(scene.y() - self._reposition_last.y())
             if dx or dy:
                 self.scene.nudge_control_target(dx, dy)
                 self._reposition_last = QtCore.QPointF(scene)
@@ -1476,14 +1502,14 @@ class OverlayView(QtWidgets.QWidget):
         if self.interactive or self._touch is None or event.button() != QtCore.Qt.LeftButton:
             super().mouseReleaseEvent(event)
             return
-        self._touch.release("mouse")
+        self._touch.release("mouse", self.map_to_scene(event.position()))
         event.accept()
 
     def _begin_reposition_drag(self, scene: QtCore.QPointF):
         self._reposition_last = QtCore.QPointF(scene)
         try:
             self.scene.set_control_highlight(True)
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         self.setCursor(QtCore.Qt.SizeAllCursor)
         self.setMouseTracking(True)
@@ -1496,7 +1522,7 @@ class OverlayView(QtWidgets.QWidget):
         try:
             if QtWidgets.QWidget.mouseGrabber() is self:
                 self.releaseMouse()
-        except Exception:
+        except Exception: # noqa: BLE001, S110
             pass
         self.unsetCursor()
 
@@ -1582,7 +1608,7 @@ class OverlayWindow(QtWidgets.QWidget):
         self._scene_connected = True
         try:
             self.scene.mouse_reposition_changed.connect(self._on_mouse_reposition_changed)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         self._apply_window_flags()
         self.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -1598,11 +1624,11 @@ class OverlayWindow(QtWidgets.QWidget):
         if view is not None and Shiboken.isValid(view):
             try:
                 view._end_reposition_drag()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 view._reposition_last = None
                 try:
                     view.releaseMouse()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
                 view.unsetCursor()
             view.release_touch()
@@ -1612,7 +1638,7 @@ class OverlayWindow(QtWidgets.QWidget):
             # Rebuild frame so layered hit-pads appear/disappear with the toggle.
             try:
                 view._invalidate_static_layer()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 view._frame_pm = None
                 view._dirty_body_ids = None
         self._apply_window_flags()
@@ -1645,10 +1671,9 @@ class OverlayWindow(QtWidgets.QWidget):
             )
             and is_interactive_overlay(self.page_canvas)
             and not self.scene.mouse_reposition_enabled
-        ):
-            if self._forward_window_touch(event):
-                event.accept()
-                return True
+        ) and self._forward_window_touch(event):
+            event.accept()
+            return True
         return super().event(event)
 
     def _forward_window_touch(self, event) -> bool:
@@ -1694,7 +1719,7 @@ class OverlayWindow(QtWidgets.QWidget):
         if self._scene_connected:
             try:
                 self.scene.changed.disconnect(self._on_scene_changed)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             self._scene_connected = False
         view = getattr(self, "view", None)
@@ -1711,7 +1736,7 @@ class OverlayWindow(QtWidgets.QWidget):
         if view is not None and Shiboken.isValid(view):
             try:
                 view._end_reposition_drag()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
             view.release_touch()
             view.detach_bus()
@@ -1777,7 +1802,7 @@ class OverlayWindow(QtWidgets.QWidget):
             from gremlin.ui.obs_overlay import OverlayManager
 
             OverlayManager().open_control_panel(parent=self)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             syslog.warning(f"OBS OVERLAY: open control panel failed: {err}")
 
     def _restore_or_center(self):
@@ -1845,7 +1870,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     view.setVisible(True)
                 try:
                     view.attach_bus()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
                 view.repaint()
             if sys.platform == "win32":
@@ -1856,7 +1881,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     if hwnd:
                         apply_noactivate_exstyle(hwnd)
                         _redraw_overlay_hwnd(hwnd)
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
         finally:
             self._share_concealed = previous_conceal
@@ -1879,7 +1904,7 @@ class OverlayWindow(QtWidgets.QWidget):
                 hwnd = int(self.winId() or 0)
                 if hwnd:
                     apply_noactivate_exstyle(hwnd)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110
                 pass
 
     def _apply_window_flags(self):
@@ -2029,7 +2054,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     style = (style | (ws_ex_noactivate | ws_ex_toolwindow)) & ~ws_ex_transparent
                 user32.SetWindowLongW(hwnd, gwl_exstyle, style)
             user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020 | 0x0010)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             syslog.warning(f"OBS OVERLAY: click-through style failed: {err}")
 
     def _start_host_follow(self):
@@ -2133,7 +2158,7 @@ class OverlayWindow(QtWidgets.QWidget):
                         activate_host=activate_host,
                         hide_window=hide_window,
                     )
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             syslog.warning(f"OBS OVERLAY: host detach failed: {err}")
         self._host_attached = False
         self._host_hwnd = 0
@@ -2151,7 +2176,7 @@ class OverlayWindow(QtWidgets.QWidget):
                 self._reposition_last = QtCore.QPointF(scene)
                 try:
                     self.scene.set_control_highlight(True)
-                except Exception:
+                except Exception:  # noqa: BLE001, S110
                     pass
                 self.setCursor(QtCore.Qt.SizeAllCursor)
                 event.accept()
@@ -2177,8 +2202,8 @@ class OverlayWindow(QtWidgets.QWidget):
         if self._reposition_last is not None and event.buttons() & QtCore.Qt.LeftButton:
             scene = self._view_scene_pos(event)
             if scene is not None:
-                dx = int(round(scene.x() - self._reposition_last.x()))
-                dy = int(round(scene.y() - self._reposition_last.y()))
+                dx = round(scene.x() - self._reposition_last.x())
+                dy = round(scene.y() - self._reposition_last.y())
                 if dx or dy:
                     self.scene.nudge_control_target(dx, dy)
                     self._reposition_last = QtCore.QPointF(scene)

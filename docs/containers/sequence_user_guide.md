@@ -49,6 +49,8 @@ For the first test, use a button, two simple actions, execution on press only, a
 7. Set **Step Autorelease delay (ms)** to `125` and **Step Interval Delay (ms)** to `300` for the initial test.
 8. Save and start the profile. Press the source once and observe the two outputs in order.
 
+![Sequence editor with Normal selected, a 300 ms interval, a 125 ms autorelease, and the Add Step button highlighted above the Step 1 controls.](../assets/sequence-editor-setup.png)
+
 These timing values are examples. They give the target application time to detect each command and make the step order easy to see.
 
 ## Add and arrange steps

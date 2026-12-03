@@ -36,6 +36,8 @@ Loopback is enabled by default. Open the **Loopback** device tab in the current 
 2. Keep the suggested name, such as `axis-1` or `button-1`, or enter a name that describes the input's purpose.
 3. Confirm the dialog to create the input. Use **Cancel** to close it without adding anything.
 
+![Left pane of the Loopback tab showing Add Axis, Add Button, Add Hat, Presets, Rename, and Delete All.](../assets/loopback-device-controls.png)
+
 Names must be unique across all Loopback axes and buttons in the profile. Names are case-sensitive, so `Trim` and `trim` are distinct. Loopback has no fixed limit on the number of axes or buttons.
 
 Use **Presets...** to add **4 axes and 16 buttons** or **8 axes and 32 buttons**. Each preset appends controls using the next available generic names. You can apply either preset again to add more controls.
@@ -48,6 +50,8 @@ Use **Presets...** to add **4 axes and 16 buttons** or **8 axes and 32 buttons**
 4. Under **Device**, select **Loopback**. Under **Output**, select the named axis or button.
 5. Open the **Loopback** tab, select the same input, and add the actions that should run when its value changes.
 6. Save and start the profile. Operate the source control and check that the downstream action responds. For a held button, test both the press and the release.
+
+![Virtual Remap showing Device set to Loopback and Output set to gear-command.](../assets/virtual-remap-editor.png)
 
 Loopback inputs keep their current values across mode changes. The actions attached to them follow the profile's active mode. Writing the same value again leaves the input unchanged. Keep mappings flowing from the source through Loopback to the destination. [Virtual Remap User Guide](../actions/map_to_vjoy_user_guide.md)
 
@@ -76,6 +80,8 @@ Open the profile's **Settings** tab and find **Loopback Startup Values**. This s
 | Button | Released | Check **Pressed** to start with the button held. |
 
 Save the profile and restart it to test the initial values. A button that starts pressed or an axis that starts off center can trigger its attached mappings at startup.
+
+![Loopback Startup Values with a numeric field for the trim axis and a Pressed checkbox for gear-command.](../assets/loopback-startup-values.png)
 
 ## Rename or delete inputs
 

@@ -368,7 +368,7 @@ class OverlayRuntimeKeybindsDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.scene = scene
         self._page_id = page_id or scene.active_page_id
-        self.setWindowTitle("Overlay control keybinds")
+        self.setWindowTitle("Overlay/Web control keybinds")
         self.setWindowFlags(self.windowFlags() | QtCore.Qt.WindowStaysOnTopHint)
         self.resize(460, 640)
 

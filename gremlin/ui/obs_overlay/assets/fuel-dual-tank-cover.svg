@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <g fill="#262d32" stroke="#78858d" stroke-width="1.2">
+    <path d="M81 62 A17 38 0 0 1 81 138 Z"/>
+    <path d="M119 62 A17 38 0 0 0 119 138 Z"/>
+  </g>
+  <g fill="#f8f6ea" font-family="sans-serif" font-weight="bold" font-size="9" text-anchor="middle">
+    <text x="89" y="86">L</text>
+    <text x="89" y="97">E</text>
+    <text x="89" y="108">F</text>
+    <text x="89" y="119">T</text>
+    <text x="111" y="81">R</text>
+    <text x="111" y="92">I</text>
+    <text x="111" y="103">G</text>
+    <text x="111" y="114">H</text>
+    <text x="111" y="125">T</text>
+  </g>
+</svg>

@@ -53,8 +53,8 @@ from gremlin.network import (
     RemoteControlFirewallStatus,
     checkInboundRemoteControlFirewallRule,
     discover_windows_computers,
-    ensureInboundRemoteControlFirewallRule,
     ensure_overlay_http_firewall,
+    ensureInboundRemoteControlFirewallRule,
 )
 from gremlin.tabstate import TabData
 from gremlin.types import DeviceType
@@ -79,7 +79,6 @@ from gremlin.ui.ui_common import (
     QDataPushButton,
     QDataRadioButton,
     QDataRadioButtonGroup,
-    QRoundedGroupBox,
     QDelayWidget,
     QFloatLineEdit,
     QGroupBoxV,
@@ -91,6 +90,7 @@ from gremlin.ui.ui_common import (
     QOperationDialog,
     QPathLineItem,
     QRememberDialog,
+    QRoundedGroupBox,
     QScrollableWidget,
     QWarningWidget,
     clear_layout,
@@ -723,11 +723,153 @@ class FirewallRuleDialog(QOperationDialog):
             super().reject()
 
 
+class OverlayWebSettingsWidget(QtWidgets.QWidget):
+    """Web server controls shared by Options and the editor."""
+
+    changed = Signal()
+
+    def __init__(self, config, parent=None):
+        super().__init__(parent)
+        from gremlin.ui.obs_overlay.websocket_server import lan_ipv4_addresses
+
+        self._config = config
+        self._services = QDataCheckbox("Enable web services")
+        self._design_mode = QDataCheckbox(
+            "Keep web server running in design mode",
+            tooltip="Serve the loaded profile’s Web pages while the profile is stopped.",
+        )
+        self._port = QtWidgets.QSpinBox()
+        self._port.setRange(1024, 65534)
+        self._port.setKeyboardTracking(False)
+        self._port.setToolTip("Fixed HTTP port shared by all Web panel pages.")
+        find_port = QDataPushButton(
+            "Find available port",
+            tooltip="Find an available HTTP port with the next port free for WebSocket.",
+            clicked=self._find_port,
+        )
+        self._firewall = QDataPushButton(
+            "Firewall Setup…",
+            tooltip="Check or add a Private-network inbound TCP rule for the Web server port.",
+            clicked=self._configure_firewall,
+        )
+        self._host = QDataComboBox(
+            auto_adjust=False,
+            wheel_enabled=False,
+            tooltip="Choose the host IP address on the same network as your browser.",
+        )
+        self._host.setAccessibleName("Host IP")
+        self._host.addItems(lan_ipv4_addresses())
+        self._url = QDataLineEdit(
+            "",
+            width=220,
+            tooltip="Link for the selected Web panel, or the first Web page if a different overlay is selected.",
+        )
+        self._url.setReadOnly(True)
+        self._url.setAccessibleName("LAN URL")
+        copy_button = Buttons.getCopyWidget("Copy URL to clipboard", callback=self._copy_url)
+        copy_button.setAccessibleName("Copy URL")
+
+        form = QtWidgets.QFormLayout()
+        form.addRow("Web server port", getHContainer([self._port, find_port, self._firewall, "||"], widget_only=True))
+        form.addRow("Host IP", self._host)
+        form.addRow("LAN URL", getHContainer([self._url, copy_button, "||"], widget_only=True))
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self._services)
+        layout.addLayout(form)
+        layout.addWidget(self._design_mode)
+        layout.addStretch()
+
+        self._services.toggled.connect(self._on_changed)
+        self._design_mode.toggled.connect(self._on_changed)
+        self._port.valueChanged.connect(self._on_changed)
+        self._host.currentIndexChanged.connect(self._refresh_url)
+        self.load()
+
+    def load(self):
+        with (
+            QtCore.QSignalBlocker(self._services),
+            QtCore.QSignalBlocker(self._design_mode),
+            QtCore.QSignalBlocker(self._port),
+        ):
+            self._services.setChecked(self._config.overlay_web_services_enabled)
+            self._design_mode.setChecked(self._config.overlay_web_server_in_design_mode)
+            self._port.setValue(self._config.overlay_web_port)
+        self._refresh_controls()
+
+    def save(self):
+        self._port.interpretText()
+        enabled = self._services.isChecked()
+        if not enabled and self._config.overlay_web_services_enabled:
+            self._config.overlay_web_services_enabled = False
+        port = self._port.value()
+        if port != self._config.overlay_web_port:
+            self._config.overlay_web_port = port
+        design_mode = self._design_mode.isChecked()
+        if design_mode != self._config.overlay_web_server_in_design_mode:
+            self._config.overlay_web_server_in_design_mode = design_mode
+        if enabled and not self._config.overlay_web_services_enabled:
+            self._config.overlay_web_services_enabled = True
+
+    def _on_changed(self):
+        self._refresh_controls()
+        self.changed.emit()
+
+    def _refresh_controls(self):
+        enabled = self._services.isChecked()
+        self._design_mode.setEnabled(enabled)
+        self._firewall.setEnabled(enabled)
+        self._refresh_url()
+
+    def _refresh_url(self):
+        from gremlin.ui.obs_overlay import OverlayManager
+        from gremlin.ui.obs_overlay.websocket_server import overlay_web_url
+
+        manager = OverlayManager.instance
+        page_id = manager.web_link_target()[0] if manager is not None else None
+        self._url.setText(overlay_web_url(self._host.currentText(), self._port.value(), page_id))
+
+    def _copy_url(self):
+        self._refresh_url()
+        QtWidgets.QApplication.clipboard().setText(self._url.text())
+        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), "URL copied", self)
+
+    def _find_port(self):
+        from gremlin.ui.obs_overlay.websocket_server import find_free_http_ws_ports
+
+        try:
+            http_port, _ = find_free_http_ws_ports(self._port.value())
+        except RuntimeError as err:
+            QtWidgets.QMessageBox.warning(self, "Web panel", str(err))
+        else:
+            self._port.setValue(http_port)
+
+    def _configure_firewall(self):
+        self._port.interpretText()
+        OverlayFirewallDialog(self._port.value(), self).exec()
+
+
+class OverlayWebConfigureDialog(QtWidgets.QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Configure Web Server")
+        self._settings = OverlayWebSettingsWidget(gremlin.config.Configuration())
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self._settings)
+        layout.addWidget(buttons)
+
+    def accept(self):
+        self._settings.save()
+        super().accept()
+
+
 class OverlayFirewallDialog(QOperationDialog):
     def __init__(self, port: int, parent=None):
         super().__init__(self.__class__.__name__, parent=parent)
-        self.setWindowTitle("Overlay Firewall Setup")
-        self.content_layout.addWidget(QLabel(f"GremlinEx HTTP on TCP port {port} · Private networks"))
+        self.setWindowTitle("Web Server Firewall Setup")
+        self.content_layout.addWidget(QLabel(f"GEX Web Server on TCP port {port} · Private networks"))
         self._close_button = QDataPushButton("Close", clicked=self.reject)
         self.button_layout.addStretch()
         self.button_layout.addWidget(self._close_button)
@@ -1514,7 +1656,7 @@ class OptionsDialog(BaseDialogUi):
             callback=self._enable_remote_video,
         )
         self.enable_remote_video_widget.setToolTip(
-            "When enabled, this client publishes a screen or application capture for Overlay Remote View widgets on the master. "
+            "When enabled, this client publishes a screen or application capture for Overlay/Web Remote View widgets on the master. "
             "Publishing runs only while a profile is active and stops when the profile is deactivated. "
             "Requires remote control of this client. Opens TCP port 6013 while running — allow it in the firewall."
         )
@@ -1592,7 +1734,7 @@ class OptionsDialog(BaseDialogUi):
             callback=self._remote_video_port_changed,
             min_range=4096,
             max_range=65535,
-            tooltip="TCP port this client listens on for the master's Overlay Remote View connection.",
+            tooltip="TCP port this client listens on for the master's Overlay/Web Remote View connection.",
         )
         video_layout.addWidget(getHContainer(self.remote_video_port_widget, "Video port:", widget_only=True))
 
@@ -2698,103 +2840,16 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
         self.tab_container.addTab(content_widget, "Stream Deck")
 
     def _create_overlay_page(self):
-        """creates the overlay options page"""
-        from gremlin.ui.obs_overlay import OverlayManager
-        from gremlin.ui.obs_overlay.websocket_server import lan_ipv4_addresses, overlay_web_url
-
-        page = QtWidgets.QWidget()
-        layout = QtWidgets.QVBoxLayout(page)
-
-        # server_container = QRoundedGroupBox
-
-        design_mode = QDataCheckbox(
-            "Keep web server running in design mode",
-            checked=self.config.overlay_web_server_in_design_mode,
-            tooltip="Serve the loaded profile’s Web pages while the profile is stopped.",
-        )
-        port = QtWidgets.QSpinBox()
-        port.setRange(1024, 65534)
-        port.setKeyboardTracking(False)
-        port.setValue(self.config.overlay_web_port)
-        port.setToolTip("Preferred HTTP port for Web pages that use the default. Pages can override it in Canvas.")
-
-        host = QDataComboBox(
-            auto_adjust=False,
-            wheel_enabled=False,
-            tooltip="Choose the host IP address on the same network as your browser.",
-        )
-        host.setAccessibleName("Host IP")
-        host.addItems(lan_ipv4_addresses())
-        url = QDataLineEdit("", width=220, tooltip=("Link for the selected Web overlay, or the first Web page if a different overlay is selected."))
-        url.setReadOnly(True)
-        url.setAccessibleName("LAN URL")
-
-        def refresh_url():
-            manager = OverlayManager.instance
-            page_id = None
-            http_port = port.value()
-            if manager is not None:
-                page_id, http_port = manager.web_link_target()
-            url.setText(overlay_web_url(host.currentText(), http_port, page_id))
-
-        def copy_url():
-            refresh_url()
-            QtWidgets.QApplication.clipboard().setText(url.text())
-            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), "URL copied", self)
-
-        def change_port(value):
-            self._set_overlay_web_port(value)
-            refresh_url()
-
-        def change_design_mode(enabled):
-            self._set_overlay_web_server_in_design_mode(enabled)
-            refresh_url()
-
-        port.valueChanged.connect(change_port)
-        design_mode.toggled.connect(change_design_mode)
-        host.currentIndexChanged.connect(refresh_url)
-        copy_button = Buttons.getCopyWidget("Copy URL to clipboard", callback=copy_url)
-        copy_button.setAccessibleName("Copy URL")
-        firewall_button = QDataPushButton(
-            "Firewall Setup…",
-            tooltip="Check or add a Private-network inbound TCP rule for the default HTTP port.",
-            clicked=lambda: OverlayFirewallDialog(port.value(), self).exec(),
-        )
-
-        def enable_services(enabled):
-            self.config.overlay_web_services_enabled = enabled
-            port.setEnabled(enabled)
-            design_mode.setEnabled(enabled)
-            firewall_button.setEnabled(enabled)
-            refresh_url()
-
-        enabled = self.config.overlay_web_services_enabled
-        port.setEnabled(enabled)
-        design_mode.setEnabled(enabled)
-        firewall_button.setEnabled(enabled)
-        layout.addWidget(QDataCheckbox("Enable web services", checked=enabled, callback=enable_services))
-        form = QtWidgets.QFormLayout()
-        form.addRow("Default port", getHContainer([port, firewall_button, "||"], widget_only=True))
-        form.addRow("Host IP", host)
-        form.addRow("LAN URL", getHContainer([url, copy_button, "||"], widget_only=True))
-        layout.addLayout(form)
-        layout.addWidget(design_mode)
-        layout.addStretch()
-        tab = QScrollableWidget(page)
-        self.tab_container.addTab(tab, "Overlay")
+        settings = OverlayWebSettingsWidget(self.config)
+        settings.changed.connect(settings.save)
+        tab = QScrollableWidget(settings)
+        self.tab_container.addTab(tab, "Overlay/Web")
 
         def refresh_on_open(index):
             if self.tab_container.widget(index) is tab:
-                refresh_url()
+                settings.load()
 
         self.tab_container.currentChanged.connect(refresh_on_open)
-        refresh_url()
-
-    def _set_overlay_web_server_in_design_mode(self, enabled: bool):
-        self.config.overlay_web_server_in_design_mode = enabled
-
-    def _set_overlay_web_port(self, port: int):
-        self.config.overlay_web_port = port
 
     def _create_modules_page(self):
         """Creates the module enable/disable page"""
@@ -2814,8 +2869,8 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
             ),
             (
                 "overlay",
-                "Overlay",
-                "When set, GremlinEx enables the overlay module for displaying information on screen.",
+                "Overlay/Web",
+                "Enable the editor for desktop overlays and browser pages.",
                 "GEX_OVERLAY_ENABLED",
             ),
             (

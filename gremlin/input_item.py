@@ -6916,6 +6916,57 @@ class ABCMetaQObject(ABCMeta, type(QtCore.QObject)):
     pass
 
 
+class BaseTelemetryCondition(BaseAbstractCondition):
+    """Saved condition for an exact OSC or GEX telemetry address."""
+
+    def __init__(self, extra_data=None, target=None):
+        super().__init__(extra_data, target)
+        self.source = "telemetry"
+        self.address = ""
+        self.parameter = 0
+        self.comparison = "received"
+        self.minimum = 0.0
+        self.maximum = 1.0
+
+    def from_xml(self, node, data=None, extra_data=None):
+        super().from_xml(node, data, extra_data)
+        self.source = safe_read(node, "source", str, "telemetry")
+        self.address = safe_read(node, "address", str, "")
+        self.parameter = safe_read(node, "parameter", int, 0)
+        self.comparison = safe_read(node, "comparison", str, "received")
+        self.minimum = safe_read(node, "minimum", float, 0.0)
+        self.maximum = safe_read(node, "maximum", float, 1.0)
+
+    def to_xml(self):
+        node = super().to_xml()
+        node.set("condition-type", "telemetry")
+        for key in ("source", "address", "parameter", "comparison", "minimum", "maximum"):
+            node.set(key, str(getattr(self, key)))
+        return node
+
+    def is_valid(self):
+        from math import isfinite
+        from gremlin.osc_triggers import MESSAGE_CONDITIONS, RANGE_CONDITIONS
+        from gremlin.telemetry import _check_address
+
+        try:
+            _check_address(self.address)
+        except ValueError:
+            return False
+        return (
+            self.source in ("osc", "telemetry")
+            and 0 <= self.parameter < 256
+            and self.comparison in dict(MESSAGE_CONDITIONS)
+            and (
+                self.comparison not in RANGE_CONDITIONS
+                or (isfinite(self.minimum) and isfinite(self.maximum) and self.minimum <= self.maximum)
+            )
+        )
+
+    def __str__(self):
+        return f"{self.source.upper()} {self.address} · {self.comparison}"
+
+
 class BaseModeCondition(BaseAbstractCondition):
     """mode condition"""
 
@@ -7230,6 +7281,7 @@ class BaseActivationCondition(gremlin.base_classes.BaseCallbacks):
             "action": BaseInputActionCondition,
             "state": gremlin.ui.state_device.BaseStateCondition,
             "mode": BaseModeCondition,
+            "telemetry": BaseTelemetryCondition,
         }
 
         self._rule = rule
@@ -11580,6 +11632,75 @@ class AbstractConditionWidget(QtWidgets.QGroupBox):
             self.deleted.emit(self.condition)
 
 
+class TelemetryConditionWidget(AbstractConditionWidget):
+    """Configure the source, address, and comparison for a message condition."""
+
+    def _create_ui(self, extra_data=None):
+        from gremlin.osc_triggers import MESSAGE_CONDITIONS, RANGE_CONDITIONS
+        from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+
+        self.setTitle("Telemetry Condition")
+        condition = self.condition
+        delete = Buttons.getDeleteWidget(callback=self.handle_remove, tooltip="Delete condition")
+        self.main_layout.addWidget(getHContainer(delete, left_stretch=True, widget_only=True))
+        form = QtWidgets.QFormLayout()
+        self.main_layout.addLayout(form)
+        source = QDataComboBox(source=[("GEX telemetry", "telemetry"), ("Incoming OSC", "osc")], value=condition.source)
+        address = QtWidgets.QLineEdit(condition.address)
+        address.setPlaceholderText("/panel/control")
+        picker = TelemetryCommandPicker(condition.address if condition.source == "telemetry" else "")
+        comparison = QDataComboBox(source=[(label, key) for key, label in MESSAGE_CONDITIONS], value=condition.comparison)
+        argument = QtWidgets.QSpinBox()
+        argument.setRange(1, 256)
+        argument.setValue(condition.parameter + 1)
+        bounds = QtWidgets.QWidget()
+        warning = QtWidgets.QLabel("Choose an address and enter a valid argument or range.")
+        warning.setWordWrap(True)
+        row = QtWidgets.QHBoxLayout(bounds)
+        row.setContentsMargins(0, 0, 0, 0)
+        minimum, maximum = QtWidgets.QDoubleSpinBox(), QtWidgets.QDoubleSpinBox()
+        for spin, key, label in ((minimum, "minimum", "Minimum"), (maximum, "maximum", "Maximum")):
+            spin.setRange(-1e15, 1e15)
+            spin.setDecimals(8)
+            spin.setKeyboardTracking(False)
+            spin.setValue(getattr(condition, key))
+            spin.setAccessibleName(label)
+            spin.setToolTip(label)
+            row.addWidget(spin)
+        form.addRow("Source", source)
+        form.addRow("OSC address", address)
+        form.addRow(picker)
+        form.addRow("Test", comparison)
+        form.addRow("Argument", argument)
+        form.addRow("Minimum and maximum", bounds)
+        form.addRow(warning)
+
+        def refresh():
+            is_osc = source.currentData() == "osc"
+            form.setRowVisible(address, is_osc)
+            form.setRowVisible(picker, not is_osc)
+            form.setRowVisible(argument, comparison.currentData() != "received")
+            form.setRowVisible(bounds, comparison.currentData() in RANGE_CONDITIONS)
+            form.setRowVisible(warning, not condition.is_valid())
+
+        def update():
+            condition.source = source.currentData()
+            condition.address = address.text().strip() if condition.source == "osc" else picker.address
+            condition.comparison = comparison.currentData()
+            condition.parameter = argument.value() - 1
+            condition.minimum, condition.maximum = minimum.value(), maximum.value()
+            refresh()
+
+        source.currentIndexChanged.connect(update)
+        address.textChanged.connect(update)
+        picker.selection_changed.connect(update)
+        comparison.currentIndexChanged.connect(update)
+        argument.valueChanged.connect(update)
+        for spin in (minimum, maximum):
+            spin.valueChanged.connect(update)
+        refresh()
+
+
 class ModeConditionWidget(AbstractConditionWidget):
     """mode condition UI"""
 
@@ -12052,6 +12173,7 @@ class ConditionView(AbstractView):
             "Action": [BaseInputActionCondition, InputActionConditionWidget],
             "State": [BaseStateCondition, StateConditionWidget],
             "Mode": [BaseModeCondition, ModeConditionWidget],
+            "Telemetry": [BaseTelemetryCondition, TelemetryConditionWidget],
         }
 
         self._container = container

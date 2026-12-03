@@ -34,20 +34,30 @@ nav:
   - Usage: usage.md
   - Overlays:
       - Overlay Designer: obs_overlay.md
+      - Gauge Designer User Guide: gauge_designer_user_guide.md
+      - Overlay/Web Backing Module API: overlay_module_api.md
       - Overlay Widget Showcase: overlay_widget_showcase.md
       - Web Overlay User Guide: web_overlay_user_guide.md
   - Devices:
       - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
       - Loopback Device User Guide: devices/loopback_device_user_guide.md
+      - MSFS SimConnect User Guide: devices/msfs_simconnect_user_guide.md
       - OSC Device User Guide: devices/osc_device_user_guide.md
       - Star Citizen Device User Guide: devices/star_citizen_user_guide.md
       - State Device User Guide: devices/state_device_user_guide.md
-  - Containers : containers.md
+  - Containers:
+      - Container Reference: containers.md
+      - Sequence User Guide: containers/sequence_user_guide.md
+      - TempoEx User Guide: containers/tempoex_user_guide.md
   - Actions:
       - Action Reference: actions.md
+      - Gated Axis User Guide: actions/gated_axis_user_guide.md
       - Map to Keyboard/Mouse Ex User Guide: actions/keyboard_ex_user_guide.md
+      - Map to State User Guide: actions/map_to_state_user_guide.md
+      - Play Sound/TTS User Guide: actions/play_sound_user_guide.md
       - SimConnect User Guide: actions/map_to_simconnect_user_guide.md
       - SimConnect Configuration User Guide: actions/simconnect_configuration_user_guide.md
+      - Virtual Remap User Guide: actions/map_to_vjoy_user_guide.md
   - Mapping Guide: mapping.md
   - Resources: resources.md
   - Scripting: scripting.md

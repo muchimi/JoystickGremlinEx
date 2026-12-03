@@ -57,18 +57,11 @@ def _selected_media_url(value):
 
 @contextmanager
 def _media_references(layout, *, extended=True):
-    references = []
+    references = list(_image_references(layout["pages"], extended=extended))
     mappings = []
     for page in layout["pages"]:
-        canvas = page["canvas"]
-        for field in ("image_path", "background_image") if extended else ("image_path",):
-            if canvas.get(field):
-                references.append((canvas, field, "image"))
         for widget in page["widgets"]:
             style = widget.get("style") or {}
-            for field in ("image_path", "image_path_on", "paddle_image"):
-                if style.get(field):
-                    references.append((style, field, "image"))
             if not extended:
                 continue
             if widget.get("type") == "browser" and _selected_media_url(style.get("url")):
@@ -97,6 +90,48 @@ def _media_references(layout, *, extended=True):
     for holder, root, fields, original in mappings:
         if original != [owner[key] for owner, key, _ in fields]:
             holder["mapping_xml"] = ElementTree.tostring(root, encoding="unicode")
+
+
+def _image_references(pages, *, extended=True):
+    from .gauges import GAUGE_LAYERS
+
+    for page in pages:
+        canvas = page["canvas"]
+        for field in ("image_path", "background_image") if extended else ("image_path",):
+            if canvas.get(field):
+                yield canvas, field, "image"
+        for widget in page["widgets"]:
+            style = widget.get("style") or {}
+            for field in ("image_path", "image_path_on", "paddle_image"):
+                if style.get(field):
+                    yield style, field, "image"
+            if extended and widget.get("type") == "custom_gauge" and isinstance(gauge := style.get("gauge"), dict):
+                for field, _ in GAUGE_LAYERS:
+                    if gauge.get(field):
+                        yield gauge, field, "image"
+
+
+def resolve_profile_images(pages, profile_path):
+    """Resolve explicitly profile-relative image paths for the renderers."""
+    directory = Path(profile_path).resolve().parent
+    for owner, field, _ in _image_references(pages):
+        value = owner[field]
+        if isinstance(value, str) and value.startswith("./") and _safe_relative(value[2:]):
+            owner[field] = (directory / value[2:]).as_posix()
+
+
+def relativize_profile_images(pages, profile_path):
+    """Keep artwork stored alongside a saved profile portable."""
+    directory = Path(profile_path).resolve().parent
+    for owner, field, _ in _image_references(pages):
+        value = owner[field]
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            continue
+        path = Path(value).resolve()
+        if path.is_relative_to(directory):
+            relative = path.relative_to(directory).as_posix()
+            if _safe_relative(relative):
+                owner[field] = "./" + relative
 
 
 def _read_local(path):

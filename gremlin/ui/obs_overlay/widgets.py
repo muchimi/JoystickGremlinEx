@@ -26,6 +26,7 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui
 
+from .gauges import paint_gauge
 from .model import (
     AIRBUS_ROTARY_TYPES,
     BOEING_ROTARY_TYPES,
@@ -2395,9 +2396,52 @@ def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGu
     painter.drawEllipse(focal, radius * 0.60, radius * 0.33)
 
 
+def _paint_airbus_gear_indicator(painter, rect, style, unlocked, downlocked):
+    width = min(rect.width(), rect.height())
+    if width <= 0:
+        return
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(painter.opacity() * _opacity(style))
+    frame = rect.adjusted(1, 1, -1, -1)
+    painter.setPen(_pen("#66727a", max(1, width * 0.025)))
+    painter.setBrush(qcolor("#0d1318"))
+    painter.drawRoundedRect(frame, width * 0.06, width * 0.06)
+    margin = width * 0.11
+    light_height = max(0, (rect.height() - 3 * margin) / 2)
+    light = QtCore.QRectF(rect.left() + margin, rect.top() + margin, rect.width() - 2 * margin, light_height)
+    red = qcolor(style.get("led_left_color"), "#ff5454")
+    green = qcolor(style.get("led_right_color"), "#6eee83")
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(red.darker(300) if unlocked else qcolor("#211a1c"))
+    painter.drawRoundedRect(light, width * 0.032, width * 0.032)
+    font = QtGui.QFont(painter.font())
+    font.setPixelSize(max(1, round(min(width * 0.24, light_height * 0.70))))
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(red.lighter(145) if unlocked else red.darker(275))
+    painter.drawText(light, QtCore.Qt.AlignmentFlag.AlignCenter, "UNLK")
+
+    light.translate(0, light_height + margin)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(green.darker(400) if downlocked else qcolor("#17211d"))
+    painter.drawRoundedRect(light, width * 0.032, width * 0.032)
+    center = light.center()
+    radius = min(width * 0.25, light_height * 0.42)
+    painter.setBrush(green if downlocked else green.darker(315))
+    painter.drawPolygon(QtGui.QPolygonF([
+        QtCore.QPointF(center.x() - radius, center.y() - radius * 0.76),
+        QtCore.QPointF(center.x() + radius, center.y() - radius * 0.76),
+        QtCore.QPointF(center.x(), center.y() + radius),
+    ]))
+
+
 def paint_led(painter: QtGui.QPainter, item: dict[str, Any], value):
     rect = widget_rect(item)
     style = item["style"]
+    if style.get("airbus_gear_indicator"):
+        unlocked, downlocked = value if isinstance(value, tuple) and len(value) == 2 else (False, False)
+        _paint_airbus_gear_indicator(painter, rect, style, unlocked, downlocked)
+        return
     slots = led_lamp_slots(style)
     vertical = led_is_vertical(style)
     width, height = rect.width(), rect.height()
@@ -2810,90 +2854,181 @@ def paint_display_button(painter: QtGui.QPainter, item: dict[str, Any], value):
 
 
 def _paint_metal_rocker_lever(painter, rect, side, pitch, vertical, color, modern):
-    """Draw a threaded toggle mount and a lever tilted toward the active position."""
+    """Draw a machined toggle mount and a lever tilted toward the active position."""
     painter.save()
     painter.setClipPath(_rounded(rect, side * 0.09), QtCore.Qt.ClipOperation.IntersectClip)
     painter.translate(rect.center())
     painter.scale(side, side)
     center = QtCore.QPointF()
-    metal = qcolor("#b7c3cb") if modern else color.lighter(195)
-    metal_edge = metal.darker(215)
-    highlight = metal.lighter(160)
+    metal = qcolor("#a5b2bb") if modern else color.lighter(180)
+    metal_edge = metal.darker(245)
+    highlight = metal.lighter(155)
     painter.setPen(QtCore.Qt.PenStyle.NoPen)
 
-    # A washer and a faceted retaining nut sit above the recessed panel.
-    washer = QtCore.QRectF(-0.29, -0.29, 0.58, 0.58)
-    painter.setBrush(qcolor("#020407"))
-    painter.drawEllipse(washer.translated(0.024, 0.043))
+    shadow_center = QtCore.QPointF(0.025, 0.045)
+    contact = QtGui.QRadialGradient(shadow_center, 0.36)
+    contact.setStops([(0, QtGui.QColor(0, 0, 0, 205)), (0.74, QtGui.QColor(0, 0, 0, 125)),
+                      (1, QtGui.QColor(0, 0, 0, 0))])
+    painter.setBrush(contact)
+    painter.drawEllipse(shadow_center, 0.36, 0.36)
+    washer = QtCore.QRectF(-0.278, -0.278, 0.556, 0.556)
     painter.setBrush(_hardware_gradient(washer, [
-        (0.0, highlight), (0.25, metal.darker(135)), (0.65, metal_edge), (1.0, metal.lighter(124)),
+        (0, highlight), (0.13, metal.lighter(118)), (0.4, metal.darker(135)),
+        (0.66, metal_edge), (0.88, metal.lighter(109)), (1, metal.darker(145)),
     ]))
     painter.drawEllipse(washer)
+    seat = washer.adjusted(0.019, 0.019, -0.019, -0.019)
+    painter.setBrush(_hardware_gradient(seat, [(0, metal.darker(205)), (0.46, metal.darker(129)),
+                                                (1, metal.lighter(120))]))
+    painter.drawEllipse(seat)
+
+    # Keep the chamfer and the six sides distinct even when the nut is only a few pixels across.
     corners = [
-        QtCore.QPointF(0.25 * math.cos(index * math.tau / 6), 0.25 * math.sin(index * math.tau / 6))
+        QtCore.QPointF(0.235 * math.cos(index * math.tau / 6), 0.235 * math.sin(index * math.tau / 6))
         for index in range(6)
     ]
-    painter.setBrush(metal_edge)
-    painter.drawPolygon(QtGui.QPolygonF(corners))
-    face_tones = (117, 100, 142, 187, 154, 170)
+    nut = QtGui.QPolygonF(corners)
+    painter.setBrush(_hardware_gradient(nut.boundingRect(), [
+        (0, metal.lighter(131)), (0.36, metal.lighter(108)), (1, metal.darker(177)),
+    ]))
+    painter.drawPolygon(nut)
+    face_tones = (176, 211, 137, 106, 81, 129)
     for index, first in enumerate(corners):
         second = corners[(index + 1) % len(corners)]
-        painter.setBrush(metal.darker(face_tones[index]))
-        painter.drawPolygon(QtGui.QPolygonF([first, second, second * 0.87, first * 0.87]))
+        tint = metal.darker(face_tones[index])
+        bevel = QtGui.QPolygonF([first, second, second * 0.88, first * 0.88])
+        painter.setBrush(_hardware_gradient(bevel.boundingRect(), [(0, tint.lighter(125)), (1, tint.darker(135))]))
+        painter.drawPolygon(bevel)
 
-    # The collar's narrow rings suggest the exposed threads and pivot socket.
-    for radius, tint in ((0.182, metal_edge), (0.164, metal), (0.142, metal.darker(165)), (0.120, metal.lighter(131))):
-        painter.setBrush(tint)
-        painter.drawEllipse(center, radius, radius)
-    socket = QtCore.QRectF(-0.105, -0.105, 0.21, 0.21)
-    painter.setBrush(_hardware_gradient(socket, [(0, qcolor("#080c10")), (1, qcolor("#4e5961"))]))
-    painter.drawEllipse(socket)
+    collar = QtCore.QRectF(-0.161, -0.161, 0.322, 0.322)
+    painter.setBrush(_hardware_gradient(collar, [(0, highlight), (0.30, metal), (1, metal_edge)]))
+    painter.drawEllipse(collar)
+    bore = collar.adjusted(0.031, 0.031, -0.031, -0.031)
+    painter.setBrush(_hardware_gradient(bore, [(0, qcolor("#080c10")), (0.55, metal_edge), (1, highlight)]))
+    painter.drawEllipse(bore)
+    painter.setBrush(qcolor("#10161a"))
+    painter.drawEllipse(center, 0.103, 0.103)
 
-    # A side-lit taper and a separate rounded tip make the lever read in depth.
+    # Viewed end-on in the middle detent, the handle reads as a foreshortened cylinder.
+    if pitch == 0:
+        cap = QtGui.QRadialGradient(QtCore.QPointF(-0.029, -0.041), 0.16)
+        cap.setStops([(0, highlight), (0.32, metal.lighter(122)), (0.75, metal.darker(137)), (1, metal_edge)])
+        painter.setBrush(cap)
+        painter.drawEllipse(center, 0.088, 0.088)
+        painter.restore()
+        return
+
     travel = rect.height() if vertical else rect.width()
     reach = min(0.61, travel / side * 0.32)
-    tip = QtCore.QPointF(0.055, pitch * reach) if vertical else QtCore.QPointF(pitch * reach, 0.055)
+    tip = QtCore.QPointF(0.028, pitch * reach) if vertical else QtCore.QPointF(pitch * reach, 0.028)
     forward = tip / math.hypot(tip.x(), tip.y())
     normal = QtCore.QPointF(forward.y(), -forward.x())
     if (normal.x() if vertical else normal.y()) < 0:
         normal = -normal
-    root = forward * -0.055
-    shoulder = tip - forward * 0.135
+    root = forward * -0.041
+    shoulder = tip - forward * 0.115
+    painter.save()
+    painter.translate((root + tip) * 0.5 + QtCore.QPointF(0.045, 0.059))
+    painter.rotate(math.degrees(math.atan2(forward.y(), forward.x())))
+    painter.scale(reach * 0.68, 0.147)
+    cast_shadow = QtGui.QRadialGradient(center, 1)
+    cast_shadow.setStops([(0, QtGui.QColor(0, 0, 0, 216)), (0.56, QtGui.QColor(0, 0, 0, 120)),
+                          (1, QtGui.QColor(0, 0, 0, 0))])
+    painter.setBrush(cast_shadow)
+    painter.drawEllipse(center, 1, 1)
+    painter.restore()
 
-    for width, alpha in ((0.29, 36), (0.23, 78), (0.17, 122)):
-        painter.setPen(_pen(QtGui.QColor(0, 0, 0, alpha), width))
-        painter.drawLine(root + QtCore.QPointF(0.039, 0.061), tip + QtCore.QPointF(0.065, 0.102))
-    painter.setPen(QtCore.Qt.PenStyle.NoPen)
-
-    shaft = QtGui.QPainterPath(root - normal * 0.086)
-    shaft.quadTo(root - forward * 0.052, root + normal * 0.086)
-    shaft.lineTo(shoulder + normal * 0.047)
-    shaft.lineTo(shoulder - normal * 0.047)
+    shaft = QtGui.QPainterPath(root - normal * 0.073)
+    shaft.quadTo(root - forward * 0.047, root + normal * 0.073)
+    shaft.quadTo(root + forward * 0.114 + normal * 0.068, shoulder + normal * 0.038)
+    shaft.lineTo(shoulder - normal * 0.038)
+    shaft.quadTo(root + forward * 0.114 - normal * 0.068, root - normal * 0.073)
     shaft.closeSubpath()
-    reflection = QtGui.QLinearGradient(root - normal * 0.085, root + normal * 0.085)
-    reflection.setStops([(0, metal_edge), (0.24, highlight), (0.41, metal),
-                         (0.7, metal.darker(148)), (1, metal_edge)])
+    reflection = QtGui.QLinearGradient(root - normal * 0.074, root + normal * 0.074)
+    reflection.setStops([(0, metal_edge), (0.12, metal.darker(135)), (0.28, metal.lighter(120)),
+                         (0.40, highlight), (0.55, metal.lighter(101)), (0.73, metal.darker(174)),
+                         (0.87, metal.darker(155)), (1, metal_edge)])
     painter.setBrush(reflection)
     painter.drawPath(shaft)
 
-    cap = QtGui.QPainterPath(shoulder - normal * 0.059)
-    cap.quadTo(shoulder - forward * 0.023, shoulder + normal * 0.059)
-    cap.lineTo(tip + normal * 0.087)
-    cap.quadTo(tip + forward * 0.078, tip - normal * 0.087)
+    cap = QtGui.QPainterPath(shoulder - normal * 0.042)
+    cap.quadTo(shoulder - forward * 0.016, shoulder + normal * 0.042)
+    cap.cubicTo(shoulder + forward * 0.03 + normal * 0.061, tip - forward * 0.015 + normal * 0.066,
+                tip + normal * 0.062)
+    cap.cubicTo(tip + forward * 0.053 + normal * 0.054, tip + forward * 0.053 - normal * 0.054,
+                tip - normal * 0.062)
+    cap.cubicTo(tip - forward * 0.015 - normal * 0.066, shoulder + forward * 0.03 - normal * 0.061,
+                shoulder - normal * 0.042)
     cap.closeSubpath()
-    cap_light = QtGui.QLinearGradient(tip - normal * 0.087, tip + normal * 0.087)
-    cap_light.setStops([(0, metal.darker(175)), (0.22, highlight), (0.49, metal.lighter(113)),
-                        (0.76, metal.darker(131)), (1, metal_edge)])
+    cap_light = QtGui.QLinearGradient(tip - normal * 0.065, tip + normal * 0.065)
+    cap_light.setStops([(0, metal.darker(173)), (0.24, metal.lighter(115)), (0.35, highlight),
+                        (0.52, metal.lighter(112)), (0.76, metal.darker(150)), (1, metal_edge)])
     painter.setBrush(cap_light)
     painter.drawPath(cap)
-    painter.setPen(_pen(highlight, 0.009))
-    painter.drawLine(shoulder - normal * 0.035, tip - normal * 0.044)
+    bevel_glint = QtGui.QLinearGradient(shoulder, tip + forward * 0.048)
+    bevel_glint.setStops([(0, QtGui.QColor(0, 0, 0, 100)), (0.18, QtGui.QColor(0, 0, 0, 0)),
+                          (0.71, QtGui.QColor(255, 255, 255, 0)), (1, QtGui.QColor(255, 255, 255, 108))])
+    painter.setBrush(bevel_glint)
+    painter.drawPath(cap)
+    painter.restore()
+
+
+def _paint_landing_gear_lever(painter, rect, style, down):
+    side = min(rect.width(), rect.height() * 0.6)
+    if side <= 0:
+        return
+    radius = side * 0.085
+    stem_x = rect.left() + rect.width() * 0.37
+    up_y = rect.top() + rect.height() * 0.27
+    down_y = rect.top() + rect.height() * 0.73
+    recess = QtCore.QRectF(stem_x - side * 0.12, up_y - side * 0.17, side * 0.24,
+                           down_y - up_y + side * 0.34)
+    metal = qcolor(style.get("fill"), "#ced5dc")
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    if style.get("hardware_style") == "modern":
+        _hardware_well(painter, rect, radius, True)
+    else:
+        _paint_hardware_bezel(painter, rect, radius, True)
+    painter.setPen(_pen("#5e6973", max(1, side * 0.016)))
+    painter.setBrush(qcolor(style.get("border"), "#13171b"))
+    painter.drawRoundedRect(recess, radius, radius)
+
+    font = QtGui.QFont(painter.font())
+    font.setBold(True)
+    font.setPixelSize(max(1, round(side * 0.135)))
+    painter.setFont(font)
+    label_x = rect.left() + rect.width() * 0.55
+    for label, y, active in (("UP", up_y, not down), ("DOWN", down_y, down)):
+        painter.setPen(qcolor("#f4f6ee" if active else "#b4bec5"))
+        painter.drawText(QtCore.QRectF(label_x, y - side * 0.12, rect.right() - label_x, side * 0.24),
+                         QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft, label)
+
+    y = down_y if down else up_y
+    hub = QtCore.QPointF(stem_x - side * 0.05, y)
+    wheel_radius = side * 0.18
+    painter.setPen(_pen(metal.darker(145), side * 0.11))
+    painter.drawLine(QtCore.QPointF(stem_x + side * 0.09, y), hub)
+    painter.setPen(_pen("#0b1015", max(1, side * 0.027)))
+    painter.setBrush(qcolor("#202830"))
+    painter.drawEllipse(hub, wheel_radius, wheel_radius)
+    hub_radius = wheel_radius * 0.70
+    cap = QtCore.QRectF(hub.x() - hub_radius, hub.y() - hub_radius, 2 * hub_radius, 2 * hub_radius)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(_hardware_gradient(cap, [(0, metal.lighter(127)), (0.55, metal), (1, metal.darker(152))]))
+    painter.drawEllipse(cap)
+    painter.setBrush(metal.darker(180))
+    painter.drawEllipse(hub, wheel_radius * 0.19, wheel_radius * 0.19)
     painter.restore()
 
 
 def paint_rocker(painter: QtGui.QPainter, item: dict[str, Any], value):
     style = item.get("style") or {}
     rect = widget_rect(item)
+    if item["type"] == "rocker_2way" and style.get("aircraft_landing_gear"):
+        _paint_landing_gear_lever(painter, rect, style, value == "on")
+        return
     vertical = style.get("orientation") != "horizontal"
     positions = switch_positions(item["type"])
     if value not in positions:
@@ -2923,9 +3058,11 @@ def paint_rocker(painter: QtGui.QPainter, item: dict[str, Any], value):
         _hardware_well(painter, rect, radius, True)
     else:
         _paint_hardware_bezel(painter, rect, radius, vertical)
-    painter.setBrush(bezel)
+    metal_lever = item["type"] == "metal_rocker" or style.get("airbus_light_switch")
+    painter.setBrush(_hardware_gradient(inner, [(0, bezel.darker(169)), (0.29, bezel),
+                                                (1, bezel.lighter(130))]) if metal_lever else bezel)
     painter.drawRoundedRect(inner, radius * 0.7, radius * 0.7)
-    if item["type"] == "metal_rocker":
+    if metal_lever:
         _paint_metal_rocker_lever(painter, inner, side, pitch, vertical, color, modern)
         if style.get("show_label"):
             _draw_label(painter, item, rect)
@@ -3402,6 +3539,32 @@ def paint_cockpit_knob(painter, item, value):
         _draw_label(painter, item, rect.adjusted(0, rect.height() * 0.76, 0, 0))
 
 
+def _paint_recessed_panel_screw(painter, point, pocket_radius, stripe_angle):
+    collar_radius = pocket_radius * 0.58
+    collar = QtCore.QRectF(point.x() - collar_radius, point.y() - collar_radius,
+                          collar_radius * 2, collar_radius * 2)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(_hardware_gradient(collar, [
+        (0, qcolor("#b0b9be")), (0.32, qcolor("#77838c")), (1, qcolor("#323c44")),
+    ]))
+    painter.drawEllipse(collar)
+    wall = collar.adjusted(collar_radius * 0.13, collar_radius * 0.13,
+                           -collar_radius * 0.13, -collar_radius * 0.13)
+    painter.setBrush(_hardware_gradient(wall, [
+        (0, qcolor("#10161b")), (0.55, qcolor("#303b43")), (1, qcolor("#7a868e")),
+    ]))
+    painter.drawEllipse(wall)
+    head_radius = collar_radius * 0.66
+    painter.setBrush(qcolor("#a0a8ab"))
+    painter.drawEllipse(point, head_radius, head_radius)
+    painter.save()
+    painter.translate(point)
+    painter.rotate(stripe_angle)
+    painter.setPen(_pen("#454d53", head_radius * 0.27))
+    painter.drawLine(QtCore.QPointF(-head_radius * 0.70, 0), QtCore.QPointF(head_radius * 0.70, 0))
+    painter.restore()
+
+
 def paint_cockpit_panel(painter, item, _value):
     style = item["style"]
     rect = widget_rect(item)
@@ -3418,12 +3581,32 @@ def paint_cockpit_panel(painter, item, _value):
     painter.setBrush(color.darker(220))
     painter.drawRoundedRect(rect, radius, radius)
     face = rect.adjusted(step * 0.4, step * 0.34, -step * 0.85, -step * 1.1)
+    face_path = _rounded(face, radius)
+    recessed = style.get("panel_screw_style") == "recessed"
+    if recessed:
+        pocket_radius = min(34, side * 0.16)
+        inset = pocket_radius * 0.64
+        centers = face.adjusted(inset, inset, -inset, -inset)
+        corners = (centers.topLeft(), centers.topRight(), centers.bottomRight(), centers.bottomLeft())
+        painter.save()
+        painter.setClipPath(_rounded(rect, radius), QtCore.Qt.ClipOperation.IntersectClip)
+        for index, point in enumerate(corners):
+            pocket = QtGui.QPainterPath()
+            pocket.addEllipse(point, pocket_radius, pocket_radius)
+            face_path = face_path.subtracted(pocket)
+            painter.setBrush(_hardware_gradient(pocket.boundingRect(), [
+                (0, color.darker(315)), (0.64, color.darker(225)), (1, color.lighter(108)),
+            ]))
+            painter.drawPath(pocket)
+            if style.get("panel_screws", True):
+                _paint_recessed_panel_screw(painter, point, pocket_radius, 18 + index * 27)
+        painter.restore()
     if style.get("hardware_style") == "modern":
-        _paint_brushed_surface(painter, _rounded(face, radius), face, color)
+        _paint_brushed_surface(painter, face_path, face, color)
     else:
         painter.setBrush(_hardware_gradient(face, [(0, color.lighter(145)), (0.10, color), (1, color.darker(116))]))
-        painter.drawRoundedRect(face, radius, radius)
-    if style.get("panel_screws", True):
+        painter.drawPath(face_path)
+    if not recessed and style.get("panel_screws", True):
         margin = max(step * 1.6, min(18, side * 0.1))
         fasteners = face.adjusted(margin, margin, -margin, -margin)
         screw_r = min(7.5, side * 0.042)
@@ -4317,6 +4500,91 @@ def _format_graph_tick(value: float, unit: str) -> str:
 
 
 _BAR_UNSET = object()
+
+
+def paint_history(painter: QtGui.QPainter, item: dict[str, Any], value):
+    from statistics import linear_regression
+
+    from .graph_track import HistoryReading, graph_unit
+
+    reading = value if isinstance(value, HistoryReading) else HistoryReading()
+    style = item["style"]
+    rect = widget_rect(item)
+    painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+    painter.setOpacity(_opacity(style))
+    set_fill_and_outline(painter, style.get("fill"), style.get("border"), _border_w(style), "#121826", rect=rect)
+    radius = _corner_radius(style, 6.0)
+    painter.drawRoundedRect(rect, radius, radius)
+    inner = _clip_rounded(painter, rect, style, radius).adjusted(8, 5, -8, -5)
+    if inner.isEmpty():
+        return
+
+    font = _font(style, item)
+    metrics = QtGui.QFontMetrics(font)
+    title = (_label_text(item) or "").replace("\n", " ")
+    current = f"{reading.current:.4g}{graph_unit(style)}" if reading.current is not None else "n/a"
+    value_width = min(inner.width(), metrics.horizontalAdvance(current) + 2)
+    header_h = min(inner.height(), metrics.height() + 2)
+    painter.setFont(font)
+    painter.setPen(qcolor(style.get("font_color"), "#f4efe4"))
+    painter.drawText(
+        QtCore.QRectF(inner.right() - value_width, inner.top(), value_width, header_h),
+        int(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter),
+        metrics.elidedText(current, QtCore.Qt.ElideRight, int(value_width)),
+    )
+    title_width = int(inner.width() - value_width - 8)
+    if title_width > 0 and title:
+        painter.drawText(
+            QtCore.QRectF(inner.left(), inner.top(), title_width, header_h),
+            int(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter),
+            metrics.elidedText(title, QtCore.Qt.ElideRight, title_width),
+        )
+
+    plot = inner.adjusted(2, header_h + 4, -2, -3)
+    samples = [(index, sample) for index, sample in enumerate(reading.samples) if sample is not None]
+    if plot.isEmpty() or not samples:
+        return
+    lo = min(sample for _, sample in samples)
+    hi = max(sample for _, sample in samples)
+    scale = max(abs(lo), abs(hi), 1.0)
+    low, high = lo / scale, hi / scale
+    last = len(reading.samples) - 1
+
+    def point_at(index, scaled):
+        x = plot.left() + plot.width() * index / last if last else plot.right()
+        fraction = (high - scaled) / (high - low) if high > low else 0.5
+        return QtCore.QPointF(x, plot.top() + fraction * plot.height())
+
+    color = qcolor(style.get("indicator"), "#6ce5cf")
+    painter.setBrush(QtCore.Qt.NoBrush)
+    if style.get("history_trend") and len(samples) >= 2:
+        indices, readings = zip(*samples)
+        slope, intercept = linear_regression(indices, [sample / scale for sample in readings])
+        trend = QtGui.QColor(color)
+        trend.setAlphaF(0.55)
+        painter.setPen(QtGui.QPen(trend, 1.0, QtCore.Qt.DashLine))
+        painter.save()
+        painter.setClipRect(plot, QtCore.Qt.IntersectClip)
+        first, end = indices[0], indices[-1]
+        painter.drawLine(point_at(first, slope * first + intercept), point_at(end, slope * end + intercept))
+        painter.restore()
+
+    path = QtGui.QPainterPath()
+    previous = -2
+    painter.setPen(_pen(color, 1.75))
+    for index, sample in samples:
+        point = point_at(index, sample / scale)
+        if index == previous + 1:
+            path.lineTo(point)
+        else:
+            path.moveTo(point)
+            painter.drawPoint(point)
+        previous = index
+    painter.drawPath(path)
+    if previous == last:
+        painter.setPen(QtCore.Qt.NoPen)
+        painter.setBrush(color)
+        painter.drawEllipse(point, 2.5, 2.5)
 
 
 def paint_axis_graph(painter: QtGui.QPainter, item: dict[str, Any], value):
@@ -6241,6 +6509,7 @@ def paint_axis_ternary(painter: QtGui.QPainter, item: dict[str, Any], value):
 
 
 _PAINTERS = {
+    "custom_gauge": paint_gauge,
     "axis_bar": paint_axis_bar,
     "axis_radio": paint_axis_radio,
     "axis_fader": paint_axis_fader,
@@ -6258,6 +6527,7 @@ _PAINTERS = {
     "axis_radar": paint_axis_radar,
     "axis_graph": paint_axis_graph,
     "axis_bars": paint_axis_bars,
+    "history": paint_history,
     "button": paint_button,
     "push_button": paint_push_button,
     "gps_button": paint_gps_button,
@@ -6390,6 +6660,7 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         "axis_mouse",
         "axis_graph",
         "axis_bars",
+        "history",
         "sys_stats",
         "stopwatch",
     ):
@@ -6410,7 +6681,8 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         index = min(range(len(angles)), key=lambda index: abs((angle - angles[index] + 180) % 360 - 180))
         return positions[index]
     if widget_type in ROCKER_WIDGET_TYPES:
-        vertical = style.get("orientation") != "horizontal"
+        gear = widget_type == "rocker_2way" and style.get("aircraft_landing_gear")
+        vertical = gear or style.get("orientation") != "horizontal"
         offset = y - rect.y() if vertical else x - rect.x()
         length = rect.height() if vertical else rect.width()
         positions = switch_positions(widget_type)

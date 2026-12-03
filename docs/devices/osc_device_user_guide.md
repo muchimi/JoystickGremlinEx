@@ -9,6 +9,8 @@ Use the **OSC** device tab to map controls from a touch panel, another app, scri
 3. Set your panel or app’s OSC destination to that IP and input port. For a panel on another device, use **Select** next to **GremlinEx IP** to choose the GEX computer’s LAN address. A sender on the same PC can send to the displayed address too. Use `127.0.0.1` if GEX is listening on loopback.
 4. If Windows Firewall blocks a sender on your LAN, allow inbound UDP to the selected input port on the private network.
 
+![Options dialog on the OSC/MIDI tab showing Enable OSC, GremlinEx IP, and Input port.](../assets/gex-options-osc.png)
+
 **Output IP** and **Output port** are defaults for messages sent from GEX. The default output port is `8001`. Use the receiving app’s listen port when sending feedback.
 
 ## Telemetry support
@@ -23,6 +25,8 @@ These OSC entries are predefined.
 3. Select **Message only** so messages with the same address can carry different values. Select the **Action mode** for the control. For a captured message with several arguments, choose the one to use under **Source**. For example, you can add two axis inputs for an XY pad with the same address and select a different argument on each row.
 4. Click **OK**. Select the input row, add a **Basic** container and an action, then save and activate the profile to test it.
 
+![OSC Input Mapper showing the Cmd field, Button action mode, Message only, Trigger on message, and the Listen button.](../assets/osc-input-mapper.png)
+
 | Sender | Input setup | Result |
 | --- | --- | --- |
 | Momentary button or switch that sends `1` and `0` | Select **Button** and leave **Trigger on message** off. | A nonzero value presses the button. Zero releases it. |
@@ -35,6 +39,8 @@ These OSC entries are predefined.
 
 On the **OSC** tab, use **Add Telemetry** for game data and **Add** for user-defined OSC messages. Choose a **Module** to filter the catalogue, then select a **Command**. The game module supplies its registered OSC address, such as an address under `/msfs/` or `/star-citizen/`. The same addresses and arguments are available to [overlay axis and button bindings](../obs_overlay.md#bindings). Enable the OSC module and the game’s telemetry integration in GEX. Game telemetry runs inside GEX and needs no external OSC sender.
 
+![OSC tab toolbar with Add for a custom address and Add Telemetry for a game data point.](../assets/osc-device-controls.png)
+
 The selected command's description shows its argument types and units, along with any expected values supplied by the module. Use these details to choose the argument and condition for a trigger or the argument for an overlay counter.
 
 Use **Profile Options → Telemetry…** or the **Profile telemetry settings** button on the OSC tab to choose which data points the profile processes. Settings apply when you confirm the dialog and are stored when you save the profile. Older profiles start with every point enabled. Points used by OSC mappings or overlay counters stay enabled, including mappings in other modes and on other overlay pages. Remove all mappings for a point before disabling it. MSFS omits disabled points from its SimConnect requests. Star Citizen uses its existing stream and filters decoded vehicle states in GEX.
@@ -45,6 +51,7 @@ Select **Trigger** under **Action mode**, then open **Triggers…** and configur
 
 | Condition | When it fires |
 | --- | --- |
+| **Message received** | Each incoming OSC packet at the mapped address, including identical or argument-free packets. With **Condition state**, each packet produces a press and release. |
 | **Nonzero / zero** | A nonzero value activates the condition. Zero deactivates it. |
 | **In range** or **Outside range** | A numeric argument enters the selected region. In range includes both endpoints. |
 | **Range entered** or **Range exited** | A numeric argument moves into or out of the range. Both endpoints are inside, and the first reading establishes where the value starts. |
@@ -57,6 +64,8 @@ Select **Trigger** under **Action mode**, then open **Triggers…** and configur
 Check **Advanced output** in the OSC input editor to show the output and pulse timing controls under **Triggers…**. The checkbox is off by default. New rules default to **Condition state**, and previously configured outputs stay active when the controls are hidden.
 
 Choose **Condition state**, **Raw argument**, **Scaled argument**, **True**, **False**, or **Fixed number** for each trigger’s output. Conditions using **Condition state** keep the button pressed while any of them match. Other outputs fire independently when their rule becomes true or detects a change. Scaled outputs use the input’s **Min range** and **Max range**. Use **Axis** for mappings that require a joystick axis input.
+
+To gate a specific action or container using an OSC argument, add a [Telemetry Condition](../usage.md#telemetry-and-osc-conditions) to the mapping.
 
 | Button output | What the mapping receives |
 | --- | --- |
@@ -73,6 +82,8 @@ Choose **Condition state**, **Raw argument**, **Scaled argument**, **True**, **F
 3. Add **Play Sound/TTS** to a **Basic** container. Use **TTS (edgeAI) with the text “Warning, low altitude” and execute on press. [Play Sound/TTS User Guide](../actions/play_sound_user_guide.md)
 
 An active mapping can press as soon as MSFS reports a value below the threshold. Put the warning in an airborne profile mode if it should stay quiet on the ground.
+
+![OSC Triggers dialog with argument 1, Less than, target 500, offset 25, and Condition state output.](../assets/osc-trigger-controls.png)
 
 ## Bitfocus Companion example
 

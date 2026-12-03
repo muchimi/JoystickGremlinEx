@@ -24,6 +24,8 @@ Create the states in the State Device tab, change ordinary states with [Map to S
   - [Enable a command only when ready](#enable-a-command-only-when-ready)
   - [Choose one control bank](#choose-one-control-bank)
 
+![Annotated GEX State tab showing Add State, search, edit and delete controls, and the mapping pane.](../assets/state_device_ui.png)
+
 ## Create a state
 
 1. Open the **State Device** tab and click **Add**.
@@ -34,6 +36,8 @@ Create the states in the State Device tab, change ordinary states with [Map to S
 6. Select **Default State: Off** or **On**.
 7. Leave Autorelease and Mutually exclusive disabled for the first test.
 8. Click **Ok** and save the profile.
+
+![Annotated State Editor pointing to the state name, description, category, and Default State.](../assets/state_device_editor_normal.png)
 
 The state is now available to Map to State, state conditions, the State container, and expression states. It can be used as a condition without attaching any actions to its State Device input.
 
@@ -105,6 +109,8 @@ armed and (left_trigger or right_trigger) and not inhibited
 Map inputs to the ordinary source states. Use the expression state as a condition or as the input for its own mappings. When a dependency changes, GremlinEx reevaluates the expression.
 
 Keep dependencies flowing from source states to expressions to outputs. Avoid self-references, circular expression references, or mappings that change an earlier state in the same chain.
+
+![State Editor in expression mode, showing where to enable and enter an expression.](../assets/state_device_editor_expression.png)
 
 ## Run actions when a state changes
 

@@ -149,21 +149,12 @@ class DeployVersionTests(unittest.TestCase):
         self.assertIn("filevers=(1, 0, 77, 93)", resource)
         self.assertIn("StringStruct('ProductVersion', '1.0ex (m77T93A)')", resource)
 
-    @unittest.skipUnless(os.name == "nt", "Windows setup helper")
-    def test_demo_copy_requires_authorization_to_replace_a_different_file(self):
-        install = self.root / "Install"
-        profile = self.root / "Profile"
-        profile.mkdir()
-        examples = install / "_internal" / "examples"
-        examples.mkdir(parents=True)
-        name = "Fenix A320 FCU.gexoverlay"
-        (examples / name).write_bytes(b"bundled demo")
-
-        runner = self.root / "run-demo.ps1"
+    def run_example_copy(self, install, profile):
+        runner = self.root / "run-examples.ps1"
         runner.write_text(
-            "param($Helper, $Program, $ExampleName, [switch]$ReplaceExisting)\n"
-            "function Get-ItemPropertyValue { $false }\n"
-            "& $Helper -Program $Program -ExampleName $ExampleName -ReplaceExisting:$ReplaceExisting\n"
+            "param($Helper, $Program)\n"
+            "function Get-ItemProperty($LiteralPath, $ErrorAction) { @{} }\n"
+            "& $Helper -Program $Program -InstallExamples\n"
             "exit $LASTEXITCODE\n",
             encoding="ascii",
         )
@@ -172,22 +163,68 @@ class DeployVersionTests(unittest.TestCase):
             "-File", str(runner),
             "-Helper", str(ROOT / "installer" / "overlay-settings.ps1"),
             "-Program", str(install / "gremlinEx.exe"),
-            "-ExampleName", name,
         ]
-        env = os.environ | {"USERPROFILE": str(profile)}
-        installed = profile / "Joystick Gremlin Ex" / name
+        return subprocess.run(command, env=os.environ | {"USERPROFILE": str(profile)}, capture_output=True,
+                              text=True, timeout=30)
 
-        subprocess.run(command, env=env, check=True)
-        self.assertEqual(installed.read_bytes(), b"bundled demo")
-        subprocess.run(command, env=env, check=True)
+    @unittest.skipUnless(os.name == "nt", "Windows setup helper")
+    def test_demo_copy_creates_profile_and_installs_complete_examples(self):
+        install = self.root / "Install"
+        profile = self.root / "Profile"
+        examples = install / "_internal" / "examples"
+        examples.mkdir(parents=True)
+        files = {
+            "Fenix A320 FCU.gexoverlay": b"bundled demo",
+            "a320_gear_lights_demo.py": b"backing file",
+            "Overlay Demo Profile/Overlay Demo.xml": b"profile",
+            "Overlay Demo Profile/Overlay Demo.json": b"sidecar",
+            "Overlay Demo Profile/artwork/face.svg": b"artwork",
+        }
+        for relative, content in {**files, "__pycache__/stale.pyc": b"cache"}.items():
+            path = examples / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
 
-        installed.write_bytes(b"user's demo")
-        self.assertEqual(subprocess.run(command, env=env).returncode, 2)
-        self.assertEqual(installed.read_bytes(), b"user's demo")
+        installed = profile / "Joystick Gremlin Ex" / "examples"
+        for _ in range(2):
+            result = self.run_example_copy(install, profile)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual({p.relative_to(installed).as_posix() for p in installed.rglob("*") if p.is_file()},
+                             set(files))
+            for name, content in files.items():
+                self.assertEqual((installed / name).read_bytes(), content)
 
-        subprocess.run(command + ["-ReplaceExisting"], env=env, check=True)
-        self.assertEqual(installed.read_bytes(), b"bundled demo")
-        self.assertEqual(list(installed.parent.iterdir()), [installed])
+        # An edited profile stays paired with its sidecar and the bundled set is copied together.
+        profile_xml = installed / "Overlay Demo Profile" / "Overlay Demo.xml"
+        profile_xml.write_bytes(b"user's profile")
+        for _ in range(2):
+            result = self.run_example_copy(install, profile)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(profile_xml.read_bytes(), b"user's profile")
+            bundled = installed / "Bundled examples"
+            for name, content in files.items():
+                self.assertEqual((bundled / name).read_bytes(), content)
+            self.assertFalse((installed / "Bundled examples (2)").exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows setup helper")
+    def test_demo_copy_reports_missing_source_and_blocked_profile_folder(self):
+        install = self.root / "Install"
+        profile = self.root / "Profile"
+        result = self.run_example_copy(install, profile)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("examples", result.stderr)
+        self.assertFalse((profile / "Joystick Gremlin Ex").exists())
+
+        examples = install / "_internal" / "examples"
+        examples.mkdir(parents=True)
+        (examples / "Panel.gexoverlay").write_bytes(b"panel")
+        profile.mkdir(exist_ok=True)
+        blocker = profile / "Joystick Gremlin Ex"
+        blocker.write_bytes(b"not a folder")
+        result = self.run_example_copy(install, profile)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Joystick Gremlin Ex", result.stderr)
+        self.assertEqual(blocker.read_bytes(), b"not a folder")
 
     @unittest.skipUnless(os.name == "nt", "Windows batch script")
     def test_deploy_push_only_checks_current_source_version(self):

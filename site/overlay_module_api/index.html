@@ -1,0 +1,2245 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://github.com/muchimi/JoystickGremlinEx/overlay_module_api/">
+      
+      
+        <link rel="prev" href="../gauge_designer_user_guide/">
+      
+      
+        <link rel="next" href="../overlay_widget_showcase/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Overlay/Web Backing Module API - GremlinEx</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/made-with-gex.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#overlayweb-backing-module-api" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="GremlinEx" class="md-header__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GremlinEx
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Overlay/Web Backing Module API
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../overview/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Overview
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Usage
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../obs_overlay/" class="md-tabs__link">
+          
+  
+  
+  Overlays
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../devices/bitfocus_companion_setup_guide/" class="md-tabs__link">
+          
+  
+  
+  Devices
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../containers/" class="md-tabs__link">
+          
+  
+  
+  Containers
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../actions/" class="md-tabs__link">
+          
+  
+  
+  Actions
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../mapping/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Mapping Guide
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../resources/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Resources
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../scripting/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Scripting
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../credits/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Credits
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="GremlinEx" class="md-nav__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    GremlinEx
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlays
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../obs_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#run-the-two-page-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the two-page demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#assign-a-module-to-your-own-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assign a module to your own page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-a-live-label-from-a-web-button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change a live label from a Web button
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-feed-a-history-widget-from-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feed a History widget from telemetry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-link-two-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Link two Web pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-a-thermometer-with-a-fader-and-two-rockers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a thermometer with a fader and two rockers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Build a thermometer with a fader and two rockers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wire-the-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wire the controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#update-the-readouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Update the readouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API reference
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="API reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#find-pages-and-widgets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find pages and widgets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-a-live-widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change a live widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Devices
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/bitfocus_companion_setup_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/loopback_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loopback Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MSFS SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/osc_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OSC Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/star_citizen_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/state_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Containers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Containers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/sequence_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequence User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/tempoex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TempoEx User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Actions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Actions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Action Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/gated_axis_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gated Axis User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/keyboard_ex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to Keyboard/Mouse Ex User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_state_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to State User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/play_sound_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Play Sound/TTS User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual Remap User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../credits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#run-the-two-page-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run the two-page demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#assign-a-module-to-your-own-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assign a module to your own page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#change-a-live-label-from-a-web-button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change a live label from a Web button
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-feed-a-history-widget-from-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feed a History widget from telemetry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example-link-two-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Link two Web pages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#build-a-thermometer-with-a-fader-and-two-rockers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a thermometer with a fader and two rockers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Build a thermometer with a fader and two rockers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wire-the-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wire the controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#update-the-readouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Update the readouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API reference
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="API reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#find-pages-and-widgets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find pages and widgets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#change-a-live-widget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Change a live widget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="overlayweb-backing-module-api">Overlay/Web Backing Module API<a class="headerlink" href="#overlayweb-backing-module-api" title="Permanent link">¶</a></h1>
+<p>A backing module is a Python file assigned to one Overlay/Web page. Use it to react to clicks, controller and keyboard inputs, or telemetry. A module can change the live display, feed values to widgets, and set a Web button’s destination.</p>
+<h2 id="run-the-two-page-demo">Run the two-page demo<a class="headerlink" href="#run-the-two-page-demo" title="Permanent link">¶</a></h2>
+<ol>
+<li>Download the <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Overlay%20Module%20Demo.gexoverlay">Overlay Module Demo package</a> and the <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/overlay_module_demo.py">backing Python file</a>. Both are also in the repository’s <code>examples</code> directory.</li>
+<li>With a demo profile stopped, use the yellow <strong>Import Overlay/Web</strong> folder button and select the package. Leave <strong>Replace existing pages</strong> unchecked to add the two Web pages.</li>
+<li>Select <strong>Module Demo</strong>. Click empty space to open the <strong>Canvas</strong> inspector, then select <code>overlay_module_demo.py</code> under <strong>Python module → Choose…</strong>. Assign it to <strong>Module Demo</strong> only and save the profile.</li>
+<li>Activate the profile. Open <strong>Module Demo</strong> with <strong>Open in browser</strong> or copy its <strong>LAN URL</strong> to another device. The demo pages are already configured as <strong>Interactive</strong>.</li>
+<li>Click <strong>Cycle preset</strong> to change the gauge’s input range, dial markings, and history value. <strong>Show alert</strong> toggles the LED and message; <strong>Reset demo</strong> restores the starting preset and counter. <strong>Open details</strong> and <strong>Back to demo</strong> use links assigned by the module. The Details page also shows host CPU usage when that telemetry is available.</li>
+</ol>
+<p>The dial, history, indicator, and counter use values generated by the demo itself. Controller button 3 provides an optional shortcut for cycling the preset.</p>
+<h2 id="assign-a-module-to-your-own-page">Assign a module to your own page<a class="headerlink" href="#assign-a-module-to-your-own-page" title="Permanent link">¶</a></h2>
+<ol>
+<li>Stop the profile and select any Windowed, On-screen, or Web page. Click empty canvas space to show page settings.</li>
+<li>In <strong>Canvas → Python module</strong>, choose a trusted <code>.py</code> file and save the profile. Like a GEX custom plugin, this file runs as Python with GEX’s access to the computer. Choosing the file approves its local path on this PC.</li>
+<li>Activate the profile to load the file. After editing the file, stop and reactivate the profile to run the updated module. Use <strong>Clear</strong> to remove the page’s assignment.</li>
+</ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-python-module.png" data-desc-position="bottom"><img alt="Canvas inspector showing the Python module field and its Choose and Clear buttons." src="../assets/overlay-python-module.png"></a></p>
+<p>Each page’s assigned file runs in a separate module instance when the profile starts. The module observes only the events for which it registers callbacks. Widget changes and published values apply to the running profile and clear when it stops. The saved designer layout stays available as the starting point.</p>
+<p>Overlay/Web packages and layout JSON exports omit local Python assignments. Share the Python file separately and have the recipient choose it on the appropriate page.</p>
+<h2 id="change-a-live-label-from-a-web-button">Change a live label from a Web button<a class="headerlink" href="#change-a-live-label-from-a-web-button" title="Permanent link">¶</a></h2>
+<p>Create an <strong>Interactive</strong> Web page with a <strong>Button</strong> named <code>Switch status</code> and a <strong>Label</strong> named <code>Status</code>. Set each widget’s <strong>Geometry → Name</strong> to those values. The button can keep its binding unassigned. Save the following file and assign it to the page.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_start, on_widget_click
+
+enabled = False
+
+
+def refresh(ctx):
+    ctx.page.widget("Status").update(
+        label="Enabled" if enabled else "Standby",
+        style={"font_color": "#64e0cb" if enabled else "#a5b6c7"},
+    )
+
+
+@on_start
+def start(ctx):
+    refresh(ctx)
+
+
+@on_widget_click("Switch status")
+def switch_status(ctx):
+    global enabled
+    enabled = not enabled
+    refresh(ctx)
+</code></pre>
+<p>Activate the profile, open the page in a browser, and click the button. The handler runs when the pointer is released over the same button. Cancelling the gesture or releasing outside it leaves the label alone.</p>
+<h2 id="example-feed-a-history-widget-from-telemetry">Feed a History widget from telemetry<a class="headerlink" href="#example-feed-a-history-widget-from-telemetry" title="Permanent link">¶</a></h2>
+<p>Add a <strong>History</strong> widget. Under <strong>Bindings</strong>, choose <strong>Custom module</strong> and enter <code>cpu</code> as its <strong>Published value</strong>. Add a <strong>Label</strong> named <code>CPU Warning</code>. The telemetry callback below feeds the History widget and shows the warning label when CPU usage reaches 85%.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_input, on_start, on_telemetry
+
+
+@on_start
+def start(ctx):
+    ctx.page.widget("CPU Warning").hide()
+
+
+@on_telemetry("/hardware/cpu/utilization")
+def cpu_changed(ctx, utilization):
+    ctx.publish("cpu", utilization)
+    ctx.page.widget("CPU Warning").update(
+        label="High CPU usage",
+        visible=utilization &gt;= 85,
+        style={"font_color": "#ffc37b"},
+    )
+
+
+@on_input(input_type="JoystickButton", identifier=3)
+def acknowledge(ctx, event):
+    if event.is_pressed:
+        ctx.page.widget("CPU Warning").hide()
+</code></pre>
+<p>The next high reading can show the warning again. Add <code>device_guid="..."</code> to <strong>on_input</strong> to match one controller. The History widget uses its own <strong>Polling → Interval</strong> to sample the latest published value.</p>
+<p>Other consumers include a <strong>Custom Gauge</strong> needle, a compatible widget binding, and a <strong>Counter</strong> row with <strong>Stat → Custom module</strong>. Several widgets on the same page can read the same published value. A module can update widgets on another page through its handles, while <code>ctx.publish()</code> feeds the page that owns the module.</p>
+<h2 id="example-link-two-web-pages">Link two Web pages<a class="headerlink" href="#example-link-two-web-pages" title="Permanent link">¶</a></h2>
+<p>Create <strong>Overview</strong> and <strong>Details</strong> as Web pages and enable <strong>Interactive</strong> on both. On <strong>Overview</strong>, create a button named <code>Open details</code>. On <strong>Details</strong>, create a button named <code>Back</code> and a label named <code>Heading</code>. Assign this module to <strong>Overview</strong>.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_start
+
+
+@on_start
+def set_up_links(ctx):
+    ctx.page.widget("Open details").link_to("Details")
+    details = ctx.find_page("Details")
+    details.widget("Back").link_to("Overview")
+    details.widget("Heading").update(label="Live details")
+</code></pre>
+<p>The script assigns the destinations at startup. Clicking either button opens its destination in the same browser. Only <strong>Overview</strong> needs a module assignment for this example.</p>
+<h2 id="build-a-thermometer-with-a-fader-and-two-rockers">Build a thermometer with a fader and two rockers<a class="headerlink" href="#build-a-thermometer-with-a-fader-and-two-rockers" title="Permanent link">¶</a></h2>
+<p>Download the <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Thermometer%20API%20Demo.gexoverlay">Thermometer API Demo package</a> and <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/thermometer_panel.py">thermometer_panel.py</a>. Import the package, select <strong>Thermometer</strong>, and choose the Python file under <strong>Canvas → Python module</strong>. Activate the profile and use <strong>Open in browser</strong>. The example uses a simulated temperature and works without a sensor or virtual device.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/thermometer-demo-gauge.png" data-desc-position="bottom"><img alt="Thermometer Web panel showing the °C gauge and its fader, units rocker, display rocker, and reset button" src="../assets/thermometer-demo-gauge.png"></a></p>
+<h3 id="wire-the-controls">Wire the controls<a class="headerlink" href="#wire-the-controls" title="Permanent link">¶</a></h3>
+<p>The decorators look up the control by its <strong>Geometry → Name</strong>. The input bindings in the table carry feedback from Python to the controls so their positions match the module’s state, including after <strong>Reset</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Widget name</th>
+<th>Control and callback</th>
+<th>Feedback binding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Temperature Fader</strong></td>
+<td>A horizontal <strong>Fader</strong> with <code>@on_widget_change("Temperature Fader")</code>. Dragging gives the handler a value from −1 at the left to +1 at the right.</td>
+<td><strong>Bindings → Custom module</strong>, published value <code>fader_position</code>. Set <strong>Input minimum</strong> to <code>-1</code> and <strong>Input maximum</strong> to <code>1</code>.</td>
+</tr>
+<tr>
+<td><strong>Unit Rocker</strong></td>
+<td>A horizontal <strong>2-position Rocker</strong> with <code>@on_widget_change("Unit Rocker")</code>. The left half sends <code>"off"</code> for Celsius and the right half sends <code>"on"</code> for Fahrenheit.</td>
+<td>Set <strong>Position 1</strong> to <strong>Custom module</strong> value <code>use_celsius</code> and <strong>Position 2</strong> to <code>use_fahrenheit</code>.</td>
+</tr>
+<tr>
+<td><strong>Display Rocker</strong></td>
+<td>A horizontal <strong>2-position Rocker</strong> with <code>@on_widget_change("Display Rocker")</code>. The left half shows the gauge and the right half shows the number.</td>
+<td>Set <strong>Position 1</strong> to <strong>Custom module</strong> value <code>show_gauge</code> and <strong>Position 2</strong> to <code>show_numeric</code>.</td>
+</tr>
+<tr>
+<td><strong>Reset</strong></td>
+<td>A <strong>Button</strong> with <code>@on_widget_click("Reset")</code>. It restores 25 °C and selects the gauge.</td>
+<td>Leave the button’s normal binding unassigned.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="update-the-readouts">Update the readouts<a class="headerlink" href="#update-the-readouts" title="Permanent link">¶</a></h3>
+<p>In the <strong>Custom Gauge</strong> named <strong>Temperature Gauge</strong>, bind its needle to <strong>Custom module</strong> value <code>temperature</code>. In the <strong>Counter</strong> named <strong>Numeric Temperature</strong>, add a row with <strong>Stat → Custom module</strong> and published value <code>temperature_text</code>. Put both widgets in the same area on the canvas so the display rocker can switch between them.</p>
+<p>Each callback updates one setting and calls <code>refresh(ctx)</code>. This excerpt shows the fader mapping and how the two readouts get their values. The full <a href="https://github.com/muchimi/JoystickGremlinEx/blob/develop/examples/thermometer_panel.py">sample module</a> also publishes position feedback for the controls and updates the fader’s endpoint labels.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_start, on_widget_change
+
+celsius = 25.0
+fahrenheit = numeric_view = False
+
+
+def refresh(ctx):
+    value = celsius * 9 / 5 + 32 if fahrenheit else celsius
+    unit = "°F" if fahrenheit else "°C"
+    low, high = (32, 212) if fahrenheit else (0, 100)
+    ctx.publish("temperature", value)
+    ctx.publish("temperature_text", f"{value:.1f} {unit}")
+
+    gauge = ctx.page.widget("Temperature Gauge")
+    gauge.set_range(low, high)
+    gauge.update(visible=not numeric_view, style={"gauge": {"units": unit}})
+    ctx.page.widget("Numeric Temperature").update(visible=numeric_view)
+
+
+@on_start
+def start(ctx):
+    refresh(ctx)
+
+
+@on_widget_change("Temperature Fader")
+def set_temperature(ctx, position):
+    global celsius
+    celsius = (position + 1) * 50
+    refresh(ctx)
+
+
+@on_widget_change("Unit Rocker")
+def select_unit(ctx, position):
+    global fahrenheit
+    fahrenheit = position == "on"
+    refresh(ctx)
+
+
+@on_widget_change("Display Rocker")
+def select_display(ctx, position):
+    global numeric_view
+    numeric_view = position == "on"
+    refresh(ctx)
+</code></pre>
+<p>The module stores one temperature in Celsius. Switching units converts the displayed value and changes the gauge scale from 0–100 °C to 32–212 °F. Switching displays changes which readout is visible, so the reading follows the fader in either mode.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/thermometer-demo-numeric.png" data-desc-position="bottom"><img alt="Thermometer Web panel after dragging the fader and selecting °F and Numeric on the rockers" src="../assets/thermometer-demo-numeric.png"></a></p>
+<h2 id="api-reference">API reference<a class="headerlink" href="#api-reference" title="Permanent link">¶</a></h2>
+<p>Import the decorators you need from <code>gremlin.overlay_api</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Decorator</th>
+<th>Handler signature</th>
+<th>When it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@on_start</code></td>
+<td><code>handler(ctx)</code></td>
+<td>Once when the page’s module loads at profile start.</td>
+</tr>
+<tr>
+<td><code>@on_widget_click(name)</code></td>
+<td><code>handler(ctx)</code></td>
+<td>A completed click or tap on the named button or button ID on the assigned Interactive page. The module handles the button’s click.</td>
+</tr>
+<tr>
+<td><code>@on_widget_change(name)</code></td>
+<td><code>handler(ctx, value)</code></td>
+<td>A change from a named <strong>Fader</strong> or <strong>2-position Rocker</strong> on the assigned Interactive page. A fader reports −1 to +1. A rocker reports <code>"off"</code> for Position 1 or <code>"on"</code> for Position 2. Use published values as bindings to drive the controls’ visual feedback.</td>
+</tr>
+<tr>
+<td><code>@on_telemetry(address)</code></td>
+<td><code>handler(ctx, *args)</code></td>
+<td>When an exact GEX telemetry address has a new value. If a reading is already available at startup, the handler receives it after the startup callbacks. Arguments come in the source’s order.</td>
+</tr>
+<tr>
+<td><code>@on_input(device_guid=None, input_type=None, identifier=None)</code></td>
+<td><code>handler(ctx, event)</code></td>
+<td>When GEX receives a matching joystick or keyboard event. Omitted filters match any value. <code>input_type</code> accepts a GEX <code>InputType</code> member or its name, such as <code>JoystickButton</code>. Check <code>event.is_pressed</code> for press-only actions, or read <code>event.value</code> for an axis.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="find-pages-and-widgets">Find pages and widgets<a class="headerlink" href="#find-pages-and-widgets" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th>Call or property</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ctx.page</code></td>
+<td>The page that owns this module.</td>
+</tr>
+<tr>
+<td><code>ctx.find_page(name_or_id)</code></td>
+<td>A page in the current overlay layout.</td>
+</tr>
+<tr>
+<td><code>page.widget(name_or_id)</code></td>
+<td>A widget on that page.</td>
+</tr>
+<tr>
+<td><code>page.name</code>, <code>page.id</code>, <code>widget.id</code></td>
+<td>The page name and stable identifiers.</td>
+</tr>
+<tr>
+<td><code>ctx.publish(name, value)</code></td>
+<td>Sets a named value for <strong>Custom module</strong> bindings on the assigned page. Values can be numbers, strings, booleans, or <code>None</code>. A widget may use a fallback or show <code>n/a</code> when the value is unavailable.</td>
+</tr>
+</tbody>
+</table>
+<p>Name lookup is case-insensitive. Use unique names within the relevant page list or widget list, or pass an exact ID. A missing or ambiguous name raises <code>LookupError</code>.</p>
+<h3 id="change-a-live-widget">Change a live widget<a class="headerlink" href="#change-a-live-widget" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>widget.show()</code> / <code>widget.hide()</code></td>
+<td>Force the live widget visible or hidden.</td>
+</tr>
+<tr>
+<td><code>widget.update(label="Ready", visible=True)</code></td>
+<td>Change label or visibility. <code>x</code>, <code>y</code>, <code>w</code>, <code>h</code>, and <code>rotation</code> update geometry in canvas pixels or degrees.</td>
+</tr>
+<tr>
+<td><code>widget.update(style={"font_color": "#64e0cb"})</code></td>
+<td>Update supported style keys. For a custom gauge, pass dial settings under <code>style={"gauge": {...}}</code>.</td>
+</tr>
+<tr>
+<td><code>widget.set_range(minimum, maximum, needle=0)</code></td>
+<td>Set a fixed scale for a graph or tape. On a custom gauge this changes the dial scale and the input range of the selected needle. Needle indexes start at 0.</td>
+</tr>
+<tr>
+<td><code>widget.link_to(page_name_or_id)</code></td>
+<td>Set a button’s browser destination to another Web page.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The module does not load</td>
+<td>Check that the file is still at the selected path. Choose it again under <strong>Canvas → Python module</strong> if it was moved or needs approval on this PC.</td>
+</tr>
+<tr>
+<td>A callback or import fails</td>
+<td>Check <strong>Module status</strong> in the Canvas inspector and the GEX log for the error. Other widgets remain available.</td>
+</tr>
+<tr>
+<td>A button does not call its handler</td>
+<td>Activate the profile, enable <strong>Interactive</strong> on that page, check the button’s <strong>Geometry → Name</strong>, and test on the live output.</td>
+</tr>
+<tr>
+<td>A module-fed widget still shows <code>n/a</code></td>
+<td>Check that <strong>Published value</strong> matches the name passed to <code>ctx.publish()</code>, and that the widget and publisher are on the same page. If the callback uses telemetry, verify the provider and the exact address.</td>
+</tr>
+<tr>
+<td>A page link does not open</td>
+<td>Confirm the destination exists under the <strong>Web</strong> tab and the source is Interactive.</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+  
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+  <img class="gex-watermark" src="../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

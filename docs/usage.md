@@ -10,6 +10,8 @@ Use this guide to build and test an m77 profile that drives a virtual joystick o
 4. Set the destination and save the profile. Activate the profile and try the input in **Tools → Input Viewer** and in the target application. For button mappings, test both the press and release.
 5. Deactivate the profile to edit it. When moving the profile to another machine, copy the XML, the companion JSON, and any referenced files together.
 
+![Annotated GEX mapping workspace showing the device input list, action selector, container selector, and their Add buttons.](assets/ui_overview_2.png)
+
 For a game that expects a virtual controller, [configure the controller first](#virtual-controllers). Choose a joystick for games that accept axes, buttons, and hats. Choose an XInput gamepad for games that expect Xbox-style controls. Keyboard, mouse, OSC, and direct simulator mappings can work without a virtual controller.
 
 ## Build and test mappings
@@ -24,9 +26,31 @@ Add conditions when a mapping should run only while a button is held, an axis is
 
 For a throttle detent or a flap selector that crosses several positions, use [Gated Axis](actions/gated_axis_user_guide.md) to trigger actions at gates or ranges. Use calibration and response curves to shape the axis value itself.
 
+![Conditions tab on the right edge of a mapping container.](assets/condition_tab.png)
+
+#### Telemetry and OSC conditions
+
+Add a **Telemetry Condition** to an action or container. Select **GEX telemetry** and choose a command from the catalog, or select **Incoming OSC** and enter the exact address, such as `/panel/gear`. Enable the OSC module to receive messages. For tests that use a value, select its argument position starting at 1.
+
+![Telemetry Condition configured for Incoming OSC with the address /panel/temperature, test Range entered, argument 1, and bounds 80 and 100.](assets/telemetry-condition-editor.png)
+
+| Test | When it passes |
+| --- | --- |
+| **Message received** | The matching message caused the mapping event. An incoming OSC message can pass even if it has no arguments or repeats the previous values. |
+| **Argument changed** | The selected argument differs from its value in the previous message at the same address. The first message establishes the comparison. |
+| **Pressed (nonzero)** or **Unpressed (zero)** | The latest numeric or Boolean argument is nonzero or zero, respectively. |
+| **Range entered** or **Range exited** | The matching message moves a numeric argument into or out of the range. The first valid value establishes its starting position. |
+| **In range** | The latest numeric argument is between the minimum and maximum, including both endpoints. |
+
+For a message event or range crossing, map the address on the **OSC** tab and add the condition to that mapping. Use **Trigger → Message received** to pass every incoming OSC packet to the mapping, or combine the condition with an existing input trigger. For example, use **Range entered** on `/panel/temperature`, argument 1, from `80` to `100`, to play a cue when consecutive readings move into that interval. GEX telemetry uses the updates emitted by its provider.
+
+You can also gate an unrelated input with a level test. For example, add **Pressed (nonzero)** for `/panel/gear` to a joystick-button action to run it only when the last gear message carried a nonzero value. A missing argument or unavailable reading leaves the condition unsatisfied. [OSC input and trigger setup](devices/osc_device_user_guide.md#configure-triggers)
+
 ### Axis calibration
 
 Open the axis calibration controls and move the physical axis through its full travel. Set the center for a self-centering axis and add a deadzone if it moves while idle. Use the input curve to shape response in the selected mode. Compare the live input with the processed output in **Input Viewer** before assigning that output in the game. For linked axis processing, see [AFCS](#afcs-axis-flow-designer).
+
+![Calibration control in the input toolbar.](assets/calibration_button.png)
 
 ### Advanced input processing
 
@@ -45,6 +69,8 @@ Use the **Profile Settings** tab to select the startup mode and configure profil
 Set **Keyboard and mouse target** in **Profile Settings** or **Profile Options** if keyboard and mouse outputs should reach a named process. Enter an executable name such as `StarCitizen.exe` or click **Select…** to pick a running process or browse to an `.exe`. Save the profile. Leave the field blank to send output to the foreground window. A keyboard action or Web page with its own keyboard target uses that selection for keystrokes.
 
 The named process needs an available window. GremlinEx briefly focuses that window to send keystrokes. It sends targeted mouse actions using Windows messages, which games that require raw input may ignore.
+
+![Profile Settings with Profile Start Mode, Keyboard and mouse target, and the Virtual as Input Configure button.](assets/gex-profile-settings.png)
 
 ### Profile mapping
 

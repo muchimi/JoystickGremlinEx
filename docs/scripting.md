@@ -2,6 +2,48 @@
 
 Scripting in GremlinEx (GEX) requires at least a basic understanding of Python programming and the Python language.  As such it is an advanced feature.
 
+## Script an Overlay/Web page
+
+Use a Python backing module to change a panel while the profile is running. Attach the file to a page under **Canvas → Python module**. Use the **Plugins** tab for profile-wide input mappings and automation.
+
+![Overlay/Web Canvas inspector showing Python module with Choose and Clear.](assets/overlay-python-module.png)
+
+### Drive a gauge with a Web fader
+
+1. Create an **Interactive** Web page with a **Fader**, a **Label**, and a **Custom Gauge**. Under **Geometry → Name**, name the fader `Level Fader` and the label `Level Status`.
+2. Bind the fader to the **Custom module** value `fader_position`. In the gauge’s **Needles** tab, bind one needle to the **Custom module** value `level` and set its input minimum and maximum to `0` and `100`.
+3. With the profile stopped, save this code as a `.py` file and choose it under **Canvas → Python module**. Start the profile, open the page in a browser, and drag the fader. The needle and label follow the same value.
+
+```python
+from gremlin.overlay_api import on_start, on_widget_change
+
+
+def set_level(ctx, position):
+    # The fader reports -1 to +1. The gauge expects 0 to 100.
+    level = (position + 1) * 50
+    ctx.publish("fader_position", position)
+    ctx.publish("level", level)
+    ctx.page.widget("Level Status").update(label=f"Level {level:.0f} / 100")
+
+
+@on_start
+def initialize(ctx):
+    set_level(ctx, 0)
+
+
+@on_widget_change("Level Fader")
+def move_fader(ctx, position):
+    set_level(ctx, position)
+```
+
+### Other events and widget changes
+
+- Use `@on_widget_click(name)` for a Web button and `@on_widget_change(name)` for a fader or two-position rocker. Use `@on_telemetry(address)` for an exact telemetry address or `@on_input(...)` for matching controller or keyboard events.
+- Use `ctx.find_page(name_or_id)` to look up another page. A widget handle can show or hide a widget, update its label or style, or set a gauge needle’s range. A Web button can link to another page with `widget.link_to(page_name_or_id)`.
+- Published values feed bindings on the page that owns the module. Live widget changes clear when the profile stops. After editing the Python file, restart the profile to reload it. When sharing an overlay package, include the Python file separately so the recipient can assign it.
+
+[Overlay/Web Backing Module API reference](overlay_module_api.md#api-reference) · [Two-page demo](overlay_module_api.md#run-the-two-page-demo) · [Thermometer example](overlay_module_api.md#build-a-thermometer-with-a-fader-and-two-rockers) · [Gauge Designer User Guide](gauge_designer_user_guide.md)
+
 ## Plugins
 
 Plugins are the core of the GEX extensible architecture.  Plugins are written in Python and will be loaded and executed by the GEX runtime.
@@ -56,6 +98,8 @@ The .py file for your plugin should be in the same folder containing the profile
 
 Plugins are attached to a profile on a per profile basis.  This is done via the Plugins tab in the device list in GEX.  Usually the Plugins tab is the very last tab.
 As with modes, the plugins tab may not be available until if the profile is saved.  This is because, as with modes, the data is stored in the profile file itself so the file must exist.
+
+![Plugins tab showing Add Plugin at the lower right of the module list.](assets/profile-plugins-tab.png)
 
 ### Sample code
 

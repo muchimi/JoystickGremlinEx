@@ -112,7 +112,7 @@ class TelemetrySettingsDialog(QRememberDialog):
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(QInfoBox("Choose the data points GEX should process for this profile. Save the profile to keep these settings."))
-        layout.addWidget(QInfoBox("Data points used by an OSC mapping or an overlay counter stay enabled."))
+        layout.addWidget(QInfoBox("Data points used by an OSC mapping or an overlay widget stay enabled."))
         if module:
             commands = hub.commands(module)
             if commands:
@@ -125,7 +125,7 @@ class TelemetrySettingsDialog(QRememberDialog):
                 tabs.addTab(self._module_page(module_id, hub.commands(module_id)), name)
             layout.addWidget(tabs, 1)
         else:
-            layout.addWidget(QInfoBox("No game telemetry modules are registered."))
+            layout.addWidget(QInfoBox("No telemetry modules are registered."))
 
         ok = Buttons.getOkWidget(label="OK", callback=self._apply)
         cancel = Buttons.getCancelWidget(callback=self.reject)
@@ -136,7 +136,7 @@ class TelemetrySettingsDialog(QRememberDialog):
         if address in self._osc_addresses:
             used_by.append("OSC mapping")
         if address in self._overlay_addresses:
-            used_by.append("overlay counter")
+            used_by.append("overlay widget")
         label = f"{definition.label} ({address})"
         if used_by:
             label += f" · Used by {' and '.join(used_by)}"
@@ -160,6 +160,13 @@ class TelemetrySettingsDialog(QRememberDialog):
         enable = Buttons.getAddWidget(label="Enable all", callback=lambda: set_all(True))
         disable = Buttons.getRemoveWidget(label="Disable all", callback=lambda: set_all(False))
         toolbar = [enable, disable]
+        if module == "hardware":
+            layout.addWidget(QInfoBox(
+                "In the current LibreHardwareMonitor release, turn on Options → Remote Web Server → Run "
+                "and keep the default port 8085. GEX reads the sensor feed over localhost. "
+                "Windows and NVIDIA counters provide fallback readings. "
+                "Frame rate is available from RTSS or a supported fullscreen FPS sensor."
+            ))
 
         def update_toggle_buttons():
             can_toggle = any(checkbox.isEnabled() for checkbox in checkboxes.values())

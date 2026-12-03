@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Program,
     [Parameter(Mandatory, ParameterSetName = 'Configure')]
     [ValidateSet('enabled', 'disabled')][string]$Overlay,
-    [Parameter(Mandatory, ParameterSetName = 'Example')][string]$ExampleName,
-    [Parameter(ParameterSetName = 'Example')][switch]$ReplaceExisting
+    [Parameter(Mandatory, ParameterSetName = 'Examples')][switch]$InstallExamples
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,10 +22,67 @@ function Get-DemoHash([string]$Path) {
     }
 }
 
+function Test-ExampleConflict([string]$Destination, $Files) {
+    if ([IO.File]::Exists($Destination)) { return $true }
+    foreach ($file in $Files) {
+        $target = Join-Path $Destination $file.RelativePath
+        $parent = Split-Path -LiteralPath $target
+        while ($parent -ne $Destination) {
+            if ([IO.File]::Exists($parent)) { return $true }
+            $parent = Split-Path -LiteralPath $parent
+        }
+        if ([IO.Directory]::Exists($target)) { return $true }
+        if ([IO.File]::Exists($target) -and (Get-DemoHash $target) -cne (Get-DemoHash $file.Source)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Copy-Examples([string]$Source, [string]$Destination) {
+    $sourceDirectory = Get-Item -LiteralPath $Source
+    if (!$sourceDirectory.PSIsContainer) { throw "Examples source is not a folder: '$Source'." }
+    $prefixLength = $sourceDirectory.FullName.Length + 1
+    $files = @(Get-ChildItem -LiteralPath $sourceDirectory.FullName -Recurse -File | ForEach-Object {
+        $relative = $_.FullName.Substring($prefixLength)
+        if ($relative -notmatch '(^|\\)__pycache__(\\|$)' -and $_.Extension -ne '.pyc') {
+            [pscustomobject]@{ Source = $_.FullName; RelativePath = $relative }
+        }
+    })
+    if ($files.Count -eq 0) { throw "No bundled examples were found in '$Source'." }
+
+    # Choosing a separate complete copy keeps an edited profile and its sidecar together.
+    [void][IO.Directory]::CreateDirectory($Destination)
+    $targetFolder = $Destination
+    for ($copy = 1; (Test-ExampleConflict $targetFolder $files); $copy++) {
+        $name = if ($copy -eq 1) { 'Bundled examples' } else { "Bundled examples ($copy)" }
+        $targetFolder = Join-Path $Destination $name
+    }
+    foreach ($file in $files) {
+        $target = Join-Path $targetFolder $file.RelativePath
+        if ([IO.File]::Exists($target)) {
+            if ((Get-DemoHash $target) -ceq (Get-DemoHash $file.Source)) { continue }
+            throw "An examples file changed during setup: '$target'."
+        }
+        $parent = Split-Path -LiteralPath $target
+        [void][IO.Directory]::CreateDirectory($parent)
+        $pending = Join-Path $parent ([IO.Path]::GetRandomFileName())
+        try {
+            [IO.File]::Copy($file.Source, $pending)
+            [IO.File]::Move($pending, $target)
+        } finally {
+            [IO.File]::Delete($pending)
+        }
+    }
+    return $targetFolder
+}
+
 try {
     # Setup runs this step as the original user so both HKCU and the profile path match GremlinEx.
+    if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) { throw 'The Windows user profile path is unavailable.' }
     $folder = Join-Path $env:USERPROFILE 'Joystick Gremlin Ex'
-    $versioned = Get-ItemPropertyValue -Path HKCU:\Software\GremlinEx -Name enable_log_version -ErrorAction SilentlyContinue
+    $settings = Get-ItemProperty -LiteralPath HKCU:\Software\GremlinEx -ErrorAction SilentlyContinue
+    $versioned = $settings.enable_log_version
     if ($versioned -eq 'true' -or ($versioned -match '^\d+$' -and $versioned -match '[1-9]')) {
         $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Program).ProductVersion
         if ($version -notmatch '^([\w.-]+)\s*\(([\w.-]*)\)$') {
@@ -36,35 +92,12 @@ try {
         $suffix = ($versionParts -join '_').Replace('.', '_').ToLowerInvariant()
         $folder += "_$suffix"
     }
-    if ($ExampleName) {
-        if ([IO.Path]::GetFileName($ExampleName) -ne $ExampleName -or
-            [IO.Path]::GetExtension($ExampleName) -ne '.gexoverlay') {
-            throw "Invalid demo overlay name: '$ExampleName'."
-        }
+    if ($InstallExamples) {
         $examples = Join-Path (Split-Path -LiteralPath $Program) '_internal\examples'
-        $source = Join-Path $examples $ExampleName
-        $destination = Join-Path $folder $ExampleName
-        $exists = [IO.File]::Exists($destination)
-        if ($exists) {
-            if ((Get-DemoHash $source) -ceq (Get-DemoHash $destination)) { exit 0 }
-            # Setup can prompt before rerunning this copy with replacement authorized.
-            if (!$ReplaceExisting) { exit 2 }
-        }
-        [void][IO.Directory]::CreateDirectory($folder)
-        $pending = Join-Path $folder ([IO.Path]::GetRandomFileName())
-        try {
-            [IO.File]::Copy($source, $pending)
-            if ($ReplaceExisting -and [IO.File]::Exists($destination)) {
-                [IO.File]::Replace($pending, $destination, [NullString]::Value)
-            } else {
-                [IO.File]::Move($pending, $destination)
-            }
-        } catch [IO.IOException] {
-            if (!$ReplaceExisting -and [IO.File]::Exists($destination)) { exit 2 }
-            throw
-        } finally {
-            [IO.File]::Delete($pending)
-        }
+        $destination = Join-Path $folder 'examples'
+        $installed = Copy-Examples $examples $destination
+        [Console]::Out.WriteLine("Examples installed in '$installed'.")
+        if ($installed -ne $destination) { exit 2 }
         exit 0
     }
 

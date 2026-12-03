@@ -44,7 +44,7 @@ def _ensure_overlay_special_device():
     guid = overlay_device_guid()
     if gremlin.joystick_handling.getDevice(guid) is None:
         placeholder = dinput.DeviceSummary()
-        placeholder.name = "Overlay"
+        placeholder.name = "Overlay/Web"
         placeholder.device_guid = guid
         placeholder.device_type = DeviceType.Overlay
         placeholder.device_category = DeviceCategory.Special
@@ -103,12 +103,12 @@ class OverlayInputItem(gremlin.input_item.InputItem):
     def display_name(self) -> str:
         title = (self._title or "").strip()
         if title:
-            return f"Overlay · {title}"
+            return f"Overlay/Web · {title}"
         key = self._widget_id[:8] if self._widget_id else "?"
-        return f"Overlay · Button {key}"
+        return f"Overlay/Web · Button {key}"
 
     def getDisplayName(self, full: bool = True) -> str:
-        return self.display_name if full else (self._title or self._widget_id or "Overlay button")
+        return self.display_name if full else (self._title or self._widget_id or "Overlay/Web button")
 
     def parse_xml(self, node, data=None, extra_data=None):
         if node.tag not in ("input", "overlay"):
@@ -432,12 +432,38 @@ def sync_overlay_mappings_to_widgets(scene) -> None:
                     widget["ocr_rules"] = live
 
 
-def restore_overlay_mappings_from_widgets(scene) -> None:
+def remap_overlay_mapping(mapping, remaps, *, input_id=None) -> None:
+    xml = mapping.get("mapping_xml")
+    if not xml:
+        return
+    try:
+        parser = ElementTree.XMLParser(resolve_entities=False, no_network=True)
+        root = ElementTree.fromstring(xml, parser)
+    except (ValueError, ElementTree.XMLSyntaxError):
+        return
+    changed = False
+    if input_id is not None:
+        fragment = _mapping_xml_root(root)
+        fragment.set("widget-id", input_id)
+        fragment.attrib.pop("guid", None)
+        changed = True
+    for action in root.iter("map_to_overlay"):
+        ids = remaps.get(action.get("target-kind", "page"), {})
+        for target in action.findall("target"):
+            new_id = ids.get(target.get("id"))
+            if new_id:
+                target.set("id", new_id)
+                changed = True
+    if changed:
+        mapping["mapping_xml"] = ElementTree.tostring(root, encoding="unicode")
+
+
+def restore_overlay_mappings_from_widgets(scene, *, pages=None) -> None:
     if scene is None or not gremlin.shared_state.current_profile:
         return
     from .model import BUTTON_WIDGET_TYPES, normalize_ocr_rules, ocr_rule_input_id, widget_display_name
 
-    for page in getattr(scene, "pages", None) or []:
+    for page in (scene.pages if pages is None else pages):
         for widget in page.get("widgets") or []:
             if widget.get("type") in BUTTON_WIDGET_TYPES:
                 xml = widget.get("mapping_xml")

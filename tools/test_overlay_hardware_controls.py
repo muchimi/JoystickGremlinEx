@@ -72,6 +72,45 @@ class OverlayHardwareControlTests(unittest.TestCase):
                         self.assertEqual(bindings.read_widget_value(item), position)
                     self.assertNotEqual(self.render(item, positions[0]), self.render(item, positions[-1]))
 
+    def test_landing_gear_lever_latches_and_retains_its_appearance(self):
+        item = self.scene.add_widget("landing_gear_lever", 0, 0)
+        self.assertEqual(item["name"], "Landing Gear Lever")
+        for fraction, position in ((0.25, "off"), (0.75, "on")):
+            point = QtCore.QPointF(item["w"] / 2, item["h"] * fraction)
+            self.assertEqual(widgets.value_from_point(item, point.x(), point.y()), position)
+            self.assertTrue(self.handler.press(1, point))
+            self.assertTrue(self.handler.release(1))
+            self.assertEqual(bindings.read_widget_value(item), position)
+        self.assertNotEqual(self.render(item, "off"), self.render(item, "on"))
+        restored = model.OverlayScene()
+        restored.from_dict(self.scene.to_dict())
+        self.assertTrue(restored.widget_by_id(item["id"])["style"]["aircraft_landing_gear"])
+
+    def test_aircraft_selector_presets_create_bindings_for_every_detent(self):
+        for key, (title, base_type, size, style) in model.AIRCRAFT_CONTROL_PRESETS.items():
+            with self.subTest(preset=key):
+                item = model.new_widget(key)
+                self.assertEqual((item["name"], item["type"], item["w"], item["h"]), (title, base_type, *size))
+                self.assertEqual(tuple(item["bindings"]), model.switch_positions(item))
+                if base_type == "selector_knob":
+                    self.assertEqual(model.selector_labels(item["style"]), style["selector_labels"])
+                    self.assertEqual(len(item["bindings"]), len(style["selector_labels"]))
+
+    def test_a320_gear_indicator_reads_separate_lamp_inputs(self):
+        item = self.scene.add_widget("airbus_gear_indicator", 0, 0)
+        self.scene.apply_widget_update(item["id"], led_inputs={
+            "left": [{"source": "osc", "osc_address": "/a320/test/unlk"}],
+            "right": [{"source": "osc", "osc_address": "/a320/test/down"}],
+        })
+        for unlocked, locked in ((False, False), (True, False), (False, True), (True, True)):
+            values = {"/a320/test/unlk": unlocked, "/a320/test/down": locked}
+            with patch.object(bindings, "_message_argument", side_effect=lambda b: values[b["osc_address"]]):
+                self.assertEqual(bindings.read_widget_value(item), (unlocked, locked))
+        unlk = self.render(item, (True, False))
+        downlocked = self.render(item, (False, True))
+        self.assertGreater(unlk.pixelColor(18, 21).red(), downlocked.pixelColor(18, 21).red())
+        self.assertGreater(downlocked.pixelColor(43, 66).green(), unlk.pixelColor(43, 66).green())
+
     def test_push_button_holds_and_releases_its_bound_output(self):
         item = self.scene.add_widget("push_button", 0, 0)
         item["binding"].update(source="vjoy", vjoy_id=2, input_id=7)
@@ -623,3 +662,26 @@ class OverlayHardwareControlTests(unittest.TestCase):
                 retro = self.render(item, value)
                 item["style"]["hardware_style"] = "modern"
                 self.assertNotEqual(self.render(item, value), retro)
+
+    def test_a320_panel_has_four_recesses_and_can_hide_the_screw_heads(self):
+        knob = self.scene.add_widget("fcu_heading_knob", 100, 40)
+        panel = self.scene.add_widget("airbus_recessed_panel", 0, 0)
+        self.assertEqual(panel["type"], "cockpit_panel")
+        self.assertLess(panel["z"], knob["z"])
+        panel.update(w=320, h=200)
+        with_screws = self.render(panel, None)
+        self.scene.apply_widget_update(panel["id"], style={"panel_screws": False})
+        empty_recesses = self.render(panel, None)
+        raised = model.new_widget("cockpit_panel", 0, 0)
+        raised.update(w=320, h=200)
+        raised["style"].update(fill=panel["style"]["fill"], panel_screws=False)
+        plain = self.render(raised, None)
+        for x, y in ((24, 23), (292, 23), (292, 170), (24, 170)):
+            self.assertNotEqual(with_screws.pixelColor(x, y), empty_recesses.pixelColor(x, y))
+            self.assertNotEqual(empty_recesses.pixelColor(x, y), plain.pixelColor(x, y))
+        self.assertEqual(empty_recesses.pixelColor(160, 100), plain.pixelColor(160, 100))
+        restored = model.OverlayScene()
+        restored.from_dict(self.scene.to_dict())
+        saved = restored.widget_by_id(panel["id"])
+        self.assertEqual(saved["style"]["panel_screw_style"], "recessed")
+        self.assertFalse(saved["style"]["panel_screws"])

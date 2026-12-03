@@ -44,8 +44,9 @@ For your first mapping, pick one input and one result. For example, assign a joy
 | Game displays and cockpit panels | Show game data and control status in a desktop HUD, an OBS capture layout, or a Web overlay on a tablet. Drive Stream Deck key feedback or play audio and spoken cues from the same profile. |
 | OSC messages | Send values and feedback to external control surfaces with **Map to OSC Ex**. |
 | Outputs on another PC | Route supported controller, keyboard, or mouse outputs to a GremlinEx client on the local network. |
-| Graphical overlays on games | GEX updates graphical overlays that update in real time that you can superimpose on any game. |
-
+| Graphical overlays | GEX includes a full editor to let you design custom interactive overlays that support chroma key for streaming or just regular game window overlays. |
+| Custom web based control panels | GEX includes a full editor to design web pages with buttons, knobs, sliders, custom gauges including a gauge editor, that send inputs to a game, and provide real time data back via telemetry from a game. |
+| Telemetry support | GEX supports game telemetry to read data from games like Microsoft Flight Simulator 2024 and Star Citizen, as well as hardware sensors like GPU usage and CPU temperature. |
 
 For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/muchimi/GEXMaestroBridgeService). Existing vJoy profiles can continue using vJoy or migrate their outputs to Maestro. Run one virtual controller stack at a time because Maestro and vJoy/ViGEm can conflict at the driver level. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) and the [Keyboard/Mouse Ex guide](actions/keyboard_ex_user_guide.md).
 
@@ -56,7 +57,7 @@ For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/
 | physical Joystick and gamepads | GEX supports all game controllers compatible with the Microsoft DINPUT (joystick) or XINPUT (gamepad) standard regardless of manufacturer. |
 | OSC messages | GEX can recognize OSC network traffic and trigger on received OSC commands.  For example, this enables GEX and BitFocus Companion to work together and lets GEX use input from any supported BitFocus Companion device. |
  | Voice Commands | GEX has a built-in AI voice recognition model to convert your voice to commands. |
-| Input from web clients | GEX accepts inputs from overlay web panels designed within GEX.  These inputs support button, faders, knobs and other surfaces like an X/Y pad. |
+| Input from interactive web panels | GEX accepts inputs from overlay web panels designed within GEX.  These inputs support button, faders, knobs, custom designed gauges and other surfaces like an X/Y pad. |
 | Input from a master GEX instance on the network | Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network. |
 | Input from telemetry modules | These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft FLight Simulator. |
 | Specialty devices | Specialty intput such as the Octavi IFR1 and Space Mouse are supported.  Headtracking is under research for popular head tracking solutions. |
@@ -95,6 +96,12 @@ The [Overlay Designer](obs_overlay.md) supports desktop and browser layouts. Use
 A browser can open the Web page chooser or go straight to an overlay with its copied URL. Enable **Interactive** to operate writable controls. Use design mode to keep pages available while the profile is stopped, and export a `.gexoverlay` package to share the layout and its local assets. See the [Web Overlay User Guide](web_overlay_user_guide.md).
 
 ![Star Citizen Web overlay with cockpit controls and status lights](assets/sc_web_overlay_example.png)
+
+### Gauge Designer
+
+Build round dials or rectangular gauges for windowed overlays, on-screen HUDs, and Web panels. Layer PNG or SVG artwork for the face, tick plate, bezel, and covers. Generate tick marks or supply custom labels, then bind each needle independently to a controller axis, telemetry, OSC, or a value published by a Python backing module. Round dials support off-center pivots, and rectangular gauges use horizontal or vertical sliding bars.
+
+Start with a built-in instrument such as a dual-tank fuel gauge, altimeter, airspeed indicator, tachometer, or analog clock. Share the finished design and its artwork as a `.gexgauge` package. [Gauge Designer User Guide](gauge_designer_user_guide.md) · [Overlay Widget Showcase](overlay_widget_showcase.md#meters) · [Overlay/Web Backing Module API](overlay_module_api.md) · [Standalone Loopback demo](web_overlay_user_guide.md#loopback-demo-profile)
 
 ### Build a networked simpit
 

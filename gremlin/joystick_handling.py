@@ -2121,7 +2121,7 @@ def registerSpecialDevices():
     # overlay designer
     if config.startup_overlay_enabled:
         device = DeviceSummary()
-        device.name = "Overlay"
+        device.name = "Overlay/Web"
         device.device_guid = gremlin.shared_state.overlay_tab_guid
         device.device_type = DeviceType.Overlay
         device.device_category = DeviceCategory.Special

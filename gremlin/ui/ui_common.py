@@ -2226,11 +2226,15 @@ class Buttons:
         callback: Callable | None = None,
         no_keyboard: bool = True,
         data: object = None,
+        color=None,
     ):
         """add button"""
+        if not color:
+            color = Color().blueColor()
         button = Buttons._template(
             label=label,
-            icon_source="ri.add-line",
+            icon_source="ri.add-box-fill",
+            color = color,
             tooltip=tooltip,
             callback=callback,
             no_keyboard=no_keyboard,
@@ -15148,9 +15152,9 @@ class QModeSelector(QWidget):
         try:
             with QtCore.QSignalBlocker(self.dropdown):
                 self.dropdown.setCurrentIndex(index)
-        except Exception:
+        except Exception: #  # noqa: BLE001
             syslog.error(f"MODE SELECTOR: invalid index: [{index}]")
-            pass  # bad index
+
 
 
 class QInputDialog(QRememberDialog):
@@ -15264,10 +15268,10 @@ class QJoystickInputWidget(QWidget):
 
     def _update_ui(
         self,
-        filtered_axis: int = None,
-        filtered_button: int = None,
-        filtered_hat: int = None,
-        visible_count: int = None,
+        filtered_axis: int | None = None,
+        filtered_button: int | None = None,
+        filtered_hat: int | None = None,
+        visible_count: int | None = None,
     ):
         if not Shiboken.isValid(self):
             return
@@ -16131,17 +16135,13 @@ class QJoystickSelectorWidget(QWidget):
 
     def __init__(
         self,
-        input_types=[
-            InputType.JoystickAxis,
-            InputType.JoystickButton,
-            InputType.JoystickHat,
-        ],
+        input_types=None,
         default_device=None,
-        default_input_type=None,
-        default_input_id=None,
+        default_input_type: InputType | None = None,
+        default_input_id: int | None = None,
         virtual_only=False,
         show_listen=False,  # true if show a listen button
-        callback: Callable[[DeviceSummary, InputType, int], None] = None,
+        callback: Callable[[DeviceSummary, InputType, int], None] | None = None,
         parent=None,
     ):
         """
@@ -16150,6 +16150,8 @@ class QJoystickSelectorWidget(QWidget):
         """
         import gremlin.joystick_handling
 
+        if input_types is None:
+            input_types = [InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat]
         super().__init__(parent)
         main_layout = QtWidgets.QVBoxLayout(self)
 

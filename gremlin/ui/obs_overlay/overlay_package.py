@@ -35,11 +35,11 @@ from gremlin.input_types import InputType
 
 from .bindings import find_overlay_state, iter_overlay_references, overlay_device_label, overlay_physical_devices, overlay_virtual_devices
 from .images import overlay_images_dir
-from .model import OverlayScene
+from .model import OverlayScene, strip_custom_module_paths
 from .package_media import collect_media, install_media, read_media
 
 PACKAGE_SUFFIX = ".gexoverlay"
-PACKAGE_FILTER = f"Overlay package (*{PACKAGE_SUFFIX})"
+PACKAGE_FILTER = f"Overlay/Web package (*{PACKAGE_SUFFIX})"
 _FORMAT = "gremlinex.overlay"
 _MANIFEST = "overlay.json"
 _MANIFEST_LIMIT = 16 * 1024 * 1024
@@ -86,7 +86,23 @@ def export_package(scene, path):
     from .overlay_input import sync_overlay_mappings_to_widgets
 
     sync_overlay_mappings_to_widgets(scene)
-    layout = scene.to_dict()
+    _export_layout(scene, strip_custom_module_paths(scene.to_dict()), path)
+
+
+def export_gauge_package(scene, item, path):
+    import copy
+
+    from .model import default_page, new_widget
+
+    gauge = new_widget("custom_gauge", 0, 0)
+    gauge.update(name=item.get("name", ""), w=item["w"], h=item["h"])
+    gauge["style"]["gauge"] = copy.deepcopy(item["style"]["gauge"])
+    page = default_page(gauge["name"] or "Custom Gauge")
+    page["widgets"] = [gauge]
+    _export_layout(scene, {"pages": [page], "active_page_id": page["id"]}, path)
+
+
+def _export_layout(scene, layout, path):
     loopback = joystick.active_loopback()
     if loopback is not None:
         for binding in iter_overlay_references(layout["pages"]):
@@ -189,7 +205,7 @@ class PackageImport:
                 missing += 1
         return missing
 
-    def _apply_devices(self, choices):
+    def resolve_devices(self, choices):
         unbound = self._match_loopback()
         for ref, rows in self.devices.items():
             device = choices.get(ref)
@@ -208,20 +224,20 @@ class PackageImport:
                     unbound += 1
         return unbound
 
-    def install(self, scene, choices, create_states):
+    def install(self, scene, choices, create_states, *, replace=False):
         from gremlin.event_handler import EventListener
         from gremlin.ui.state_device import StateData
 
         if self.assets:
             install_media(self.layout, self.assets, Path(overlay_images_dir(scene)))
-        unbound = self._apply_devices(choices)
+        unbound = self.resolve_devices(choices)
         created = []
         for name in create_states:
             state = StateData().register(name, False)
             created.append(state)
             for binding, id_key, name_key in self.states[name]:
                 binding.update({id_key: str(state.id), name_key: state.key})
-        scene.import_layout(self.layout)
+        scene.import_layout(self.layout, replace=replace)
         for state in created:
             EventListener().state_added.emit(state)
         return unbound
@@ -247,11 +263,14 @@ def _suggest_device(ref, rows, devices):
     return named[0] if len(named) == 1 else None
 
 
-def review_package(plan, parent):
+def review_import(parent, plan=None, *, gauge=False):
     dialog = QtWidgets.QDialog(parent)
-    dialog.setWindowTitle("Import overlay package")
+    dialog.setWindowTitle("Import gauge package" if gauge else "Import Overlay/Web")
     layout = QtWidgets.QVBoxLayout(dialog)
-    note = QtWidgets.QLabel("Import replaces the overlay pages in this profile. Save the profile to keep the imported layout.")
+    note = QtWidgets.QLabel(
+        "Choose devices for the imported gauge’s needles."
+        if gauge else "Import adds pages to this profile by default. Save the profile to keep the imported layout."
+    )
     note.setWordWrap(True)
     layout.addWidget(note)
     scroll = QtWidgets.QScrollArea()
@@ -259,12 +278,20 @@ def review_package(plan, parent):
     fields = QtWidgets.QWidget()
     form = QtWidgets.QFormLayout(fields)
     scroll.setWidget(fields)
-    layout.addWidget(scroll)
-    form.addRow("Pages", QtWidgets.QLabel(str(len(plan.layout["pages"]))))
+    if plan is not None:
+        layout.addWidget(scroll)
+    replace = None
+    if not gauge:
+        if plan is not None:
+            form.addRow("Pages", QtWidgets.QLabel(str(len(plan.layout["pages"]))))
+        replace = QtWidgets.QCheckBox("Replace existing pages")
+        replace.setToolTip("Replace the current Overlay/Web layout with the imported layout.")
+        layout.addWidget(replace)
 
-    devices = {"physical": overlay_physical_devices(), "vjoy": overlay_virtual_devices(include_loopback=False)} if plan.devices else {}
+    device_bindings = plan.devices if plan is not None else {}
+    devices = {"physical": overlay_physical_devices(), "vjoy": overlay_virtual_devices(include_loopback=False)} if device_bindings else {}
     pickers = {}
-    for ref, rows in plan.devices.items():
+    for ref, rows in device_bindings.items():
         source, key = ref
         name = next((row["device_name"] for row in rows if row.get("device_name")), key)
         candidates = devices[source]
@@ -284,7 +311,7 @@ def review_package(plan, parent):
         pickers[ref] = picker
 
     states = {}
-    if plan.states:
+    if plan is not None and plan.states:
         form.addRow(QtWidgets.QLabel("Create missing states (initially off)"))
         for name in sorted(plan.states):
             checkbox = QtWidgets.QCheckBox(name, fields)
@@ -297,10 +324,11 @@ def review_package(plan, parent):
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
-    dialog.resize(560, 330)
+    dialog.resize(560, 330 if plan is not None else dialog.sizeHint().height())
     if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
         return None
     return (
         {key: picker.currentData() for key, picker in pickers.items()},
         [name for name, checkbox in states.items() if checkbox.isChecked()],
+        replace is not None and replace.isChecked(),
     )

@@ -22,6 +22,7 @@ Exercises the production receiver and editor highlight handler without rendering
 """
 
 import ast
+from collections import OrderedDict
 import copy
 import enum
 import logging
@@ -71,7 +72,10 @@ import sys
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from gremlin.input_types import InputType
-from gremlin.osc_triggers import OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number
+from gremlin.osc_triggers import (
+    MessageConditionSample, OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState,
+    default_trigger, is_number, message_condition_matches,
+)
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
 from gremlin.types import EventSourceType
 
@@ -86,6 +90,7 @@ SERVICES = NS(config=NS(Configuration=lambda: CONFIG), shared_state=STATE,
               util=NS(get_guid=lambda: "event"))
 SERVICES.input_devices = NS(callback_registry=NS(registry={}))
 NSPACE = dict(QtCore=QtCore, enum=enum, InputType=InputType, EventSourceType=EventSourceType, TelemetryHub=TelemetryHub,
+              MessageConditionSample=MessageConditionSample,
               OscPulse=OscPulse, OscTriggerEvent=OscTriggerEvent, OscTriggerState=OscTriggerState,
               default_trigger=default_trigger, is_number=is_number,
               gremlin=SERVICES, time=time, threading=threading, json=json, copy=copy,
@@ -94,13 +99,15 @@ SERVICES.util.scale_to_range = load_function("gremlin/util.py", "scale_to_range"
 Identifier = load_class("gremlin/ui/osc_device.py", "OscInputItem", {
     "InputMode", "CommandMode", "toMessageKey", "trigger_key",
 }, NSPACE)
-Event = load_class("gremlin/event_handler.py", "Event", {"__init__", "identifier", "getInputType"}, NSPACE, qobject=False)
+Event = load_class("gremlin/event_handler.py", "Event",
+                   {"__init__", "identifier", "getInputType", "set_extra_data"}, NSPACE, qobject=False)
 AxisValues = load_class("gremlin/event_handler.py", "AxisValues", {"__init__"}, NSPACE, qobject=False)
 SERVICES.event_handler = NS(Event=Event, AxisValues=AxisValues)
 NSPACE["OscDeviceTabWidget"] = NS(device_guid="osc")
 load_class("gremlin/repeater.py", "PulseWorker", {"__init__", "start", "stop", "_invoke_callback", "_run"}, NSPACE, qobject=False)
 Client = load_class("gremlin/ui/osc_device.py", "InputOscClient", {
     "_handle_osc_message_received", "_mapped_inputs", "_telemetry_message", "_telemetry_cleared",
+    "_record_condition_message",
     "_clear_trigger_state", "_process_triggers", "_emit_trigger_event", "_telemetry_mode_changed", "_expire_telemetry_inputs",
     "_autorelease_callback", "_process_trigger_sample", "_update_trigger_pulse", "_trigger_pulse_phase", "_release_trigger_pulse",
 }, NSPACE)
@@ -162,6 +169,7 @@ class OscInputTests(unittest.TestCase):
         self.client._started = True
         self.client._trigger_states = {}
         self.client._trigger_lock = threading.RLock()
+        self.client._condition_messages = OrderedDict()
 
     def tearDown(self):
         workers = [worker for state in self.client._trigger_states.values() for _, worker in state.pulses.values()]
@@ -277,6 +285,48 @@ class OscInputTests(unittest.TestCase):
             self.receive(item.message, (value,))
         self.assertEqual([event.value for event in self.events], [-1.0, 0.0, 1.0])
 
+    def test_received_trigger_dispatches_empty_and_repeated_packets_with_raw_history(self):
+        item = self.add_trigger_input("/sample", (OscTrigger(condition="received"),), telemetry=False)
+        for args in ((), ("unchanged", 3.5), ("unchanged", 3.5)):
+            self.receive(item.message, args)
+        presses = [event for event in self.events if event.is_pressed]
+        self.assertEqual(len(presses), 3)
+        samples = [event.extra_data["message_condition_sample"] for event in presses]
+        self.assertEqual([sample.args for sample in samples], [(), ("unchanged", 3.5), ("unchanged", 3.5)])
+        self.assertEqual([sample.previous for sample in samples], [None, (), ("unchanged", 3.5)])
+        self.assertTrue(all(sample.source == "osc" for sample in samples))
+        self.assertEqual([event.is_pressed for event in self.events], [True, False] * 3)
+
+    def test_telemetry_condition_history_is_removed_when_a_reading_clears(self):
+        item = self.add_trigger_input("/test-flight/condition-history", (OscTrigger(condition="received"),))
+        self.client._process_triggers(item, (0.5,), telemetry=True)
+        self.client._telemetry_message(item.message, (1.5,))
+        self.client._telemetry_message(item.message, (2.5,))
+        self.client._telemetry_cleared(item.message)
+        self.client._telemetry_message(item.message, (3.5,))
+        APP.processEvents()
+        samples = [event.extra_data["message_condition_sample"] for event in self.events if event.is_pressed]
+        self.assertEqual([sample.previous for sample in samples], [None, (1.5,), None])
+        self.assertTrue(all(sample.source == "telemetry" for sample in samples))
+
+    def test_message_conditions_use_the_selected_argument_and_inclusive_range(self):
+        for comparison, value, previous, expected in (
+            ("received", (), None, True),
+            ("changed", ("new", "left"), ("old", "left"), False),
+            ("changed", ("name", "right"), ("name", "left"), True),
+            ("changed", ("name", "right"), None, False),
+            ("pressed", (0, -2.0), None, True),
+            ("released", (2, 0.0), None, True),
+            ("released", (2,), None, False),
+            ("inside", (0, 1.25), None, True),
+            ("inside", (0, True), None, False),
+            ("range_enter", (0, 0.25), (0, 0.2), True),
+            ("range_enter", (0, 0.25), (0, "unknown"), False),
+            ("range_exit", (0, 1.3), (0, 1.25), True),
+        ):
+            with self.subTest(comparison=comparison, value=value, previous=previous):
+                self.assertEqual(message_condition_matches(comparison, 1, 0.25, 1.25, value, previous), expected)
+
     def test_only_trigger_mode_uses_custom_rules(self):
         rules = (OscTrigger(0, "above", "500"),)
         button = self.add_trigger_input("/shared", rules, mode=Identifier.InputMode.Button, telemetry=False)
@@ -348,6 +398,7 @@ class OscInputTests(unittest.TestCase):
         self.client._telemetry_message(address, (510,))
         self.wait_for_events(2)
         self.assertEqual([(event.value, event.is_pressed) for event in self.events], [(1, True), (0, False)])
+        self.assertEqual([event.extra_data["message_condition_sample"].previous for event in self.events], [(490,), (490,)])
 
     def test_repeated_pulses_stop_when_the_reading_leaves_the_range(self):
         address = "/test-flight/range-repeat"

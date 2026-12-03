@@ -8,7 +8,7 @@ This guide applies to GEX m77 and later.
 
 ## Contents
 
-- [Play Sound — User Guide](#play-sound--user-guide)
+- [Play Sound — User Guide](#play-sound-user-guide)
   - [Contents](#contents)
   - [Before you start](#before-you-start)
   - [Create your first sound mapping](#create-your-first-sound-mapping)
@@ -54,6 +54,8 @@ For an initial test, use one button, one WAV file, one playback loop, and execut
 8. Enable **Execute on press** and disable **Execute on release**.
 9. Save and start the profile, then press the source button.
 
+![Play Sound/TTS in Audio file mode, showing the folder icon next to Sound file, playback options, preview button, and Execute on press and Execute on release.](../assets/play-sound-editor.png)
+
 The preview tests the sound configuration. Runtime playback also depends on the active profile mode, enabled actions, and container/action conditions.
 
 ## Choose a source mode
@@ -90,6 +92,8 @@ This mode generates a reusable WAV file using the local speech engine. The voice
 3. Under **ETTS Generation Options**, filter by **Locale** and **Gender**, then choose a **Voice**. Use refresh to update the voice list.
 4. Leave **Rate% (gen)** and **Pitch Offset (Hz)** at `0` for the first test.
 5. Select **Generate**, wait for the result, and preview it.
+
+![Play Sound/TTS in AI (Edge-TTS) mode showing the text box, voice filters, rate, pitch, and speech generation controls.](../assets/play-sound-edge-tts.png)
 
 **Rate% (gen)** changes speech speed during generation: `0` is the normal rate, `+100` requests twice the rate, and `-50` requests half the rate. **Pitch Offset (Hz)** adjusts the generated voice pitch. These are generation settings, separate from playback volume and timing. Retest after saving and reopening the profile; pitch persistence has a current limitation.
 

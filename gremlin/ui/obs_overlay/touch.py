@@ -108,7 +108,7 @@ class OverlayTouchHandler:
         self._logged_ignore = True
         syslog.warning(
             f"OBS OVERLAY: touch ignored ({reason}). "
-            "Check Interactive on the Overlay toolbar, then click the live overlay window (not the designer)."
+            "Check Interactive on the Overlay/Web toolbar, then click the live overlay window (not the designer)."
         )
 
     def press(self, pointer_id, scene_pos: QtCore.QPointF, *, pull=False) -> bool:
@@ -116,7 +116,7 @@ class OverlayTouchHandler:
             if not self.enabled():
                 self._ignore("Interactive is off")
             return False
-        item = self.view.scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id)
+        item = self.view.scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True)
         if pull and (not item or item["type"] not in AIRBUS_ROTARY_TYPES):
             return False
         page_link = item and is_websocket_mode(self.view.page_canvas) and web_button_target(item)
@@ -130,6 +130,13 @@ class OverlayTouchHandler:
                 return False
         widget_type = item.get("type")
         grab = {"item_id": item["id"], "type": widget_type, "held": False}
+        if item.get("_module_value_control"):
+            grab["kind"] = "module_value"
+            self._grabs[pointer_id] = grab
+            if self._apply_module_value(item, grab, scene_pos):
+                return True
+            self._grabs.pop(pointer_id, None)
+            return False
         if widget_type == "input_display":
             key = value_from_point(item, scene_pos.x(), scene_pos.y())
             if key is None:
@@ -161,7 +168,10 @@ class OverlayTouchHandler:
                 or button_appearance_mode(item) == "press"
             )
             source = binding_source(binding)
-            if page_link or (widget_type in MOMENTARY_BUTTON_TYPES and not binding_is_configured(binding)):
+            if item.get("_module_clickable"):
+                grab["kind"] = "module_button"
+                self._poke(item, True)
+            elif page_link or (widget_type in MOMENTARY_BUTTON_TYPES and not binding_is_configured(binding)):
                 grab["kind"] = "visual_button"
                 self._poke(item, True)
             elif source == "state":
@@ -233,9 +243,12 @@ class OverlayTouchHandler:
             return False
         if grab.get("kind") == "input_display":
             return True
-        item = self.view.scene.widget_by_id(grab["item_id"], self.view.page_id)
+        scene = self.view.scene
+        item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
         if not item:
             return False
+        if grab.get("kind") == "module_value":
+            return self._apply_module_value(item, grab, scene_pos)
         if grab.get("kind") == "rotary":
             angle, radius = knob_pointer(item, scene_pos.x(), scene_pos.y())
             if item["type"] not in THUMBWHEEL_TYPES and knob_hot_zone(item, radius, angle) in ("push", "pull", "center"):
@@ -306,11 +319,12 @@ class OverlayTouchHandler:
             rotate_knob(item, center=True)
         return True
 
-    def release(self, pointer_id) -> bool:
+    def release(self, pointer_id, scene_pos=None) -> bool:
         grab = self._grabs.pop(pointer_id, None)
         if not grab:
             return False
-        item = self.view.scene.widget_by_id(grab["item_id"], self.view.page_id)
+        scene = self.view.scene
+        item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
         try:
             if output := grab.get("rotary_output"):
                 binding, up, target = output
@@ -320,8 +334,14 @@ class OverlayTouchHandler:
             if grab.get("kind") == "input_display" and grab.get("held"):
                 write_input_display_key(grab.get("key"), False, target_hwnd=grab.get("keyboard_target"))
                 self._poke_input_display(item)
-            elif grab.get("kind") == "visual_button":
+            elif grab.get("kind") in ("visual_button", "module_button"):
                 self._poke(item, False)
+                if grab["kind"] == "module_button" and scene_pos is not None and self.enabled():
+                    hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True)
+                    if hit is not None and hit["id"] == item["id"] and scene.custom_modules is not None:
+                        scene.custom_modules.click_widget(self.view.page_id, item["id"])
+            elif grab.get("kind") == "module_value" and item["type"] == "axis_fader" and scene_pos is not None:
+                self._apply_module_value(item, grab, scene_pos)
             elif grab.get("kind") in ("rotary", "rotary_control"):
                 if (grab["kind"] == "rotary" and item["type"] == "thumbwheel"
                         and item["style"].get("thumbwheel_self_center")):
@@ -423,6 +443,21 @@ class OverlayTouchHandler:
             )
         )
         self._poke(item, held)
+
+    def _apply_module_value(self, item, grab, scene_pos):
+        runtime = self.view.scene.custom_modules
+        if runtime is None or not runtime.active or not self.enabled() or not item.get("_module_value_control"):
+            return False
+        if not widget_accepts_touch(item):
+            return False
+        value = value_from_point(item, scene_pos.x(), scene_pos.y())
+        if value is None:
+            return False
+        if value != grab.get("value"):
+            grab["value"] = value
+            self._poke(item, value)
+            runtime.change_widget(self.view.page_id, item["id"], value)
+        return True
 
     def _apply_value(self, item: dict[str, Any], scene_pos: QtCore.QPointF):
         mapped = value_from_point(item, scene_pos.x(), scene_pos.y())
