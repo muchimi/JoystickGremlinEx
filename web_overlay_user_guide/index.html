@@ -312,17 +312,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="../containers/" class="md-tabs__link">
-        
-  
-  
     
+    
+      <li class="md-tabs__item">
+        <a href="../containers/" class="md-tabs__link">
+          
+  
   
   Containers
 
-      </a>
-    </li>
+        </a>
+      </li>
+    
   
 
       
@@ -1114,6 +1115,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MSFS SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/osc_device_user_guide/" class="md-nav__link">
         
   
@@ -1204,9 +1233,23 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../containers/" class="md-nav__link">
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
         
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
   
   
   <span class="md-ellipsis">
@@ -1220,7 +1263,107 @@
   
   
 
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Containers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Reference
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/sequence_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequence User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/tempoex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TempoEx User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1310,6 +1453,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../actions/gated_axis_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gated Axis User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../actions/keyboard_ex_user_guide/" class="md-nav__link">
         
   
@@ -1318,6 +1489,62 @@
     
   
     Map to Keyboard/Mouse Ex User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_state_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to State User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/play_sound_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Play Sound/TTS User Guide
   
 
     
@@ -1374,6 +1601,34 @@
     
   
     SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual Remap User Guide
   
 
     
@@ -1774,12 +2029,14 @@
 <li>Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for <strong>Edit environment variables for your account</strong> and add the user variable <code>GRPC_CLIENT_SERVER_ENABLED</code> with the value <code>true</code>.</li>
 <li>Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the <strong>Star Citizen</strong> tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen telemetry setup</a></li>
 </ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/gex-options-overlay.png" data-desc-position="bottom"><img alt="Options dialog on Overlay/Web showing Enable web services, the web server port, Host IP, LAN URL, and the design-mode setting." src="../assets/gex-options-overlay.png"></a></p>
 <h3 id="2-import-the-demo-into-your-existing-profile">2. Import the demo into your existing profile<a class="headerlink" href="#2-import-the-demo-into-your-existing-profile" title="Permanent link">¶</a></h3>
 <ol>
 <li>Open your Star Citizen profile and deactivate it. Import adds pages to the existing layout by default. To swap out the entire layout, select <strong>Replace existing pages</strong> in the import dialog.</li>
 <li>Open <strong>Overlay/Web</strong> and click the yellow <strong>Import Overlay/Web</strong> folder icon next to <strong>New Page</strong>. Select <strong>SC Ex Example.gexoverlay</strong>. If you selected <strong>Install examples</strong> in Setup, look in your GremlinEx profile folder’s <code>examples</code> subfolder. In the portable ZIP, look in <code>_internal\examples</code>.</li>
 <li>Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the <strong>Star Citizen Telemetry</strong> page and save the profile.</li>
 </ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-editor-page-controls.png" data-desc-position="bottom"><img alt="Overlay/Web page list with Web selected. Callouts mark New Page, Import, Export, and Delete." src="../assets/overlay-editor-page-controls.png"></a></p>
 <h3 id="3-check-the-buttons-against-your-mappings">3. Check the buttons against your mappings<a class="headerlink" href="#3-check-the-buttons-against-your-mappings" title="Permanent link">¶</a></h3>
 <p>Click empty space to open <strong>Canvas</strong> settings. Confirm the page uses <strong>Web</strong> mode and <strong>Interactive</strong> is enabled. The demo targets <code>StarCitizen.exe</code> for keyboard output. Check <strong>Keyboard target</strong> if the browser and game are on the same PC or if you use a different executable.</p>
 <p>The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer and edit <strong>Bindings → Keyboard/mouse</strong> if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.</p>
@@ -2174,6 +2431,7 @@
 <li>Save the profile. The layout and page settings are stored in its companion JSON file.</li>
 </ol>
 <p>On the GremlinEx computer, the <strong>Connection</strong> field shows whether the page chooser is ready or how many streaming clients are connected. <strong>Hide Overlay/Web</strong> closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-editor-workspace.png" data-desc-position="bottom"><img alt="Annotated Overlay/Web editor showing the page list, canvas, widget tools, and selected widget inspector." src="../assets/overlay-editor-workspace.png"></a></p>
 <h2 id="link-directly-to-a-page">Link directly to a page<a class="headerlink" href="#link-directly-to-a-page" title="Permanent link">¶</a></h2>
 <p>Copied links use <code>?page=&lt;page-id&gt;</code>, so they keep working if you rename the page. You can also enter a unique page name, for example <code>http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry</code>. All pages share the same Web server port. If GremlinEx cannot find a unique match, the browser shows the page chooser.</p>
 <p>To open another panel from an Interactive Web page, select a button and choose <strong>Bindings → Open web page</strong>. A Python module can also set the destination. The <a href="../overlay_module_api/#run-the-two-page-demo">Backing Module API demo</a> shows working links in both directions.</p>
