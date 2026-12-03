@@ -149,6 +149,46 @@ class DeployVersionTests(unittest.TestCase):
         self.assertIn("filevers=(1, 0, 77, 93)", resource)
         self.assertIn("StringStruct('ProductVersion', '1.0ex (m77T93A)')", resource)
 
+    @unittest.skipUnless(os.name == "nt", "Windows setup helper")
+    def test_demo_copy_requires_authorization_to_replace_a_different_file(self):
+        install = self.root / "Install"
+        profile = self.root / "Profile"
+        profile.mkdir()
+        examples = install / "_internal" / "examples"
+        examples.mkdir(parents=True)
+        name = "Fenix A320 FCU.gexoverlay"
+        (examples / name).write_bytes(b"bundled demo")
+
+        runner = self.root / "run-demo.ps1"
+        runner.write_text(
+            "param($Helper, $Program, $ExampleName, [switch]$ReplaceExisting)\n"
+            "function Get-ItemPropertyValue { $false }\n"
+            "& $Helper -Program $Program -ExampleName $ExampleName -ReplaceExisting:$ReplaceExisting\n"
+            "exit $LASTEXITCODE\n",
+            encoding="ascii",
+        )
+        command = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", str(runner),
+            "-Helper", str(ROOT / "installer" / "overlay-settings.ps1"),
+            "-Program", str(install / "gremlinEx.exe"),
+            "-ExampleName", name,
+        ]
+        env = os.environ | {"USERPROFILE": str(profile)}
+        installed = profile / "Joystick Gremlin Ex" / name
+
+        subprocess.run(command, env=env, check=True)
+        self.assertEqual(installed.read_bytes(), b"bundled demo")
+        subprocess.run(command, env=env, check=True)
+
+        installed.write_bytes(b"user's demo")
+        self.assertEqual(subprocess.run(command, env=env).returncode, 2)
+        self.assertEqual(installed.read_bytes(), b"user's demo")
+
+        subprocess.run(command + ["-ReplaceExisting"], env=env, check=True)
+        self.assertEqual(installed.read_bytes(), b"bundled demo")
+        self.assertEqual(list(installed.parent.iterdir()), [installed])
+
     @unittest.skipUnless(os.name == "nt", "Windows batch script")
     def test_deploy_push_only_checks_current_source_version(self):
         for name in ("deploy.bat", "upload_release.py", "create_version.py"):

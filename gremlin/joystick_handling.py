@@ -621,6 +621,9 @@ def hat_input_devices() -> list[DeviceSummary]:
     global _all_joystick_devices  # noqa: PLW0602
     devices = [dev for dev in _all_joystick_devices if dev.hat_count and dev.enabled and not dev.is_virtual]
     devices.extend(dev for dev in virtual_input_devices() if dev.hat_count)
+    loopback = active_loopback()
+    if loopback is not None and loopback.device.hat_count and not loopback.device.disabled:
+        devices.append(loopback.device)
     return devices
 
 
@@ -1430,7 +1433,11 @@ def set_hat(device_guid: str | dinput.GUID | int, index: int, direction: tuple):
     target = get_output_target(device_guid)
     if target is None:
         return
-    if 0 < index <= target.device.hat_count:
+    if target.kind == "loopback":
+        output = get_output_device(device_guid, target=target)
+        if output is not None and output.is_hat_valid(index):
+            output.hat(index).direction = direction
+    elif 0 < index <= target.device.hat_count:
         if target.kind == "maestro":
             target.maestro.hat(index).direction = direction
         else:
@@ -1491,7 +1498,11 @@ def select_first_valid_vjoy_input(valid_types):
                 "input_id": next(iter(dev.get_button_input_ids())),
             }
         elif InputType.JoystickHat in valid_types and dev.hat_count > 0:
-            return {"device_id": virtual_device_key(dev), "input_type": InputType.JoystickHat, "input_id": 1}
+            return {
+                "device_id": virtual_device_key(dev),
+                "input_type": InputType.JoystickHat,
+                "input_id": next(iter(dev.get_hat_input_ids())),
+            }
     return None
 
 
@@ -1708,11 +1719,16 @@ def getValidJoystickDevicesMap() -> dict[dinput.GUID, DeviceSummary]:
     """gets a map of valid joystick device keyed by device guid"""
     global _joystick_device_guid_map
     # with _device_registry_lock:
-    return {
+    devices = {
         dev.device_guid: dev
         for dev in _joystick_device_guid_map.values()
         if not dev.disabled
     }
+    # Loopback belongs to the profile and is outside the native joystick registry.
+    loopback = active_loopback()
+    if loopback is not None and not loopback.device.disabled and loopback.device.connected:
+        devices[loopback.device.device_guid] = loopback.device
+    return devices
 
 
 def getPhysicalDevices() -> list[DeviceSummary]:

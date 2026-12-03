@@ -68,11 +68,14 @@ default HTTP port (9100 on a fresh configuration). If needed, it adds an inbound
 TCP rule for the installed GremlinEx executable from the local subnet on Private
 networks. Clear the task to disable both settings and skip the firewall check.
 
-The portable ZIP includes `_internal\examples\SC Ex Example.gexoverlay`.
-When the release contains the example, managed setup copies it to the
-original user's GremlinEx profile folder, including version-specific profile
-folders when enabled. It preserves an existing file of the same name. Users
-can import the package from the Overlay tab.
+The portable ZIP and bundled installer include the **Fenix A320 FCU**,
+**SC Ex Example**, and **SC Flight Operations** demo overlays in `_internal\examples`.
+Managed setup copies the demos available in the selected release to the
+original user's GremlinEx profile folder, including version-specific folders
+when enabled. Interactive setup offers to replace each existing demo whose
+contents differ from the bundled copy. The default is to keep the existing
+file, and silent setup keeps it automatically. You can also import the current
+bundled copy from the installation folder in the Overlay tab.
 
 Silent setup leaves optional dependencies and simulator add-ons unchecked. Select
 them explicitly with `/TASKS="overlayweb,hidhide,maestrobridge,msfswasm"`; selected

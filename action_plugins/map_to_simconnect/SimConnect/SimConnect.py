@@ -39,11 +39,14 @@ from PySide6 import QtCore
 import gremlin.event_handler
 from gremlin.singleton_decorator import SingletonDecorator
 from psygnal import Signal
+import win32event
 from enum import Enum
 
 # _library_path = os.path.splitext(os.path.abspath(__file__))[0] + ".dll"
 
 syslog = logging.getLogger("system")
+
+DEFAULT_OPEN_TIMEOUT = 5.0
 
 
 def millis():
@@ -695,9 +698,18 @@ class SimConnect:
 
     # TODO: update callbackfunction to expand functions.
     def simconnect_dispatch_proc(self, pData, cbData, pContext):
-        # print("my_dispatch_proc")
-        verbose = gremlin.config.Configuration().verbose_mode_simconnect
         dwID = pData.contents.dwID
+        if dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_OPEN.value:
+            with self._thread_lock:
+                if self._ok or not self._running:
+                    return
+                self._is_connected = True
+                self._ok = True
+                self._connection_ready.set()
+            self._subscribe_system_events()
+            return
+
+        verbose = gremlin.config.Configuration().verbose_mode_simconnect
         # syslog = logging.getLogger("system")
         # if dwID == 16:
         # 	syslog.info(f"dispatch: client data ")
@@ -716,13 +728,6 @@ class SimConnect:
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_SIMOBJECT_DATA_BYTYPE:
             pObjData = cast(pData, POINTER(SIMCONNECT_RECV_SIMOBJECT_DATA_BYTYPE)).contents
             self.handle_simobject_event(pObjData)
-
-        elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_OPEN.value:
-            if not self._ok and self._running:
-                self._subscribe_system_events()
-                self._is_connected = True
-                self._ok = True
-                self._connection_ready.set()
 
         elif dwID == SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_EXCEPTION:
             exc = cast(pData, POINTER(SIMCONNECT_RECV_EXCEPTION)).contents
@@ -838,7 +843,7 @@ class SimConnect:
         handler = SimConnectEventHandler()
         handler.status_callback_clicked.emit()
 
-    def connect(self):
+    def connect(self, *, open_timeout=DEFAULT_OPEN_TIMEOUT):
         from gremlin.util import display_error
 
         verbose = gremlin.config.Configuration().verbose_mode_simconnect
@@ -893,11 +898,10 @@ class SimConnect:
                     with self._thread_lock:
                         self._running = False
 
-                    el.request_profile_stop.emit("Error loading DLL")
                     return False
 
             self._dll = SimConnectDll(self._win_dll, self._sdk_lock)
-            if not self.run():
+            if not self.run(open_timeout):
                 return False
             self.handler.simconnect_connected.emit()
             el.module_state_change.emit("simconnect", True)
@@ -906,7 +910,8 @@ class SimConnect:
             with self._thread_lock:
                 self._connecting = False
 
-    def run(self):
+    def run(self, open_timeout=DEFAULT_OPEN_TIMEOUT):
+        started_at = time.monotonic()
         with self._thread_lock:
             starting = self._runThread is None or not self._runThread.is_alive()
             if starting:
@@ -915,12 +920,18 @@ class SimConnect:
                 self._runThread = threading.Thread(target=self._run, name="Simconnect Run", daemon=True)
                 self._runThread.start()
         if starting:
-            dispatch_signaled = self._connection_ready.wait(5)
-            if not self.ok:
+            dispatch_signaled = self._connection_ready.wait(open_timeout)
+            with self._thread_lock:
+                ready = self.ok
+                if not ready:
+                    self._running = False
+            if ready:
+                syslog.debug("SIMCONNECT: OPEN confirmed in %.3f seconds.", time.monotonic() - started_at)
+            else:
                 if dispatch_signaled:
                     syslog.warning("SIMCONNECT: session closed before it was ready.")
                 else:
-                    syslog.warning("SIMCONNECT: timed out waiting for the OPEN confirmation.")
+                    syslog.warning("SIMCONNECT: timed out waiting for the OPEN confirmation (%.1f seconds).", open_timeout)
                 self.exit()
         return self.ok
 
@@ -952,22 +963,34 @@ class SimConnect:
 
     def _run(self):
         self._is_loop_running = True
+        dispatch_event = None
         try:
-            self._run_session()
+            dispatch_event = win32event.CreateEvent(None, False, False, None)
+            self._run_session(dispatch_event)
         except Exception:
             syslog.exception("SIMCONNECT: SDK session failed")
         finally:
-            self._close_session()
+            try:
+                self._close_session()
+            finally:
+                if dispatch_event is not None:
+                    dispatch_event.Close()
 
-    def _run_session(self):
+    def _run_session(self, dispatch_event):
         # Open, receive and close on the same thread.
-        hr = self._dll.Open(byref(self._hSimConnect), LPCSTR(b"GremlinEx"), None, 0, 0, 0)
+        hr = self._dll.Open(byref(self._hSimConnect), LPCSTR(b"GremlinEx"), None, 0, int(dispatch_event), 0)
         if not self.IsHR(hr, 0):
             syslog.debug("SIMCONNECT: SimConnect_Open failed (HRESULT %#010x).", hr & 0xffffffff)
             return
         syslog.debug("SIMCONNECT: SimConnect_Open succeeded. Waiting for session confirmation.")
         remaining_errors = 5
+        wait_for_data = True
         while self._running:
+            if wait_for_data:
+                # The SDK wakes dispatch on incoming data. The bounded wait also
+                # checks for shutdown and covers SDKs that miss a notification.
+                win32event.WaitForSingleObject(dispatch_event, 50)
+            wait_for_data = True
             try:
                 # Limit each batch so a busy simulator cannot monopolize the SDK lock.
                 for _ in range(32):
@@ -977,13 +1000,15 @@ class SimConnect:
                         self.simconnect_dispatch_proc(cast(packet, POINTER(SIMCONNECT_RECV)), len(packet), None)
                     except Exception:
                         syslog.exception("SIMCONNECT: error processing received packet")
+                else:
+                    # A full batch may leave messages queued under the same signal.
+                    wait_for_data = False
                 remaining_errors = 5
             except Exception:
                 remaining_errors -= 1
                 if not remaining_errors:
                     syslog.exception("SIMCONNECT: error receiving packets from the SDK")
                     return
-            time.sleep(0.002)
 
     def _close_session(self):
         with self._thread_lock:

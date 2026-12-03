@@ -943,10 +943,16 @@ class JoystickInputStats:
         if device_guid in input_filter:
             device = gremlin.joystick_handling.getDevice(device_guid)
             for input_type in input_filter[device_guid]:
+                button_visibility = input_filter[device_guid][input_type]
+                if input_type == InputType.StarCitizen:
+                    self.filtered_counts[input_type] = sum(
+                        bool(button_visibility.get(button_id)) for button_id in device.get_button_input_ids()
+                    )
+                    continue
                 match input_type:
                     case InputType.JoystickAxis:
                         max_count = device.axis_count
-                    case InputType.JoystickButton | InputType.StarCitizen:
+                    case InputType.JoystickButton:
                         max_count = device.button_count
                     case InputType.JoystickHat:
                         max_count = device.hat_count
@@ -1034,6 +1040,7 @@ class Settings:
         self.input_visible_map.clear()
         self.disabled_telemetry = frozenset()
         self.msfs_telemetry_points = ()
+        self.star_citizen_mapping_schema = ""
 
         self.loadFilterDefaults()  # loads the default input filter
         fname = self.profile.profile_file
@@ -1055,6 +1062,8 @@ class Settings:
         node = etree.Element("settings")
         if self.output_process:
             etree.SubElement(node, "output-process").text = self.output_process
+        if self.star_citizen_mapping_schema:
+            etree.SubElement(node, "star-citizen-mapping-schema").text = self.star_citizen_mapping_schema
 
         if self.disabled_telemetry or self.msfs_telemetry_points:
             telemetry = etree.SubElement(node, "telemetry")
@@ -1153,10 +1162,12 @@ class Settings:
         self.output_process = ""
         self.disabled_telemetry = frozenset()
         self.msfs_telemetry_points = ()
+        self.star_citizen_mapping_schema = ""
         if node is None:
             self.output_process = ""
             return
         self.output_process = node.findtext("output-process") or ""
+        self.star_citizen_mapping_schema = node.findtext("star-citizen-mapping-schema") or ""
 
         self.disabled_telemetry = frozenset(
             address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address"))
@@ -1424,7 +1435,7 @@ class Settings:
                         setFilter(device_guid, input_type, input_id, included)
 
                 input_type = device.button_input_type
-                for input_id in range(1, device.button_count + 1):
+                for input_id in device.get_button_input_ids():
                     included = self.getInputVisible(device_guid, input_type, input_id)
                     if included:
                         setFilter(device_guid, input_type, input_id, included)
@@ -1499,8 +1510,7 @@ class Settings:
             input_id = device.axis_sequence_to_input_id(index)
             is_used = self.profile.isInputMapped(device_guid, InputType.JoystickAxis, input_id, current_mode)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, is_used)
-        for index in range(device.button_count):
-            input_id = index + 1
+        for input_id in device.get_button_input_ids():
             is_used = self.profile.isInputMapped(device_guid, device.button_input_type, input_id, current_mode)
             self.setInputVisible(device_guid, device.button_input_type, input_id, is_used)
         for index in range(device.hat_count):
@@ -1517,8 +1527,7 @@ class Settings:
         for index in range(device.axis_count):
             input_id = device.axis_sequence_to_input_id(index)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, True)
-        for index in range(device.button_count):
-            input_id = index + 1
+        for input_id in device.get_button_input_ids():
             self.setInputVisible(device_guid, device.button_input_type, input_id, True)
         for index in range(device.hat_count):
             input_id = index + 1
@@ -1536,8 +1545,7 @@ class Settings:
         for index in range(device.axis_count):
             input_id = device.axis_sequence_to_input_id(index)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, False)
-        for index in range(device.button_count):
-            input_id = index + 1
+        for input_id in device.get_button_input_ids():
             self.setInputVisible(device_guid, device.button_input_type, input_id, False)
         for index in range(device.hat_count):
             input_id = index + 1
@@ -1575,7 +1583,7 @@ class Settings:
                     input_id = device.axis_sequence_to_input_id(index)
                     self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, visible)
             case InputType.JoystickButton | InputType.StarCitizen:
-                for input_id in range(1, device.button_count + 1):
+                for input_id in device.get_button_input_ids():
                     self.setInputVisible(device_guid, input_type, input_id, visible)
             case InputType.JoystickHat:
                 for index in range(device.hat_count):
@@ -1964,20 +1972,22 @@ class Settings:
             cfg_max_hat = config.device_filter_max_hat
 
             max_axis = min(cfg_max_axis, device.axis_count)
-            max_button = device.button_count if device.device_type == DeviceType.StarCitizen else min(cfg_max_button, device.button_count)
+            button_ids = (
+                device.get_button_input_ids() if device.device_type == DeviceType.StarCitizen
+                else range(1, min(cfg_max_button, device.button_count) + 1)
+            )
             max_hat = min(cfg_max_hat, device.hat_count)
             data = [
-                (InputType.JoystickAxis, max_axis),
-                (device.button_input_type, max_button),
-                (InputType.JoystickHat, max_hat),
+                (InputType.JoystickAxis, range(1, max_axis + 1)),
+                (device.button_input_type, button_ids),
+                (InputType.JoystickHat, range(1, max_hat + 1)),
             ]
             # force an entry so settings knows we looked at this device already
             self.default_input_visible_map[device_id] = {}
-            for input_type, count in data:
-                if count:
-                    for input_id in range(1, count + 1):
-                        self.setDefaultInputVisible(device_guid, input_type, input_id, True)
-                        self.setInputVisible(device_guid, input_type, input_id, True)
+            for input_type, input_ids in data:
+                for input_id in input_ids:
+                    self.setDefaultInputVisible(device_guid, input_type, input_id, True)
+                    self.setInputVisible(device_guid, input_type, input_id, True)
 
         pass
 

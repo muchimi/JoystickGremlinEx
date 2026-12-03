@@ -1,4 +1,4 @@
-# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+﻿# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
 #
 # Written for Gremlin Ex by Muchimi
 # Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
@@ -237,6 +237,10 @@ class GremlinUi(QRememberMainWindow):
         self._last_selected_device_guid = None
         self._last_selected_input_type = None
         self._last_selected_input_id = None
+        self._input_selection_history = []
+        self._input_history_index = -1
+        self._input_history_profile = None
+        self._replaying_input_history = False
         self._restoring_selection = 0  # >0 while restoring the saved selection on load
         self._startup_restore_target = None  # deferred startup restore tuple (device_guid, input_type, input_id)
 
@@ -378,6 +382,7 @@ class GremlinUi(QRememberMainWindow):
         el.keyboard_event.connect(self._kb_event_cb)  # for repeaters
 
         el.suspend_keyboard_input.connect(self._kb_suspend_cb)
+        QtWidgets.QApplication.instance().installEventFilter(self)
         el.profile_start.connect(self._profile_start)
         el.profile_stopped.connect(self._profile_stop)
 
@@ -1774,7 +1779,9 @@ class GremlinUi(QRememberMainWindow):
         # ui.actionModifyProfile.setEnabled(enabled)
         self.setUiMode(enabled)
         self.ui_enabled = enabled
-        syslog.info(f"UI state changed to {gremlin.util.ansiBool(enabled)}")
+        verbose = gremlin.config.Configuration().verbose_mode_ui
+        if verbose:
+            syslog.info(f"UI state changed to {gremlin.util.ansiBool(enabled)}")
 
     def _set_activate_state_on(self):
         self._set_activation_state(True)
@@ -3487,6 +3494,10 @@ class GremlinUi(QRememberMainWindow):
             self._last_selected_device_guid = None
             self._last_selected_input_type = None
             self._last_selected_input_id = None
+            if self._input_history_profile is not self.profile:
+                self._input_selection_history.clear()
+                self._input_history_index = -1
+                self._input_history_profile = self.profile
 
             gremlin.shared_state.push_redraw()
             reset = len(self._tab_device_map) == 0
@@ -4561,6 +4572,9 @@ class GremlinUi(QRememberMainWindow):
         import gremlin.joystick_handling
 
         completion_callback = None
+        reveal_input = bool(extra_data and extra_data.get("reveal_input"))
+        if reveal_input and self.getTabIndexForDevice(restore_device_guid) < 0:
+            return
         if extra_data:
             if "completion_callback" in extra_data:
                 completion_callback = extra_data["completion_callback"]
@@ -4760,6 +4774,9 @@ class GremlinUi(QRememberMainWindow):
                         widget.refresh(emit=False)
 
                     input_item = self._find_input_item(device_guid, input_type, input_id)
+                    if input_item is None and reveal_input and input_type == InputType.State:
+                        widget.revealFilteredInput(input_id)
+                        input_item = self._find_input_item(device_guid, input_type, input_id)
                     if input_item is None:
                         if requested_specific_input:
                             skip_selection_tracking = True
@@ -4780,7 +4797,7 @@ class GremlinUi(QRememberMainWindow):
                         input_type = input_item.input_type
                         input_id = input_item.input_id
                         has_containers = bool(input_item.containers)
-                        switch_input = not input_item.selected or not has_containers
+                        switch_input = reveal_input or not input_item.selected or not has_containers
                         if input_type == InputType.OpenSoundControl and not switch_input:
                             list_view = widget.inputItemListView
                             row = list_view.getWidgetForInputItem(input_item) if list_view is not None else None
@@ -4856,6 +4873,13 @@ class GremlinUi(QRememberMainWindow):
                                         index = widget.indexOf(candidate)
                                         break
 
+                            if index == -1 and reveal_input and input_item is not None:
+                                if hasattr(widget, "revealFilteredInput"):
+                                    index = widget.revealFilteredInput(input_item)
+                                elif hasattr(widget, "setInputVisible"):
+                                    widget.setInputVisible(input_item, True, emit=True)
+                                    index = widget.indexOf(input_item)
+
                             if (
                                 index == -1 and requested_specific_input and input_item is not None
                                 and self.config.filter_auto_unhide and self.is_highligthing_enabled
@@ -4899,7 +4923,10 @@ class GremlinUi(QRememberMainWindow):
                                         syslog.info(f"SELECT INPUT: input {input_item.display_name} made visible at index {index}")
 
                             if index >= 0:
-                                widget.selectInputItemIndex(index)
+                                if reveal_input:
+                                    widget.selectInputItemIndex(index, force=True, emit=False)
+                                else:
+                                    widget.selectInputItemIndex(index)
                             if input_type is not None and input_id is not None:
                                 widget.setContentWidget(input_type, input_id)
 
@@ -4908,7 +4935,7 @@ class GremlinUi(QRememberMainWindow):
                                 input_item_widget = list_view.widget(index)
                                 if input_item_widget and not input_item_widget.selected:
                                     input_item_widget.setSelected(True, emit=False)
-                                if self._input_highlighting_enabled:
+                                if self._input_highlighting_enabled or reveal_input:
                                     list_view.scrollToInput(input_item)
 
                             if verbose:
@@ -4970,30 +4997,32 @@ class GremlinUi(QRememberMainWindow):
         if not device_guid:
             return
 
+        last_selected_device = gremlin.joystick_handling.getDevice(device_guid)
+        if not last_selected_device:
+            return
+
+        # special case - settings has no inputs
+        if not DeviceType.hasInputs(last_selected_device.device_type):
+            input_type = None
+            input_id = None
+
+        # Model refreshes can select a temporary row. The selection handler
+        # saves the final selection after it releases the lock.
+        if not self._replaying_input_history and not self._change_input_lock.locked():
+            history = self._input_selection_history
+            selection = (gremlin.util.normalize_guid(device_guid), input_type, input_id)
+            if not history or history[self._input_history_index] != selection:
+                del history[self._input_history_index + 1 :]
+                history.append(selection)
+                del history[:-100]
+                self._input_history_index = len(history) - 1
+
         if (
             gremlin.util.compare_guid(self._last_selected_device_guid, device_guid)
             and self._last_selected_input_type == input_type
             and self._last_selected_input_id == input_id
         ):
             return
-
-        dev = gremlin.joystick_handling.getDevice(device_guid)
-        if not dev:
-            return
-
-        # # can save allowed devices that don't have inputs
-        # if dev.device_type != DeviceType.Settings:
-        #     if input_type is None:
-        #         return
-        #     if input_id is None:
-        #         return
-
-        last_selected_device = gremlin.joystick_handling.getDevice(device_guid)
-
-        # special case - settings has no inputs
-        if not DeviceType.hasInputs(last_selected_device.device_type):
-            input_type = None
-            input_id = None
 
         if __debug__:
             assert last_selected_device is not None, "invalid last selected device"
@@ -5014,7 +5043,7 @@ class GremlinUi(QRememberMainWindow):
         if verbose:
             device_name = gremlin.joystick_handling.getDeviceName(device_guid) or "n/a"
             syslog.info(
-                f"last saved selected input: device_guid= [{device_guid}], device_name=[{device_name}], input_type=[{input_type.name}], input_id=[{input_id}]"
+                f"last saved selected input: device_guid= [{device_guid}], device_name=[{device_name}], input_type=[{input_type.name if input_type else 'n/a'}], input_id=[{input_id}]"
             )
 
     def _handle_item_selected(self, device_guid, input_type, input_id):
@@ -5774,6 +5803,51 @@ class GremlinUi(QRememberMainWindow):
         else:
             el.keyboard_event.connect(self._kb_event_cb)
             # syslog.info("Enable keyboard events")
+
+    def eventFilter(self, watched, event):
+        event_type = event.type()
+        if (
+            event_type in (QtCore.QEvent.Type.ShortcutOverride, QtCore.QEvent.Type.KeyPress)
+            and event.key() in (QtCore.Qt.Key.Key_Left, QtCore.Qt.Key.Key_Right)
+            and event.modifiers() == QtCore.Qt.KeyboardModifier.ShiftModifier
+            and isinstance(watched, QtWidgets.QWidget)
+            and watched.window() is self
+            and QtWidgets.QApplication.activeWindow() is self
+            and self.is_highligthing_enabled
+            and not gremlin.shared_state.ui_keyinput_suspended()
+            and not gremlin.shared_state.is_input_selection_suspended
+            and not gremlin.shared_state.is_running
+            and not self._change_input_lock.locked()
+        ):
+            event.accept()
+            if event_type == QtCore.QEvent.Type.KeyPress and not event.isAutoRepeat():
+                self._navigate_input_history(-1 if event.key() == QtCore.Qt.Key.Key_Left else 1)
+            return True
+        return super().eventFilter(watched, event)
+
+    def _navigate_input_history(self, step):
+        """Select the previous or next available entry without recording the replay."""
+        history = self._input_selection_history
+        index = self._input_history_index + step
+        self._replaying_input_history = True
+        try:
+            while 0 <= index < len(history):
+                device_guid, input_type, input_id = history[index]
+                if self.getTabIndexForDevice(device_guid) >= 0:
+                    self._select_input(
+                        device_guid, input_type, input_id, force_update=True, force_switch=True,
+                        extra_data={"reveal_input": True},
+                    )
+                    if (
+                        gremlin.util.compare_guid(self._last_selected_device_guid, device_guid)
+                        and self._last_selected_input_type == input_type
+                        and self._last_selected_input_id == input_id
+                    ):
+                        self._input_history_index = index
+                        break
+                index += step
+        finally:
+            self._replaying_input_history = False
 
     @QtCore.Slot(object)
     def _kb_event_cb(self, event):

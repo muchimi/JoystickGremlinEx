@@ -1119,6 +1119,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         :param parent the parent of this widget
         """
         self._hook_requested = False
+        self._loopback = None
 
         # delay load flags
         self._step_ui_loaded = False  # true if stepped UI is loaded
@@ -1257,6 +1258,9 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             # listen to vjoy button map events to update the button grid
             el = gremlin.event_handler.EventListener()
             el.button_usage_changed.connect(self._handle_virtual_button_usage_changed)
+            self._loopback = joystick_handling.active_loopback()
+            if self._loopback is not None:
+                self._loopback.definitions_changed.connect(self._refresh_loopback_outputs)
 
             # set the action type from the input type
             self.load_actions_from_input_type()
@@ -1608,6 +1612,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         hat_grid_layout = QtWidgets.QGridLayout(hat_grid_widget)
 
         row = 0
+        self._hat_jump_buttons = {}
         for position in positions:  # 9 positions - 8 cardinal and center push
             cb = QDataComboBox()
             cb.data = position
@@ -1644,6 +1649,13 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             mode_container_widget = getHContainer([rb_hold, rb_pulse, rb_press, rb_release, rb_noop], widget_only=True)
 
             hat_grid_layout.addWidget(mode_container_widget, row, 2)
+            jump_button = QDataPushButton(
+                "Go to Output",
+                clicked=lambda _checked=False, selector=cb: self._jump_to_output(InputType.JoystickButton, selector.currentData()),
+                enabled=False,
+            )
+            hat_grid_layout.addWidget(jump_button, row, 3)
+            self._hat_jump_buttons[position] = jump_button
 
             # must match enum sequence
             self.rb_hat_list[position] = [
@@ -1670,6 +1682,9 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
     def _cleanup_ui(self):
         """called when widget is destroyed"""
         self._unhook_merged_input()
+        if self._loopback is not None:
+            self._loopback.definitions_changed.disconnect(self._refresh_loopback_outputs)
+            self._loopback = None
         el = gremlin.event_handler.EventListener()
         el.button_usage_changed.disconnect(self._handle_virtual_button_usage_changed)
         failover_widget = getattr(self, "failover_widget", None)
@@ -1734,22 +1749,14 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         result = ConfirmBox(prompt="Remap all hat button mappings?")
         if result:
             positions = self.action_data.hat_positions
-            dev = self.action_data.virtual_device_map[self.action_data.virtual_id]
-            button_count = dev.button_count
+            device = self.action_data.virtual_device
+            button_ids = list(device.get_button_input_ids()) if device else []
+            if not button_ids:
+                return
+            first_id = self.action_data.hat_map[positions[0]]
+            start = button_ids.index(first_id) if first_id in button_ids else 0
             for index, position in enumerate(positions):
-                if index == 0:
-                    button_id = self.action_data.hat_map[position]
-                    if button_id == 0:
-                        # default if first button is not set
-                        button_id = 1
-
-                self.action_data.hat_map[position] = button_id
-
-                button_id += 1
-                if button_id > button_count:
-                    # wrap around
-                    button_id = 1
-
+                self.action_data.hat_map[position] = button_ids[(start + index) % len(button_ids)]
             self._update_hat_mapping()
 
     @QtCore.Slot()
@@ -1759,6 +1766,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         position = cb.data
         button_id = cb.currentData()
         self.action_data.hat_map[position] = button_id
+        self._hat_jump_buttons[position].setEnabled(self._can_jump_to_output(InputType.JoystickButton, button_id))
 
     def _hat_mode_changed(self, widget, mode: ButtonOutputMode):
         if widget.isChecked():
@@ -1801,16 +1809,18 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             dev = gremlin.joystick_handling.getDeviceFromVjoyId(vjoy_id)
         if not dev:
             syslog.warning(f"VJOY: hat mapping: target vjoy [{vjoy_id}] not found.")
+            for button in self._hat_jump_buttons.values():
+                button.setEnabled(False)
             return
-        count = dev.button_count
+        button_ids = dev.get_button_input_ids()
         positions = self.action_data.hat_positions
         for index, position in enumerate(positions):  # 9 positions - 8 cardinal and center push
             cb = self.cb_hat_list[index]
             with QtCore.QSignalBlocker(cb):
                 cb.clear()
                 cb.addItem("Not mapped", 0)
-                for id in range(1, count + 1):
-                    cb.addItem(f"Button {id}", id)
+                for button_id in button_ids:
+                    cb.addItem(dev.get_button_name(button_id), button_id)
 
             mode = self.action_data.hat_mode_map[position]
             rb = self.rb_hat_list[position][int(mode)]
@@ -1824,11 +1834,11 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         positions = self.action_data.hat_positions
         for index, position in enumerate(positions):  # 9 positions - 8 cardinal and center push
             button_id = self.action_data.hat_map[position]  # 0 means disabled
-            button_index = button_id
             cb = self.cb_hat_list[index]
-            if button_index < cb.count():
-                with QtCore.QSignalBlocker(cb):
-                    cb.setCurrentIndex(button_index)
+            button_index = cb.findData(button_id)
+            with QtCore.QSignalBlocker(cb):
+                cb.setCurrentIndex(max(0, button_index))
+            self._hat_jump_buttons[position].setEnabled(self._can_jump_to_output(InputType.JoystickButton, cb.currentData()))
 
     def _create_sync_widget(self):
         """creates the sync widget"""
@@ -2739,6 +2749,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             callback=self._handle_next_unused,
             tooltip="Selects the next unused input in the profile if one is available",
         )
+        self._jump_output_button = QDataPushButton(
+            "Go to Output", clicked=self._jump_to_selected_output,
+            tooltip="Open the selected output on its device tab", enabled=False,
+        )
 
         self.lbl_hat_selector = QtWidgets.QLabel("Press Position:")
 
@@ -2755,6 +2769,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 self.virtual_output_label_widget,
                 self.virtual_output_selector_widget,
                 self._next_unused_widget,
+                self._jump_output_button,
             ],
             widget_only=True,
             bottom_margin=4,
@@ -3000,6 +3015,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 self.virtual_device_selector_widget.setCurrentIndex(index)
             elif virtual_device is not None and virtual_device.device_type == DeviceType.Loopback:
                 self.virtual_device_selector_widget.setCurrentIndex(-1)
+                self.virtual_output_selector_widget.clear()
                 self.setWarning("Loopback is disabled.")
                 return
             else:
@@ -3548,7 +3564,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                     and input_id == self.action_data.hardware_input_id
                 )
             ]
-            hats = list(range(1, device.hat_count + 1))
+            hats = list(device.get_hat_input_ids())
             if buttons or hats:
                 self.stepped_input_map[device.device_id] = {InputType.JoystickButton: buttons, InputType.JoystickHat: hats}
                 device_items.append((device.name, device.device_id))
@@ -4347,6 +4363,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _handle_virtual_output_changed(self, index: int):
         """occurs when the vjoy output input ID is changed"""
+        self._update_jump_output_button()
         if index == -1:
             return
         if self.virtual_output_selector_widget.count():
@@ -4359,11 +4376,11 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                         VjoyAction.VJoyHatPress,
                         VjoyAction.VJoyHatPulse,
                     )
-                    and self.action_data.input_type == InputType.JoystickButton
+                    and self.action_data.get_input_type() != InputType.JoystickHat
                 ):
                     # hat output - grab the hat positions
-                    id = self.virtual_output_selector_widget.itemData(index)
-                    self.action_data.vjoy_hat_id = id
+                    input_id = self.virtual_output_selector_widget.itemData(index)
+                    self.action_data.set_input_id(input_id)
                     position = self.cb_hat_selector.currentData()
                     self.action_data.vjoy_hat_position = position
                     return_position = self.cb_hat_return_selector.currentData()
@@ -4384,6 +4401,45 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
                 # self._populate_grid(self.action_data.vjoy_id, input_id)
                 self.notify_device_changed()
+
+    def _can_jump_to_output(self, input_type, input_id):
+        ui = gremlin.shared_state.ui
+        device = self.action_data.virtual_device
+        if not input_id or ui is None or device is None or ui.getTabIndexForDevice(device.device_guid) < 0:
+            return False
+        if device.device_type == DeviceType.Loopback:
+            loopback = joystick_handling.active_loopback()
+            return loopback is not None and input_id in loopback.controls.get(input_type, {})
+        return True
+
+    def _update_jump_output_button(self):
+        input_id = self.virtual_output_selector_widget.currentData()
+        self._jump_output_button.setEnabled(self._can_jump_to_output(self._output_input_type(), input_id))
+
+    @QtCore.Slot()
+    def _refresh_loopback_outputs(self):
+        device = self.action_data.virtual_device
+        if self._ui_loaded and device is not None and device.device_type == DeviceType.Loopback:
+            self._update_device_input_list()
+            self._update_hat_mapping()
+            self._update_jump_output_button()
+
+    def _output_input_type(self):
+        action = self.action_data.action_mode
+        if VjoyAction.is_axis_action(action) or action == VjoyAction.VJoySetAxisStepped:
+            return InputType.JoystickAxis
+        if VjoyAction.is_hat_action(action) and action != VjoyAction.VJoyHatToButton:
+            return InputType.JoystickHat
+        return InputType.JoystickButton
+
+    def _jump_to_selected_output(self):
+        self._jump_to_output(self._output_input_type(), self.virtual_output_selector_widget.currentData())
+
+    def _jump_to_output(self, input_type, input_id):
+        if self._can_jump_to_output(input_type, input_id):
+            gremlin.event_handler.EventListener().select_input.emit(
+                self.action_data.virtual_device_guid, input_type, input_id, True, True, False, {"reveal_input": True}
+            )
 
     def _handle_hat_selector_changed(self, index: int):
         """occurs when hat is changed"""
@@ -4418,7 +4474,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         extra_data = {"buttons": {}, "axis": {}, "hats": {}}
         tag_list = ["vjoyremap", "remap"]  # grab new and legacy actions
         profile.filter_actions(tag_list, self._handle_tag_callback, extra_data)
-        input_type = self.action_data.hardware_input_type  # gets the override type if available
+        input_type = self._output_input_type()
 
         used_list = None
         device = self.action_data.virtual_device
@@ -4434,7 +4490,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 valid_list = list(device.get_button_input_ids())
             case InputType.JoystickHat:
                 used_list = list(extra_data["hats"].keys())
-                valid_list = list(range(1, device.hat_count))
+                valid_list = list(device.get_hat_input_ids())
             case _:
                 syslog.warning(f"VJOY REMAP: unsupported next unused selection for input type [{input_type}]")
                 return
@@ -4537,6 +4593,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             elif input_type in VJoyRemapWidget.input_type_buttons or action_mode in (VjoyAction.VJoyAxisToButton, VjoyAction.VJoyHatToButton):
                 if action_mode in (
                     VjoyAction.VJoyButton,
+                    VjoyAction.VJoyButtonInverted,
                     VjoyAction.VJoyButtonPress,
                     VjoyAction.VJoyButtonRelease,
                     VjoyAction.VJoyPulse,
@@ -4566,32 +4623,31 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                     VjoyAction.VJoyHatPulse,
                 ):
                     # map to hat
-                    count = device.hat_count
+                    hat_ids = device.get_hat_input_ids()
                     icon_map = vjoy.vjoy.Hat.getEightDirectionsIconMap()
                     name_map = vjoy.vjoy.Hat.getEightDirectionsNameMap()
 
                     with QtCore.QSignalBlocker(self.virtual_output_selector_widget):
-                        for i in range(count):
-                            # each position of the hat
-                            id = i + 1
-                            self.virtual_output_selector_widget.addItem(f"Hat {id}", id)
+                        for hat_id in hat_ids:
+                            self.virtual_output_selector_widget.addItem(device.get_hat_input_name(hat_id), hat_id)
 
                         # hat key
                         index = self._get_output_index()
-                        if index != -1:
+                        if index != -1 or device.device_type == DeviceType.Loopback:
                             with QtCore.QSignalBlocker(self.virtual_output_selector_widget):
                                 self.virtual_output_selector_widget.setCurrentIndex(index)
 
                     # hat position selectors
                     with QtCore.QSignalBlocker(self.cb_hat_selector), QtCore.QSignalBlocker(self.cb_hat_return_selector):
+                        self.cb_hat_selector.clear()
+                        self.cb_hat_return_selector.clear()
                         hat_position_index = -1
                         hat_return_index = -1
                         for i, position in enumerate(name_map.keys()):
                             icon_name = icon_map[position]
                             icon = gremlin.util.load_icon(icon_name)
-                            key = (position,)
-                            self.cb_hat_selector.addItem(icon, f"{name_map[position]}", key)
-                            self.cb_hat_return_selector.addItem(icon, f"{name_map[position]}", key)
+                            self.cb_hat_selector.addItem(icon, name_map[position], position)
+                            self.cb_hat_return_selector.addItem(icon, name_map[position], position)
                             if position == self.action_data.vjoy_hat_position:
                                 hat_position_index = i
                             if position == self.action_data.vjoy_hat_return_position:
@@ -4605,21 +4661,21 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                             if hat_return_index != -1:
                                 self.cb_hat_return_selector.setCurrentIndex(hat_return_index)
 
-                    input_id = self.action_data.vjoy_input_id
-                    if input_id < 1 or input_id > count:
+                    input_id = self.action_data.vjoy_hat_id
+                    if input_id not in hat_ids:
                         self.setWarning(f"VJOY configuration has changed and GremlinEx is unable to find the requested Vjoy hat # {input_id}")
                         return
 
             elif input_type == InputType.JoystickHat:
-                count = device.hat_count
+                hat_ids = device.get_hat_input_ids()
                 with QtCore.QSignalBlocker(self.virtual_output_selector_widget):
-                    for id in range(1, count + 1):
-                        self.virtual_output_selector_widget.addItem(f"Hat {id}", id)
+                    for hat_id in hat_ids:
+                        self.virtual_output_selector_widget.addItem(device.get_hat_input_name(hat_id), hat_id)
                     hat_index = self.virtual_output_selector_widget.findData(self.action_data.vjoy_hat_id)
-                    if hat_index != -1:
+                    if hat_index != -1 or device.device_type == DeviceType.Loopback:
                         self.virtual_output_selector_widget.setCurrentIndex(hat_index)
                 input_id = self.action_data.vjoy_hat_id
-                if input_id < 1 or input_id > count:
+                if input_id not in hat_ids:
                     self.setWarning(f"VJOY configuration has changed and GremlinEx is unable to find the requested Vjoy hat # {input_id}")
                     return
 
@@ -4632,7 +4688,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             index = self.virtual_output_selector_widget.findData(self.action_data.vjoy_hat_id)
         else:
             index = self.virtual_output_selector_widget.findData(self.action_data.vjoy_input_id)
-        return index or -1
+        return index
 
     @QtCore.Slot(float)
     def _target_value_changed(self, value):
@@ -4912,6 +4968,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
         self.virtual_output_selector_widget.setVisible(input_selector_visible)
         self.virtual_output_label_widget.setVisible(input_selector_visible)
+        self._jump_output_button.setVisible(input_selector_visible and selector_visible)
+        self._update_jump_output_button()
 
         self.button_to_axis_value_widget.setEnabled(set_target_visible)
         self._update_pid_settings_ui()
@@ -4967,6 +5025,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             self.virtual_output_selector_widget.clear()  # ensure output is refreshed
             self._update_ui()
             self._update_device_input_list()
+            self._update_jump_output_button()
             self._update_merge_data()
             self._update_repeater()
             self.notify_device_changed()
@@ -5181,6 +5240,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         # update the selector
         with QtCore.QSignalBlocker(self.virtual_output_selector_widget):
             self.virtual_output_selector_widget.setCurrentIndex(self.virtual_output_selector_widget.findData(button_id))
+        self._update_jump_output_button()
 
         self._update_button_state(button_id, True)
 
@@ -5549,10 +5609,10 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 syslog.warning(
                     f"VJOY: [{self.action_data.id}] failed to get device for vjoy [{self.vjoy_id}] - input: [{input_item.display_name if input_item else 'None'}]"
                 )
-        elif VjoyAction.is_hat_action(action_data.action_mode):
+        elif VjoyAction.is_hat_action(action_data.action_mode) and action_data.action_mode != VjoyAction.VJoyHatToButton:
             # For hat actions the output hat is stored in vjoy_hat_id.
             self.vjoy_input_id = action_data.vjoy_hat_id
-            if self.vjoy_input_id < 1 or self.vjoy_input_id > dev.hat_count:
+            if self.vjoy_input_id not in dev.get_hat_input_ids():
                 self._valid = False
                 if self.verbose:
                     syslog.warning(
@@ -9145,6 +9205,7 @@ Supports axis merging, curved output, command, hat and button mappings.
             VjoyAction.VJoyButtonPress,
             VjoyAction.VJoyButtonRelease,
             VjoyAction.VJoyButton,
+            VjoyAction.VJoyButtonInverted,
             VjoyAction.VJoyPulse,
             VjoyAction.VJoyHatToButton,
             VjoyAction.VJoyAxisToButton,
@@ -9898,7 +9959,8 @@ Supports axis merging, curved output, command, hat and button mappings.
         node.set("grid_visible", safe_format(self.grid_visible, bool))
 
         if write_node_input:
-            node.set("input", safe_format(self.virtual_input_id, int))
+            output_id = self.vjoy_hat_id if VjoyAction.is_hat_action(self.action_mode) else self.virtual_input_id
+            node.set("input", safe_format(output_id, int))
 
         return node
 

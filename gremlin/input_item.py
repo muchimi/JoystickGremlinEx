@@ -11143,6 +11143,11 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         else:
             self.redraw(force=True)
 
+    def add_configured_container(self, container):
+        """Insert a container whose actions have already been configured."""
+        self._add_containers_batched([container])
+        self.notify_changed()
+
     @QtCore.Slot(object)
     def _paste_container(self, container, extra_data=None, replace_empty=None):
         """Adds containers to the input item or replaces one empty container.

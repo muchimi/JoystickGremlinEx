@@ -3,11 +3,13 @@
 import logging
 
 from lxml import etree
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
+from gremlin import shared_state
 from gremlin.base_profile import AbstractFunctor
 from gremlin.config import Configuration
-from gremlin.input_item import AbstractAction, AbstractActionWidget
+from gremlin.input_item import AbstractAction, AbstractActionWidget, InputItemMappingWidget
 from gremlin.input_types import InputType
 from gremlin.util import safe_read
 
@@ -36,10 +38,22 @@ class MapToStarCitizenWidget(AbstractActionWidget):
         self.hold.setSuffix(" ms")
         self.hold.setToolTip("Optional hold duration. Zero uses a normal press.")
         self.status = QtWidgets.QLabel()
+        self.status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         form = QtWidgets.QFormLayout()
         form.addRow("Game action", self.action_name)
         form.addRow("Hold duration", self.hold)
+        controls = QtWidgets.QHBoxLayout()
+        refresh = QtWidgets.QPushButton("Refresh Game Actions")
+        refresh.setEnabled(self._device is not None)
+        if self._device is not None:
+            refresh.clicked.connect(self._device.refresh_actions)
+        controls.addWidget(refresh)
+        defaults = QtWidgets.QPushButton("Add Default Mapping…")
+        defaults.clicked.connect(self._add_default_mapping)
+        controls.addWidget(defaults)
+        controls.addStretch()
+        form.addRow(controls)
         form.addRow(self.status)
         self.main_layout.addLayout(form)
         self.action_name.lineEdit().editingFinished.connect(self._save_name)
@@ -47,21 +61,63 @@ class MapToStarCitizenWidget(AbstractActionWidget):
         self.hold.valueChanged.connect(self._save_hold)
         if self._device is not None:
             self._device.status_changed.connect(self._update_status)
+            self._device.actions_changed.connect(self._update_actions)
+        if self._get_input_type() == InputType.JoystickAxis:
+            self.action_name.setEnabled(False)
+            self.hold.setEnabled(False)
+            refresh.setEnabled(False)
 
     def _populate_ui(self):
         self.action_name.setEditText(self.action_data.action_name)
         self.hold.setValue(self.action_data.hold_ms)
         if self._device is not None:
             self._update_status(self._device.status)
+            self._update_actions()
         else:
             self.status.setText("Star Citizen integration is disabled")
 
+    @QtCore.Slot(str)
     def _update_status(self, status):
-        name = self.action_name.currentText()
-        self.action_name.clear()
-        self.action_name.addItems(self._device.action_names())
-        self.action_name.setEditText(name)
         self.status.setText(status)
+
+    @QtCore.Slot()
+    def _update_actions(self):
+        name = self.action_name.currentText()
+        with QtCore.QSignalBlocker(self.action_name), QtCore.QSignalBlocker(self.action_name.lineEdit()):
+            self.action_name.clear()
+            self.action_name.addItems(self._device.action_names())
+            self.action_name.setEditText(name)
+
+    @QtCore.Slot()
+    def _add_default_mapping(self):
+        from gremlin.ui.star_citizen.mapping import DefaultMappingDialog, default_mapping_container
+
+        if shared_state.is_running:
+            self.status.setText("Stop the profile before adding a default mapping.")
+            return
+        input_item = self.action_data.get_input_item()
+        mapping = self.parentWidget()
+        while mapping is not None and not isinstance(mapping, InputItemMappingWidget):
+            mapping = mapping.parentWidget()
+        profile = shared_state.current_profile
+        if input_item is None or mapping is None or profile is None:
+            return
+        dialog = DefaultMappingDialog(profile, input_item, self)
+        try:
+            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted or shared_state.is_running:
+                return
+            container = default_mapping_container(input_item, dialog.selected_binding, dialog.selected_device)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        finally:
+            dialog.deleteLater()
+
+        def insert():
+            if Shiboken.isValid(mapping) and shared_state.current_profile is profile and not shared_state.is_running:
+                mapping.add_configured_container(container)
+
+        QtCore.QTimer.singleShot(0, mapping, insert)
 
     def _save_name(self):
         self.action_data.action_name = self.action_name.currentText().strip()
@@ -79,7 +135,10 @@ class MapToStarCitizenFunctor(AbstractFunctor):
 
     def process_event(self, event, value, extra_data=None):
         device = getattr(self, "_device", None)
-        if event.is_pressed and device is not None and not device.trigger(self.action_data.action_name, self.action_data.hold_ms):
+        if (
+            event.is_pressed and device is not None and self.action_data.action_name
+            and not device.trigger(self.action_data.action_name, self.action_data.hold_ms)
+        ):
             if not self._reported_unavailable:
                 syslog.warning("Star Citizen action unavailable: %s", self.action_data.action_name)
                 self._reported_unavailable = True
@@ -92,7 +151,7 @@ class MapToStarCitizen(AbstractAction):
     hint = "Trigger a game action supported by the local Star Citizen server"
     default_button_activation = (True, False)
     input_types = [
-        InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched,
+        InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched,
         InputType.OpenSoundControl, InputType.Midi, InputType.State, InputType.StreamDeck, InputType.ModeControl,
     ]
     functor = MapToStarCitizenFunctor

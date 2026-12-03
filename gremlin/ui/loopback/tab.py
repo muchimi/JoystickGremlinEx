@@ -37,13 +37,14 @@ from gremlin.ui.ui_common import (
     QDataPushButton,
     QFloatLineEdit,
     QGroupBoxV,
+    QHatSelectorComboBox,
     QInputDialog,
     QNoWheelPlainTextEdit,
     clear_layout,
     getHContainer,
 )
 
-from . import AXIS, BUTTON
+from . import AXIS, BUTTON, HAT
 from .usage import find_usage
 
 
@@ -100,10 +101,10 @@ class LoopbackTab(AxisCurveDeviceTab):
         super().__init__(
             device=device, profile=profile, mode=mode, object_name="Loopback",
             enable_filter=False, custom_input_widget_callback=self._create_input_widget,
-            blank_input_message="Add an axis or button to start mapping Loopback inputs.",
+            blank_input_message="Add an axis, button, or hat to start mapping Loopback inputs.",
         )
         self.model = LoopbackInputListModel(
-            profile, device.device_guid, mode, allowed_types=[AXIS, BUTTON],
+            profile, device.device_guid, mode, allowed_types=[AXIS, BUTTON, HAT],
             custom_load_handler=self._load_inputs, custom_remove_handler=self._remove_item,
         )
         self.setInputItemListModel(self.model)
@@ -118,6 +119,7 @@ class LoopbackTab(AxisCurveDeviceTab):
         self.addLeftPanelHeaderWidget(getHContainer([
             QDataPushButton("Add Axis", callback=lambda: self._add(AXIS, "Axis")),
             QDataPushButton("Add Button", callback=lambda: self._add(BUTTON, "Button")),
+            QDataPushButton("Add Hat", callback=lambda: self._add(HAT, "Hat")),
             presets_button,
         ], widget_only=True))
         self.addLeftPanelHeaderWidget(getHContainer([
@@ -133,8 +135,10 @@ class LoopbackTab(AxisCurveDeviceTab):
         )
         if item.input_type == AXIS:
             widget.setIcon("dark_joystick.png" if shared_state.is_dark_theme else "joystick.png")
-        else:
+        elif item.input_type == BUTTON:
             widget.setIcon("mdi.gesture-tap-button")
+        else:
+            widget.setIcon("mdi.gamepad")
         widget.enable_close()
         return widget
 
@@ -213,7 +217,7 @@ class LoopbackTab(AxisCurveDeviceTab):
     def _delete(self, keys, confirm_all=False):
         if not self._can_delete(keys):
             return False
-        if confirm_all and not ConfirmBox(prompt="Delete all Loopback axes and buttons in this profile?", parent=self):
+        if confirm_all and not ConfirmBox(prompt="Delete all Loopback inputs in this profile?", parent=self):
             return False
         device_node = self.profile.getDeviceNode(self.device_guid)
         for mode in device_node.modes.values():
@@ -245,4 +249,11 @@ class LoopbackStartupWidget(QGroupBoxV):
             label = QDataLabel(control.name)
             label.setTextFormat(Qt.TextFormat.PlainText)
             field = QDataCheckbox("Pressed", value=control.start, data=control, callback=lambda widget, value: setattr(widget.data, "start", value))
+            layout.addWidget(getHContainer([label, field], widget_only=True))
+        for control in self.loopback.controls[HAT].values():
+            label = QDataLabel(control.name)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            field = QHatSelectorComboBox()
+            field.setValue(control.start)
+            field.valueChanged.connect(lambda direction, item=control: setattr(item, "start", direction.value))
             layout.addWidget(getHContainer([label, field], widget_only=True))

@@ -1,3 +1,23 @@
+// Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+//
+// Written for Gremlin Ex by Muchimi
+// Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+
+
 (() => {
   "use strict";
 
@@ -66,7 +86,7 @@
 
   function showOffline() {
     if (offline) {
-      setStatus("JG Ex Offline", "bad");
+      setStatus("GEX Offline", "bad");
       return;
     }
     offline = true;
@@ -78,7 +98,7 @@
     chooser.hidden = true;
     designModeEl.hidden = true;
     if (offlineEl) offlineEl.hidden = false;
-    setStatus("JG Ex Offline", "bad");
+    setStatus("GEX Offline", "bad");
     scheduleReconnect();
   }
 
@@ -145,7 +165,7 @@
     };
   }
 
-  function sendInput(event, ev) {
+  function sendInput(event, ev, details) {
     const pt = eventToCanvas(ev);
     const pointerId = ev.pointerId != null ? String(ev.pointerId) : "0";
     const payload = {
@@ -156,6 +176,7 @@
       buttons: ev.buttons || 0,
       pointerId,
       t_client: performance.now(),
+      ...details,
     };
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(payload));
@@ -193,6 +214,17 @@
     }
   }
 
+  async function followPanelLink(start, end) {
+    const generation = bootGeneration;
+    const query = new URLSearchParams({ x: end.x, y: end.y, start_x: start.x, start_y: start.y });
+    try {
+      const res = await fetch("/api/hit?" + query, { cache: "no-store" });
+      if (!res.ok) return;
+      const { page } = await res.json();
+      if (page && generation === bootGeneration) await openPage(page);
+    } catch (_) {}
+  }
+
   function showToolbar() {
     toolbarHidePending = false;
     document.body.classList.remove("toolbar-hidden");
@@ -216,8 +248,12 @@
   }
 
   function bindHit() {
+    const tapStarts = new Map();
     const onDown = (ev) => {
-      const pt = sendInput("down", ev);
+      const rightClick = ev.pointerType === "mouse" && ev.button === 2;
+      if (ev.button !== 0 && !rightClick) return;
+      const pt = sendInput("down", ev, { button: ev.button });
+      if (!rightClick && session?.page_links) tapStarts.set(ev.pointerId, pt);
       hitEl.setPointerCapture(ev.pointerId);
       activePointers.add(ev.pointerId);
       ev.preventDefault();
@@ -255,7 +291,10 @@
     };
     const onUp = (ev) => {
       if (!activePointers.delete(ev.pointerId)) return;
-      sendInput("up", ev);
+      const pt = sendInput("up", ev);
+      const start = tapStarts.get(ev.pointerId);
+      tapStarts.delete(ev.pointerId);
+      if (start && ev.type === "pointerup") followPanelLink(start, pt);
       clearHoldTimer();
       try {
         hitEl.releasePointerCapture(ev.pointerId);
@@ -266,6 +305,18 @@
       }
       ev.preventDefault();
     };
+    hitEl.addEventListener("wheel", (ev) => {
+      if (!live || !chooser.hidden || ev.ctrlKey) return;
+      const unit = ev.deltaMode === 1 ? 3 : ev.deltaMode === 2 ? 1 : 100;
+      const delta = ev.deltaY;
+      if (!Number.isFinite(delta) || !delta || Math.abs(ev.deltaX) > Math.abs(delta)) return;
+      const steps = -Math.sign(delta) * Math.min(8, Math.max(1, Math.round(Math.abs(delta) / unit)));
+      sendInput("wheel", ev, { steps });
+      ev.preventDefault();
+    }, { passive: false });
+    hitEl.addEventListener("contextmenu", (ev) => {
+      if (live && chooser.hidden) ev.preventDefault();
+    });
     hitEl.addEventListener("pointerdown", onDown);
     hitEl.addEventListener("pointermove", onMove);
     hitEl.addEventListener("pointerup", onUp);
@@ -543,6 +594,7 @@
         body: JSON.stringify({ page_id: page.id }),
       });
       if (!res.ok) throw new Error("show " + res.status);
+      session.visible = true;
     }
     history.replaceState(history.state, "", target);
     return true;
@@ -573,9 +625,9 @@
 
   function showChooser(pages) {
     hideOffline();
-    chooserStatus.textContent = pages.some((page) => page.visible)
-      ? "Choose an overlay."
-      : "No overlay is visible.";
+    chooserStatus.textContent = pages.length === 0
+      ? "No web overlay pages in this profile."
+      : pages.some((page) => page.visible) ? "Choose an overlay." : "No overlay is visible.";
     const key = JSON.stringify(pages);
     if (key !== chooserKey) {
       chooserPages.replaceChildren();
@@ -610,7 +662,7 @@
     missStreak = 0;
     clearFrame();
     if (!offline) setStatus("Connecting…", "warn");
-    else setStatus("JG Ex Offline", "bad");
+    else setStatus("GEX Offline", "bad");
     try {
       const res = await fetch("/api/session", { cache: "no-store" });
       if (!res.ok) throw new Error("session " + res.status);
@@ -655,7 +707,7 @@
     } catch (err) {
       if (generation !== bootGeneration) return;
       if (offline) {
-        setStatus("JG Ex Offline", "bad");
+        setStatus("GEX Offline", "bad");
         scheduleReconnect();
       } else {
         showOffline();

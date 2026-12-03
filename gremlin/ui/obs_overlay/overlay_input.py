@@ -417,11 +417,11 @@ def write_ocr_rule_mapping_xml(
 def sync_overlay_mappings_to_widgets(scene) -> None:
     if scene is None:
         return
-    from .model import normalize_ocr_rules
+    from .model import BUTTON_WIDGET_TYPES, normalize_ocr_rules
 
     for page in getattr(scene, "pages", None) or []:
         for widget in page.get("widgets") or []:
-            if widget.get("type") == "button":
+            if widget.get("type") in BUTTON_WIDGET_TYPES:
                 write_widget_mapping_xml(widget)
             elif widget.get("type") == "ocr":
                 live = []
@@ -435,11 +435,11 @@ def sync_overlay_mappings_to_widgets(scene) -> None:
 def restore_overlay_mappings_from_widgets(scene) -> None:
     if scene is None or not gremlin.shared_state.current_profile:
         return
-    from .model import normalize_ocr_rules, ocr_rule_input_id, widget_display_name
+    from .model import BUTTON_WIDGET_TYPES, normalize_ocr_rules, ocr_rule_input_id, widget_display_name
 
     for page in getattr(scene, "pages", None) or []:
         for widget in page.get("widgets") or []:
-            if widget.get("type") == "button":
+            if widget.get("type") in BUTTON_WIDGET_TYPES:
                 xml = widget.get("mapping_xml")
                 widget_id = str(widget.get("id") or "")
                 if xml:
@@ -635,7 +635,7 @@ class OverlayLookForwarder:
         self._last.clear()
 
     def _follow_buttons(self):
-        from .model import button_appearance_mode
+        from .model import BUTTON_WIDGET_TYPES, button_appearance_mode
 
         try:
             from gremlin.ui.obs_overlay import OverlayManager
@@ -645,7 +645,7 @@ class OverlayLookForwarder:
             return
         for page in pages:
             for widget in page.get("widgets") or []:
-                if widget.get("type") == "button" and button_appearance_mode(widget) == "follow":
+                if widget.get("type") in BUTTON_WIDGET_TYPES and button_appearance_mode(widget) == "follow":
                     yield widget
 
     def _fire(self, widget: dict[str, Any], pressed: bool):

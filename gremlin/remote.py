@@ -1081,7 +1081,7 @@ class RemoteClient:
         if enabled:
             data = self.getDatablock("hb")
             self.send(data)  # send to all
-            verbose = gremlin.config.Configuration().verbose
+            verbose = gremlin.config.Configuration().verbose_mode_remote
             if verbose:
                 syslog.info("Alive heartbeat")
 

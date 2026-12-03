@@ -30,7 +30,7 @@ import gremlin.event_handler
 import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.ui.ui_common import Color, QDataComboBox, QDataLineEdit, QDataPushButton, QDataRadioButtonGroup, QTabHeader
+from gremlin.ui.ui_common import Color, QDataComboBox, QDataLineEdit, QDataPushButton, QTabHeader
 
 from .images import (
     apply_image_to_item,
@@ -43,6 +43,7 @@ from .images import (
 )
 from .inspector import OverlayInspector, button_callback
 from .overlay_package import PACKAGE_FILTER, PACKAGE_SUFFIX, PackageImport, export_package, read_package, review_package
+from .palette_preview import palette_icon, palette_tooltip
 from .variables_dialog import OverlayVariablesDialog
 from .property_clipboard import (
     PropertyGroupsDialog,
@@ -54,6 +55,7 @@ from .property_clipboard import (
 from .selection_pane import OverlaySelectionPane
 from .model import (
     DEFAULT_SIZES,
+    SQUARE_BUTTON_TYPES,
     PALETTE_GROUPS,
     OverlayScene,
     is_interactive_overlay,
@@ -132,7 +134,11 @@ WIDGET_TITLES = {
     "axis_graph": "Temporal graph",
     "axis_bars": "Bar graph",
     "button": "Button",
+    "push_button": "Push Button",
+    "gps_button": "GPS Push Button",
+    "display_button": "Display Button",
     "led": "LED Status Light",
+    "segment_display": "Segment Display",
     "speed_tape": "Speed Tape",
     "altitude_tape": "Altitude Tape",
     "heading_tape": "Heading Tape",
@@ -141,7 +147,26 @@ WIDGET_TITLES = {
     "switch_4way": "4-way switch",
     "switch_2way": "2-way toggle",
     "switch_3way": "3-way switch",
+    "rocker_2way": "2-position Rocker",
+    "rocker_3way": "3-position Rocker",
+    "metal_rocker": "Metal Rocker",
+    "rotary_knob": "Endless Knob",
+    "dual_shaft_knob": "Dual-shaft Knob",
+    "thumbwheel": "Thumbwheel",
+    "fcu_speed_knob": "Airbus Speed Knob",
+    "fcu_altitude_knob": "Airbus Altitude Knob",
+    "fcu_heading_knob": "Airbus Heading Knob",
+    "efis_baro_knob": "Airbus Baro Knob",
+    "efis_range_knob": "Airbus Range Knob",
+    "boeing_course_knob": "Boeing Course Knob",
+    "boeing_speed_knob": "Boeing IAS/Mach Knob",
+    "boeing_heading_knob": "Boeing Heading Knob",
+    "boeing_altitude_knob": "Boeing Altitude Knob",
+    "boeing_vs_wheel": "Boeing Vertical Speed Thumbwheel",
+    "selector_knob": "Selector Knob",
+    "cockpit_panel": "Cockpit Back Panel",
     "label": "Label",
+    "backlit_label": "Backlit Label",
     "sys_stats": "Counter",
     "stopwatch": "Stopwatch",
     "input_display": "Keyboard / Mouse",
@@ -157,12 +182,34 @@ WIDGET_TITLES = {
 
 WIDGET_TOOLTIPS = {
     "button": "On/off button. Bind a physical, virtual, state, mode, or keyboard input.",
+    "push_button": "Square push button with a recessed pressed state and optional status light.",
+    "gps_button": "Rectangular plastic push button with an optional status light.",
+    "display_button": "Backlit square push button that displays an icon, a label, or both.",
     "led": "Single, dual, or triple status light driven by telemetry, states, or device buttons.",
+    "segment_display": "Cockpit text and number display with 7 or 14 segments and a separate power binding.",
     "toggle": "Two-position switch (left/right). Bind Off and On separately.",
     "hat": "Hat / POV rose (4 or 8 positions).",
     "switch_4way": "Four-way cardinal switch (N/E/S/W).",
     "switch_2way": "Two-way toggle with a center rest.",
     "switch_3way": "Three-way switch (up / center / down).",
+    "rocker_2way": "Latching rocker with two positions and adjustable orientation.",
+    "rocker_3way": "Latching rocker with a center position and adjustable orientation.",
+    "metal_rocker": "Two-position metal lever with adjustable orientation.",
+    "rotary_knob": "Endless encoder with clockwise, counterclockwise, and push bindings.",
+    "dual_shaft_knob": "GPS-style encoder with independent outer and inner rings and a center push button.",
+    "thumbwheel": "Recessed black-plastic encoder with horizontal or vertical travel and optional return to center and center press.",
+    "fcu_speed_knob": "Airbus FCU speed encoder with push and pull.",
+    "fcu_altitude_knob": "Airbus FCU altitude encoder with push, pull, and a 100/1000 ft outer selector.",
+    "fcu_heading_knob": "Airbus FCU heading encoder with push and pull.",
+    "efis_baro_knob": "Airbus EFIS barometric pressure encoder with push, pull, and an inHg/hPa outer selector.",
+    "efis_range_knob": "Airbus EFIS range selector with six positions from 10 to 320 NM.",
+    "boeing_course_knob": "737-style course encoder for the captain or first officer.",
+    "boeing_speed_knob": "737-style IAS/Mach encoder.",
+    "boeing_heading_knob": "737-style heading encoder with a five-position bank-angle selector.",
+    "boeing_altitude_knob": "737-style altitude encoder.",
+    "boeing_vs_wheel": "737-style vertical speed thumbwheel. Drag vertically to increase or decrease.",
+    "selector_knob": "Rotary mode selector with configurable detents and labels.",
+    "cockpit_panel": "Raised backplate with optional corner screws.",
     "axis_bar": "Single-axis bar meter.",
     "axis_radio": "Horizontal radio-style axis strip.",
     "axis_fader": "Slider / fader for one axis.",
@@ -185,6 +232,7 @@ WIDGET_TOOLTIPS = {
     "heading_tape": "Scrolling compass that wraps through north.",
     "stopwatch": "Stopwatch (digital or analog).",
     "label": "Text label, or live current profile mode.",
+    "backlit_label": "Text label with a colored backlight that can follow an input.",
     "input_display": "On-screen keyboard / mouse key highlighter.",
     "shape": "Rectangle, circle, freeform, and other shapes.",
     "image": "Static image or SVG from a file, or a pasted screenshot. SVG stays sharp at any size.",
@@ -200,6 +248,7 @@ _BANNER_SETTINGS = ("Gremlin Ex", "Overlay")
 _BANNER_PREF_KEY = "show_action_banner"
 _PANE_PREF_KEY = "show_selection_pane"
 _PALETTE_VIEW_KEY = "palette_view"
+_PALETTE_VIEWS = ("list", "wrap", "thumbnails")
 _PANE_DEFAULT_WIDTH = 220
 _PANE_MIN_WIDTH = 200
 _PANE_MAX_WIDTH = 280
@@ -249,13 +298,32 @@ def _set_pane_pref_visible(visible: bool):
 
 def _palette_view_mode() -> str:
     raw = str(QtCore.QSettings(*_BANNER_SETTINGS).value(_PALETTE_VIEW_KEY, "wrap") or "wrap").casefold()
-    if raw in ("flow", "wrap"):
-        return "wrap"
-    return "list"
+    return raw if raw in _PALETTE_VIEWS else "wrap"
 
 
 def _set_palette_view_mode(mode: str):
-    QtCore.QSettings(*_BANNER_SETTINGS).setValue(_PALETTE_VIEW_KEY, "list" if mode == "list" else "wrap")
+    QtCore.QSettings(*_BANNER_SETTINGS).setValue(_PALETTE_VIEW_KEY, mode)
+
+
+class WidgetPaletteButton(QDataPushButton):
+    def __init__(self, widget_type, title, description, thumbnails, **kwargs):
+        super().__init__("" if thumbnails else title, tooltip=description, **kwargs)
+        self._widget_type = widget_type
+        self._title = title
+        self._description = description
+        self.setAccessibleName(title)
+        self.setAccessibleDescription(description)
+        if thumbnails:
+            self.setIcon(palette_icon(widget_type))
+            self.setIconSize(QtCore.QSize(62, 40))
+            self.setFixedSize(68, 48)
+
+    def event(self, event):
+        if event.type() == QtCore.QEvent.Type.ToolTip:
+            tip = palette_tooltip(self._widget_type, self._title, self._description)
+            QtWidgets.QToolTip.showText(event.globalPos(), tip, self, self.rect())
+            return True
+        return super().event(event)
 
 
 def _banner_type_help(item: dict) -> list[str]:
@@ -370,6 +438,14 @@ def _banner_type_help(item: dict) -> list[str]:
         lines.append(
             "Inspector: shape, off/on fill. Binding is a physical, virtual, state, mode, or keyboard/mouse button (Listen or Select…)."
         )
+    elif widget_type == "push_button":
+        lines.append("Inspector: choose a cap color, edit the optional label, and bind a button input.")
+    elif widget_type == "gps_button":
+        lines.append("Inspector: choose a cap color and an optional status bar or dots. Bind the push button and status light separately.")
+    elif widget_type == "display_button":
+        lines.append("Inspector: set the icon in Appearance and the optional text in Label.")
+    elif widget_type in ("rocker_2way", "rocker_3way"):
+        lines.append("Inspector: choose vertical or horizontal orientation and bind each rocker position.")
     elif widget_type == "toggle":
         lines.append(
             "Inspector: horizontal or vertical track, corner radius, circle or square knob. "
@@ -1265,7 +1341,7 @@ class DesignerCanvas(OverlayView):
         if abs(widget_rotation_deg(item)) >= 0.001:
             resize_pos = scene_to_widget_local(item, pos.x(), pos.y())
         x, y, w, h = self._bounds_from_handle(ox, oy, ow, oh, resize_pos)
-        if keep_aspect:
+        if keep_aspect or item["type"] in SQUARE_BUTTON_TYPES:
             x, y, w, h = self._lock_aspect(x, y, w, h, ox, oy, ow, oh)
             x, y, w, h = self._snap_locked_geom(x, y, w, h, ox, oy, ow, oh)
             item["x"] = int(round(x))
@@ -2413,16 +2489,14 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         view_layout.setSpacing(8)
         view_layout.addWidget(QtWidgets.QLabel("Widgets"))
         self._palette_view = _palette_view_mode()
-        view_toggle = QDataRadioButtonGroup(
-            [
-                ("List", "list", "One button per row."),
-                ("Wrap", "wrap", "Wrap buttons to the left panel width."),
-            ],
-            value=self._palette_view,
-            callback=self._on_palette_view,
-        )
-        view_layout.addWidget(view_toggle)
         view_layout.addStretch(1)
+        view_mode = QDataComboBox()
+        view_mode.setAccessibleName("Widget palette view")
+        for title, mode in zip(("List", "Wrap", "Thumbnails"), _PALETTE_VIEWS):
+            view_mode.addItem(title, mode)
+        view_mode.setCurrentIndex(view_mode.findData(self._palette_view))
+        view_mode.currentIndexChanged.connect(lambda: self._on_palette_view(view_mode.currentData()))
+        view_layout.addWidget(view_mode)
         layout.addWidget(view_row)
         layout.addWidget(QHorizontalLine())
         layout.addSpacing(4)
@@ -2476,17 +2550,20 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         return scroll
 
     def _on_palette_view(self, mode: str):
-        self._palette_view = "list" if mode == "list" else "wrap"
+        self._palette_view = mode if mode in _PALETTE_VIEWS else "wrap"
         _set_palette_view_mode(self._palette_view)
         self._rebuild_palette_widgets()
 
     def _palette_type_button(self, widget_type: str) -> QDataPushButton:
         title = WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
-        tip = f"{tip}\n\nClick to add. If a widget is selected, change it to this type and keep compatible settings."
-        return QDataPushButton(
+        if widget_type != "cockpit_panel":
+            tip = f"{tip}\n\nClick to add. With a widget selected, click to change its type."
+        return WidgetPaletteButton(
+            widget_type,
             title,
-            tooltip=tip,
+            tip,
+            self._palette_view == "thumbnails",
             clicked=button_callback(self._add_widget, widget_type),
         )
 
@@ -2519,7 +2596,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _add_widget(self, widget_type: str):
         if gremlin.shared_state.is_running:
             return
-        if self.scene.convert_selected(widget_type):
+        if widget_type != "cockpit_panel" and self.scene.convert_selected(widget_type):
             self.canvas.setFocus()
             return
         size = DEFAULT_SIZES.get(widget_type, (80, 80))

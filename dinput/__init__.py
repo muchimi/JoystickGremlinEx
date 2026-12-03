@@ -899,9 +899,19 @@ class DeviceSummary:
 
     def get_button_input_ids(self):
         """Return defined button IDs, including sparse internal controls."""
-        if self.device_type == DeviceType.Loopback:
+        if self.device_type in (DeviceType.Loopback, DeviceType.StarCitizen):
             return self.data["button_names"].keys()
         return range(1, self.button_count + 1)
+
+    def get_hat_input_ids(self):
+        """Return defined hat IDs, including sparse Loopback controls."""
+        if self.device_type == DeviceType.Loopback:
+            return self.data.get("hat_names", {}).keys()
+        return range(1, self.hat_count + 1)
+
+    def get_hat_input_name(self, input_id):
+        """Return the name of a hat control by ID."""
+        return self.data.get("hat_names", {}).get(input_id, f"Hat {input_id}")
 
     def get_hat_name(self, input_id):
         import gremlin.util

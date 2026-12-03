@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import mimetypes
 import os
 import socket
@@ -44,6 +45,7 @@ from .model import (
     WS_RESERVED_PORTS,
     is_interactive_overlay,
     normalize_ws_fit_mode,
+    web_button_target,
     web_page_port,
 )
 from .overlay_window import OverlayView
@@ -175,13 +177,15 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             try:
                 x = float((qs.get("x") or ["0"])[0])
                 y = float((qs.get("y") or ["0"])[0])
-            except (TypeError, ValueError):
+                start = (float(qs["start_x"][0]), float(qs["start_y"][0])) if "start_x" in qs or "start_y" in qs else None
+            except (KeyError, TypeError, ValueError):
                 self._send_bytes(400, b'{"empty":true}', "application/json")
                 return
-            empty = True
-            if owner is not None:
-                empty = bool(owner.query_point_empty(x, y))
-            body = json.dumps({"empty": empty}).encode("utf-8")
+            if start is None:
+                result = {"empty": owner is None or owner.query_point_empty(x, y)}
+            else:
+                result = {"page": owner.query_page_link(x, y, start) if owner is not None else None}
+            body = json.dumps(result).encode("utf-8")
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
         if path in ("/frame.jpg", "/frame.jpeg"):
@@ -202,7 +206,11 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("X-Gex-Frame-Seq", str(seq))
             self.send_header("X-Gex-Design-Mode", "1" if self.session_info.get("design_mode") else "0")
             self.end_headers()
-            self.wfile.write(jpeg)
+            try:
+                self.wfile.write(jpeg)
+            except ConnectionError:
+                # A browser can leave this page while a frame is being sent.
+                pass
             return
         if path in ("/", "/index.html"):
             self.path = "/index.html"
@@ -361,6 +369,8 @@ class OverlayWebsocketSession(QtCore.QObject):
         if view is None or not Shiboken.isValid(view):
             return True
         item = self.scene.hit_test(float(x), float(y), self.page_id)
+        if item and web_button_target(item):
+            return False
         if not item or not widget_accepts_touch(item):
             return True
         # Keyboard/mouse pad: only keycaps count as occupied (gaps are empty).
@@ -370,14 +380,33 @@ class OverlayWebsocketSession(QtCore.QObject):
 
     def query_point_empty(self, x: float, y: float) -> bool:
         """Thread-safe hit probe for the HTTP long-press toolbar gesture."""
+        return self._run_hit_probe(lambda: self._point_is_empty(x, y), True)
+
+    def _page_link_at(self, x: float, y: float, start: tuple[float, float]):
+        from .bindings import widget_is_live_visible
+
+        if self._view is None or not is_interactive_overlay(self.scene.canvas_for(self.page_id)):
+            return None
+        item = self.scene.hit_test(x, y, self.page_id)
+        if not item or not (target := web_button_target(item)) or not widget_is_live_visible(item):
+            return None
+        if self.scene.hit_test(*start, self.page_id) is not item:
+            return None
+        return next((page for page in self._pages if page["id"] == target and target != self.page_id), None)
+
+    def query_page_link(self, x: float, y: float, start: tuple[float, float]):
+        return self._run_hit_probe(lambda: self._page_link_at(x, y, start), None)
+
+    def _run_hit_probe(self, probe, default):
         if QtCore.QThread.currentThread() is self.thread():
-            return self._point_is_empty(x, y)
-        box: dict[str, bool] = {"empty": True}
+            return probe()
+        result = default
         done = threading.Event()
 
         def _run():
+            nonlocal result
             try:
-                box["empty"] = self._point_is_empty(x, y)
+                result = probe()
             except Exception:
                 box["empty"] = True
             finally:
@@ -385,8 +414,8 @@ class OverlayWebsocketSession(QtCore.QObject):
 
         QtCore.QTimer.singleShot(0, self, _run)
         if not done.wait(0.2):
-            return True
-        return bool(box["empty"])
+            return default
+        return result
 
     def queue_input(self, payload: dict):
         """Marshal pointer input from the HTTP thread onto the UI thread."""
@@ -401,6 +430,14 @@ class OverlayWebsocketSession(QtCore.QObject):
         if self._pages != pages:
             self._pages = pages
             self._refresh_session_info()
+
+    def set_page(self, page_id: str, preferred_http_port: int | None = None):
+        """Reuse the listener for a new page, or keep it as a chooser with no page."""
+        self.set_visible(False)
+        self.page_id = page_id
+        if preferred_http_port is not None:
+            self.preferred_http_port = preferred_http_port
+        self._refresh_session_info()
 
     def set_design_mode(self, enabled: bool):
         if enabled != self._design_mode:
@@ -586,7 +623,7 @@ class OverlayWebsocketSession(QtCore.QObject):
     def _refresh_session_info(self):
         if self._http is None:
             return
-        canvas = self.scene.canvas_for(self.page_id)
+        canvas = self.scene.canvas_for(self.page_id) if self.page_id else {}
         cw = max(64, int(canvas.get("width") or 1280))
         ch = max(64, int(canvas.get("height") or 720))
         info = {
@@ -602,6 +639,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             "device_preset": str(canvas.get("ws_device_preset") or "custom"),
             "visible": self.visible,
             "interactive": self.visible and is_interactive_overlay(canvas),
+            "page_links": bool(self.page_id) and any(web_button_target(item) for item in self.scene.widgets_for(self.page_id)),
             "design_mode": self._design_mode,
             "pages": self._pages,
             "urls": self.urls,
@@ -771,9 +809,13 @@ class OverlayWebsocketSession(QtCore.QObject):
         handled = False
         try:
             if event in ("down", "press", "pointerdown"):
-                handled = bool(view._touch.press(pointer_id, pos))
+                handled = bool(view._touch.press(pointer_id, pos, pull=payload.get("button") == 2))
             elif event in ("move", "pointermove"):
                 handled = bool(view._touch.move(pointer_id, pos))
+            elif event == "wheel":
+                steps = payload.get("steps")
+                if type(steps) is int and 0 < abs(steps) <= 8 and math.isfinite(x) and math.isfinite(y):
+                    handled = view._touch.wheel(pos, steps)
             elif event in ("up", "release", "pointerup", "cancel", "pointercancel"):
                 handled = bool(view._touch.release(pointer_id))
         except Exception as err:

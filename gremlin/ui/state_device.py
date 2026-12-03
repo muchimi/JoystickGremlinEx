@@ -1749,6 +1749,7 @@ class StateInputItemModel(gremlin.input_item.AdvancedInputItemListModel):
         item_changed_handler: Callable | None = None,
     ):
 
+        self.revealed_input_guid = None
         super().__init__(
             profile=profile,
             device_guid=StateDeviceTabWidget.device_guid,
@@ -1762,6 +1763,11 @@ class StateInputItemModel(gremlin.input_item.AdvancedInputItemListModel):
 
         if item_changed_handler:
             self.addOnItemChangedCallback(item_changed_handler)
+
+    def _handle_custom_filter(self, item, filter=gremlin.input_item.InputItemListModel.DEFAULT_FILTER):
+        if filter == self.DEFAULT_FILTER and self.revealed_input_guid == item.guid:
+            return True
+        return super()._handle_custom_filter(item, filter)
 
 
 @SingletonDecorator
@@ -4312,7 +4318,7 @@ class StateDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
         for key in keys:
             data = state[key]
-            if category:
+            if category and data.guid != model.revealed_input_guid:
                 # apply filter
                 item_category = data.category if data.category else default_category
                 if item_category != category:
@@ -4677,6 +4683,17 @@ class StateDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         """clears the current data filter"""
         self._filter_widget.clearFilter()
         self.inputItemListModel.refresh()
+
+    def revealFilteredInput(self, input_item: StateInputItem) -> int:
+        """Show a requested state alongside the states matching the active filter."""
+        if not isinstance(input_item, StateInputItem):
+            return -1
+        model = self.inputItemListModel
+        model.revealed_input_guid = input_item.guid
+        model.refresh(emit=False)
+        model.applyFilter()
+        self._filter_widget.updateCounts()
+        return model.indexOf(input_item)
 
     def _custom_filter_handler(self, data) -> bool:
         """evaluates if the item should be included or not based on current input filters"""

@@ -286,7 +286,7 @@ class StringPickListWidget(QtWidgets.QWidget):
 
     changed = QtCore.Signal(list)
 
-    def __init__(self, items: list[str], names_callback, none_text: str, parent=None):
+    def __init__(self, items: list[str], names_callback, none_text: str, parent=None, jump_callback=None):
         super().__init__(parent)
         self._names_callback = names_callback
         self._none_text = none_text
@@ -306,6 +306,12 @@ class StringPickListWidget(QtWidgets.QWidget):
         buttons = QtWidgets.QVBoxLayout()
         buttons.addWidget(self._pick_button)
         buttons.addWidget(self._remove_button)
+        self._jump_button = None
+        if jump_callback is not None:
+            self._jump_button = QDataPushButton(
+                "Go to State", clicked=lambda: jump_callback(self._list.selectedItems()[0].text())
+            )
+            buttons.addWidget(self._jump_button)
         buttons.addStretch()
 
         layout = QtWidgets.QHBoxLayout(self)
@@ -318,7 +324,10 @@ class StringPickListWidget(QtWidgets.QWidget):
         return [self._list.item(i).text() for i in range(self._list.count())]
 
     def _update_buttons(self):
-        self._remove_button.setEnabled(bool(self._list.selectedItems()))
+        count = len(self._list.selectedItems())
+        self._remove_button.setEnabled(count > 0)
+        if self._jump_button is not None:
+            self._jump_button.setEnabled(count == 1)
 
     def _pick_clicked(self):
         names = self._names_callback()
@@ -411,7 +420,10 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
 
         # multiple state selector
         self.states_list_widget = StringPickListWidget(
-            self.action_data.states, lambda: gremlin.ui.state_device.StateData().getStateNames(), "No states defined"
+            self.action_data.states,
+            lambda: gremlin.ui.state_device.StateData().getStateNames(),
+            "No states defined",
+            jump_callback=self._jump_to_state,
         )
         self.states_list_widget.setToolTip("All of these states are targeted")
         self.states_list_widget.changed.connect(self._states_changed)
@@ -432,7 +444,15 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         AutoSize([w1, w2, w3])
 
         # state selector
-        self.state_selector_widget = getHContainer(["State:", self.state_selector, select_widget, self.add_widget], widget_only=True)
+        self._jump_state_button = QDataPushButton(
+            "Go to State",
+            tooltip="Open the selected state on the State device tab",
+            clicked=lambda: self._jump_to_state(self.state_selector.currentData()),
+            enabled=False,
+        )
+        self.state_selector_widget = getHContainer(
+            ["State:", self.state_selector, select_widget, self.add_widget, self._jump_state_button], widget_only=True
+        )
         self.main_layout.addWidget(self.state_selector_widget)
 
         widget = getHContainer(["Description:", self.state_description_widget], widget_only=True)
@@ -737,6 +757,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
             if self.state_selector.count():
                 data = self.state_selector.currentData()
                 self.setDescription(data.description)
+            self._jump_state_button.setEnabled(self.state_selector.currentData() is not None)
 
     def setDescription(self, value):
         self.state_description_widget.setText(value if value else "n/a")
@@ -744,8 +765,18 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot()
     def _state_changed(self):
         state = self.state_selector.currentData()
-        self.setDescription(state.description)
+        self.setDescription(state.description if state else None)
         self.action_data.state = state
+        self._jump_state_button.setEnabled(state is not None)
+
+    @staticmethod
+    def _jump_to_state(state):
+        if isinstance(state, str):
+            state = gremlin.ui.state_device.StateData().getState(state)
+        if state is not None:
+            gremlin.event_handler.EventListener().select_input.emit(
+                gremlin.shared_state.state_tab_guid, InputType.State, state, True, True, False, {"reveal_input": True}
+            )
 
     def unhook(self):
         gremlin.util.clear_layout(self.main_layout)
@@ -871,6 +902,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         self.container_hat_layout.addWidget(self.container_hat_grid_widget)
 
         row = 0
+        self._hat_jump_buttons = {}
         for position in positions:  # 9 positions - 8 cardinal and center push
             cb = QDataComboBox()
             cb.data = position
@@ -918,6 +950,13 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
             mode_container_layout.addWidget(rb_noop)
 
             self.container_hat_grid_layout.addWidget(mode_container_widget, row, 2)
+            jump_button = QDataPushButton(
+                "Go to State",
+                clicked=lambda _checked=False, selector=cb: self._jump_to_state(selector.currentData()),
+                enabled=False,
+            )
+            self.container_hat_grid_layout.addWidget(jump_button, row, 3)
+            self._hat_jump_buttons[position] = jump_button
 
             # must match enum sequence
             self.rb_hat_list[position] = [rb_hold, rb_pulse, rb_press, rb_release, rb_noop]
@@ -1016,6 +1055,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         position = cb.data
         state_name = cb.currentData()
         self.action_data.hat_map[position] = state_name
+        self._hat_jump_buttons[position].setEnabled(bool(state_name))
 
     def _hat_mode_changed(self, widget, mode: ButtonOutputMode):
         if widget.isChecked():
@@ -1079,6 +1119,7 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
             if state_index != -1:
                 with QtCore.QSignalBlocker(cb):
                     cb.setCurrentIndex(state_index)
+            self._hat_jump_buttons[position].setEnabled(bool(cb.currentData()))
 
 
 class MapToStateFunctor(gremlin.base_profile.AbstractFunctor):

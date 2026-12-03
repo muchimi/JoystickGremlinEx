@@ -172,10 +172,10 @@ function applyBridge() {
 function setStatus(connected, host, port) {
   const el = document.getElementById("status");
   if (connected) {
-    el.textContent = "Connected to JG Ex";
+    el.textContent = "Connected to GEX";
     el.className = "sdpi-item-value ok";
   } else {
-    el.textContent = "JG Ex not running / bridge offline";
+    el.textContent = "GEX not running / bridge offline";
     el.className = "sdpi-item-value err";
   }
   if (host) document.getElementById("host").value = host;

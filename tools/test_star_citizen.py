@@ -3,12 +3,142 @@
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
+
+from google.protobuf import descriptor_pb2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gremlin.input_types import InputType
 from gremlin.ui.star_citizen import protocol, telemetry
+from gremlin.ui.star_citizen.schema import build_catalog, read_executable
+
+
+def make_game_schema(*, lights=True, boost=False, idle=False):
+    package = "sc.game.telemetry.v1"
+    types = descriptor_pb2.FileDescriptorProto(
+        name="sc/game/telemetry/v1/types.proto", package=package, syntax="proto3",
+    )
+    field = descriptor_pb2.FieldDescriptorProto
+    state = types.message_type.add(name="VehicleState")
+    state.field.add(name="class_name", number=2, type=field.TYPE_STRING)
+    if lights:
+        state.field.add(name="lights_enabled", number=5, type=field.TYPE_BOOL)
+    if boost:
+        boost_state = types.enum_type.add(name="BoostState")
+        boost_state.value.add(name="BOOST_STATE_UNSPECIFIED", number=0)
+        boost_state.value.add(name="BOOST_STATE_ENGAGED", number=1)
+        if idle:
+            boost_state.value.add(name="BOOST_STATE_IDLE", number=2)
+        state.field.add(name="boost", number=20, type=field.TYPE_ENUM, type_name=f".{package}.BoostState")
+    vehicle = types.message_type.add(name="VehicleFrame")
+    vehicle.field.add(name="state", number=2, type=field.TYPE_MESSAGE, type_name=f".{package}.VehicleState")
+
+    api = descriptor_pb2.FileDescriptorProto(
+        name="sc/game/telemetry/v1/api.proto", package=package, syntax="proto3", dependency=[types.name],
+    )
+    api.message_type.add(name="TelemetryStreamRequest")
+    frame = api.message_type.add(name="TelemetryStreamResponse")
+    frame.field.add(name="vehicle", number=3, type=field.TYPE_MESSAGE, type_name=f".{package}.VehicleFrame")
+    service = api.service.add(name="GameTelemetryService")
+    service.method.add(
+        name="TelemetryStream", input_type=f".{package}.TelemetryStreamRequest",
+        output_type=f".{package}.TelemetryStreamResponse", server_streaming=True,
+    )
+    return descriptor_pb2.FileDescriptorSet(file=[api, types])
+
+
+class StarCitizenSchemaTests(unittest.TestCase):
+    def test_extract_catalog_and_decode_version_specific_inputs(self):
+        schema = make_game_schema(boost=True, idle=True)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "StarCitizen.exe"
+            path.write_bytes(b"MZ\0" + b"\0".join(file.SerializeToString() for file in schema.file) + b"\0")
+            catalog = build_catalog(read_executable(path))
+
+        self.assertEqual(catalog.held["lights"], telemetry.HELD_INPUTS["lights"])
+        self.assertEqual(catalog.inputs["lights", "off"], telemetry.INPUTS["lights", "off"])
+        boost = catalog.inputs["vehicle/boost", "engaged"]
+        other_build = build_catalog(make_game_schema(lights=False, boost=True).SerializeToString())
+        self.assertEqual(other_build.inputs["vehicle/boost", "engaged"], boost)
+        self.assertNotIn(telemetry.HELD_INPUTS["lights"].button, other_build.buttons)
+        self.assertNotIn(("vehicle/boost", "idle"), other_build.inputs)
+
+        tracker = telemetry.StateChanges(catalog)
+        frame = catalog.frame_class()
+        frame.vehicle.state.class_name = "test-ship"
+        frame.vehicle.state.boost = 2
+        self.assertEqual(tracker.update(frame, 0), [])
+        self.assertEqual(tracker.snapshot()[1], {"lights": "off", "vehicle/boost": "idle"})
+        frame.vehicle.state.boost = 1
+        # The bundled decoder retains unknown fields for the game-build decoder.
+        wire = protocol.TelemetryFrame.FromString(frame.SerializeToString()).SerializeToString()
+        transitions = tracker.update(catalog.frame_class.FromString(wire), 0.1)
+        self.assertIn((boost, "idle", "engaged"), transitions)
+
+    def test_executable_without_a_schema_cannot_refresh(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "StarCitizen.exe"
+            path.write_bytes(b"MZ\0")
+            with self.assertRaisesRegex(ValueError, "contains no telemetry schema"):
+                read_executable(path)
+
+    def test_binding_schemas_follow_the_selected_archive(self):
+        from gremlin.ui.star_citizen.bindings import DefaultBinding, load_mapping_schema, read_default_bindings, save_mapping_schema
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for edition, key in (("LIVE", "j"), ("EPTU", "ralt+k")):
+                build = root / edition
+                build.mkdir()
+                archive = build / "Data.p4k"
+                with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as pak:
+                    pak.writestr(
+                        "Data/Libs/Config/defaultProfile.xml",
+                        f'<profile><actionmap name="flight"><action name="landing" keyboard="{key}">'
+                        '<joystick input="js2_button7"/></action><action name="tilt"/></actionmap></profile>',
+                    )
+                save_mapping_schema(root / f"{edition}.json", archive, read_default_bindings(archive))
+            live_source, live = load_mapping_schema(root / "LIVE.json")
+            eptu_source, eptu = load_mapping_schema(root / "EPTU.json")
+            self.assertEqual(Path(live_source).parent.name, "LIVE")
+            self.assertEqual(Path(eptu_source).parent.name, "EPTU")
+            self.assertIn(DefaultBinding("flight", "landing", "keyboard", "j"), live)
+            self.assertIn(DefaultBinding("flight", "landing", "keyboard", "ralt+k"), eptu)
+            self.assertIn(DefaultBinding("flight", "landing", "joystick", "js2_button7"), eptu)
+            self.assertIn(DefaultBinding("flight", "tilt", "unbound", ""), eptu)
+
+    def test_installation_picker_supports_a_build_folder_and_a_shared_library(self):
+        from PySide6 import QtWidgets
+
+        from gremlin.ui.star_citizen.installation import choose_build_file
+
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            library = cache / "StarCitizen"
+            for name in ("LIVE", "PTU"):
+                build = library / name
+                (build / "Bin64").mkdir(parents=True)
+                (build / "Bin64" / "StarCitizen.exe").touch()
+                (build / "Data.p4k").touch()
+            live = library / "LIVE"
+            ptu = library / "PTU"
+            executable = Path("Bin64/StarCitizen.exe")
+            with patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=str(live)) as browse:
+                self.assertEqual(choose_build_file(None, executable, str(ptu / executable)), live / executable)
+                self.assertEqual(browse.call_args.args[2], str(ptu))
+            with (
+                patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=str(cache)),
+                patch.object(
+                    QtWidgets.QInputDialog, "getItem", return_value=(str(ptu.relative_to(cache)), True),
+                ) as select,
+            ):
+                self.assertEqual(choose_build_file(None, "Data.p4k"), ptu / "Data.p4k")
+                self.assertEqual(select.call_args.args[3], [str(live.relative_to(cache)), str(ptu.relative_to(cache))])
+                self.assertEqual(choose_build_file(None, executable, str(ptu / executable)), ptu / executable)
+                self.assertEqual(select.call_args.args[4], 1)
 
 
 class StarCitizenTelemetryTests(unittest.TestCase):
@@ -164,8 +294,13 @@ class StarCitizenInputTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
 
         from gremlin import base_profile, joystick_handling, shared_state
+        from gremlin.config import Configuration
 
         cls.app = QApplication.instance() or QApplication([])
+        config = Configuration()
+        for override in (patch.dict(config._data, {"star_citizen_telemetry_schema": {}}), patch.object(config, "save")):
+            override.start()
+            cls.addClassCleanup(override.stop)
         with patch("gremlin.config.STAR_CITIZEN_ENABLED", True):
             joystick_handling.registerSpecialDevices()
         joystick_handling._joystick_initialized = True
@@ -183,6 +318,220 @@ class StarCitizenInputTests(unittest.TestCase):
         self.addCleanup(current_profile.stop)
         prepare_inputs(self.device, self.profile, self.mode)
         self.item = self.profile.devices[self.guid].modes[self.mode].getInputItem(InputType.StarCitizen, 1)
+
+    def test_configure_dialog_centers_on_first_open_and_remembers_the_folder_and_position(self):
+        from PySide6 import QtCore, QtWidgets
+
+        from gremlin import shared_state, util
+        from gremlin.config import Configuration
+        from gremlin.ui.star_citizen.tab import StarCitizenConfigurationDialog, StarCitizenDeviceTabWidget
+
+        config = Configuration()
+        source = Path("C:/RSI cache/StarCitizen/PTU/Bin64/StarCitizen.exe")
+        main_window = QtWidgets.QMainWindow()
+        main_window.setGeometry(80, 65, 640, 450)
+        with (
+            patch.dict(config._data, {"star_citizen_telemetry_schema": {}, "window_geo_loc": {}, "window_geo_size": {}}),
+            patch.object(config, "save"),
+            patch.object(shared_state, "ui", main_window),
+            patch.object(telemetry.StarCitizenClient, "instance", None),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+            patch("gremlin.ui.star_citizen.tab.choose_build_file", return_value=source),
+        ):
+            tab = StarCitizenDeviceTabWidget(self.device, self.profile, self.mode, parent=main_window)
+            configure, = [button for button in tab.findChildren(QtWidgets.QPushButton) if button.text() == "Configure…"]
+            main_window.show()
+            try:
+                def first_open(dialog):
+                    dialog.show()
+                    self.app.processEvents()
+                    self.assertEqual(dialog.frameGeometry().center(), main_window.frameGeometry().center())
+                    self.assertFalse(dialog._refresh_button.isEnabled())
+                    dialog._browse_button.click()
+                    self.assertEqual(config.star_citizen_telemetry_schema["installation_folder"], str(source.parent.parent))
+                    self.assertEqual(dialog._folder.text(), str(source.parent.parent))
+                    dialog._refresh_button.click()
+                    dialog.move(110, 120)
+                    dialog.reject()
+
+                def reopen(dialog):
+                    dialog.show()
+                    self.app.processEvents()
+                    self.assertEqual(dialog.frameGeometry().topLeft(), QtCore.QPoint(110, 120))
+                    self.assertEqual(dialog._folder.text(), str(source.parent.parent))
+                    dialog.reject()
+
+                with (
+                    patch.object(tab, "_refresh_telemetry") as refresh,
+                    patch.object(StarCitizenConfigurationDialog, "exec", first_open),
+                ):
+                    configure.click()
+                    refresh.assert_called_once_with(source)
+                with patch.object(StarCitizenConfigurationDialog, "exec", reopen):
+                    configure.click()
+            finally:
+                tab._service.close()
+                util.delete_widget(tab)
+                main_window.deleteLater()
+
+    def test_mapper_refresh_keeps_or_removes_unavailable_mappings_by_confirmation(self):
+        from PySide6 import QtWidgets
+
+        from container_plugins.basic import BasicContainer
+        from gremlin import shared_state, util
+        from gremlin.config import Configuration
+        from gremlin.ui.star_citizen import update_button_summary
+        from gremlin.ui.star_citizen.tab import StarCitizenDeviceTabWidget, prepare_inputs
+
+        self.profile.add_mode("Flight", emit=False)
+        prepare_inputs(self.device, self.profile, self.mode)
+        device_node = self.profile.getDeviceNode(self.guid)
+        old_id = telemetry.HELD_INPUTS["lights"].button
+        for mode in (self.mode, "Flight"):
+            item = device_node.modes[mode].getInputItem(InputType.StarCitizen, old_id)
+            item.containers.append(BasicContainer(item))
+
+        schema = make_game_schema(lights=False, boost=True).SerializeToString()
+        catalog = build_catalog(schema)
+        config = Configuration()
+        with (
+            patch.dict(config._data),
+            patch.object(config, "save"),
+            patch.object(shared_state, "is_running", False),
+            patch.object(telemetry.StarCitizenClient, "instance", None),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+            patch.object(QtWidgets.QMessageBox, "exec", return_value=QtWidgets.QMessageBox.StandardButton.No) as confirm,
+        ):
+            tab = StarCitizenDeviceTabWidget(self.device, self.profile, self.mode)
+            try:
+                tab._apply_schema("StarCitizen.exe", None, None, "No schema")
+                confirm.assert_not_called()
+                self.assertIn(old_id, self.device.get_button_input_ids())
+
+                tab._apply_schema("StarCitizen.exe", schema, catalog, "")
+                self.assertEqual(set(self.device.get_button_input_ids()), set(catalog.buttons))
+                self.assertEqual(tab.model.rows(), len(catalog.buttons))
+                for mode in (self.mode, "Flight"):
+                    item = device_node.modes[mode].getInputItem(InputType.StarCitizen, old_id)
+                    self.assertTrue(item.hasContainers)
+
+                confirm.return_value = QtWidgets.QMessageBox.StandardButton.Yes
+                tab._apply_schema("StarCitizen.exe", schema, catalog, "")
+                for mode in (self.mode, "Flight"):
+                    self.assertIsNone(device_node.modes[mode].getInputItem(InputType.StarCitizen, old_id))
+                self.assertEqual(confirm.call_count, 2)
+                self.assertEqual(config.star_citizen_telemetry_schema["descriptor"], schema.hex())
+            finally:
+                tab._service.close()
+                util.delete_widget(tab)
+                update_button_summary(self.device, telemetry.BUTTONS)
+
+    def test_default_mapping_generates_keyboard_mouse_and_virtual_actions(self):
+        from dinput import DeviceSummary
+        from gremlin.input_item import InputItem
+        from gremlin.types import DeviceType, VjoyAction
+        from gremlin.ui.star_citizen.bindings import DefaultBinding
+        from gremlin.ui.star_citizen.mapping import default_mapping_container
+
+        mode = self.profile.getDeviceNode(self.guid).modes[self.mode]
+        axis = InputItem(mode, input_type=InputType.JoystickAxis, input_id=1)
+        device = DeviceSummary()
+        device.device_type = DeviceType.VJoy
+        device.vjoy_id = 2
+
+        chord = DefaultBinding("flight", "landing", "keyboard", "k+ralt")
+        keyboard_action, = default_mapping_container(self.item, chord).getActions()
+        self.assertEqual(keyboard_action.tag, "map-to-keyboard-ex")
+        self.assertEqual([key.lookup_name.casefold() for key in keyboard_action.keys], ["rightalt", "k"])
+
+        mouse_action, = default_mapping_container(axis, DefaultBinding("flight", "yaw", "mouse", "maxis_x")).getActions()
+        self.assertTrue(mouse_action.motion_input)
+        self.assertEqual(mouse_action.direction, 90)
+
+        with patch("gremlin.ui.star_citizen.mapping._matching_virtual_devices", return_value=[device]):
+            binding = DefaultBinding("flight", "landing", "joystick", "js2_button7")
+            button_action, = default_mapping_container(self.item, binding, device).getActions()
+            self.assertIs(button_action.virtual_device, device)
+            self.assertEqual(button_action.action_mode, VjoyAction.VJoyButton)
+            self.assertEqual(button_action.get_input_id(), 7)
+
+            binding = DefaultBinding("flight", "roll", "joystick", "js2_rotz")
+            axis_action, = default_mapping_container(axis, binding, device).getActions()
+            self.assertEqual(axis_action.action_mode, VjoyAction.VJoyAxis)
+            self.assertEqual(axis_action.get_input_id(), 6)
+
+    def test_refresh_game_actions_emits_dropdown_update_for_same_connection(self):
+        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            client = StarCitizenClient.klass()
+        self.addCleanup(client.close)
+        channel = Mock()
+        client._channel = channel
+        changed = Mock()
+        client.actions_changed.connect(changed)
+        reply = protocol.ActionList()
+        reply.actions.add(action_name="landing", holdable=True)
+        channel.unary_unary.return_value.return_value = reply
+        client._discover_actions(channel)
+        self.assertEqual(client.action_names(), ["landing"])
+        reply.actions[0].action_name = "lights"
+        client._discover_actions(channel)
+        self.assertEqual(client.action_names(), ["lights"])
+        self.assertEqual(changed.call_count, 2)
+        channel.unary_unary.assert_called_with(
+            protocol.SERVICE + "ListTriggerableActions", response_deserializer=protocol.ActionList.FromString,
+        )
+
+    def test_add_default_mapping_button_inserts_a_container_from_the_profile_schema(self):
+        from PySide6 import QtWidgets
+
+        from action_plugins.map_to_star_citizen import MapToStarCitizen, MapToStarCitizenWidget
+        from container_plugins.basic import BasicContainer
+        from gremlin import shared_state, util
+        from gremlin.input_item import InputItemMappingWidget
+        from gremlin.ui.star_citizen.bindings import DefaultBinding, save_mapping_schema
+        from gremlin.ui.star_citizen.mapping import DefaultMappingDialog
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "EPTU.bindings.json"
+            save_mapping_schema(path, Path(folder) / "Data.p4k", (DefaultBinding("flight", "landing", "keyboard", "n"),))
+            self.profile.setProfileFile(str(Path(folder) / "flight.xml"))
+            self.profile.settings.star_citizen_mapping_schema = path.name
+            settings_xml = self.profile.settings.to_xml()
+            self.profile.settings.from_xml(settings_xml)
+            self.assertEqual(self.profile.settings.star_citizen_mapping_schema, path.name)
+
+            container = BasicContainer(self.item)
+            action = MapToStarCitizen(container)
+            container.add_action(action)
+            self.item.containerModel.addContainer(container)
+            mapping = InputItemMappingWidget(self.item)
+
+            def pick_default(dialog):
+                self.assertEqual(dialog.selected_binding.control, "n")
+                dialog._add()
+                return dialog.result()
+
+            with (
+                patch("action_plugins.map_to_star_citizen._get_enabled_device", return_value=None),
+                patch.object(shared_state, "is_running", False),
+                patch.object(DefaultMappingDialog, "exec", pick_default),
+            ):
+                widget = MapToStarCitizenWidget(action, parent=mapping)
+                try:
+                    button = next(
+                        child for child in widget.findChildren(QtWidgets.QPushButton)
+                        if child.text() == "Add Default Mapping…"
+                    )
+                    button.click()
+                    self.app.processEvents()
+                    self.assertEqual(len(self.item.containers), 2)
+                    mapped, = self.item.containers[1].getActions()
+                    self.assertEqual(mapped.tag, "map-to-keyboard-ex")
+                    self.assertEqual(mapped.keys[0].lookup_name.casefold(), "n")
+                finally:
+                    util.delete_widget(mapping)
 
     def test_profile_round_trip_preserves_the_action_and_input_type(self):
         from lxml import etree
@@ -348,7 +697,7 @@ class StarCitizenInputTests(unittest.TestCase):
         with (
             patch.object(shared_state, "is_running", False),
             patch("grpc.insecure_channel", return_value=channel),
-            patch("grpc.channel_ready_future"),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
             patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
         ):
             service._read_telemetry()
@@ -456,7 +805,7 @@ class StarCitizenInputTests(unittest.TestCase):
                 with (
                     patch.dict(config._data, {"verbose": True, "verbose_mode": verbose_mode}),
                     patch("grpc.insecure_channel", return_value=channel),
-                    patch("grpc.channel_ready_future"),
+                    patch.object(telemetry, "_wait_for_channel", return_value=True),
                     patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
                     patch("gremlin.ui.star_citizen.telemetry.syslog.info") as log,
                 ):
@@ -515,7 +864,7 @@ class StarCitizenInputTests(unittest.TestCase):
         self.addCleanup(client.frame_changed.disconnect, record)
         with (
             patch("grpc.insecure_channel", return_value=channel),
-            patch("grpc.channel_ready_future"),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
             patch.object(client._closed, "wait", side_effect=lambda delay: client._closed.set()),
             ThreadPoolExecutor(max_workers=1) as worker,
         ):
@@ -571,8 +920,10 @@ class StarCitizenInputTests(unittest.TestCase):
             port = reservation.getsockname()[1]
             address = f"127.0.0.1:{port}"
             executor = cleanup.enter_context(ThreadPoolExecutor(max_workers=2))
-            cleanup.enter_context(patch.object(telemetry, "ADDRESS", address))
-            cleanup.enter_context(patch.dict(os.environ, {telemetry.ENVIRONMENT_FLAG: "true"}))
+            cleanup.enter_context(patch.dict(os.environ, {
+                telemetry.ENVIRONMENT_FLAG: "true",
+                telemetry.ADDRESS_ENVIRONMENT: address,
+            }))
             cleanup.enter_context(patch.object(telemetry.StarCitizenClient, "instance", None))
             client = telemetry.get_client()
             cleanup.callback(client.close)
@@ -581,6 +932,7 @@ class StarCitizenInputTests(unittest.TestCase):
 
             wait_for(lambda: client._channel is not None, "the first connection attempt")
             wait_for(lambda: client._channel is None, "the first attempt to fail without a server")
+            self.assertEqual(client.status, f"Waiting for Star Citizen at {address}")
             self.assertEqual(snapshots, [])
 
             reservation.close()
@@ -633,7 +985,7 @@ class StarCitizenInputTests(unittest.TestCase):
         with (
             patch.object(shared_state, "is_running", True),
             patch("grpc.insecure_channel", return_value=channel),
-            patch("grpc.channel_ready_future"),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
             patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
         ):
             service._read_telemetry()

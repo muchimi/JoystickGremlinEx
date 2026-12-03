@@ -30,7 +30,7 @@ import gremlin.shared_state
 from dinput import DeviceSummary
 from gremlin.types import DeviceCategory, DeviceType
 
-from .telemetry import BUTTONS, StarCitizenClient, is_button_pressed, telemetry_enabled
+from .telemetry import BUTTONS, StarCitizenClient, available_buttons, is_button_pressed, telemetry_enabled
 from .telemetry import get_client as get_device
 
 DEVICE_NAME = "Star Citizen"
@@ -44,12 +44,16 @@ def make_summary():
     device.device_guid = gremlin.shared_state.star_citizen_tab_guid
     device.device_type = DeviceType.StarCitizen
     device.device_category = DeviceCategory.Special
-    device.button_count = len(BUTTONS)
     device.axis_count = 0
-    device.data["button_names"] = {index: item.label for index, item in BUTTONS.items()}
+    update_button_summary(device, available_buttons())
     device.setButtonCallback(is_button_pressed)
     device.setConnected(True)  # The mapping tab is usable when the game is closed.
     return device
+
+
+def update_button_summary(device, buttons):
+    device.button_count = len(buttons)
+    device.data["button_names"] = {index: item.label for index, item in buttons.items()}
 
 
 def create_tab(device, profile, mode):

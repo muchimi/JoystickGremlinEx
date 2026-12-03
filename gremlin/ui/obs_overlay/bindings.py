@@ -32,6 +32,31 @@ import gremlin.util
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryHub
 
+from .model import (
+    AIRBUS_ROTARY_TYPES,
+    BUTTON_WIDGET_TYPES,
+    LATCHED_SWITCH_TYPES,
+    MESSAGE_INPUT_SOURCES,
+    MOMENTARY_BUTTON_TYPES,
+    NO_BINDING_WIDGET_TYPES,
+    OUTER_ROTARY_SELECTORS,
+    PUSH_BUTTON_TRANSITION,
+    ROCKER_WIDGET_TYPES,
+    ROTARY_DETENT,
+    ROTARY_WIDGET_TYPES,
+    SELECTOR_KNOB_TYPES,
+    TAPE_WIDGET_TYPES,
+    led_input_slots,
+    led_lamp_slots,
+    normalize_visibility_variable_test,
+    overlay_variable_name,
+    push_button_indicator,
+    switch_binding,
+    switch_positions,
+    switch_rest_position,
+    tape_scale,
+    widget_is_switch,
+)
 from .qt_guard import alive, on_ui
 from .visibility_logic import (
     VisibilityExprError,
@@ -39,21 +64,6 @@ from .visibility_logic import (
     eval_visibility_node,
     normalize_letter,
     parse_visibility_expression,
-)
-
-from .model import (
-    NO_BINDING_WIDGET_TYPES,
-    MESSAGE_INPUT_SOURCES,
-    TAPE_WIDGET_TYPES,
-    led_input_slots,
-    led_lamp_slots,
-    normalize_visibility_variable_test,
-    overlay_variable_name,
-    switch_binding,
-    switch_positions,
-    switch_rest_position,
-    tape_scale,
-    widget_is_switch,
 )
 
 syslog = logging.getLogger("system")
@@ -127,9 +137,7 @@ def overlay_physical_devices(input_kind: str | None = None):
 
 
 def overlay_virtual_devices(input_kind: str | None = None, *, include_loopback: bool = True):
-    """Connected virtual devices and the profile's Loopback for axes or buttons."""
-    from gremlin.input_types import InputType
-
+    """Connected virtual devices and the profile's Loopback."""
     valid_types = overlay_input_types_for_kind(input_kind)
     joystick = gremlin.joystick_handling
     devices = joystick.virtual_devices(connected_only=True) + joystick.virtual_input_candidates()
@@ -137,9 +145,11 @@ def overlay_virtual_devices(input_kind: str | None = None, *, include_loopback: 
     for device in devices:
         if not device.disabled and device.connected and _device_has_input_types(device, valid_types):
             by_key.setdefault(joystick.virtual_device_key(device), device)
-    if include_loopback and any(kind in valid_types for kind in (InputType.JoystickAxis, InputType.JoystickButton)):
+    if include_loopback:
         loopback = joystick.active_loopback()
-        if loopback is not None and not loopback.device.disabled:
+        if loopback is not None and not loopback.device.disabled and (
+            input_kind != "hat" or loopback.device.hat_count
+        ):
             by_key[joystick.virtual_device_key(loopback.device)] = loopback.device
     return sorted(by_key.values(), key=lambda dev: ((dev.name or "").casefold(), str(dev.device_guid)))
 
@@ -804,6 +814,8 @@ def virtual_binding_writable(binding: dict[str, Any] | None) -> bool:
             return False
         if kind == "axis":
             return loopback.is_axis_valid(input_id)
+        if kind == "hat":
+            return loopback.is_hat_valid(input_id)
         return kind == "button" and loopback.is_button_valid(input_id)
     if kind == "hat":
         return input_id <= device.hat_count
@@ -1007,14 +1019,19 @@ def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
         return bool(overlay_keys_from_item(item))
     if widget_type in NO_BINDING_WIDGET_TYPES:
         return False
-    if widget_type == "stopwatch":
+    if widget_type in ("stopwatch", "backlit_label", "segment_display"):
         return False
-    if widget_type == "button":
-        return binding_is_writable(item.get("binding"))
+    if widget_type in BUTTON_WIDGET_TYPES:
+        binding = item.get("binding")
+        return binding_is_writable(binding) or (widget_type in MOMENTARY_BUTTON_TYPES and not binding_is_configured(binding))
     if widget_type == "hat":
         return virtual_binding_writable(item.get("binding"))
     if widget_is_switch(widget_type):
-        return any(binding_is_writable(switch_binding(item, position)) for position in switch_positions(widget_type))
+        bindings = [switch_binding(item, position) for position in switch_positions(item)]
+        return any(map(binding_is_writable, bindings)) or (
+            widget_type in (*ROCKER_WIDGET_TYPES, *ROTARY_WIDGET_TYPES, *SELECTOR_KNOB_TYPES)
+            and not any(map(binding_is_configured, bindings))
+        )
     if widget_needs_xyz(widget_type):
         return any(virtual_binding_writable(binding_for_axis(item, axis)) for axis in ("x", "y", "z"))
     if widget_needs_xy(widget_type):
@@ -1186,46 +1203,41 @@ def _switch_position_pressed(binding: dict[str, Any] | None) -> bool:
     return bool(pressed)
 
 
-# Latched 2-position toggle: last rising-edge side sticks until the other side fires.
-_toggle_latch: dict[str, str] = {}
-_toggle_prev_pressed: dict[str, tuple[bool, bool]] = {}
+# A latching switch holds its last selected position between input edges.
+_switch_latch: dict[str, str] = {}
+_switch_prev_pressed: dict[str, set[str]] = {}
 
 
-def set_toggle_latch(widget_id: str | None, position: str | None):
-    """Force the sticky On/Off state (Interactive press or external sync)."""
-    wid = str(widget_id or "")
-    if not wid:
-        return
-    pos = "on" if str(position or "").casefold() == "on" else "off"
-    _toggle_latch[wid] = pos
+def set_switch_latch(item: dict[str, Any], position: str):
+    """Remember the position chosen on an interactive overlay."""
+    if (wid := item.get("id")) and position in switch_positions(item):
+        _switch_latch[wid] = position
 
 
-def read_toggle_latched(item: dict[str, Any] | None) -> str:
-    """Sticky off/on from rising edges of the Off and On bindings."""
-    if not item:
-        return "off"
-    wid = str(item.get("id") or "")
-    off_pressed = _switch_position_pressed(switch_binding(item, "off"))
-    on_pressed = _switch_position_pressed(switch_binding(item, "on"))
-    prev_off, prev_on = _toggle_prev_pressed.get(wid, (False, False))
-    latched = _toggle_latch.get(wid, "off")
-    # Rising edge of On → stay On; rising edge of Off → stay Off.
-    # If both rise in the same poll, Off wins so it can cancel.
-    if on_pressed and not prev_on:
-        latched = "on"
-    if off_pressed and not prev_off:
-        latched = "off"
-    _toggle_prev_pressed[wid] = (off_pressed, on_pressed)
+def _read_latched_switch(item: dict[str, Any], positions: tuple[str, ...] | None = None) -> str:
+    widget_type = item["type"]
+    positions = positions or switch_positions(item)
+    wid = item.get("id")
+    pressed = {position for position in positions if _switch_position_pressed(switch_binding(item, position))}
+    rising = pressed - _switch_prev_pressed.get(wid, set())
     if wid:
-        _toggle_latch[wid] = latched
-    return latched
+        _switch_prev_pressed[wid] = pressed
+    if widget_type == "efis_range_knob" and (wid, "") in rotary_output_active:
+        rising = set()
+    for position in positions:
+        if position in rising:
+            set_switch_latch(item, position)
+            return position
+    fallback = switch_rest_position(widget_type) or positions[0]
+    latched = _switch_latch.get(wid)
+    return latched if latched in positions else fallback
 
 
 def read_switch_position(item: dict[str, Any] | None) -> str:
     """Active switch slot, or empty string when idle (spring rest is not lit)."""
     widget_type = (item or {}).get("type")
-    if widget_type == "toggle":
-        return read_toggle_latched(item)
+    if widget_type in LATCHED_SWITCH_TYPES:
+        return _read_latched_switch(item)
     rest = switch_rest_position(widget_type)
     for position in switch_positions(widget_type):
         if position == rest:
@@ -1245,9 +1257,14 @@ def write_switch_position(item: dict[str, Any] | None, position: str | None, *, 
     """Write one slot on (and the others off) for Interactive overlay use."""
     if not item:
         return False
+    widget_type = item.get("type")
+    latchable = widget_type in (*ROCKER_WIDGET_TYPES, *SELECTOR_KNOB_TYPES)
+    slots = switch_positions(item)
+    if latchable and position in slots:
+        slots = (*(slot for slot in slots if slot != position), position)
+    bindings = [(slot, switch_binding(item, slot)) for slot in slots]
     wrote = False
-    for slot in switch_positions(item.get("type")):
-        binding = switch_binding(item, slot)
+    for slot, binding in bindings:
         if not binding_is_writable(binding):
             continue
         invert = bool(binding.get("invert"))
@@ -1255,7 +1272,67 @@ def write_switch_position(item: dict[str, Any] | None, position: str | None, *, 
         if not write_button(binding, (not active) if invert else active, target_hwnd=target_hwnd):
             continue
         wrote = True
-    return wrote
+    return wrote or (latchable and not any(binding_is_configured(binding) for _, binding in bindings))
+
+
+_rotary_angles = {}
+_rotary_edges = {}
+rotary_output_active = set()
+
+
+def rotary_slot(shaft, direction):
+    return f"{shaft}_{direction}" if shaft else direction
+
+
+def rotate_knob(item, steps=0, shaft="", *, center=False):
+    key = item["id"], shaft
+    if center:
+        _rotary_angles.pop(key, None)
+        return 0
+    angle = (_rotary_angles.get(key, 0) + steps * ROTARY_DETENT) % 360
+    if steps:
+        _rotary_angles[key] = angle
+    return angle
+
+
+def rotary_feedback(item, pushed=False, active_shaft="", *, pulled=False):
+    if item["type"] == "dual_shaft_knob":
+        return rotate_knob(item, shaft="outer"), rotate_knob(item, shaft="inner"), pushed, active_shaft
+    selector = OUTER_ROTARY_SELECTORS.get(item["type"])
+    if selector or item["type"] in AIRBUS_ROTARY_TYPES:
+        position = _switch_latch.get(item["id"], selector[0][0]) if selector else ""
+        return rotate_knob(item), pushed, pulled, position
+    return rotate_knob(item), pushed
+
+
+def _read_rotary(item):
+    widget_id = item["id"]
+    shafts = ("outer", "inner") if item["type"] == "dual_shaft_knob" else ("",)
+    for shaft in shafts:
+        key = widget_id, shaft
+        pressed = {
+            direction for direction in ("ccw", "cw")
+            if _switch_position_pressed(switch_binding(item, rotary_slot(shaft, direction)))
+        }
+        edges = pressed - _rotary_edges.get(key, set())
+        _rotary_edges[key] = pressed
+        if key not in rotary_output_active:
+            rotate_knob(item, int("cw" in edges) - int("ccw" in edges), shaft)
+    if selector := OUTER_ROTARY_SELECTORS.get(item["type"]):
+        positions = tuple(position for position, _ in selector)
+        feedback = item.get("binding_y") or {}
+        if feedback.get("source") in MESSAGE_INPUT_SOURCES and binding_is_configured(feedback):
+            value = _message_number(_message_argument(feedback))
+            if value is not None and value.is_integer() and 0 <= value < len(positions):
+                set_switch_latch(item, positions[int(value)])
+        else:
+            _read_latched_switch(item, positions)
+    press_enabled = item["type"] != "thumbwheel" or bool(item["style"].get("thumbwheel_press"))
+    return rotary_feedback(
+        item,
+        pushed=press_enabled and _switch_position_pressed(switch_binding(item, "push")),
+        pulled=item["type"] in AIRBUS_ROTARY_TYPES and _switch_position_pressed(switch_binding(item, "pull")),
+    )
 
 
 def write_hat(binding: dict[str, Any] | None, direction: tuple[int, int]) -> bool:
@@ -1275,7 +1352,7 @@ def write_hat(binding: dict[str, Any] | None, direction: tuple[int, int]) -> boo
     if binding.get("invert_y"):
         ny = -ny
     try:
-        if not 0 < input_id <= device.hat_count:
+        if input_id not in device.get_hat_input_ids():
             return False
         output = gremlin.joystick_handling.get_output_device(vjoy_id)
         if output is None:
@@ -1432,14 +1509,17 @@ def _message_argument(binding: dict[str, Any]):
 
 def _message_number(value) -> float | None:
     try:
-        number = float(value)
+        number = float(value) # @IgnoreException
     except (TypeError, ValueError, OverflowError):
         return None
     return number if math.isfinite(number) else None
 
 
 def _read_message_button(binding: dict[str, Any]) -> bool | None:
-    value = _message_argument(binding)
+    return _match_message_button(binding, _message_argument(binding))
+
+
+def _match_message_button(binding: dict[str, Any], value) -> bool | None:
     if value is None:
         return None
     text = str(value).strip().casefold()
@@ -1509,15 +1589,64 @@ def _read_led(item: dict[str, Any]) -> tuple[bool, ...]:
     )
 
 
+def push_button_feedback(item, pressed=None):
+    if pressed is None:
+        binding = item.get("binding") or {}
+        pressed = bool(read_button(binding)) != bool(binding.get("invert"))
+    if not push_button_indicator(item):
+        return pressed
+    status = item.get("binding_y") or {}
+    if not binding_is_configured(status):
+        return pressed, pressed
+    transitions = status.get("transition_values")
+    if status.get("source") in MESSAGE_INPUT_SOURCES and isinstance(transitions, str) and transitions.strip():
+        value = _message_argument(status)
+        if value is None:
+            return pressed, False
+        if str(value).strip().casefold() in (word.strip().casefold() for word in transitions.split(",") if word.strip()):
+            return pressed, PUSH_BUTTON_TRANSITION
+        return pressed, _match_message_button(status, value) != bool(status.get("invert"))
+    return pressed, bool(_read_led_input(status))
+
+
+def _read_segment_display(item, binding):
+    from .model import resolve_overlay_text
+    from .segments import format_segment_value, segment_decimals, segment_min_digits
+
+    style = item.get("style") or {}
+    power = item.get("binding_y") or {}
+    powered = _read_led_input(power) if binding_is_configured(power) else style.get("segment_power_default", True)
+    if not powered:
+        return None
+
+    source = binding.get("source")
+    if source in MESSAGE_INPUT_SOURCES and binding_is_configured(binding):
+        value = _message_argument(binding)
+    elif source == "state" and binding_is_configured(binding):
+        state = resolve_overlay_state(binding)
+        value = state.value if state is not None else None
+    else:
+        value = resolve_overlay_text(item.get("label"))
+    return format_segment_value(value, segment_decimals(style), segment_min_digits(style))
+
+
 def read_widget_value(item: dict[str, Any]):
     """Return the live value used by a widget: float, (x,y), bool, or hat tuple."""
     widget_type = item.get("type")
     if widget_type == "led":
         return _read_led(item)
     binding = item.get("binding") or {}
+    if widget_type == "segment_display":
+        return _read_segment_display(item, binding)
+    if widget_type == "gps_button" or push_button_indicator(item):
+        return push_button_feedback(item)
     if widget_type in TAPE_WIDGET_TYPES:
         return _read_tape(item, binding)
     invert = bool(binding.get("invert"))
+    if widget_type == "backlit_label":
+        if not binding_is_configured(binding):
+            return bool((item.get("style") or {}).get("backlight_default", True))
+        return bool(read_button(binding)) != invert
     if widget_type in ("label", "panel", "shape", "image"):
         if widget_type == "label" and (item.get("style") or {}).get("show_current_mode"):
             return current_profile_mode()
@@ -1586,7 +1715,7 @@ def read_widget_value(item: dict[str, Any]):
         from .input_display import KeyboardMouseTracker
 
         return KeyboardMouseTracker().sample(item)
-    if widget_type == "button":
+    if widget_type in BUTTON_WIDGET_TYPES:
         from .model import button_appearance_mode, button_appearance_state_name
 
         if button_appearance_mode(item) == "state":
@@ -1609,6 +1738,8 @@ def read_widget_value(item: dict[str, Any]):
         if bool(binding.get("invert_y")):
             y = -y
         return (x, y)
+    if widget_type in ROTARY_WIDGET_TYPES:
+        return _read_rotary(item)
     if widget_is_switch(widget_type):
         return read_switch_position(item)
     if widget_needs_xyz(widget_type):
@@ -1826,9 +1957,12 @@ class OverlayValueBus(QtCore.QObject):
                     cid = 0
                 if cid:
                     remote_ids.add(cid)
-            if widget_id in self._locked:
+            if widget_id not in self._locked:
+                value = _quantize_overlay_value(read_widget_value(item))
+            elif push_button_indicator(item):
+                value = push_button_feedback(item, pressed=True)
+            else:
                 continue
-            value = _quantize_overlay_value(read_widget_value(item))
             label_fp = _label_variable_fingerprint(item)
             live = widget_is_live_visible(item)
             blink_dirty = False

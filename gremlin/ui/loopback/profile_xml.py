@@ -27,7 +27,7 @@ from lxml import etree
 from gremlin.input_types import InputType
 from gremlin.types import VjoyAction
 
-from . import AXIS, BUTTON
+from . import AXIS, BUTTON, HAT, PREFIX
 
 COMMENT_PREFIX = " Loopback input ("
 
@@ -47,12 +47,12 @@ def _references(loopback, root):
 
     for device in root.findall("./devices//device"):
         if is_loopback(device.get("device-guid")):
-            for tag, kind in (("axis", AXIS), ("button", BUTTON)):
+            for kind, tag in PREFIX.items():
                 for item in device.findall(f"./mode/{tag}"):
                     yield item, kind, ("id", "input_id"), "input-guid", "mapping"
 
     for condition in root.iter("condition"):
-        if condition.get("condition-type") == "joystick" and is_loopback(condition.get("device-guid")) and condition.get("input") in ("axis", "button"):
+        if condition.get("condition-type") == "joystick" and is_loopback(condition.get("device-guid")) and condition.get("input") in PREFIX.values():
             kind = InputType.to_enum(condition.get("input"))
             yield condition, kind, ("id",), "input-guid", "condition"
 
@@ -66,8 +66,10 @@ def _references(loopback, root):
                 yield action, AXIS, ("axis", "input", "button"), "output-guid", "output"
             elif VjoyAction.is_button_action(mode):
                 yield action, BUTTON, ("button", "input", "axis"), "output-guid", "output"
+            elif VjoyAction.is_hat_action(mode):
+                yield action, HAT, ("hat", "input", "button", "axis"), "output-guid", "output"
         stepped_input_type = action.get("stepped-input-type")
-        if stepped_input_type in ("axis", "button") and is_loopback(action.get("stepped-device-id")):
+        if stepped_input_type in PREFIX.values() and is_loopback(action.get("stepped-device-id")):
             kind = InputType.to_enum(stepped_input_type)
             yield action, kind, ("stepped-input-id",), "stepped-input-guid", "secondary input"
         for source in action.findall("./merge-axis/merge-data"):

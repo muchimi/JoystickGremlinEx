@@ -88,6 +88,7 @@ Check **Show at profile start** on a page (Canvas). Activating the profile opens
 ## Designer
 
 - **Palette:** click to add a widget at the center of the current canvas view. If a widget is already selected, the click changes it to this type and keeps compatible settings (geometry, colors, fonts, and bindings when they still apply).
+- Hover over a widget in the palette to see a preview. Choose **Thumbnails** in the **Widgets** menu to browse image tiles grouped by type. **List** and **Wrap** show the widget names.
 - **Templates:** dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (`overlay_templates/`), not in the profile. Use **+** next to **Saved templates** to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a **saved** template to overwrite it with the current widgets and properties, or to delete it.
 - Drag, resize, snap-to-grid, Shift+click multi-select. Hold the **middle mouse button** to pan the designer canvas. Hold **Shift** while resizing to keep the aspect ratio (widgets and groups). Right-click selected widgets to duplicate, **copy/paste properties** (position, size, visibility, label, appearance), delete, bring forward, send backward, group, or ungroup. A grouped (or multi-selected) set resizes together from the dashed bounding-box handles. Delete, Ctrl+D, Ctrl+G / Ctrl+Shift+G, Ctrl+Z, and arrow-key nudge still work. After a widget snaps to a guide, further arrow keys move it off the guide instead of sticking. Widgets that sit outside a smaller canvas (after a resize or leaving on-screen mode) stay visible in the dark overflow area and can be dragged back; the live overlay still only shows what is on the canvas. The **Hints** banner at the top of the canvas lists the mouse and key actions that apply to the current selection (or the canvas when nothing is selected). Uncheck **Hints** on the toolbar, or close the banner, to hide it. **Selection pane** (toolbar, off by default) lists widgets on this page: sort by **Name** or **Type**, click the eye to show/hide, the lock to freeze position, a row to select and center the canvas, and Group / Ungroup for a multi-selection.
 - Inspector **Geometry** includes **Name** (selection pane), **Lock position**, and **Scale font with size**. **Visibility** (right pane) has the master **Visible** checkbox plus live conditions: mode, GEX state, physical button, virtual button, or **keyboard/mouse**. Each condition is assigned a letter (A, B, C…). Type a boolean **Expression** such as `A AND (B OR C)` or `A XOR B` (AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses). Leave the expression empty to require every condition (AND). **Preview** opens a Venn diagram (up to three inputs), the boolean algebra, a truth table, and a legend of what A/B/C refer to. **Boolean operators** shows AND, OR, XOR, NAND, NOR, XNOR, and NOT with gate symbols, Venn diagrams, algebra, and truth tables. Keyboard/mouse rows use the same combination picker as Map to Keyboard/Mouse Ex (**Select...** opens the popup). Incomplete rows are ignored. The live overlay hides the widget; the designer keeps a faded copy so you can still edit it. Hidden widgets also appear as a dashed outline in the designer. Appearance puts **Opacity** (percent slider) above fill color, then widget-specific fill/dot controls. A fill with **alpha 0** draws outline only (the border stays visible). **Blinking** is off until you check a trigger (Off→On, On→Off, While on, While off, and/or a GEX state). Frequency is in Hz. Permanent keeps blinking while the condition holds; Temporary blinks for the chosen duration after a trigger. While blinking, the widget swaps Off and On appearance. **Grid**, **Crosshairs**, **Axis** (N/S/E/W labels, distance, font), and **Border** (color, width, corner radius) are separate groups. Grids reach the widget border; **Fade at border** tapers them toward the edge.
@@ -105,6 +106,13 @@ Widget mapping (Touch OSC-style names in the palette):
 |---|---|
 | Button | Momentary / state / mode / keyboard button |
 | LED Status Light | Single, dual, or triple round indicator for telemetry, states, or device buttons |
+| Push Button | Resizable square button with an optional label, LED colors, and gray plastic |
+| GPS Push Button | Rectangular plastic key with an optional label and a backlit bar or pair of dots |
+| Display Button | Backlit square key with an icon, label, or both |
+| Backlit Label | Text on a colored backlight that can follow an input |
+| Segment Display | Cockpit readout for text or numbers with 7 or 14 segments and a separate power input |
+| 2-position Rocker | Latching rocker with two positions in either orientation |
+| 3-position Rocker | Latching rocker with a selectable center position in either orientation |
 | Speed Tape, Altitude Tape, Heading Tape | Scrolling HUD scales for an axis or numeric telemetry |
 | Hat | POV hat (4- or 8-way) |
 | 4-way switch | Hat that reports as five buttons: N, E, S, W, and optional center |
@@ -128,6 +136,46 @@ Widget mapping (Touch OSC-style names in the palette):
 | Image | Custom picture; PNG/WebP/GIF keep transparency. Paste a Windows Snipping Tool screenshot with Ctrl+V, right-click **Paste image**, or inspector **Paste**. Right-click **Turn into button** / **Turn into paddle** |
 | Application | Live capture of a running local window. Inspector lists visible applications |
 | Stream Deck | Live preview of a connected Elgato Stream Deck |
+
+## Push buttons and rockers
+
+Add **Push Button** from **Buttons**. Drag a resize handle to change its size. The cap stays square. Use **Appearance → Cap color** to pick gray plastic, an LED preset, or a custom color. Edit the optional text under **Label**. The cap recesses while its bound button is pressed or while you hold it on an interactive overlay.
+
+Add **GPS Push Button** from **Buttons** for a rectangular cap you can resize in either direction. The cap defaults to black plastic with white lettering. Enter optional text under **Label**, and choose gray plastic or another cap color under **Appearance**.
+
+On either push button, use **Appearance → Status light** to select **Airbus rectangle**, **Boeing stacked dots**, **Bar**, **Two horizontal dots**, or **None**. The Airbus rectangle and Boeing dots are inset into the cap beneath the optional text. Set the light color separately and use **Bindings → Status light** to light it from an enabled state or input. When left unbound, it lights while the button is pressed.
+
+Add **Display Button** for a backlit key. Choose an image or SVG under **Appearance → Icon**, and optionally select a **Pressed icon**. Enter text under **Label** or turn **Show label** off for an icon-only key. A key with both an icon and a label shows the text below the icon. The key recesses while pressed.
+
+Add **Backlit Label** from **Other** for panel text. Enter the text under **Label**, and choose an LED preset or custom **Backlight color** under **Appearance**. It stays lit by default. Assign a **Backlight** binding to let a device button, state, or telemetry value light it.
+Choose **Appearance → Style → Laser-cut text** for an unlit brushed metal face with light coming through the letters. Set **Metal color** to match your panel. **Lit face** illuminates the whole label.
+
+Use **2-position Rocker** or **3-position Rocker** for a switch that holds the last selected position. Set **Orientation** to **Vertical** or **Horizontal** in Appearance. In **Bindings**, assign each position separately. The three-position rocker also has a center binding.
+
+## Cockpit controls and panels
+
+The **Encoders** palette section includes the **Encoder**, **Endless Knob**, **Dual-shaft Knob**, and **Thumbwheel**.
+
+- **Endless Knob** has separate clockwise, counterclockwise, and push bindings. On an interactive overlay, drag around the rim to turn it through detents and hold the center to press it. Choose aircraft gray, black, or a custom color, and turn **Ridges** off for a smooth cap.
+- **Dual-shaft Knob** has five bindings for outer clockwise and counterclockwise, inner clockwise and counterclockwise, and center push. Each ring has its own color setting with gray, green, amber, red, and blue presets. With **Interactive** on, start a circular drag on either ring to turn that shaft, or hold the center to push. A drag stays on its starting shaft even if your pointer crosses into the other ring.
+- **Thumbwheel** is a recessed black-plastic encoder. Choose **Vertical** or **Horizontal** in **Appearance** and drag along the wheel to send detents. **Return to center** restores its visual position on release. Enable **Press mode** to reveal a separate momentary **PUSH** area in the center.
+- Find the **Airbus Speed**, **Heading**, **Altitude**, and **Baro** knobs under **Special**. They have separate clockwise, counterclockwise, push, and pull bindings. Drag the ridged rim to turn it. Hold **PUSH** or **PULL** on the cap to activate that binding. Tap the altitude knob’s outer ring to select **100** or **1000** ft, or the barometric knob’s outer ring to select **inHg** or **hPa**.
+- The **Airbus Range Knob** under **Special** has six individually bindable detents from **10** to **320 NM**. Tap a range marking or drag around the dial. The selected range stays highlighted after release.
+- Under **Special**, the **Boeing Course**, **IAS/Mach**, and **Altitude** knobs send separate clockwise and counterclockwise inputs when you drag the rim. Add two Course knobs for independent captain and first-officer bindings.
+- The **Boeing Heading Knob** has an inner heading encoder and an outer selector with individual bindings for **10°, 15°, 20°, 25°, and 30°** bank limits. Tap the desired marking to select it. The **Boeing Vertical Speed Thumbwheel** sends increase or decrease inputs when you drag it up or down.
+- **Selector Knob** has 2–12 detents. Enter comma-separated position labels in **Appearance**, then assign each detent in **Bindings**. Click a position or drag around the knob to select it.
+- **Metal Rocker** is a two-position lever switch with horizontal and vertical layouts.
+- **Cockpit Back Panel** is in **Other**. It sits behind existing controls when added. Resize it to fit the panel and toggle **Corner screws** in Appearance.
+
+Choose **Retro** or **Modern** under **Appearance** on these controls, the LED Status Light, the Push Button, and both paddle rockers. Modern uses recessed lamps, brushed-metal surrounds, and aluminum knob faces, while Retro uses darker bezels and molded surfaces.
+
+## Segment display
+
+Add **Segment Display** from **Meters**. Under **Appearance**, choose **7** segments for a numeric readout or **14** for letters and numbers. Set **Characters** to 1–24 and choose a **Segment color**. A decimal point belongs to the digit before it. Numeric values align right. A number too wide for the display appears as dashes.
+
+Under **Bindings → Data**, enter static text or a number, use a %variable%, or select a state, telemetry argument, or OSC argument. **Decimal places** formats native numbers. Text keeps its original formatting, including leading zeros.
+
+Use **Bindings → Power** to switch the display on and off. It is powered on by default when unbound. A powered display with no data shows dim segments. When power is off, all segments go dark.
 
 ## LED status lights
 

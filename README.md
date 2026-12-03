@@ -57,6 +57,25 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T117)
+- New: Polish pass on overlay/web and new controls added to the designer.
+- New: UI: added navigation hotkeys (shift left and right arrows) when highlight mode is enabled to navigate to the prior input or next input based on what had been selected.  
+- New: UI: added a jump button when selecting an output of loopback or state to jump to that device/input in the UI.  The back hotkey can be used to navigate back (if highlighting is enabled).
+- New: Overlay/web: added additional demo panels for Star Citizen showcasing new controls and telemetry wiring/output control.
+Fix: UI (SimConnect): repeated messages on profile start if MSFS is not running/detected.
+Fix: UI (web): enable mouse wheel on encoders and knobs. Enable right click to pull.
+Fix: API (SimConnect): initial connection handshake could timeout on profile start before GEX did anything with a valid connect from the sim.  
+
+## Demo panels examples for Star Citizen and MSFS 2024
+
+[MSFS 2024](https://muchimi.github.io/JoystickGremlinEx/assets/fenix_a320_fcu_overlay.png)  
+
+[Star Citizen](https://muchimi.github.io/JoystickGremlinEx/assets/sc_flight_operations.png)
+
+## Widget showcase
+
+https://muchimi.github.io/JoystickGremlinEx/overlay_widget_showcase/
+
 ### (m77T116)
 - New: Polish pass on overlay/web:
 

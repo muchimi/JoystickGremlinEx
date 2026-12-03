@@ -467,6 +467,7 @@ class SimConnectManager(QtCore.QObject):
         el.shutdown.connect(self._shutdown)  # trap application shutdown
         el.abort.connect(self._abort)  # trap abort
         el.profile_stop.connect(self._profile_stop)  # trap profile stop
+        el.profile_before_start.connect(self._before_profile_start)
         el.profile_start.connect(self._profile_start)  # trap profile start
         el.request_profile_stop.connect(self._profile_stop)  # trap profile stop request
 
@@ -600,6 +601,11 @@ class SimConnectManager(QtCore.QObject):
         self._stop()
 
     @QtCore.Slot()
+    def _before_profile_start(self):
+        with self._connect_condition:
+            self._connect_warning_issued = False
+
+    @QtCore.Slot()
     def _profile_start(self):
         """occurs on profile start"""
 
@@ -615,7 +621,7 @@ class SimConnectManager(QtCore.QObject):
         self._reset_aircraft()
         self._request_abort = False
         if any(not node.action.is_situation_mode for node in actions):
-            self.activate()
+            self.activate(initial_open_timeout=10.0)
 
     @QtCore.Slot()
     def _abort(self):
@@ -1220,13 +1226,18 @@ class SimConnectManager(QtCore.QObject):
         """true if simconnect is enabled in GremlinEx"""
         return gremlin.config.Configuration().simconnect_enabled
 
-    def activate(self, force_retry=False, *, stop_profile_on_failure=True, wait_for_existing=False):
+    def activate(
+        self, force_retry=False, *, stop_profile_on_failure=True, wait_for_existing=False,
+        initial_open_timeout=DEFAULT_OPEN_TIMEOUT,
+    ):
         """Connect to SimConnect, optionally waiting for an active attempt on a worker."""
         with self._connect_condition:
             if not self.simconnect_enabled:
                 return False
             if self.connected:
                 return True
+            if stop_profile_on_failure and gremlin.shared_state.is_running and self._connect_warning_issued:
+                return False
             if self._connect_in_progress:
                 if wait_for_existing:
                     self._connect_condition.wait_for(lambda: not self._connect_in_progress)
@@ -1243,35 +1254,33 @@ class SimConnectManager(QtCore.QObject):
         try:
             self._bridge_alive = False
             self._connect_attempts = 2
-            self._connect_warning_issued = False
             self._request_abort = False
 
             if not self._sm.ok:
+                open_timeout = initial_open_timeout
                 while self._connect_attempts > 0 and not self._request_abort:
                     self._connect_attempts -= 1
                     try:
-                        if self._sm.connect():
+                        if self._sm.connect(open_timeout=open_timeout):
                             break
                     except Exception:
                         syslog.exception("SIMCONNECT: SDK connection attempt failed")
                     if self._connect_attempts > 0 and not self._request_abort:
+                        open_timeout = DEFAULT_OPEN_TIMEOUT
                         time.sleep(0.5)
 
                 if not self._sm.ok:
                     syslog.error(f"SIMCONNECT: connect {ansiFail()}")
-                    el = gremlin.event_handler.EventListener()
-                    if stop_profile_on_failure and gremlin.shared_state.is_running:
-                        if not self._connect_warning_issued:
-                            msg = "Simconnect: failed to connect to simulator - terminating profile"
-                            syslog.error(msg)
-                            self._connect_warning_issued = True
-                            # request the profile to stop
-                            el.module_state_change.emit("simconnect", False)
-                            el.request_profile_stop.emit(msg)
-                            self._request_abort = True
-                            self._connect_warning_issued = True
-                            gremlin.shared_state.profile_state = False  # indicate a profile start error occured
-                            gremlin.shared_state.profile_message_issued = True  # indicate the profile error box was issued
+                    if stop_profile_on_failure and gremlin.shared_state.is_running and not self._connect_warning_issued:
+                        msg = "Simconnect: failed to connect to simulator - terminating profile"
+                        syslog.error(msg)
+                        self._connect_warning_issued = True
+                        self._request_abort = True
+                        gremlin.shared_state.profile_state = False
+                        gremlin.shared_state.profile_message_issued = True
+                        el = gremlin.event_handler.EventListener()
+                        el.module_state_change.emit("simconnect", False)
+                        el.request_profile_stop.emit(msg)
                     return False
 
                 else:

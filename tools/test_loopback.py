@@ -22,12 +22,12 @@ from gremlin.input_types import InputType
 from gremlin.types import DeviceType, VjoyAction
 from gremlin.ui import mode_device
 from gremlin.ui.joystick_device import BaseJoystickCondition
-from gremlin.ui.loopback import AXIS, BUTTON, Loopback, dispatch_context
+from gremlin.ui.loopback import AXIS, BUTTON, HAT, Loopback, dispatch_context
 from gremlin.ui.loopback import profile_xml
 from gremlin.ui.loopback.tab import LoopbackTab
 from gremlin.ui.loopback.usage import find_usage
 
-from action_plugins.map_to_vjoy import VjoyRemap
+from action_plugins.map_to_vjoy import VJoyRemapFunctor, VJoyRemapWidget, VjoyRemap
 from container_plugins.basic import BasicContainer
 
 
@@ -40,6 +40,13 @@ class LoopbackTests(unittest.TestCase):
         self.enterContext(patch.object(gremlin.config, "Configuration", return_value=self.config))
         self.enterContext(patch.object(shared_state, "current_profile", self.profile))
         self.enterContext(patch.object(event_handler, "EventListener", return_value=self.listener))
+
+    def test_active_loopback_is_valid_for_input_callback_registration(self):
+        guid = self.loopback.device.device_guid
+        with patch.object(joystick_handling, "_joystick_device_guid_map", {}):
+            self.assertIs(joystick_handling.getValidJoystickDevicesMap()[guid], self.loopback.device)
+            self.config.startup_loopback_enabled = False
+            self.assertNotIn(guid, joystick_handling.getValidJoystickDevicesMap())
 
     def test_profile_references_follow_guids_and_comments_follow_names(self):
         axis = self.loopback.add(AXIS, "Trim")
@@ -223,8 +230,133 @@ class LoopbackTests(unittest.TestCase):
         self.assertTrue(self.loopback.button(first).is_pressed)
         self.assertEqual(self.listener.queueJoystickEventList.call_count, 2)
 
+    def test_sparse_hat_reports_all_directions_and_restores_its_start_value(self):
+        deleted = self.loopback.add(HAT, "Unused")
+        hat_id = self.loopback.add(HAT, "View")
+        self.loopback.remove([(HAT, deleted)])
+        device = self.loopback.device
+        self.assertEqual(device.hat_count, 1)
+        self.assertEqual(list(device.get_hat_input_ids()), [hat_id])
+        self.assertEqual(device.get_hat_input_name(hat_id), "View")
+        directions = [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 0)]
+        for direction in directions:
+            joystick_handling.set_hat(device.device_guid, hat_id, direction)
+            self.assertEqual(joystick_handling.get_hat_position(device.device_guid, hat_id), direction)
+        joystick_handling.set_hat(device.device_guid, deleted, (1, 1))
+        events = [event for call in self.listener.queueJoystickEventList.call_args_list for event in call.args[0]]
+        self.assertEqual([event.value for event in events if event.is_pressed], directions)
+        self.assertEqual([event.value for event in events if not event.is_pressed], [(0, 0), *directions[:-1]])
+        self.assertTrue(all(event.event_type == HAT and event.identifier == hat_id for event in events))
+        self.loopback.controls[HAT][hat_id].start = (-1, 1)
+        restored = Loopback()
+        restored.from_xml(etree.fromstring(etree.tostring(self.loopback.to_xml())))
+        restored.start(emit=False)
+        self.assertEqual(restored.hat(hat_id).direction, (-1, 1))
+
+    def test_virtual_remap_jump_uses_selected_loopback_control_type(self):
+        device = self.loopback.device
+        self.enterContext(patch.object(shared_state, "ui", SimpleNamespace(getTabIndexForDevice=lambda guid: 0)))
+        remap = SimpleNamespace(virtual_device=device, virtual_device_guid=device.device_guid)
+        widget = SimpleNamespace(action_data=remap)
+        widget._output_input_type = lambda: VJoyRemapWidget._output_input_type(widget)
+        widget._can_jump_to_output = lambda *args: VJoyRemapWidget._can_jump_to_output(widget, *args)
+        widget._jump_to_output = lambda *args: VJoyRemapWidget._jump_to_output(widget, *args)
+        for kind, mode in ((AXIS, VjoyAction.VJoyAxis), (BUTTON, VjoyAction.VJoyButton), (HAT, VjoyAction.VJoyHat)):
+            other = self.loopback.add(kind, f"Old {kind.name}")
+            selected = self.loopback.add(kind, kind.name)
+            self.loopback.remove([(kind, other)])
+            remap.action_mode = mode
+            widget.virtual_output_selector_widget = SimpleNamespace(currentData=lambda: selected)
+            VJoyRemapWidget._jump_to_selected_output(widget)
+            self.listener.select_input.emit.assert_called_with(
+                device.device_guid, kind, selected, True, True, False, {"reveal_input": True}
+            )
+            self.assertFalse(widget._can_jump_to_output(kind, other))
+        self.assertEqual(self.listener.select_input.emit.call_count, 3)
+
+    def test_virtual_remap_lists_named_hats_and_eight_way_positions(self):
+        from PySide6.QtGui import QIcon
+        from PySide6.QtWidgets import QApplication, QComboBox
+
+        app = QApplication.instance() or QApplication(["loopback-hat-selector-test", "-platform", "offscreen"])
+        if not isinstance(app, QApplication):
+            self.skipTest("The current Qt application cannot create widgets.")
+        first = self.loopback.add(HAT, "Delete")
+        hat_id = self.loopback.add(HAT, "View")
+        self.loopback.remove([(HAT, first)])
+        device = self.loopback.device
+        action = SimpleNamespace(
+            virtual_device=device, action_mode=VjoyAction.VJoyHat, get_input_type=lambda: BUTTON,
+            vjoy_hat_id=hat_id, vjoy_hat_position=(1, 1), vjoy_hat_return_position=(0, 0),
+        )
+        action.set_input_id = lambda value: setattr(action, "vjoy_hat_id", value)
+        widget = SimpleNamespace(
+            virtual_device_selector_widget=QComboBox(), virtual_output_selector_widget=QComboBox(),
+            cb_hat_selector=QComboBox(), cb_hat_return_selector=QComboBox(), action_data=action,
+            _get_selector_input_type=lambda: BUTTON, setWarning=Mock(), is_button_mode=False,
+            notify_device_changed=Mock(), _update_jump_output_button=Mock(),
+        )
+        widget._get_output_index = lambda: VJoyRemapWidget._get_output_index(widget)
+        widget.virtual_device_selector_widget.addItem(device.name, device)
+        with patch.object(util, "load_icon", return_value=QIcon()):
+            VJoyRemapWidget._update_device_input_list(widget)
+            VJoyRemapWidget._update_device_input_list(widget)
+        self.assertEqual(widget.virtual_output_selector_widget.currentData(), hat_id)
+        self.assertEqual(widget.virtual_output_selector_widget.currentText(), "View")
+        self.assertEqual(widget.cb_hat_selector.count(), 9)
+        self.assertEqual(widget.cb_hat_selector.currentData(), (1, 1))
+        self.assertEqual(widget.cb_hat_return_selector.currentData(), (0, 0))
+        VJoyRemapWidget._handle_virtual_output_changed(widget, 0)
+        self.assertEqual(action.vjoy_hat_id, hat_id)
+        self.assertEqual(action.vjoy_hat_position, (1, 1))
+
 
 class LoopbackDeletionTests(unittest.TestCase):
+    def test_virtual_remap_saves_sparse_hat_and_tracks_its_guid(self):
+        self.enterContext(patch.object(gremlin.base_profile.Profile, "initialize_regular_devices"))
+        self.enterContext(patch.object(mode_device, "ensureMasterInputItems"))
+        self.enterContext(patch.object(mode_device, "ensureModeInputItems"))
+        profile = gremlin.base_profile.Profile()
+        self.enterContext(patch.object(shared_state, "current_profile", profile))
+        loopback = profile.loopback
+        loopback.add(BUTTON, "Source")
+        first = loopback.add(HAT, "First")
+        output = loopback.add(HAT, "Mapped Hat")
+        loopback.remove([(HAT, first)])
+        item = loopback.prepare_mode(profile, "Default")[0]
+        container = BasicContainer(item)
+        item.containers.addContainer(container)
+        action = VjoyRemap(container)
+        action.virtual_device = loopback.device
+        action.action_mode = VjoyAction.VJoyHat
+        action.vjoy_hat_id = output
+        action.vjoy_hat_position = (1, 1)
+        container.add_action(action)
+        with (
+            patch.object(joystick_handling, "active_loopback", return_value=loopback),
+            patch.object(event_handler, "EventListener", return_value=Mock()),
+        ):
+            functor = VJoyRemapFunctor(action)
+            self.assertTrue(functor._valid)
+            for pressed, expected in ((True, (1, 1)), (False, (0, 0))):
+                event = event_handler.Event(BUTTON, item.input_id, loopback.device.device_guid, value=pressed, is_pressed=pressed)
+                functor.process_event(event)
+                self.assertEqual(loopback.hat(output).direction, expected)
+        root = etree.Element("profile")
+        remap = action._generate_xml()
+        root.append(remap)
+        loopback.annotate_references(root)
+        output_guid = loopback.controls[HAT][output].guid
+        self.assertEqual(remap.get("input"), str(output))
+        self.assertEqual(remap.get("output-guid"), output_guid)
+        self.assertIn((HAT, output), find_usage(profile, [(HAT, output)]))
+        saved = loopback.to_xml()
+        saved.find("hat").set("id", "31")
+        restored = Loopback()
+        restored.from_xml(saved)
+        restored.resolve_references(root)
+        self.assertEqual(remap.get("input"), "31")
+
     def test_curve_and_deadzone_follow_the_active_mode_and_persist(self):
         profile_type = gremlin.base_profile.Profile
         self.enterContext(patch.object(profile_type, "initialize_regular_devices"))

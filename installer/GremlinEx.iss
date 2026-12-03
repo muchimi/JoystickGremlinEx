@@ -12,11 +12,6 @@
 #if !FileExists(WasmFile)
   #error "Build the JoystickGremlinBridge Release configuration to stage dist\wasm\GremlinExModule.wasm."
 #endif
-#ifdef BundledBuild
-  #if !FileExists(AddBackslash(PackageDir) + "_internal\examples\SC Ex Example.gexoverlay")
-    #error "Run deploy.bat to include the SC Ex example overlay in the application package."
-  #endif
-#endif
 #define AppVersion GetStringFileInfo(PackageExe, "ProductVersion")
 #define AppNumericVersion GetVersionNumbersString(PackageExe)
 #if (AppVersion == "") || (AppNumericVersion == "")
@@ -72,7 +67,9 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Use the repository demos even when recompiling Setup with an existing application package.
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples\*.gexoverlay"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
@@ -108,7 +105,7 @@ begin
     if not SaveStringToFile(ExpandConstant('{app}\.gremlinex-installed-version'),
       '{#AppVersion}' + #13#10, False) then
       RaiseException('Unable to record the installed GremlinEx version.');
-    InstallExampleOverlay;
+    InstallExampleOverlays;
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
@@ -276,7 +273,7 @@ begin
     end;
   end;
   if CurStep = ssPostInstall then begin
-    InstallExampleOverlay;
+    InstallExampleOverlays;
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;

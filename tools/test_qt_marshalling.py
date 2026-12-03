@@ -298,13 +298,18 @@ class PushButtonLifetimeTests(unittest.TestCase):
 def load_http_receiver():
     tree = ast.parse((ROOT / "gremlin/ui/obs_overlay/websocket_server.py").read_bytes())
     source = next(node for node in tree.body if getattr(node, "name", None) == "OverlayWebsocketSession")
-    methods = [node for node in source.body if getattr(node, "name", None) in {"query_point_empty", "queue_input"}]
+    methods = [
+        node for node in source.body
+        if getattr(node, "name", None) in {"query_point_empty", "query_page_link", "_run_hit_probe", "queue_input"}
+    ]
     node = ast.ClassDef(name="HttpReceiver", bases=[ast.Attribute(value=ast.Name(id="QtCore", ctx=ast.Load()),
                         attr="QObject", ctx=ast.Load())], keywords=[], body=methods, decorator_list=[])
     module = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
     namespace = dict(QtCore=QtCore, threading=threading)
     exec(compile(module, "websocket_server.py", "exec"), namespace)
-    return namespace["HttpReceiver"]()
+    receiver = namespace["HttpReceiver"]()
+    receiver._view = object()
+    return receiver
 
 
 class HttpMarshallingTests(unittest.TestCase):
@@ -312,18 +317,23 @@ class HttpMarshallingTests(unittest.TestCase):
         receiver = load_http_receiver()
         calls, result = [], []
         receiver._point_is_empty = lambda x, y: calls.append(("probe", QtCore.QThread.isMainThread(), x, y)) or False
+        receiver._page_link_at = lambda x, y, start: calls.append(
+            ("link", QtCore.QThread.isMainThread(), x, y, start)
+        ) or {"id": "power", "http_port": 9102}
         receiver._handle_input = lambda client, data: calls.append(("input", QtCore.QThread.isMainThread(), data))
 
         def request():
             receiver.queue_input({"x": 42})
             result.append(receiver.query_point_empty(10, 20))
+            result.append(receiver.query_page_link(30, 40, (29, 39)))
 
         worker = threading.Thread(target=request)
         worker.start()
-        pump_until(lambda: bool(result))
+        pump_until(lambda: len(result) == 2)
         worker.join()
-        self.assertEqual(result, [False])
-        self.assertEqual(calls, [("input", True, {"x": 42}), ("probe", True, 10, 20)])
+        self.assertEqual(result, [False, {"id": "power", "http_port": 9102}])
+        self.assertEqual(calls, [("input", True, {"x": 42}), ("probe", True, 10, 20),
+                                 ("link", True, 30, 40, (29, 39))])
         receiver.deleteLater()
         flush_deletes()
 

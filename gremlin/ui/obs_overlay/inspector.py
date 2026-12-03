@@ -52,6 +52,43 @@ def button_callback(func, *args, **kwargs):
     return _call
 
 
+def loopback_output_selector(selector, device, input_type: InputType | None):
+    """Attach navigation to a selector for profile-defined Loopback controls."""
+    device_guid = gremlin.shared_state.loopback_tab_guid
+    if device is None or device.device_guid != device_guid:
+        return selector
+    if input_type not in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat):
+        return selector
+
+    def selected_output():
+        loopback = gremlin.joystick_handling.active_loopback()
+        input_id = selector.currentData()
+        if loopback is not None and input_id in loopback.controls.get(input_type, {}):
+            return input_id
+        return None
+
+    def jump():
+        input_id = selected_output()
+        ui = gremlin.shared_state.ui
+        if input_id is None or ui is None or gremlin.shared_state.is_running or ui.getTabIndexForDevice(device_guid) < 0:
+            return
+        gremlin.event_handler.EventListener().select_input.emit(
+            device_guid, input_type, input_id, True, True, False, {"reveal_input": True}
+        )
+        if selector.window() is not ui:
+            ui.raise_()
+            ui.activateWindow()
+
+    button = QDataPushButton(
+        "Go to Output",
+        tooltip="Open this control on the Loopback tab while the profile is inactive",
+        clicked=jump,
+        enabled=selected_output() is not None,
+    )
+    selector.currentIndexChanged.connect(lambda: button.setEnabled(selected_output() is not None))
+    return getHContainer([selector, button], widget_only=True)
+
+
 from .bindings import (
     overlay_virtual_key,
     find_overlay_state,
@@ -70,12 +107,24 @@ from .bindings import (
 )
 from .mouse_track import normalize_mouse_mode
 from .qt_guard import alive, later, on_ui
+from .segments import MAX_CELLS, MIN_CELLS, segment_count, segment_decimals, segment_min_digits
 from .model import (
+    OUTER_ROTARY_SELECTORS,
+    BUTTON_WIDGET_TYPES,
     DEFAULT_GUIDE_COLOR,
     DEFAULT_SIZES,
+    GPS_BUTTON_COLOR_PRESETS,
     GRAPH_SERIES_COLORS,
+    KNOB_RING_COLOR_PRESETS,
     LED_COLOR_PRESETS,
     LED_VARIANTS,
+    PUSH_BUTTON_COLOR_PRESETS,
+    PUSH_BUTTON_INDICATOR_STYLES,
+    ROCKER_WIDGET_TYPES,
+    ROTARY_WIDGET_TYPES,
+    SELECTOR_KNOB_TYPES,
+    selector_labels,
+    switch_positions,
     MESSAGE_INPUT_SOURCES,
     TAPE_WIDGET_TYPES,
     NO_BINDING_WIDGET_TYPES,
@@ -84,6 +133,8 @@ from .model import (
     RUNTIME_BINDING_ACTIONS,
     RUNTIME_BINDING_LABELS,
     SWITCH_POSITION_TITLES,
+    STATUS_PUSH_BUTTON_TYPES,
+    push_button_indicator,
     OverlayScene,
     canonical_widget_type,
     default_graph_series,
@@ -96,6 +147,7 @@ from .model import (
     deserialize_overlay_key,
     is_onscreen_mode,
     is_websocket_mode,
+    web_button_target,
     led_input_slots,
     led_is_vertical,
     led_lamp_slots,
@@ -2035,7 +2087,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self._crop_controls(form, item)
         self._lock_position_row(form, item)
         widget_type = canonical_widget_type(item.get("type"))
-        if widget_type != "ocr":
+        if widget_type not in ("ocr", "segment_display"):
             self._style_bool(
                 form,
                 item,
@@ -2050,6 +2102,10 @@ class OverlayInspector(QtWidgets.QWidget):
             return
 
         self._build_visibility(item)
+
+        if widget_type == "segment_display":
+            self._build_segment_appearance(item)
+            return
 
         label_form = self._section("Label")
         show_mode = widget_type == "label" and bool((item.get("style") or {}).get("show_current_mode"))
@@ -2151,6 +2207,85 @@ class OverlayInspector(QtWidgets.QWidget):
                 "Keep image aspect",
                 tooltip="Fit the off/on image inside the button. Off stretches it to the button size.",
             )
+        elif widget_type in STATUS_PUSH_BUTTON_TYPES:
+            gps = widget_type == "gps_button"
+            if not gps:
+                self._hardware_style(look, item)
+            self._preset_color_field(
+                look, item, "fill", "Cap color", GPS_BUTTON_COLOR_PRESETS if gps else PUSH_BUTTON_COLOR_PRESETS,
+            )
+            indicator = push_button_indicator(item)
+            combo = QDataComboBox(parent=self._host)
+            for value, title in PUSH_BUTTON_INDICATOR_STYLES.items():
+                combo.addItem(title, value)
+            combo.setCurrentIndex(combo.findData(indicator or "none"))
+            combo.currentIndexChanged.connect(
+                lambda _index, wid=item["id"]: self._style(wid, gps_indicator=combo.currentData(), rebuild=True)
+            )
+            look.addRow("Status light", combo)
+            if indicator:
+                self._preset_color_field(look, item, "gps_indicator_color", "Light color", {
+                    "Gray": PUSH_BUTTON_COLOR_PRESETS["Gray plastic"], **LED_COLOR_PRESETS,
+                })
+                status = item.get("binding_y") or {}
+                if status.get("source") in MESSAGE_INPUT_SOURCES:
+                    self._preset_color_field(look, item, "gps_transition_color", "Transition color", LED_COLOR_PRESETS)
+            return
+        elif widget_type == "display_button":
+            self._style_image_file(look, item, "image_path", "Icon")
+            self._style_image_file(look, item, "image_path_on", "Pressed icon")
+            self._style_color(look, item, "fill", "Screen color")
+            self._style_color(look, item, "fill_on", "Pressed screen color")
+            return
+        elif widget_type == "backlit_label":
+            finish = item["style"].get("backlight_style", "face")
+            look.addRow("Style", _enum_radios(
+                [("Lit face", "face"), ("Laser-cut text", "laser")],
+                finish,
+                lambda value, wid=item["id"]: self._style(wid, backlight_style=value, rebuild=True),
+            ))
+            self._preset_color_field(look, item, "fill_on", "Backlight color", LED_COLOR_PRESETS)
+            if finish == "laser":
+                self._style_color(look, item, "fill", "Metal color")
+            self._style_bool(look, item, "backlight_default", "Light when unbound")
+            return
+        elif widget_type in ROCKER_WIDGET_TYPES:
+            self._hardware_style(look, item)
+            self._orientation_combo(look, item)
+            self._style_color(look, item, "fill", "Rocker color")
+            self._style_color(look, item, "border", "Recess color")
+            return
+        elif widget_type == "thumbwheel":
+            self._orientation_combo(look, item)
+            self._style_bool(look, item, "thumbwheel_self_center", "Return to center",
+                             tooltip="Recenter the wheel on release without sending additional encoder detents.")
+            self._style_bool(look, item, "thumbwheel_press", "Press mode",
+                             tooltip="Enable a separate momentary push button in the center of the wheel.")
+            self._style_bool(look, item, "knob_ridges", "Ridges")
+            return
+        elif widget_type in (*ROTARY_WIDGET_TYPES, *SELECTOR_KNOB_TYPES):
+            self._hardware_style(look, item)
+            self._preset_color_field(look, item, "fill", "Knob color", {"Aircraft gray": "#666a70", "Black": "#24272b"})
+            if widget_type == "dual_shaft_knob":
+                self._preset_color_field(
+                    look, item, "outer_ring_color", "Outer ring color", KNOB_RING_COLOR_PRESETS, fallback_key="fill",
+                )
+                self._preset_color_field(
+                    look, item, "inner_ring_color", "Inner ring color", KNOB_RING_COLOR_PRESETS, fallback_key="fill",
+                )
+            if widget_type in ROTARY_WIDGET_TYPES:
+                self._style_bool(look, item, "knob_ridges", "Ridges")
+            elif widget_type == "selector_knob":
+                positions = QtWidgets.QLineEdit(", ".join(selector_labels(item["style"])), self._host)
+                positions.setToolTip("Enter 2–12 position labels, separated by commas, in counterclockwise-to-clockwise order.")
+                positions.editingFinished.connect(lambda wid=item["id"]: self._set_selector_labels(wid, positions))
+                look.addRow("Position labels", positions)
+            return
+        elif widget_type == "cockpit_panel":
+            self._hardware_style(look, item)
+            self._style_color(look, item, "fill", "Panel color")
+            self._style_bool(look, item, "panel_screws", "Corner screws")
+            return
         elif widget_type == "led":
             self._build_led_appearance(look, item)
             return
@@ -2920,7 +3055,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 wid, cid, input_id=int(combo.currentData() if combo.currentData() is not None else 0)
             )
         )
-        form.addRow("Button", id_box)
+        form.addRow("Button", loopback_output_selector(id_box, device, InputType.JoystickButton))
 
         actions = QtWidgets.QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
@@ -4353,36 +4488,94 @@ class OverlayInspector(QtWidgets.QWidget):
         self._style_bool(form, item, "show_legend", "Show legend")
         self._grid_appearance(form, item)
 
+    def _build_segment_appearance(self, item):
+        form = self._section("Appearance")
+        style = item["style"]
+        self._build_palettes(form, item)
+        self._opacity_slider(form, item)
+        form.addRow("Segments", _enum_radios(
+            [("7", "7"), ("14", "14")],
+            "7" if style.get("segment_layout") == "7" else "14",
+            lambda value: self._style(item["id"], segment_layout=value),
+            tooltip="7 segments suit numbers. 14 segments also draw all letters A–Z.",
+        ))
+        cells = QtWidgets.QSpinBox(self._host)
+        cells.setRange(MIN_CELLS, MAX_CELLS)
+        cells.setValue(segment_count(style))
+        cells.valueChanged.connect(lambda value: self._style(item["id"], segment_count=value))
+        form.addRow("Characters", cells)
+        decimals = QtWidgets.QSpinBox(self._host)
+        decimals.setRange(-1, 6)
+        decimals.setSpecialValueText("Auto")
+        decimals.setValue(segment_decimals(style))
+        decimals.valueChanged.connect(lambda value: self._style(item["id"], segment_decimals=value))
+        decimals.setToolTip("Applies to numeric data. Incoming text keeps its original formatting.")
+        form.addRow("Decimal places", decimals)
+        digits = QtWidgets.QSpinBox(self._host)
+        digits.setRange(1, MAX_CELLS)
+        digits.setValue(segment_min_digits(style))
+        digits.valueChanged.connect(lambda value: self._style(item["id"], segment_min_digits=value))
+        digits.setToolTip("Adds leading zeros to numeric data before the decimal point.")
+        form.addRow("Minimum integer digits", digits)
+        self._preset_color_field(form, item, "fill_on", "Segment color", LED_COLOR_PRESETS)
+        self._style_bool(form, item, "segment_power_default", "Power on when unbound")
+
     def _build_led_appearance(self, form, item: dict):
+        self._hardware_style(form, item)
         self._style_bool(form, item, "led_bezel", "Round bezel")
         slots = led_lamp_slots(item["style"])
         for slot in slots:
             key = f"led_{slot}_color"
-            swatch = ColorButton(item["style"][key], allow_gradient=False)
-            preset = QDataComboBox()
-            preset.addItem("Custom color", None)
-            for name, color in LED_COLOR_PRESETS.items():
-                preset.addItem(name, color)
-            preset.setCurrentIndex(max(0, preset.findData(swatch.value())))
-
-            def choose_preset(_index, box=preset, button=swatch, field=key):
-                color = box.currentData()
-                if color:
-                    button.set_value(color)
-                    self._style(item["id"], **{field: color})
-
-            def choose_color(color, box=preset, field=key):
-                with QtCore.QSignalBlocker(box):
-                    box.setCurrentIndex(max(0, box.findData(color)))
-                self._style(item["id"], **{field: color})
-
-            preset.currentIndexChanged.connect(choose_preset)
-            swatch.color_changed.connect(choose_color)
-            row = QtWidgets.QHBoxLayout()
-            row.addWidget(swatch)
-            row.addWidget(preset, 1)
             title = "Lens color" if len(slots) == 1 else f"{self._led_slot_label(item, slot)} lens"
-            form.addRow(title, row)
+            self._preset_color_field(form, item, key, title, LED_COLOR_PRESETS)
+
+    def _hardware_style(self, form, item):
+        control = _enum_radios(
+            [("Retro", "retro"), ("Modern", "modern")],
+            item["style"].get("hardware_style") or "retro",
+            lambda value, wid=item["id"]: self._style(wid, hardware_style=value),
+        )
+        form.addRow("Style", control)
+
+    def _set_selector_labels(self, widget_id, edit):
+        labels = [label.strip() for label in edit.text().split(",") if label.strip()]
+        item = self.scene.widget_by_id(widget_id)
+        if item is None:
+            return
+        previous = selector_labels(item["style"])
+        if not 2 <= len(labels) <= 12:
+            edit.setText(", ".join(previous))
+        elif tuple(labels) != previous:
+            self._style(widget_id, selector_labels=labels)
+            self._schedule_rebuild()
+
+    def _preset_color_field(self, form, item, key, title, colors, *, fallback_key=None):
+        style = item["style"]
+        color = style[key] if fallback_key is None else style.get(key, style[fallback_key])
+        swatch = ColorButton(color, allow_gradient=False)
+        preset = QDataComboBox()
+        preset.addItem("Custom color", None)
+        for name, color in colors.items():
+            preset.addItem(name, color)
+        preset.setCurrentIndex(max(0, preset.findData(swatch.value())))
+
+        def choose_preset(_index):
+            color = preset.currentData()
+            if color:
+                swatch.set_value(color)
+                self._style(item["id"], **{key: color})
+
+        def choose_color(color):
+            with QtCore.QSignalBlocker(preset):
+                preset.setCurrentIndex(max(0, preset.findData(color)))
+            self._style(item["id"], **{key: color})
+
+        preset.currentIndexChanged.connect(choose_preset)
+        swatch.color_changed.connect(choose_color)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(swatch)
+        row.addWidget(preset, 1)
+        form.addRow(title, row)
 
     def _tape_appearance(self, form, item: dict):
         style = item["style"]
@@ -5608,7 +5801,7 @@ class OverlayInspector(QtWidgets.QWidget):
                     wid, sid, rebuild=True, input_id=int(combo.currentData() if combo.currentData() is not None else 0)
                 )
             )
-            form.addRow("Axis", id_box)
+            form.addRow("Axis", loopback_output_selector(id_box, device, InputType.JoystickAxis))
 
         color = ColorButton(series.get("color") or GRAPH_SERIES_COLORS[index % len(GRAPH_SERIES_COLORS)])
         color.color_changed.connect(lambda v, wid=item["id"], sid=series_id: self._set_graph_series(wid, sid, color=v))
@@ -6678,6 +6871,33 @@ class OverlayInspector(QtWidgets.QWidget):
     def _build_binding(self, item: dict):
         widget_type = item.get("type")
         form = self._section("Arming" if widget_type == "ocr" else "Bindings")
+        if widget_type in BUTTON_WIDGET_TYPES and is_websocket_mode(self.scene.canvas):
+            current = web_button_target(item)
+            targets = QDataComboBox(parent=self._host)
+            targets.addItem("None", "")
+            for page in self.scene.pages:
+                if page["id"] != self.scene.active_page_id and is_websocket_mode(page["canvas"]):
+                    targets.addItem(page["name"], page["id"])
+            if current and targets.findData(current) < 0:
+                targets.addItem("Unavailable page", current)
+            targets.setCurrentIndex(targets.findData(current))
+            targets.currentIndexChanged.connect(
+                lambda _index: self._style(item["id"], web_target_page_id=targets.currentData(), rebuild=True)
+            )
+            form.addRow("Open web page", targets)
+            if current:
+                return
+        if widget_type == "segment_display":
+            self._build_channel(item, "binding", "Data", force_type="axis", form=form)
+            self._build_channel(item, "binding_y", "Power", force_type="button", form=form)
+            return
+        if push_button_indicator(item):
+            self._build_channel(item, "binding", "Push button", force_type="button", form=form)
+            self._build_channel(
+                item, "binding_y", "Status light", force_type="button", form=form,
+                extra_hint="Bind an enabled state or input to control the light. When unbound, the light follows the push button.",
+            )
+            return
         if widget_needs_xyz(widget_type):
             if widget_type == "axis_polar":
                 self._build_channel(item, "binding", "Azimuth", force_type="axis", form=form)
@@ -6778,6 +6998,19 @@ class OverlayInspector(QtWidgets.QWidget):
                 "switch_4way": "Each direction is a separate button. Center is optional (some hats press it at rest).",
                 "switch_2way": "Position 1, Center, and Position 2. Center is optional. Interactive overlay latches the last press.",
                 "switch_3way": "Spring-loaded center: an Interactive overlay returns to center when you lift.",
+                "rocker_2way": "The rocker keeps the last position selected on the overlay or by a bound input.",
+                "rocker_3way": "The rocker keeps the last position selected on the overlay or by a bound input.",
+                "rotary_knob": "Drag the outer ring to turn. Press the center to use the push binding.",
+                "dual_shaft_knob": "Drag the outer or inner ring to turn that shaft. Press the center to push.",
+                "fcu_speed_knob": "Drag the rim to turn. Hold PUSH or PULL on the cap for the corresponding input.",
+                "fcu_altitude_knob": "Drag the inner rim to turn. Hold PUSH or PULL on the cap. Tap the outer ring to select 100 or 1,000 ft.",
+                "fcu_heading_knob": "Drag the rim to turn. Hold PUSH or PULL on the cap for the corresponding input.",
+                "boeing_heading_knob": "Drag the inner knob to adjust heading. Tap a bank limit on the outer ring.",
+                "boeing_vs_wheel": "Drag the thumbwheel up or down to send increase or decrease detents.",
+                "thumbwheel": "Drag along the wheel to turn it. Enable Press mode in Appearance to use Center press.",
+                "efis_baro_knob": "Drag the inner rim to turn. Hold PUSH or PULL on the cap. Tap the outer ring to select inHg or hPa.",
+                "efis_range_knob": "Tap a range on the dial or drag to a different detent. Each range has a separate binding.",
+                "selector_knob": "Each detent can be bound separately. The knob keeps the last selected position.",
                 "toggle": (
                     "Bind Off and On as separate buttons or keys. "
                     "A press of On latches On until Off is pressed (and the reverse). "
@@ -6785,6 +7018,11 @@ class OverlayInspector(QtWidgets.QWidget):
                 ),
             }
             rows = list(SWITCH_POSITION_TITLES.get(widget_type) or ())
+            if widget_type in SELECTOR_KNOB_TYPES:
+                labels = selector_labels(item["style"], widget_type)
+                if widget_type == "efis_range_knob":
+                    labels = tuple(f"{label} NM" for label in labels)
+                rows = list(zip(switch_positions(item), labels))
             for index, (position, title) in enumerate(rows):
                 self._build_channel(
                     item,
@@ -6794,9 +7032,19 @@ class OverlayInspector(QtWidgets.QWidget):
                     extra_hint=hints.get(widget_type) if index == 0 else None,
                     form=form,
                 )
+            if widget_type in OUTER_ROTARY_SELECTORS:
+                last_detent = len(OUTER_ROTARY_SELECTORS[widget_type]) - 1
+                self._build_channel(
+                    item, "binding_y", "Outer selector feedback", force_type="axis", form=form,
+                    extra_hint=f"Use a telemetry or OSC value from 0 to {last_detent}, in counterclockwise-to-clockwise order.",
+                    show_invert=False,
+                )
             return
         force = None
-        if widget_type == "button":
+        if widget_type == "backlit_label":
+            self._build_channel(item, "binding", "Backlight", force_type="button", form=form)
+            return
+        if widget_type in BUTTON_WIDGET_TYPES:
             force = "button"
         elif widget_type == "hat":
             force = "hat"
@@ -6845,6 +7093,8 @@ class OverlayInspector(QtWidgets.QWidget):
         sources = ["physical", "vjoy"]
         input_kind = force_type or binding.get("input_type") or "axis"
         is_tape = item.get("type") in TAPE_WIDGET_TYPES and channel == "binding"
+        is_segment_data = item.get("type") == "segment_display" and channel == "binding"
+        is_selector_feedback = item.get("type") in OUTER_ROTARY_SELECTORS and channel == "binding_y"
         if not is_tape and (force_type != "axis" or not (widget_needs_xy(item.get("type")) or widget_needs_xyz(item.get("type")))):
             sources.append("state")
         is_led = channel.startswith("led_inputs.")
@@ -6855,12 +7105,18 @@ class OverlayInspector(QtWidgets.QWidget):
             sources.append("keyboard")
         if input_kind in ("axis", "button", "keyboard") and force_type != "hat":
             sources.extend(MESSAGE_INPUT_SOURCES)
+        if is_segment_data:
+            sources.remove("vjoy")
+        if is_selector_feedback:
+            sources = list(MESSAGE_INPUT_SOURCES)
         current_source = binding.get("source") or "physical"
         if current_source in ("keyboard/mouse", "mouse"):
             current_source = "keyboard"
         if current_source not in sources:
-            current_source = "physical"
+            current_source = sources[0]
         labels = {"keyboard": "Keyboard/mouse", "vjoy": "Virtual", "telemetry": "Game telemetry", "osc": "OSC"}
+        if is_segment_data:
+            labels["physical"] = "Display text"
         source_opts = [(labels.get(value, value.capitalize()), value) for value in sources]
 
         def _on_source(v, wid=item["id"], ch=channel, ft=force_type, bind=binding):
@@ -6894,13 +7150,28 @@ class OverlayInspector(QtWidgets.QWidget):
             except Exception:
                 active_source = current_source
 
+        if is_segment_data and active_source == "physical":
+            text = QtWidgets.QLineEdit(item.get("label") or "", self._host)
+            text.setPlaceholderText("Text, number, or %variable%")
+            text.editingFinished.connect(lambda: self._update(item["id"], label=text.text()))
+            form.addRow("Text", text)
+            return
+
         if active_source in MESSAGE_INPUT_SOURCES:
             axis = input_kind == "axis"
             add_message_binding_fields(
                 form, self._host, binding, active_source,
-                lambda **fields: self._bind(item["id"], channel, **fields), axis=axis, native=is_tape,
+                lambda **fields: self._bind(item["id"], channel, source=active_source, **fields),
+                axis=axis, native=is_tape or is_segment_data or is_selector_feedback,
             )
-            if axis and not is_tape:
+            if channel == "binding_y" and item.get("type") in STATUS_PUSH_BUTTON_TYPES:
+                transitions = QtWidgets.QLineEdit(str(binding.get("transition_values") or ""), self._host)
+                transitions.setPlaceholderText("e.g. deploying, retracting")
+                transitions.editingFinished.connect(
+                    lambda: self._bind(item["id"], channel, transition_values=transitions.text().strip())
+                )
+                form.addRow("Transition values", transitions)
+            if axis and show_invert and not (is_tape or is_segment_data):
                 invert = QtWidgets.QCheckBox(self._host)
                 invert.setChecked(bool(binding.get("invert")))
                 invert.toggled.connect(lambda value: self._bind(item["id"], channel, invert=value))
@@ -7086,7 +7357,8 @@ class OverlayInspector(QtWidgets.QWidget):
                 wid, ch, input_type=kind, input_id=int(box.currentData() if box.currentData() is not None else 0)
             )
         )
-        form.addRow("Axis" if input_kind == "axis" else input_kind.capitalize(), id_box)
+        output_type = {"axis": InputType.JoystickAxis, "button": InputType.JoystickButton, "hat": InputType.JoystickHat}.get(input_kind)
+        form.addRow(input_kind.capitalize(), loopback_output_selector(id_box, device, output_type))
 
         if show_invert and input_kind == "axis":
             inv = QtWidgets.QCheckBox(self._host)
@@ -7173,15 +7445,14 @@ class OverlayInspector(QtWidgets.QWidget):
                 return choices
             count = int(getattr(device, "axis_count", 0) or 0) if device else 0
             return [(i, f"Axis {i}") for i in range(1, count + 1)]
-        count = int(getattr(device, "hat_count", 0) or 0) if device else 0
-        return [(i, f"Hat {i}") for i in range(1, count + 1)]
+        return [(index, device.get_hat_input_name(index)) for index in device.get_hat_input_ids()] if device else []
 
     def _listen(self, item: dict, channel: str = "binding", force_type: str | None = None, virtual_only: bool = False):
         types = [InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat]
         widget_type = item.get("type")
         if force_type == "axis" or (widget_type and str(widget_type).startswith("axis")):
             types = [InputType.JoystickAxis]
-        elif force_type == "button" or widget_type == "button":
+        elif force_type == "button" or widget_type in (*BUTTON_WIDGET_TYPES, "backlit_label"):
             types = [InputType.JoystickButton]
         elif force_type == "hat" or widget_type == "hat":
             types = [InputType.JoystickHat]

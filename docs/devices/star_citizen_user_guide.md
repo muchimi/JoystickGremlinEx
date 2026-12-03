@@ -8,17 +8,24 @@ The integration is experimental. The available telemetry fields and commands dep
 
 1. Exit Star Citizen, close the RSI Launcher completely, including its system tray icon, and exit GEX.
 2. Search Windows for **Edit environment variables for your account**. Under **User variables**, click **New** and set the variable name to `GRPC_CLIENT_SERVER_ENABLED` and the value to `true`. If the variable already exists, edit it. [Windows environment variables](https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables)
-3. Reopen the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the **Star Citizen** tab.
-4. If the tab is missing, check **Options → Modules → Star Citizen**, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit `GEX_STAR_CITIZEN_ENABLED=false` environment variable disables it. Remove that override or set it to `true` before starting GEX.
-5. Check the status at the top of the tab. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.
+3. Set the `GRPC_CLIENT_SERVER_ADDRESS` to `127.0.0.1:12942` (if the default port is not suitable because it is in use).  You can change the port to a different available number.  GEX does not scan for available ports.
+4. Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the **Star Citizen** tab.  This is important as both the launcher and the game client must read the environment variables to enable telemetry.
+5. If the tab is missing, check **Options → Modules → Star Citizen**, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit `GEX_STAR_CITIZEN_ENABLED=false` environment variable disables it. Remove that override or set it to `true` before starting GEX.
+6. Check the status at the top of the tab. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.
 
 The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.
+
+If Windows reserves port 2942 and the game's log reports a gRPC startup failure, set `GRPC_CLIENT_SERVER_ADDRESS` to a free loopback address such as `127.0.0.1:12942`. GEX reads the same address. Fully exit the RSI Launcher and Star Citizen, then launch the game again. Restart GEX if it already has a different address in its process environment.
 
 To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../web_overlay_user_guide.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
 
 ## Choose the right input
 
 Use **Search telemetry inputs** to search by label or telemetry address. Use **Filter Inputs…** to choose which rows the tab displays. Hiding a row keeps its mappings active.
+
+After switching or updating game builds, stop the profile and open **Configure…** on the Star Citizen tab. Use the folder button to select a build folder such as LIVE or PTU, or select the parent folder and choose a build from the list. GEX remembers the selected folder. Click **Refresh Telemetry Inputs** to read the embedded schema from `Bin64\StarCitizen.exe` and update the button list. You can refresh with the game closed.
+
+If a mapped input is unavailable in the selected build, GEX offers to remove its mappings across the current profile’s modes. Choose **No** to keep them so they can be used again after refreshing against a build that supports them. Choose **Yes** and save the profile to remove them. If GEX cannot read a compatible schema, it shows the refresh error and keeps the previous list.
 
 | Input | What triggers it | Example use |
 | --- | --- | --- |
@@ -40,9 +47,18 @@ The same patterns apply to inputs such as **Lights**, **VTOL**, and **Wing trans
 
 1. Start the game and wait for **Connected to Star Citizen (telemetry and actions)**.
 2. Select a source such as a joystick button or configured keyboard input. Add a **Basic** container and the **Map to Star Citizen** action.
-3. Pick a command from **Game action**. The game server supplies the dropdown entries.
+3. Pick a command from **Game action**. The running game supplies the dropdown entries. Click **Refresh Game Actions** to request an updated list.
 4. Leave **Hold duration** at `0 ms` for a normal press. Enter a duration only if the server supports holds for that command. The duration is fixed in the mapping.
 5. Save and activate the profile. Press the source control in the game and verify the result.
+
+## Add a game-default binding
+
+1. With the profile stopped, select the source button, hat or axis and add **Map to Star Citizen**. Click **Add Default Mapping…**.
+2. Click **Refresh from Game Folder…** and select the installation folder for the build you want to map. GEX reads that build’s `Data.p4k`. Save the mapping schema in your profile folder. Use a different schema filename for each build you want to keep.
+3. Use **Choose Schema…** to switch between saved schemas. GEX remembers the selected schema when you save the profile.
+4. Search for the game function and select its default control. For a joystick control, select the virtual output that Star Citizen uses for that joystick. Click **Add Mapping**. GEX creates a **Basic** container with **Map to Keyboard Ex** for keys and mouse buttons, **Map to Mouse Ex** for pointer motion and double-clicks, or **Virtual Remap** for joystick controls.
+
+The schema reflects the selected build’s factory defaults. Refresh it after updating the game to use the new defaults for future mappings. Existing GEX actions keep their configured outputs. The picker shows functions with no keyboard, mouse or joystick default and explains when a control cannot be generated from the selected input.
 
 ## Troubleshooting
 

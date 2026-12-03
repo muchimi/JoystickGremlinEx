@@ -4691,6 +4691,15 @@ class Configuration(QtCore.QObject):
         self._set_data("star_citizen_enabled", value)
 
     @property
+    def star_citizen_telemetry_schema(self):
+        value = self._get_data("star_citizen_telemetry_schema")
+        return value if isinstance(value, dict) else {}
+
+    @star_citizen_telemetry_schema.setter
+    def star_citizen_telemetry_schema(self, value):
+        self._set_data("star_citizen_telemetry_schema", value)
+
+    @property
     def loopback_enabled(self) -> bool:
         return self._get_data("loopback_enabled", True)
 

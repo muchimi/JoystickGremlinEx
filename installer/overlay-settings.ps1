@@ -3,10 +3,26 @@ param(
     [Parameter(Mandatory)][string]$Program,
     [Parameter(Mandatory, ParameterSetName = 'Configure')]
     [ValidateSet('enabled', 'disabled')][string]$Overlay,
-    [Parameter(Mandatory, ParameterSetName = 'Example')][switch]$InstallExample
+    [Parameter(Mandatory, ParameterSetName = 'Example')][string]$ExampleName,
+    [Parameter(ParameterSetName = 'Example')][switch]$ReplaceExisting
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Get-DemoHash([string]$Path) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try {
+            return [Convert]::ToBase64String($hash.ComputeHash($stream))
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $hash.Dispose()
+    }
+}
+
 try {
     # Setup runs this step as the original user so both HKCU and the profile path match GremlinEx.
     $folder = Join-Path $env:USERPROFILE 'Joystick Gremlin Ex'
@@ -20,21 +36,34 @@ try {
         $suffix = ($versionParts -join '_').Replace('.', '_').ToLowerInvariant()
         $folder += "_$suffix"
     }
-    if ($InstallExample) {
-        $name = 'SC Ex Example.gexoverlay'
-        $source = Join-Path (Split-Path -LiteralPath $Program) "_internal\examples\$name"
-        $destination = Join-Path $folder $name
+    if ($ExampleName) {
+        if ([IO.Path]::GetFileName($ExampleName) -ne $ExampleName -or
+            [IO.Path]::GetExtension($ExampleName) -ne '.gexoverlay') {
+            throw "Invalid demo overlay name: '$ExampleName'."
+        }
+        $examples = Join-Path (Split-Path -LiteralPath $Program) '_internal\examples'
+        $source = Join-Path $examples $ExampleName
+        $destination = Join-Path $folder $ExampleName
+        $exists = [IO.File]::Exists($destination)
+        if ($exists) {
+            if ((Get-DemoHash $source) -ceq (Get-DemoHash $destination)) { exit 0 }
+            # Setup can prompt before rerunning this copy with replacement authorized.
+            if (!$ReplaceExisting) { exit 2 }
+        }
         [void][IO.Directory]::CreateDirectory($folder)
-        if (![IO.File]::Exists($destination)) {
-            $pending = Join-Path $folder ([IO.Path]::GetRandomFileName())
-            try {
-                [IO.File]::Copy($source, $pending)
+        $pending = Join-Path $folder ([IO.Path]::GetRandomFileName())
+        try {
+            [IO.File]::Copy($source, $pending)
+            if ($ReplaceExisting -and [IO.File]::Exists($destination)) {
+                [IO.File]::Replace($pending, $destination, [NullString]::Value)
+            } else {
                 [IO.File]::Move($pending, $destination)
-            } catch [IO.IOException] {
-                if (![IO.File]::Exists($destination)) { throw }
-            } finally {
-                [IO.File]::Delete($pending)
             }
+        } catch [IO.IOException] {
+            if (!$ReplaceExisting -and [IO.File]::Exists($destination)) { exit 2 }
+            throw
+        } finally {
+            [IO.File]::Delete($pending)
         }
         exit 0
     }

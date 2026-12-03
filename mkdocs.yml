@@ -34,6 +34,7 @@ nav:
   - Usage: usage.md
   - Overlays:
       - Overlay Designer: obs_overlay.md
+      - Overlay Widget Showcase: overlay_widget_showcase.md
       - Web Overlay User Guide: web_overlay_user_guide.md
   - Devices:
       - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md

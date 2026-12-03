@@ -8,7 +8,7 @@
         <link rel="canonical" href="https://github.com/muchimi/JoystickGremlinEx/web_overlay_user_guide/">
       
       
-        <link rel="prev" href="../obs_overlay/">
+        <link rel="prev" href="../overlay_widget_showcase/">
       
       
         <link rel="next" href="../devices/bitfocus_companion_setup_guide/">
@@ -629,6 +629,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -752,6 +780,45 @@
     <span class="md-ellipsis">
       
         5. Open the panel on a phone or tablet
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#star-citizen-flight-operations-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen Flight Operations demo
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Star Citizen Flight Operations demo">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#power-allocation-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Power Allocation page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#flight-control-targeting-scanning-and-mining" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flight Control, Targeting, Scanning, and Mining
       
     </span>
   </a>
@@ -1456,6 +1523,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#star-citizen-flight-operations-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen Flight Operations demo
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Star Citizen Flight Operations demo">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#power-allocation-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Power Allocation page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#flight-control-targeting-scanning-and-mining" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flight Control, Targeting, Scanning, and Mining
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#create-and-open-a-web-page" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1617,6 +1723,332 @@
 <li>Connect the phone or tablet to that LAN and open the copied <code>http://</code> address in its browser. The <code>?page=</code> portion opens the demo directly. If you see the chooser, select <strong>Star Citizen Telemetry</strong>.</li>
 <li>With the profile running and your character seated in a ship, try a control such as <strong>Toggle lights</strong>. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check <strong>Interactive</strong>, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.</li>
 </ol>
+<h2 id="star-citizen-flight-operations-demo">Star Citizen Flight Operations demo<a class="headerlink" href="#star-citizen-flight-operations-demo" title="Permanent link">¶</a></h2>
+<p><a href="../examples/SC%20Flight%20Operations.gexoverlay">Download SC Flight Operations.gexoverlay</a> or find it in <code>_internal\examples</code> in a packaged GremlinEx build. Import it from the <strong>Overlay</strong> tab with the profile stopped. Import replaces the profile's overlay pages, so export any current layout you want to keep. Open <strong>Star Citizen Flight Operations</strong> with <strong>Open in browser</strong> or use its <strong>LAN URL</strong> on a tablet. The panel is already interactive and targets <code>StarCitizen.exe</code>.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Flight Operations panel showing example Star Citizen telemetry" src="../assets/sc_flight_operations.png"></a></p>
+<p>The vehicle and master-mode displays and the VTOL, gear, lights, power, flight-ready, engines, wings, and shield indicators follow Star Citizen telemetry. The gear and wing backlights are amber while deploying or retracting, green when deployed, and off when retracted. The ATC, night-vision, and door lights show a button press. Enable the game's telemetry using the <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen setup guide</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Panel control</th>
+<th>Keyboard output from the scanned LIVE defaults</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Call ATC / Cargo ATC</td>
+<td><code>Left Alt+N</code> / <code>Right Alt+N</code></td>
+</tr>
+<tr>
+<td>VTOL / Landing gear</td>
+<td><code>K</code> / <code>N</code></td>
+</tr>
+<tr>
+<td>Lights / Night vision (LAMP)</td>
+<td><code>L</code> / <code>Right Alt+L</code></td>
+</tr>
+<tr>
+<td>Main power / Flight ready</td>
+<td><code>U</code> / <code>Right Alt+R</code></td>
+</tr>
+<tr>
+<td>Engines / Wings / Shields</td>
+<td><code>I</code> / <code>Left Alt+K</code> / <code>O</code></td>
+</tr>
+<tr>
+<td>Power knob, outer ring</td>
+<td>Clockwise <code>F7</code>, counterclockwise <code>Left Alt+F7</code></td>
+</tr>
+<tr>
+<td>Power knob, inner ring</td>
+<td>Clockwise <code>F6</code>, counterclockwise <code>Left Alt+F6</code></td>
+</tr>
+<tr>
+<td>Power knob, center push</td>
+<td><code>F8</code> resets power allocation</td>
+</tr>
+</tbody>
+</table>
+<p>The LIVE build leaves the <strong>shield-face</strong> and <strong>door</strong> actions unbound. In Star Citizen’s <strong>Options → Keybindings → Advanced Controls Customization</strong>, assign the following shortcuts, or edit the corresponding button in GremlinEx to match your existing game binding. The demo uses <strong>Right Shift</strong> for all of these shortcuts. <a href="https://support.robertsspaceindustries.com/hc/en-us/articles/360000134267-Set-up-keybindings-for-your-peripherals">RSI keybinding setup</a></p>
+<table>
+<thead>
+<tr>
+<th>Keys with Right Shift</th>
+<th>Game action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code>, <code>2</code>, <code>3</code>, <code>4</code></td>
+<td>Raise forward shield, raise left shield, reset shield levels, raise right shield</td>
+</tr>
+<tr>
+<td><code>5</code>, <code>6</code>, <code>7</code></td>
+<td>Raise upper shield, raise rear shield, raise lower shield</td>
+</tr>
+<tr>
+<td><code>O</code>, <code>C</code>, <code>K</code>, <code>U</code></td>
+<td>Open all doors, close all doors, lock all doors, unlock all doors</td>
+</tr>
+</tbody>
+</table>
+<p>Night vision uses the cockpit's LAMP light amplification on supported ships. <a href="https://robertsspaceindustries.com/comm-link/Patch-Notes/20969-Star-Citizen-Alpha-46">RSI LAMP release notes</a></p>
+<h3 id="power-allocation-page">Power Allocation page<a class="headerlink" href="#power-allocation-page" title="Permanent link">¶</a></h3>
+<p>Tap <strong>Power Allocation</strong> in the tabs along the bottom of the panel. Tap <strong>Flight Operations</strong> to return. The page has separate increase and decrease buttons for each system and a <strong>Reset allocation</strong> button.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_power_allocation.png" data-desc-position="bottom"><img alt="Power Allocation page showing example system telemetry" src="../assets/sc_power_allocation.png"></a></p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Decrease</th>
+<th>Increase</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engines</td>
+<td><code>Left Alt+F6</code></td>
+<td><code>F6</code></td>
+</tr>
+<tr>
+<td>Weapons</td>
+<td><code>Left Alt+F5</code></td>
+<td><code>F5</code></td>
+</tr>
+<tr>
+<td>Shields</td>
+<td><code>Left Alt+F7</code></td>
+<td><code>F7</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Reset allocation</strong> sends <code>F8</code>. For coolers, life support, and quantum drive, use the ship’s Power MFD. The scanned LIVE build has no direct allocation bindings for those three systems, so their button pairs are left unbound. The status lamps show system state from telemetry. The ship MFD shows the allocation amounts. <a href="https://support.robertsspaceindustries.com/hc/en-us/articles/360020925254-How-to-Land-Your-Ship">RSI ship MFD guide</a></p>
+<h3 id="flight-control-targeting-scanning-and-mining">Flight Control, Targeting, Scanning, and Mining<a class="headerlink" href="#flight-control-targeting-scanning-and-mining" title="Permanent link">¶</a></h3>
+<p>Use the bottom tabs to switch directly between all six pages.</p>
+<ul>
+<li><strong>Flight Control</strong> has speed and acceleration limit faders, NAV and SCM selection, quantum mode and engagement, space brake, and flight assists. <a href="../assets/sc_flight_control.png">Preview</a></li>
+<li><strong>Targeting</strong> has weapon presets, aim and gimbal modes, missile selection and salvo size, target cycling, subtargets, numbered pins, and remote turret controls with a speed limiter fader. <a href="../assets/sc_targeting.png">Preview</a></li>
+<li><strong>Scanning</strong> has scan mode, ping, active scan, focus, and navigation through contacts, pages, and tabs. <a href="../assets/sc_scanning.png">Preview</a></li>
+<li><strong>Mining</strong> has mining mode, fracture/extraction selection, laser on/off and power, consumables, and survey ping. <a href="../assets/sc_mining.png">Preview</a></li>
+</ul>
+<p>The demo faders default to the Maestro output <strong>gex-2</strong>. In the overlay package’s import review, confirm <strong>gex-2</strong> or select your own virtual output. Drag up to increase the axis value and down to decrease it.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Fader</th>
+<th>Default on gex-2</th>
+<th>Game action ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flight Control</td>
+<td>Speed limit</td>
+<td>X</td>
+<td><code>v_ifcs_speed_limiter_abs</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Acceleration limit</td>
+<td>Y</td>
+<td><code>v_accel_range_abs</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Turret speed limit</td>
+<td>Z</td>
+<td><code>turret_limiter_abs</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>Laser power</td>
+<td>Rx</td>
+<td><code>v_mining_throttle</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Use your existing Star Citizen axis mappings</strong></p>
+<ol>
+<li>In Star Citizen, open <strong>Options → Keybindings → Advanced Controls Customization</strong> and select <strong>Joystick/HOTAS</strong>. Note the joystick and axis already assigned to each action you want to control. Use GremlinEx’s <strong>Input Viewer</strong> to identify the matching virtual device and axis if the joystick is listed by number. <a href="https://support.robertsspaceindustries.com/hc/en-us/articles/360000134267-Set-up-keybindings-for-your-peripherals">RSI keybinding setup</a></li>
+<li>In GremlinEx, open the <strong>Overlay</strong> designer, select the page, and click the fader itself. In <strong>Bindings</strong>, set <strong>Source</strong> to <strong>Virtual</strong>. Choose the matching output under <strong>Device</strong>, then choose the action’s existing axis under <strong>Axis</strong>. Repeat for each fader and save the profile. Use <strong>Invert</strong> if the axis moves in the opposite direction.</li>
+<li>Open the interactive web panel and drag each fader to test it. For an action you haven’t mapped yet, select it in Star Citizen’s <strong>Joystick/HOTAS</strong> binding editor and move the web fader while the game is listening for an axis.</li>
+</ol>
+<p>Buttons with amber dots use the custom shortcuts below. Assign the listed shortcut to the corresponding in-game action, or edit the demo button to send your existing shortcut. Hold buttons marked <strong>HOLD</strong> for the game’s hold action. The table shows the key to press with <strong>Right Ctrl</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Button</th>
+<th>Key with Right Ctrl</th>
+<th>Game action ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flight Control</td>
+<td>Speed limiter</td>
+<td>F1</td>
+<td><code>v_ifcs_speed_limiter_toggle</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>NAV mode</td>
+<td>F2</td>
+<td><code>v_master_mode_set_nav</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>SCM mode</td>
+<td>F3</td>
+<td><code>v_master_mode_set_scm</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Quantum mode</td>
+<td>F4</td>
+<td><code>v_toggle_quantum_mode</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Engage quantum</td>
+<td>F5</td>
+<td><code>v_toggle_qdrive_engagement</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>G-Safe</td>
+<td>F6</td>
+<td><code>v_ifcs_toggle_gforce_safety</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Proximity</td>
+<td>F7</td>
+<td><code>v_ifcs_proximity_assist_toggle</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>ESP</td>
+<td>F8</td>
+<td><code>v_ifcs_toggle_esp</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Gravity comp</td>
+<td>F9</td>
+<td><code>v_ifcs_gravity_compensation_toggle</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Wind comp</td>
+<td>F10</td>
+<td><code>v_ifcs_wind_compensation_toggle</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>Stability</td>
+<td>F11</td>
+<td><code>v_ifcs_stability_toggle</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Previous preset</td>
+<td>F12</td>
+<td><code>v_weapon_preset_prev</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Next preset</td>
+<td>C</td>
+<td><code>v_weapon_preset_next</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Missile mode</td>
+<td>D</td>
+<td><code>v_toggle_missile_mode</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Next missile</td>
+<td>E</td>
+<td><code>v_weapon_cycle_missile_fwd</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Salvo minus</td>
+<td>F</td>
+<td><code>v_weapon_decrease_max_missiles</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Previous subtarget</td>
+<td>G</td>
+<td><code>v_target_cycle_subitem_back</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Next pin</td>
+<td>H</td>
+<td><code>v_target_cycle_pinned_fwd</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Enter remote turret</td>
+<td>I</td>
+<td><code>v_enter_remote_turret_1</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>Turret speed limiter</td>
+<td>J</td>
+<td><code>turret_limiter_toggle</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>Open scanning MFD</td>
+<td>L</td>
+<td><code>v_mfd_select_view_scanning_short</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>Scan</td>
+<td>M</td>
+<td><code>v_scanning_trigger_scan</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>Focus minus</td>
+<td>N</td>
+<td><code>v_dec_scan_focus_level</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>Focus plus</td>
+<td>Q</td>
+<td><code>v_inc_scan_focus_level</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>Mining mode</td>
+<td>R</td>
+<td><code>v_toggle_mining_mode</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>Fracture / extract</td>
+<td>S</td>
+<td><code>v_toggle_mining_laser_type</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>Laser on / off</td>
+<td>V</td>
+<td><code>v_toggle_mining_laser_fire</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="create-and-open-a-web-page">Create and open a web page<a class="headerlink" href="#create-and-open-a-web-page" title="Permanent link">¶</a></h2>
 <ol>
 <li>Open the profile you want to use. If the <strong>Overlay</strong> tab is missing, enable <strong>Overlay</strong> under <strong>Options → Modules</strong>. In <strong>Options → Overlay</strong>, make sure <strong>Enable web services</strong> is checked.</li>

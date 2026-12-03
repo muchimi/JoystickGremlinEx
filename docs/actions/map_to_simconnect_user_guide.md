@@ -44,6 +44,16 @@ Use **Value** for a command that expects a specific number, such as a set event 
 
 Aircraft can respond to different events for the same control. If the standard event has no effect, use the event or calculator expression documented for that aircraft.
 
+## Fenix A320 series FCU demo
+
+The **Fenix A320 FCU** Web overlay in the local **msfs** profile uses named Loopback buttons and Map to SimConnect calculator actions in the **FENIX A320** mode. Load the Fenix aircraft, activate that profile and mode, then select **Fenix A320 FCU** under **Overlay** and choose **Open in browser**. The profile publishes the Fenix display values and annunciators under `/msfs/custom/fenix-fcu/`.
+
+![Fenix FCU and captain barometric controls with sample telemetry](../assets/fenix_a320_fcu_overlay.png)
+
+Drag a knob’s rim or scroll over it to change its setting. Right-click a knob to pull it. On a touchscreen, hold **PUSH** or **PULL** on the cap. The altitude outer selector sets **100** or **1000** ft steps. Select **inHg** or **hPa** using the labeled buttons above the captain’s barometric knob or the outer ring. Push the barometric knob for the local reference and pull for **STD**. The button lights and display windows reflect simulator data. [Fenix autopilot presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/autopilot/) · [Fenix EFIS presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/efis/)
+
+The [Fenix A320 FCU overlay package](../../examples/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
+
 ## Install the WASM bridge for calculator code
 
 1. Close MSFS and extract the GremlinEx WASM release archive. Copy the whole `gremlinex-module` folder into your simulator’s **Community** folder so the package manifest is at `Community/gremlinex-module/manifest.json`. See the [WASM module download and compatibility notes](../resources.md#gremlinex-wasm-msfs-module).

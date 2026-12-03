@@ -54,7 +54,7 @@ added_files = [
     ("docs/assets/made-with-gex.png", "docs/assets"),
     ("installer/dependencies.ps1", "installer"),
     ("installer/overlay-firewall.ps1", "installer"),
-    ("examples/SC Ex Example.gexoverlay", "examples"),
+    ("examples/*.gexoverlay", "examples"),
     ("icons","icons"),
     ("gremlin/ui/streamdeck_icon_library", "gremlin/ui/streamdeck_icon_library"),
     ("gremlin/ui/obs_overlay/web", "gremlin/ui/obs_overlay/web"),

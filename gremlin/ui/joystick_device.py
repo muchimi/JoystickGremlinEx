@@ -334,10 +334,9 @@ class JoystickConditionWidget(AbstractConditionWidget):
                 index += 1
 
             # hats
-            for i in range(device.hat_count):
-                hat_name = f"Hat {i + 1}"
-                self.input_selector_widget.addItem(hat_name, (InputType.JoystickHat, i + 1))
-                if current_index is None and input_id == i + 1 and input_type == InputType.JoystickHat:
+            for i in device.get_hat_input_ids():
+                self.input_selector_widget.addItem(device.get_hat_input_name(i), (InputType.JoystickHat, i))
+                if current_index is None and input_id == i and input_type == InputType.JoystickHat:
                     current_index = index
                 index += 1
 
@@ -1528,8 +1527,7 @@ class JoystickFilterDialog(QRememberDialog):
                     data.append((device_guid, input_type, input_id, name, linear_id))
             if device.button_count:
                 input_type = device.button_input_type
-                for index in range(device.button_count):
-                    input_id = index + 1
+                for input_id in device.get_button_input_ids():
                     name = device.get_button_name(input_id)
                     data.append((device_guid, input_type, input_id, name, input_id))
             if device.hat_count:

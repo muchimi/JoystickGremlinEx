@@ -7,7 +7,7 @@ const ACTION_BUTTON = "com.joystickgremlin.ex.button";
 const ACTION_DIAL = "com.joystickgremlin.ex.dial";
 
 // Solid black key — used instead of "" so Stream Deck does not restore the
-// default blue JG Ex Button artwork on unassigned / cleared slots.
+// default blue GEX Button artwork on unassigned / cleared slots.
 const EMPTY_KEY_IMAGE =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAIAAADajyQQAAAAJklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAL4MPQgAAXnT8VwAAAAASUVORK5CYII=";
 
@@ -174,7 +174,7 @@ function connectElgatoStreamDeckSocket(inPort, inPluginUUID, inRegisterEvent, in
             prev.column = payload.coordinates.column;
           }
           instances[context] = prev;
-          // After GEX paints the dial LCD canvas, Elgato title overlays ("JG Ex Dial")
+          // After GEX paints the dial LCD canvas, Elgato title overlays ("GEx Dial")
           // must stay suppressed — re-clear if Stream Deck pushes the action name back.
           if (isDialContext(context) && prev.lcdPainted) {
             suppressDialTitleOverlay(context);
@@ -466,7 +466,7 @@ function applyDialLcdFeedback(context, image) {
   if (image === null || image === undefined) {
     return;
   }
-  // Hide the layout title ("JG Ex Dial" / user title). GEX bakes text into the canvas.
+  // Hide the layout title ("GEX Dial" / user title). GEX bakes text into the canvas.
   // `enabled: false` removes the title item; empty value alone is not enough when the
   // Stream Deck profile still has a title string.
   const payload = {

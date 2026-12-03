@@ -25,6 +25,7 @@ import threading
 import time
 import winreg
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import chain
 
 from psygnal import Signal
@@ -38,23 +39,55 @@ from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub,
 
 ADDRESS = "127.0.0.1:2942"
 ENVIRONMENT_FLAG = "GRPC_CLIENT_SERVER_ENABLED"
+ADDRESS_ENVIRONMENT = "GRPC_CLIENT_SERVER_ADDRESS"
 syslog = logging.getLogger("system")
 
 
-def telemetry_enabled():
-    value = os.getenv(ENVIRONMENT_FLAG)
+def _game_environment(name):
+    value = os.getenv(name)
     if value is None:
         for hive, path in (
             (winreg.HKEY_CURRENT_USER, "Environment"),
             (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
         ):
             try:
-                with winreg.OpenKey(hive, path) as key:
-                    value, _ = winreg.QueryValueEx(key, ENVIRONMENT_FLAG)  # @IgnoreException
+                with winreg.OpenKey(hive, path) as key:  # @IgnoreException
+                    value, _ = winreg.QueryValueEx(key, name)  # @IgnoreException
                 break
             except OSError:
                 continue
+    return value
+
+
+def telemetry_enabled():
+    value = _game_environment(ENVIRONMENT_FLAG)
     return str(value).strip().casefold() in {"true", "1", "yes", "on"}
+
+
+def telemetry_address():
+    value = _game_environment(ADDRESS_ENVIRONMENT)
+    if not value:
+        return ADDRESS
+    host, _, port = value.strip().casefold().rpartition(":")
+    if host in ("127.0.0.1", "localhost", "[::1]") and len(port) <= 5 and port.isascii() and port.isdecimal():
+        number = int(port)
+        if 1 <= number <= 65535:
+            return f"{host}:{number}"
+    return ADDRESS
+
+
+def _wait_for_channel(channel, ready_state):
+    ready = threading.Event()
+
+    def update(state):
+        if state == ready_state:
+            ready.set()
+
+    channel.subscribe(update, try_to_connect=True)
+    try:
+        return ready.wait(timeout=1)
+    finally:
+        channel.unsubscribe(update)
 
 
 @dataclass(frozen=True)
@@ -142,6 +175,34 @@ _inputs_by_state = {
 INPUTS = {key: item for key, item in _inputs_by_state.items() if key[1] != "state"}
 HELD_INPUTS = {field: item for (field, value), item in _inputs_by_state.items() if value == "state"}
 BUTTONS = {item.button: item for item in _inputs_by_state.values()}
+_BUILTIN_FIELDS = frozenset(item.field for item in BUTTONS.values())
+
+
+@lru_cache(maxsize=1)
+def _load_catalog(encoded_schema):
+    from google.protobuf.message import DecodeError
+
+    from .schema import build_catalog
+
+    try:
+        return build_catalog(bytes.fromhex(encoded_schema))
+    except (ValueError, TypeError, KeyError, DecodeError) as error:
+        syslog.warning("Could not load the saved Star Citizen telemetry schema: %s", error)
+        return None
+
+
+def _saved_catalog():
+    encoded = gremlin.config.Configuration().star_citizen_telemetry_schema.get("descriptor")
+    return _load_catalog(encoded) if isinstance(encoded, str) and encoded else None
+
+
+def available_buttons():
+    client = StarCitizenClient.instance
+    return client.buttons if client is not None else _catalog_buttons(_saved_catalog())
+
+
+def _catalog_buttons(catalog):
+    return BUTTONS if catalog is None else catalog.buttons
 
 
 def _on_off(value):
@@ -198,7 +259,11 @@ def vehicle_snapshot(frame, enabled=None):
 
 
 class StateChanges:
-    def __init__(self):
+    def __init__(self, catalog=None):
+        self._catalog = catalog
+        self._buttons = _catalog_buttons(catalog)
+        self._inputs = INPUTS if catalog is None else catalog.inputs
+        self._held_inputs = HELD_INPUTS if catalog is None else catalog.held
         self._identity = None
         self._values = {}
         self._held_buttons = set()
@@ -219,8 +284,13 @@ class StateChanges:
             self._enabled = enabled
             if enabled is not None:
                 self._values = {field: value for field, value in self._values.items() if field in enabled}
-                self._held_buttons = {button for button in self._held_buttons if BUTTONS[button].field in enabled}
-        snapshot = vehicle_snapshot(frame, enabled) if enabled is None or enabled else None
+                self._held_buttons = {button for button in self._held_buttons if self._buttons[button].field in enabled}
+        snapshot = None
+        if enabled is None or enabled:
+            if self._catalog is None:
+                snapshot = vehicle_snapshot(frame, enabled)
+            else:
+                snapshot = self._catalog.snapshot(frame, enabled)
         if enabled is not None and not enabled:
             self._identity = None
             self._last_vehicle = None
@@ -240,7 +310,7 @@ class StateChanges:
             self._held_buttons.clear()
         changes = []
         for field, value in values.items():
-            held_input = HELD_INPUTS.get(field)
+            held_input = self._held_inputs.get(field)
             if held_input is not None:
                 if value in ("on", "deployed"):
                     self._held_buttons.add(held_input.button)
@@ -248,7 +318,7 @@ class StateChanges:
                     self._held_buttons.discard(held_input.button)
             previous = self._values.get(field)
             if previous is not None and value != previous:
-                changes.extend((INPUTS[field, kind], previous, value) for kind in ("changed", value))
+                changes.extend((self._inputs[field, kind], previous, value) for kind in ("changed", value))
         self._values.update(values)
         return changes
 
@@ -261,6 +331,7 @@ class StarCitizenClient(QtCore.QObject):
     status_changed = QtCore.Signal(str)
     snapshot_changed = QtCore.Signal(object)
     input_preview_changed = QtCore.Signal(object, object)
+    actions_changed = QtCore.Signal()
     _transition = QtCore.Signal(object, object, object)
     _snapshot_ready = QtCore.Signal(object)
     _frame_ready = QtCore.Signal(object)
@@ -280,6 +351,7 @@ class StarCitizenClient(QtCore.QObject):
         self.preview_held_buttons = frozenset()
         self.status = "Waiting for Star Citizen"
         self.snapshot = None
+        self._catalog = _saved_catalog()
         self._telemetry = _telemetry_source
         self._listener = EventListener()
         self._activation = None
@@ -287,6 +359,7 @@ class StarCitizenClient(QtCore.QObject):
         self._closed = threading.Event()
         self._channel = None
         self._actions = {}
+        self._action_refresh_channel = None
         self._commands = set()
         self._worker = None
         self._transition.connect(self._handle_telemetry_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
@@ -312,7 +385,7 @@ class StarCitizenClient(QtCore.QObject):
     def _set_snapshot(self, snapshot):
         if snapshot is not None and TelemetryHub().disabled_addresses():
             identity, values = snapshot
-            enabled = self._telemetry.enabled_paths()
+            enabled = self._enabled_fields(self._catalog)
             snapshot = (identity, {field: value for field, value in values.items() if field in enabled}) if enabled else None
         if self.snapshot != snapshot:
             self.snapshot = snapshot
@@ -324,6 +397,21 @@ class StarCitizenClient(QtCore.QObject):
 
     def is_pressed(self, button):
         return button == self.current_button or button in self._held_buttons
+
+    @property
+    def buttons(self):
+        return _catalog_buttons(self._catalog)
+
+    def set_input_catalog(self, catalog):
+        self._catalog = catalog
+        self._set_snapshot(None)
+        self._handle_telemetry_inputs(None, (), frozenset())
+
+    def _enabled_fields(self, catalog):
+        enabled = self._telemetry.enabled_paths()
+        if catalog is not None:
+            enabled = enabled | (catalog.fields.keys() - _BUILTIN_FIELDS)
+        return enabled
 
     def _profile_started(self):
         with self._lock:
@@ -375,59 +463,57 @@ class StarCitizenClient(QtCore.QObject):
 
         while not self._closed.is_set():
             previous_snapshot = None
-            channel = grpc.insecure_channel(ADDRESS, options=(("grpc.enable_http_proxy", 0),))
+            address = telemetry_address()
+            channel = grpc.insecure_channel(address, options=(("grpc.enable_http_proxy", 0),))
             with self._lock:
                 if self._closed.is_set():
                     channel.close()
                     return
                 self._channel = channel
             try:
-                grpc.channel_ready_future(channel).result(timeout=1) # @IgnoreException
-                discover = channel.unary_unary(
-                    protocol.SERVICE + "ListTriggerableActions",
-                    response_deserializer=protocol.ActionList.FromString,
-                )
-                try:
-                    # fails if the game is not running
-                    actions = discover(b"", timeout=1)  # @IgnoreException
-                    with self._lock:
-                        self._actions = {item.action_name: item.holdable for item in actions.actions if item.action_name}
-                except grpc.RpcError as error:
-                    if error.code() != grpc.StatusCode.UNIMPLEMENTED:
-                        syslog.debug("Star Citizen action discovery: %s", error.code().name)
+                if not _wait_for_channel(channel, grpc.ChannelConnectivity.READY):
+                    if not self._closed.is_set():
+                        self._set_status(f"Waiting for Star Citizen at {address}")
+                    continue
+                if self._closed.is_set():
+                    return
+                self._discover_actions(channel)
                 stream = channel.unary_stream(
                     protocol.SERVICE + "TelemetryStream",
                     response_deserializer=protocol.TelemetryFrame.FromString,
                 )  # @IgnoreException
                 previous_frame = protocol.TelemetryFrame()
-                changes = StateChanges()
+                catalog = self._catalog
+                changes = StateChanges(catalog)
                 previous_activation = None
                 previous_held_buttons = frozenset()
-                self._set_status("Connected to Star Citizen (telemetry and actions)" if self._actions else "Connected to Star Citizen (read-only telemetry)")
+                self._set_connected_status()
                 for frame_number, frame in enumerate(stream(b""), 1):  # @IgnoreException
                     if frame_number == 1 and verbose:
                         syslog.info("STAR CITIZEN: receiving telemetry frames")
                     with self._lock:
                         activation = self._activation
-                    transitions = changes.update(frame, time.monotonic(), self._telemetry.enabled_paths())
+                    catalog_changed = self._catalog is not catalog
+                    if catalog_changed:
+                        catalog = self._catalog
+                        changes = StateChanges(catalog)
+                    input_frame = frame if catalog is None else catalog.frame_class.FromString(frame.SerializeToString())
+                    transitions = changes.update(input_frame, time.monotonic(), self._enabled_fields(catalog))
                     snapshot = changes.snapshot()
                     self._publish_vehicle_telemetry(snapshot)
-                    if snapshot != previous_snapshot:
+                    if catalog_changed or snapshot != previous_snapshot:
                         if verbose:
                             self._log_snapshot_change(previous_snapshot, snapshot)
                         self._snapshot_ready.emit(snapshot)
                         previous_snapshot = snapshot
                     held_buttons = changes.held_buttons
-                    if transitions or held_buttons != previous_held_buttons or activation is not previous_activation:
+                    if catalog_changed or transitions or held_buttons != previous_held_buttons or activation is not previous_activation:
                         self._transition.emit(activation, transitions, held_buttons)
                     previous_activation = activation
                     previous_held_buttons = held_buttons
                     if frame_number == 1 or frame != previous_frame:
                         previous_frame.CopyFrom(frame)
                         self._frame_ready.emit(frame)
-            except grpc.FutureTimeoutError:
-                if not self._closed.is_set():
-                    self._set_status("Waiting for Star Citizen")
             except grpc.RpcError as error:
                 if not self._closed.is_set():
                     self._set_status(f"Star Citizen telemetry: {error.code().name}")
@@ -436,14 +522,14 @@ class StarCitizenClient(QtCore.QObject):
                 channel.close()
                 with self._lock:
                     self._channel = None
-                    self._actions = {}
                     activation = self._activation
+                self._set_actions(None, {})
                 if not self._closed.is_set():
                     if previous_snapshot is not None and verbose:
                         syslog.info("STAR CITIZEN: telemetry stream ended")
                     self._snapshot_ready.emit(None)
                     self._transition.emit(activation, [], frozenset())
-            self._closed.wait(2)
+                self._closed.wait(2)
 
     @staticmethod
     def _log_snapshot_change(previous, snapshot):
@@ -469,9 +555,15 @@ class StarCitizenClient(QtCore.QObject):
     @QtCore.Slot(object, object, object)
     def _handle_telemetry_inputs(self, activation, transitions, held_buttons):
         disabled = TelemetryHub().disabled_addresses()
-        if disabled:
-            transitions = [transition for transition in transitions if f"/star-citizen/{transition[0].field}" not in disabled]
-            held_buttons = frozenset(button for button in held_buttons if f"/star-citizen/{BUTTONS[button].field}" not in disabled)
+        buttons = self.buttons
+        transitions = [
+            transition for transition in transitions
+            if transition[0].button in buttons and f"/star-citizen/{transition[0].field}" not in disabled
+        ]
+        held_buttons = frozenset(
+            button for button in held_buttons
+            if button in buttons and f"/star-citizen/{buttons[button].field}" not in disabled
+        )
         if transitions or held_buttons != self.preview_held_buttons:
             newly_pressed = held_buttons - self.preview_held_buttons
             self.preview_held_buttons = held_buttons
@@ -501,10 +593,10 @@ class StarCitizenClient(QtCore.QObject):
         destinations = []
         changed = []
         for item, previous, value in transitions:
-            candidates = changed if item == INPUTS[item.field, "changed"] else destinations
+            candidates = changed if item.address.endswith("/changed") else destinations
             candidates.append((item, previous, value))
 
-        held = [(BUTTONS[button], "off", "on") for button in sorted(newly_pressed)]
+        held = [(self.buttons[button], "off", "on") for button in sorted(newly_pressed)]
         for item, previous, value in (*destinations, *held, *changed):
             if profile.settings.getInputVisible(self.device_guid, InputType.StarCitizen, item.button):
                 self._listener.button_state_change.emit(self._button_event(item, previous, value, True))
@@ -528,7 +620,7 @@ class StarCitizenClient(QtCore.QObject):
                 return
             is_pressed = button in pressed
             previous, value = ("off", "on") if is_pressed else ("on", "off")
-            self._emit_button(activation, BUTTONS[button], previous, value, is_pressed, osc)
+            self._emit_button(activation, self.buttons[button], previous, value, is_pressed, osc)
 
         for item, previous, value in transitions:
             try:
@@ -566,6 +658,56 @@ class StarCitizenClient(QtCore.QObject):
         with self._lock:
             return sorted(self._actions)
 
+    def _set_actions(self, channel, actions):
+        with self._lock:
+            if channel is not self._channel or self._actions == actions:
+                return
+            self._actions = actions
+        self.actions_changed.emit()
+        if channel is not None and self.status.startswith("Connected to Star Citizen"):
+            self._set_connected_status()
+
+    def _set_connected_status(self):
+        detail = "telemetry and actions" if self._actions else "read-only telemetry"
+        self._set_status(f"Connected to Star Citizen ({detail})")
+
+    def _discover_actions(self, channel):
+        import grpc
+
+        from . import protocol
+
+        discover = channel.unary_unary(
+            protocol.SERVICE + "ListTriggerableActions",
+            response_deserializer=protocol.ActionList.FromString,
+        )
+        try:
+            reply = discover(b"", timeout=1)  # @IgnoreException
+        except grpc.RpcError as error:
+            if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                self._set_actions(channel, {})
+            else:
+                syslog.debug("Star Citizen action discovery: %s", error.code().name)
+        else:
+            self._set_actions(channel, {item.action_name: item.holdable for item in reply.actions if item.action_name})
+
+    def refresh_actions(self):
+        """Request a new list of commands from the running game without blocking Qt."""
+        with self._lock:
+            channel = self._channel
+            if channel is None or channel is self._action_refresh_channel or self._closed.is_set():
+                return
+            self._action_refresh_channel = channel
+
+        def refresh():
+            try:
+                self._discover_actions(channel)
+            finally:
+                with self._lock:
+                    if self._action_refresh_channel is channel:
+                        self._action_refresh_channel = None
+
+        threading.Thread(target=refresh, name="Star Citizen actions", daemon=True).start()
+
     def trigger(self, action_name, hold_ms=0):
         """Submit an advertised command without waiting on the input thread."""
         with self._lock:
@@ -598,7 +740,7 @@ class StarCitizenClient(QtCore.QObject):
         with self._lock:
             self._commands.discard(future)
         try:
-            result = future.result()
+            result = future.result()  # @IgnoreException
             if result.status != 1:
                 syslog.warning("Star Citizen action rejected: %s (%s)", result.message, result.status)
         except grpc.FutureCancelledError:

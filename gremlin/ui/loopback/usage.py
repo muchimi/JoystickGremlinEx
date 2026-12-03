@@ -24,7 +24,7 @@ from gremlin import shared_state, util
 from gremlin.types import VjoyAction
 from gremlin.ui.joystick_device import BaseJoystickCondition
 
-from . import AXIS, BUTTON
+from . import AXIS, BUTTON, HAT
 
 
 def find_usage(profile, keys):
@@ -92,6 +92,8 @@ def _action_references(action, device_guid):
             yield (AXIS, action.vjoy_input_id), "Virtual Remap target"
         elif VjoyAction.is_button_action(mode):
             yield (BUTTON, action.vjoy_input_id), "Virtual Remap target"
+        elif VjoyAction.is_hat_action(mode):
+            yield (HAT, action.vjoy_hat_id), "Virtual Remap target"
 
     if action.stepped_device_guid == device_guid:
         yield (action.stepped_input_type, action.stepped_input_id), "Secondary input"

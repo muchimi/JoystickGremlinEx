@@ -20,7 +20,7 @@
 """ Loopback device
 
     This virtual device is internal to GEX and lets profiles simulate joystick input internally without requiring physical hardware.
-    The profile can define any number of named axis and button inputs, and map them to action as if they were real hardware inputs.
+    The profile can define named axes, buttons, and eight-way hats, and map them to actions like hardware inputs.
     The virtual mapper can write to these inputs as with any normal virtual output.
     Conditions can also use this device to apply logic based on the simulated inputs and current values.
 
@@ -40,11 +40,13 @@ from dinput import DeviceSummary
 from gremlin import shared_state
 from gremlin.input_types import InputType
 from gremlin.types import DeviceCategory, DeviceType
+from vjoy.vjoy import Hat
 
 AXIS = InputType.JoystickAxis
 BUTTON = InputType.JoystickButton
-PREFIX = {AXIS: "axis", BUTTON: "button"}
-DEFAULT = {AXIS: 0.0, BUTTON: False}
+HAT = InputType.JoystickHat
+PREFIX = {AXIS: "axis", BUTTON: "button", HAT: "hat"}
+DEFAULT = {AXIS: 0.0, BUTTON: False, HAT: (0, 0)}
 _input_chain = ContextVar("loopback_input_chain", default=())
 
 
@@ -66,6 +68,7 @@ def make_summary():
     device.virtual_id = 0
     device.input_enabled = True
     device.data["button_names"] = {}
+    device.data["hat_names"] = {}
     device.setConnected(True)
     return device
 
@@ -73,7 +76,7 @@ def make_summary():
 @dataclass
 class Control:
     name: str
-    start: float | bool
+    start: float | bool | tuple[int, int]
     guid: str = field(default_factory=lambda: str(uuid4()))
 
 
@@ -85,6 +88,7 @@ class Loopback(QObject):
         self.device = make_summary()
         self.device.setAxisCallback(lambda index: round(self.read(AXIS, index) * 32767))
         self.device.setButtonCallback(lambda index: self.read(BUTTON, index))
+        self.device.setHatCallback(lambda index: Hat.to_continuous_direction[self.read(HAT, index)])
         self.controls = {kind: {} for kind in PREFIX}
         self._values = {kind: {} for kind in PREFIX}
         self._next_id = {kind: 1 for kind in PREFIX}
@@ -170,12 +174,15 @@ class Loopback(QObject):
     def _update_summary(self):
         axes = self.controls[AXIS]
         buttons = self.controls[BUTTON]
+        hats = self.controls[HAT]
         self.device.axis_count = len(axes)
         self.device.button_count = len(buttons)
+        self.device.hat_count = len(hats)
         self.device.axis_names = {index: control.name for index, control in axes.items()}
         self.device.axis_id_map = {index: linear for linear, index in enumerate(axes, 1)}
         self.device.linear_id_map = {linear: index for index, linear in self.device.axis_id_map.items()}
         self.device.data["button_names"] = {index: control.name for index, control in buttons.items()}
+        self.device.data["hat_names"] = {index: control.name for index, control in hats.items()}
 
     def prepare_mode(self, profile, mode):
         """Materialize defined controls while preserving existing mappings."""
@@ -203,29 +210,42 @@ class Loopback(QObject):
         with self._lock:
             if index not in self.controls[kind] or (kind, index) in _input_chain.get():
                 return
-            value = bool(value) if kind == BUTTON else min(1.0, max(-1.0, float(value)))
-            if value == self.read(kind, index):
+            if kind == HAT:
+                if not isinstance(value, (tuple, list)) or len(value) != 2 or any(component not in (-1, 0, 1) for component in value):
+                    raise ValueError("Invalid Loopback hat direction")
+                value = tuple(value)
+            else:
+                value = bool(value) if kind == BUTTON else min(1.0, max(-1.0, float(value)))
+            previous = self.read(kind, index)
+            if value == previous:
                 return
             self._values[kind][index] = value
-            self._emit(kind, index, value)
+            self._emit(kind, index, value, previous)
 
-    def _emit(self, kind, index, value):
+    def _emit(self, kind, index, value, previous=None):
         if getattr(shared_state.current_profile, "loopback", None) is not self:
             return
         from gremlin.event_handler import AxisState, Event, EventListener
 
         extra_data = {"source_input_type": InputType.Loopback, "loopback_input_chain": (*_input_chain.get(), (kind, index))}
+        events = []
+        if kind == HAT and previous is not None:
+            events.append(Event(
+                kind, index, self.device.device_guid, value=previous, raw_value=previous,
+                is_pressed=False, is_virtual=True, extra_data=extra_data.copy(),
+            ))
+            extra_data["old_position"] = previous
         curved_value = None
         if kind == AXIS:
             curved_value = AxisState().applyCurve(self.device.device_guid, index, value)
             if curved_value is not None:
                 extra_data["curved"] = True
-        event = Event(
+        events.append(Event(
             kind, index, self.device.device_guid, value=value, raw_value=value, curved_value=curved_value,
-            is_pressed=kind == BUTTON and value, is_axis=kind == AXIS, is_virtual=True,
+            is_pressed=kind == HAT or (kind == BUTTON and value), is_axis=kind == AXIS, is_virtual=True,
             extra_data=extra_data,
-        )
-        EventListener().queueJoystickEventList([event])
+        ))
+        EventListener().queueJoystickEventList(events)
 
     def start(self, *, emit=True):
         with self._lock:
@@ -245,7 +265,7 @@ class Loopback(QObject):
         return index in self.controls[BUTTON]
 
     def is_hat_valid(self, index):
-        return False
+        return index in self.controls[HAT]
 
     def axis(self, axis_id=None, linear_index=None):
         index = axis_id if axis_id is not None else self.device.linear_id_map.get(linear_index)
@@ -253,6 +273,9 @@ class Loopback(QObject):
 
     def button(self, index):
         return LoopbackButton(self, index)
+
+    def hat(self, index):
+        return LoopbackHat(self, index)
 
     def from_xml(self, node):
         for kind in PREFIX:
@@ -270,8 +293,11 @@ class Loopback(QObject):
             for child in node.findall(prefix):
                 try:
                     index = int(child.get("id", "0"))
-                    start = child.get("start", "0")
-                    start = start.casefold() in ("1", "true") if kind == BUTTON else min(1.0, max(-1.0, float(start)))
+                    start = child.get("start", "-1" if kind == HAT else "0")
+                    if kind == HAT:
+                        start = Hat.to_continuous_position.get(int(start), DEFAULT[HAT])
+                    else:
+                        start = start.casefold() in ("1", "true") if kind == BUTTON else min(1.0, max(-1.0, float(start)))
                 except ValueError:
                     continue
                 name = child.get("name", "").strip()
@@ -295,9 +321,14 @@ class Loopback(QObject):
             return None
         node = etree.Element("loopback")
         for kind, prefix in PREFIX.items():
+            if kind == HAT and self._next_id[kind] == 1:
+                continue
             node.set(f"next-{prefix}-id", str(self._next_id[kind]))
             for index, control in self.controls[kind].items():
-                start = str(int(control.start)) if kind == BUTTON else str(control.start)
+                if kind == HAT:
+                    start = str(Hat.to_continuous_direction[control.start])
+                else:
+                    start = str(int(control.start)) if kind == BUTTON else str(control.start)
                 etree.SubElement(node, prefix, id=str(index), guid=control.guid, name=control.name, start=start)
         return node
 
@@ -335,3 +366,17 @@ class LoopbackButton:
     @is_pressed.setter
     def is_pressed(self, value):
         self.loopback.write(BUTTON, self.index, value)
+
+
+@dataclass
+class LoopbackHat:
+    loopback: Loopback
+    index: int
+
+    @property
+    def direction(self):
+        return self.loopback.read(HAT, self.index)
+
+    @direction.setter
+    def direction(self, value):
+        self.loopback.write(HAT, self.index, value)

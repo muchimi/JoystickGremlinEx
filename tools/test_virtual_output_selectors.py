@@ -118,6 +118,7 @@ ENV["Buttons"] = NS(getClearWidget=lambda **kwargs: QtWidgets.QPushButton("Clear
                     getListenWidget=lambda **kwargs: QtWidgets.QPushButton("Listen"))
 ENV["button_callback"] = lambda callback, *args, **kwargs: lambda *unused: callback(*args, **kwargs)
 ENV["overlay_device_label"] = lambda device: device.name if device is not None else ""
+load("gremlin/ui/obs_overlay/inspector.py", "loopback_output_selector")
 VisibilityUI = load("gremlin/ui/obs_overlay/inspector.py", "OverlayInspector", {"_fill_visibility_input"}, "QtWidgets.QWidget")
 ENV["_enum_radios"] = lambda *args, **kwargs: QtWidgets.QWidget()
 ENV["_alive"] = lambda obj: True
@@ -162,6 +163,8 @@ class VirtualOutputSelectorTests(unittest.TestCase):
 
     def setUp(self):
         macro.MacroVirtualOutputTests.setUp(self)
+        for device in self.devices:
+            device.get_hat_input_ids = lambda device=device: range(1, device.hat_count + 1)
         self.key = str(self.maestro.device_guid)
         self.native_key = 1
         self.targets[self.key] = self.targets[self.maestro.device_guid]
@@ -616,14 +619,17 @@ class VirtualOutputSelectorTests(unittest.TestCase):
 
     def test_overlay_loopback_outputs_use_defined_control_ids(self):
         key = str(macro.gremlin.shared_state.loopback_tab_guid)
-        device = NS(name="Loopback", disabled=False, connected=True, hat_count=0)
+        device = NS(name="Loopback", disabled=False, connected=True, hat_count=1, get_hat_input_ids=lambda: [11])
         self.targets[key] = NS(device=device, kind="loopback")
         loopback = macro.Backend()
         loopback.buttons[7] = NS(is_pressed=False)
+        loopback.hats[11] = NS(direction=(0, 0))
         loopback.is_axis_valid = lambda index: index == 8
         loopback.is_button_valid = lambda index: index == 7
+        loopback.is_hat_valid = lambda index: index == 11
         axis = dict(self.binding("axis"), device_guid=key, vjoy_id=0, input_id=8)
         button = dict(axis, input_type="button", input_id=7)
+        hat = dict(axis, input_type="hat", input_id=11)
         condition = self.condition(macro.InputType.JoystickButton)
         condition.vjoy_id, condition.input_id = key, 7
         with patch.dict(ENV, active_loopback=lambda: loopback):
@@ -636,6 +642,9 @@ class VirtualOutputSelectorTests(unittest.TestCase):
             self.assertFalse(ENV["write_axis"](dict(axis, input_id=1), 0.5))
             self.assertFalse(ENV["write_button"](dict(button, input_id=1), True))
             self.assertFalse(ENV["virtual_binding_writable"](dict(button, input_type="hat")))
+            self.assertTrue(ENV["virtual_binding_writable"](hat))
+            self.assertTrue(ENV["write_hat"](hat, (1, -1)))
+            self.assertEqual(loopback.hat(11).direction, (1, -1))
 
     def test_overlay_graph_label_identifies_maestro(self):
         self.assertIn("Maestro", ENV["graph_series_label"](dict(self.binding(), device_name="Maestro 1", vjoy_id=-1)))

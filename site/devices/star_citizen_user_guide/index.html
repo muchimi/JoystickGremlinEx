@@ -627,6 +627,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../web_overlay_user_guide/" class="md-nav__link">
         
   
@@ -898,6 +926,17 @@
     <span class="md-ellipsis">
       
         Send a command to the game
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#add-a-game-default-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a game-default binding
       
     </span>
   </a>
@@ -1334,6 +1373,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#add-a-game-default-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Add a game-default binding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#troubleshooting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1368,14 +1418,18 @@
 <ol>
 <li>Exit Star Citizen, close the RSI Launcher completely, including its system tray icon, and exit GEX.</li>
 <li>Search Windows for <strong>Edit environment variables for your account</strong>. Under <strong>User variables</strong>, click <strong>New</strong> and set the variable name to <code>GRPC_CLIENT_SERVER_ENABLED</code> and the value to <code>true</code>. If the variable already exists, edit it. <a href="https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables">Windows environment variables</a></li>
-<li>Reopen the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the <strong>Star Citizen</strong> tab.</li>
+<li>Set the <code>GRPC_CLIENT_SERVER_ADDRESS</code> to <code>127.0.0.1:12942</code> (if the default port is not suitable because it is in use).  You can change the port to a different available number.  GEX does not scan for available ports.</li>
+<li>Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the <strong>Star Citizen</strong> tab.  This is important as both the launcher and the game client must read the environment variables to enable telemetry.</li>
 <li>If the tab is missing, check <strong>Options → Modules → Star Citizen</strong>, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit <code>GEX_STAR_CITIZEN_ENABLED=false</code> environment variable disables it. Remove that override or set it to <code>true</code> before starting GEX.</li>
 <li>Check the status at the top of the tab. <strong>Connected to Star Citizen (read-only telemetry)</strong> is enough to use the inputs. <strong>Connected to Star Citizen (telemetry and actions)</strong> also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.</li>
 </ol>
 <p>The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.</p>
+<p>If Windows reserves port 2942 and the game's log reports a gRPC startup failure, set <code>GRPC_CLIENT_SERVER_ADDRESS</code> to a free loopback address such as <code>127.0.0.1:12942</code>. GEX reads the same address. Fully exit the RSI Launcher and Star Citizen, then launch the game again. Restart GEX if it already has a different address in its process environment.</p>
 <p>To use the bundled cockpit panel with this profile, follow the <a href="../../web_overlay_user_guide/#try-the-star-citizen-example">Star Citizen Web overlay walkthrough</a>. It covers importing the package, checking buttons, and opening the panel on a phone or tablet.</p>
 <h2 id="choose-the-right-input">Choose the right input<a class="headerlink" href="#choose-the-right-input" title="Permanent link">¶</a></h2>
 <p>Use <strong>Search telemetry inputs</strong> to search by label or telemetry address. Use <strong>Filter Inputs…</strong> to choose which rows the tab displays. Hiding a row keeps its mappings active.</p>
+<p>After switching or updating game builds, stop the profile and open <strong>Configure…</strong> on the Star Citizen tab. Use the folder button to select a build folder such as LIVE or PTU, or select the parent folder and choose a build from the list. GEX remembers the selected folder. Click <strong>Refresh Telemetry Inputs</strong> to read the embedded schema from <code>Bin64\StarCitizen.exe</code> and update the button list. You can refresh with the game closed.</p>
+<p>If a mapped input is unavailable in the selected build, GEX offers to remove its mappings across the current profile’s modes. Choose <strong>No</strong> to keep them so they can be used again after refreshing against a build that supports them. Choose <strong>Yes</strong> and save the profile to remove them. If GEX cannot read a compatible schema, it shows the refresh error and keeps the previous list.</p>
 <table>
 <thead>
 <tr>
@@ -1419,10 +1473,18 @@
 <ol>
 <li>Start the game and wait for <strong>Connected to Star Citizen (telemetry and actions)</strong>.</li>
 <li>Select a source such as a joystick button or configured keyboard input. Add a <strong>Basic</strong> container and the <strong>Map to Star Citizen</strong> action.</li>
-<li>Pick a command from <strong>Game action</strong>. The game server supplies the dropdown entries.</li>
+<li>Pick a command from <strong>Game action</strong>. The running game supplies the dropdown entries. Click <strong>Refresh Game Actions</strong> to request an updated list.</li>
 <li>Leave <strong>Hold duration</strong> at <code>0 ms</code> for a normal press. Enter a duration only if the server supports holds for that command. The duration is fixed in the mapping.</li>
 <li>Save and activate the profile. Press the source control in the game and verify the result.</li>
 </ol>
+<h2 id="add-a-game-default-binding">Add a game-default binding<a class="headerlink" href="#add-a-game-default-binding" title="Permanent link">¶</a></h2>
+<ol>
+<li>With the profile stopped, select the source button, hat or axis and add <strong>Map to Star Citizen</strong>. Click <strong>Add Default Mapping…</strong>.</li>
+<li>Click <strong>Refresh from Game Folder…</strong> and select the installation folder for the build you want to map. GEX reads that build’s <code>Data.p4k</code>. Save the mapping schema in your profile folder. Use a different schema filename for each build you want to keep.</li>
+<li>Use <strong>Choose Schema…</strong> to switch between saved schemas. GEX remembers the selected schema when you save the profile.</li>
+<li>Search for the game function and select its default control. For a joystick control, select the virtual output that Star Citizen uses for that joystick. Click <strong>Add Mapping</strong>. GEX creates a <strong>Basic</strong> container with <strong>Map to Keyboard Ex</strong> for keys and mouse buttons, <strong>Map to Mouse Ex</strong> for pointer motion and double-clicks, or <strong>Virtual Remap</strong> for joystick controls.</li>
+</ol>
+<p>The schema reflects the selected build’s factory defaults. Refresh it after updating the game to use the new defaults for future mappings. Existing GEX actions keep their configured outputs. The picker shows functions with no keyboard, mouse or joystick default and explains when a control cannot be generated from the selected input.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <table>
 <thead>

@@ -40,7 +40,7 @@ from .bindings import (
     overlay_virtual_device,
     overlay_button_choices,
 )
-from .inspector import OverlayKeyCombinationWidget, _enum_radios, add_message_binding_fields
+from .inspector import OverlayKeyCombinationWidget, _enum_radios, add_message_binding_fields, loopback_output_selector
 from .model import (
     OverlayScene,
     MESSAGE_INPUT_SOURCES,
@@ -347,7 +347,7 @@ class RuntimeActionBindingEditor(QtWidgets.QWidget):
                     keys=[],
                 )
             )
-            self._form.addRow("Button", id_box)
+            self._form.addRow("Button", loopback_output_selector(id_box, device, InputType.JoystickButton))
 
             actions = QtWidgets.QHBoxLayout()
             actions.setContentsMargins(0, 0, 0, 0)

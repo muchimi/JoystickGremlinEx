@@ -18,36 +18,130 @@
 
 """UI for the star citizen device"""
 
+import logging
+from pathlib import Path
+from threading import Thread
+
 from PySide6 import QtCore, QtWidgets
 
+from gremlin import shared_state
 from gremlin.base_classes import AbstractCallbackModel
 from gremlin.config import Configuration
 from gremlin.input_item import AdvancedInputItemListModel, BaseDeviceTabWidget, InputItem, InputItemWidget
 from gremlin.input_types import InputType
-from gremlin.ui.ui_common import QWarningWidget
+from gremlin.ui.ui_common import (
+    Buttons, Icons, QDataLineEdit, QDataPushButton, QIconPushButton, QRememberDialog,
+    QWarningWidget, QWrapableLabel, getHContainer,
+)
 
-from . import DEVICE_NAME, get_device
-from .telemetry import BUTTONS, HELD_INPUTS
+from . import DEVICE_NAME, get_device, update_button_summary
+from .installation import choose_build_file
+from .telemetry import BUTTONS, available_buttons
 
-_HELD_BUTTON_IDS = frozenset(item.button for item in HELD_INPUTS.values())
+syslog = logging.getLogger("system")
+_TELEMETRY_EXECUTABLE = Path("Bin64", "StarCitizen.exe")
 
 
 def _input_name(item):
-    return BUTTONS[item.input_id].label
+    definition = available_buttons().get(item.input_id) or BUTTONS.get(item.input_id)
+    return definition.label if definition else f"Telemetry input {item.input_id}"
 
 
 def prepare_inputs(device, profile, mode):
     """Populate profile modes with the telemetry inputs, reusing saved items."""
     device_profile = profile.get_device_modes(device.device_guid, device.device_type, device.name)
+    buttons = available_buttons()
     for mode_name in dict.fromkeys([*profile.get_modes(), mode]):
         mode_node = device_profile.ensure_mode_exists(mode_name)
-        for button_id in BUTTONS:
+        for button_id in buttons:
             item = mode_node.getInputItem(InputType.StarCitizen, button_id)
             if item is None:
                 item = InputItem(mode_node, input_type=InputType.StarCitizen, input_id=button_id)
                 mode_node.addInputItem(item)
             item.setInputNameHandler(_input_name)
     profile.setFilterDefaults(device.device_guid)
+    settings = profile.settings
+    defaults = settings.getDefaultFilterMap().get(device.device_id, {}).get(InputType.StarCitizen, {})
+    visible = settings.getFilterMap().get(device.device_id, {}).get(InputType.StarCitizen, {})
+    for button_id in buttons.keys() - defaults.keys():
+        settings.setDefaultInputVisible(device.device_guid, InputType.StarCitizen, button_id, True)
+        if button_id not in visible:
+            settings.setInputVisible(device.device_guid, InputType.StarCitizen, button_id, True)
+
+
+class _SchemaRefresh(QtCore.QObject):
+    finished = QtCore.Signal(str, object, object, str)
+
+    def run(self, path):
+        try:
+            from .schema import build_catalog, read_executable
+
+            schema = read_executable(path)
+            catalog = build_catalog(schema)
+        except Exception as error:
+            syslog.warning("Could not refresh Star Citizen telemetry from %s: %s", path, error)
+            self.finished.emit(path, None, None, str(error))
+        else:
+            self.finished.emit(path, schema, catalog, "")
+
+
+class StarCitizenConfigurationDialog(QRememberDialog):
+    def __init__(self, tab):
+        super().__init__(self.__class__.__name__, width=560, height=160, parent=tab)
+        self.setWindowTitle("Configure Star Citizen")
+        self._tab = tab
+        self._config = Configuration()
+
+        options = self._config.star_citizen_telemetry_schema
+        folder = options.get("installation_folder")
+        if not folder and options.get("executable"):
+            folder = str(Path(options["executable"]).absolute().parent.parent)
+        self._folder = QDataLineEdit(folder or "")
+        self._folder.setReadOnly(True)
+        self._folder.setPlaceholderText("Select a Star Citizen build folder")
+        self._browse_button = Buttons.getFolderWidget(tooltip="Choose the Star Citizen installation folder")
+        self._browse_button.clicked.connect(self._browse)
+        folder_row = getHContainer([self._folder, self._browse_button], label="Installation folder", widget_only=True)
+
+        self._refresh_button = QDataPushButton(
+            "Refresh Telemetry Inputs", tooltip="Load telemetry inputs from the selected game build",
+        )
+        self._refresh_button.clicked.connect(self._refresh)
+        close_button = QDataPushButton("Close")
+        close_button.clicked.connect(self.reject)
+        button_row = getHContainer([self._refresh_button, "||", close_button], widget_only=True)
+
+        self._status = QWrapableLabel()
+        self._status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self._status.setWordWrap(True)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(folder_row)
+        layout.addWidget(self._status)
+        layout.addStretch()
+        layout.addWidget(button_row)
+        self.set_refresh_state(tab._schema_status_message, tab._schema_refresh_pending)
+
+    def set_refresh_state(self, message, pending):
+        self._browse_button.setEnabled(not pending)
+        self._refresh_button.setEnabled(not pending and bool(self._folder.text()))
+        self._status.setText(message)
+        self._status.setVisible(bool(message))
+
+    @QtCore.Slot()
+    def _browse(self):
+        previous = Path(self._folder.text()) / _TELEMETRY_EXECUTABLE if self._folder.text() else None
+        path = choose_build_file(self, _TELEMETRY_EXECUTABLE, previous)
+        if path is not None:
+            folder = str(path.parent.parent)
+            options = dict(self._config.star_citizen_telemetry_schema, installation_folder=folder)
+            self._config.star_citizen_telemetry_schema = options
+            self._folder.setText(folder)
+            self._tab._set_refresh_status("Refresh telemetry inputs to use this build.")
+
+    @QtCore.Slot()
+    def _refresh(self):
+        if self._folder.text():
+            self._tab._refresh_telemetry(Path(self._folder.text()) / _TELEMETRY_EXECUTABLE)
 
 
 class StarCitizenInputItemModel(AdvancedInputItemListModel):
@@ -62,11 +156,12 @@ class StarCitizenInputItemModel(AdvancedInputItemListModel):
 
     def _load_inputs(self, model):
         inputs = self._profile.registry.getInputItems(self._device_guid, self.mode, InputType.StarCitizen)
+        buttons = available_buttons()
         AbstractCallbackModel.clear(model, emit=False)
         model.setItems(
             sorted(
-                (item for item in inputs if item.input_id in BUTTONS),
-                key=lambda item: (item.input_id not in _HELD_BUTTON_IDS, item.input_id),
+                (item for item in inputs if item.input_id in buttons),
+                key=lambda item: (not buttons[item.input_id].address.endswith("/state"), item.input_id),
             ),
             emit=False,
         )
@@ -76,8 +171,8 @@ class StarCitizenInputItemModel(AdvancedInputItemListModel):
         if not self._profile.settings.getInputVisible(item.device_guid, item.input_type, item.input_id):
             return False
         text = self._search_string_map[filter]
-        definition = BUTTONS[item.input_id]
-        return not text or text in definition.label.casefold() or text in definition.address
+        definition = available_buttons().get(item.input_id)
+        return definition is not None and (not text or text in definition.label.casefold() or text in definition.address)
 
 
 class StarCitizenInputItemWidget(InputItemWidget):
@@ -89,7 +184,7 @@ class StarCitizenInputItemWidget(InputItemWidget):
             get_state_callback=lambda: input_item.input_id in service.preview_held_buttons,
             parent=parent,
         )
-        self.definition = BUTTONS[input_item.input_id]
+        self.definition = service.buttons[input_item.input_id]
         self.setIcon("mdi.rocket-launch")
         self.setToolTip(self.definition.address)
         self.disable_edit()
@@ -190,10 +285,116 @@ class StarCitizenDeviceTabWidget(BaseDeviceTabWidget):
         search.textChanged.connect(self.model.setSearchString)
         self.addLeftPanelHeaderWidget(search)
 
-        filter_button = QtWidgets.QPushButton("Filter Inputs…")
+        filter_button = QDataPushButton("Filter Inputs…")
         filter_button.clicked.connect(self._show_input_filter)
-        self.addLeftPanelHeaderWidget(filter_button)
+        configure_button = QIconPushButton(
+            text="Configure…", icon=Icons.gearIcon(), icon_size=18,
+            tooltip="Configure the Star Citizen installation and refresh telemetry inputs",
+        )
+        configure_button.clicked.connect(self._show_configuration)
+        self.addLeftPanelHeaderWidget(getHContainer([configure_button, filter_button, "||"], widget_only=True))
+
+        self._configuration_dialog = None
+        self._schema_status_message = ""
+        self._schema_refresh_pending = False
+        self._schema_refresh = _SchemaRefresh()
+        self._schema_refresh.finished.connect(self._apply_schema, QtCore.Qt.ConnectionType.QueuedConnection)
         self.model.refresh()
+
+    @QtCore.Slot()
+    def _show_configuration(self):
+        dialog = StarCitizenConfigurationDialog(self)
+        self._configuration_dialog = dialog
+        try:
+            dialog.exec()
+        finally:
+            self._configuration_dialog = None
+            dialog.deleteLater()
+
+    def _refresh_telemetry(self, path):
+        if self._schema_refresh_pending:
+            return
+        self._service.refresh_actions()
+        if shared_state.is_running:
+            self._set_refresh_status("Stop the profile before refreshing telemetry inputs.")
+            return
+
+        self._set_refresh_status("Reading the game build’s telemetry schema…", pending=True)
+        Thread(target=self._schema_refresh.run, args=(str(path),), name="Star Citizen schema", daemon=True).start()
+
+    def _set_refresh_status(self, message, pending=False):
+        self._schema_status_message = message
+        self._schema_refresh_pending = pending
+        if self._configuration_dialog is not None:
+            self._configuration_dialog.set_refresh_state(message, pending)
+
+    @QtCore.Slot(str, object, object, str)
+    def _apply_schema(self, path, schema, catalog, error):
+        if catalog is None:
+            self._set_refresh_status(f"Telemetry refresh failed. {error}")
+            return
+        if shared_state.is_running:
+            self._set_refresh_status("Stop the profile before refreshing telemetry inputs.")
+            return
+
+        previous = self._service.buttons
+        config = Configuration()
+        labels = dict(config.star_citizen_telemetry_schema.get("retired_labels", {}))
+        labels.update(
+            (str(button_id), item.label)
+            for button_id, item in previous.items()
+            if button_id not in catalog.buttons and button_id not in BUTTONS
+        )
+        selected = self.getSelectedInputItem()
+        device_node = self.profile.getDeviceNode(self.device_guid)
+        unavailable = [
+            item
+            for mode in device_node.modes.values()
+            for button_id, item in mode.config.get(InputType.StarCitizen, {}).items()
+            if button_id not in catalog.buttons and item is not None
+        ]
+        config.star_citizen_telemetry_schema = {
+            **config.star_citizen_telemetry_schema,
+            "executable": path,
+            "descriptor": schema.hex(),
+            "retired_labels": labels,
+        }
+        self._service.set_input_catalog(catalog)
+        update_button_summary(self.device, catalog.buttons)
+        prepare_inputs(self.device, self.profile, self.model.mode)
+        if selected is not None and selected.input_id not in catalog.buttons:
+            self.setLastSelectedInputItem(None)
+            self.setLastSelectedWidget(None)
+            self.showBlank()
+        for item in unavailable:
+            self.clearInputItemMappingWidget(item)
+        self.model.refresh()
+
+        stale = [item for item in unavailable if item.hasContainers]
+        kept = len(stale)
+        if stale:
+            dialog = QtWidgets.QMessageBox(self._configuration_dialog or self)
+            dialog.setWindowTitle("Remove Unavailable Star Citizen Mappings")
+            dialog.setText(f"{len(stale)} mapped inputs in this profile are unavailable in the selected game build.")
+            dialog.setInformativeText("Remove their mappings from the profile?")
+            dialog.setDetailedText("\n".join(
+                f"{item.profile_mode} — {labels.get(str(item.input_id)) or _input_name(item)}"
+                for item in stale
+            ))
+            dialog.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
+            dialog.setDefaultButton(QtWidgets.QMessageBox.StandardButton.No)
+            if dialog.exec() == QtWidgets.QMessageBox.StandardButton.Yes and not shared_state.is_running:
+                for item in stale:
+                    self.profile.registry.removeInputItem(item)
+                kept = 0
+            dialog.deleteLater()
+
+        message = f"{len(catalog.buttons)} telemetry inputs available."
+        if kept:
+            message += f" Kept {kept} unavailable mapped inputs in the profile."
+        elif stale:
+            message += f" Removed {len(stale)} unavailable mapped inputs. Save the profile to keep these changes."
+        self._set_refresh_status(message)
 
     @QtCore.Slot()
     def _show_input_filter(self):

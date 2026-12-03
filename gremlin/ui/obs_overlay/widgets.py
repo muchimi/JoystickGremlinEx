@@ -27,21 +27,37 @@ from typing import Any
 from PySide6 import QtCore, QtGui
 
 from .model import (
+    AIRBUS_ROTARY_TYPES,
+    BOEING_ROTARY_TYPES,
+    OUTER_ROTARY_SELECTORS,
+    ROTARY_DETENT,
+    THUMBWHEEL_TYPES,
+    GPS_BUTTON_COLOR_PRESETS,
+    SELECTOR_KNOB_TYPES,
+    SQUARE_BUTTON_TYPES,
+    ROCKER_WIDGET_TYPES,
     LED_COLOR_PRESETS,
     LED_DEFAULT_COLORS,
     is_onscreen_mode,
     led_is_vertical,
     led_lamp_slots,
+    push_button_indicator,
+    PUSH_BUTTON_TRANSITION,
     tape_scale,
     normalize_paddle_direction,
     normalize_switch_appearance,
     switch_2way_cardinal_slots,
     switch_2way_cardinal_to_value,
     switch_2way_value_to_cardinal,
+    switch_positions,
+    selector_labels,
 )
 
 syslog = logging.getLogger("system")
 from .shapes import button_uses_shape_path, normalize_shape_kind, shape_path, uses_shape_geometry
+from .segments import (
+    format_segment_value, paint_segment_cells, segment_count, segment_decimals, segment_min_digits,
+)
 
 
 def qcolor(value, default="#ffffff") -> QtGui.QColor:
@@ -1156,6 +1172,12 @@ def widget_contains_point(item: dict[str, Any], x: float, y: float, *, cropped: 
         stroker.setWidth(max(8.0, border + 6.0))
         return stroker.createStroke(path).contains(point)
     rect = cropped_rect(item) if use_crop else widget_rect(item)
+    if cropped and item.get("type") in SQUARE_BUTTON_TYPES:
+        rect = rect.intersected(_square_button_rect(item))
+    if cropped and item.get("type") in ("dual_shaft_knob", *AIRBUS_ROTARY_TYPES, *BOEING_ROTARY_TYPES):
+        angle, radius = knob_pointer(item, x, y)
+        if knob_hot_zone(item, radius, angle) is None:
+            return False
     return rect.contains(point)
 
 
@@ -1352,14 +1374,7 @@ def widget_dirty_rect(item: dict[str, Any]) -> QtCore.QRect:
     return rect.adjusted(-pad, -pad, pad, pad)
 
 
-def _draw_label(
-    painter: QtGui.QPainter,
-    item: dict[str, Any],
-    rect: QtCore.QRectF,
-    color=None,
-    text_override=None,
-    font_prefix: str = "",
-):
+def _label_text(item, text_override=None):
     style = item.get("style") or {}
     show_mode = bool(style.get("show_current_mode")) and item.get("type") == "label"
     if text_override is not None:
@@ -1376,20 +1391,33 @@ def _draw_label(
         from .model import resolve_overlay_text
 
         text = resolve_overlay_text(text)
+    return text
+
+
+def _label_rect(rect, style):
+    dx = float(style.get("label_offset_x") or 0)
+    dy = float(style.get("label_offset_y") or 0)
+    return rect.translated(dx, dy)
+
+
+def _draw_label(
+    painter: QtGui.QPainter,
+    item: dict[str, Any],
+    rect: QtCore.QRectF,
+    color=None,
+    text_override=None,
+    font_prefix: str = "",
+):
+    style = item.get("style") or {}
+    text = _label_text(item, text_override)
     if not text:
         return
-    label_rect = rect.adjusted(
-        float(style.get("label_offset_x") or 0),
-        float(style.get("label_offset_y") or 0),
-        float(style.get("label_offset_x") or 0),
-        float(style.get("label_offset_y") or 0),
-    )
     color_key = f"{font_prefix}font_color" if font_prefix else "font_color"
     painter.save()
     _draw_text_ex(
         painter,
         text,
-        label_rect,
+        _label_rect(rect, style),
         _font(style, item, prefix=font_prefix),
         color or style.get(color_key) or style.get("font_color"),
         style,
@@ -2210,7 +2238,104 @@ def paint_label(painter: QtGui.QPainter, item: dict[str, Any], value):
     painter.restore()
 
 
-def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGui.QColor, lit: bool, bezel: bool):
+def _paint_laser_cut_label(painter, item, plate, short_side, lit, light, metal):
+    style = item["style"]
+    face = _rounded(plate, short_side * 0.065)
+    _paint_brushed_surface(painter, face, plate, metal.lighter(157))
+    text = _label_text(item)
+    if not text:
+        return
+
+    margin = short_side * 0.07
+    label = _label_rect(plate.adjusted(margin, 0, -margin, 0), style)
+    cut = _multiline_text_path(_font(style, item), text, label, None)
+    lip = max(0.4, short_side * 0.016)
+    painter.save()
+    painter.setClipPath(face, QtCore.Qt.ClipOperation.IntersectClip)
+    painter.fillPath(cut.translated(0, lip), qcolor("#538ba2b3"))
+    painter.strokePath(cut, _pen("#87050a0e", lip))
+    if lit:
+        painter.fillPath(cut, _hardware_gradient(cut.boundingRect(), [
+            (0.0, light.darker(122)), (0.42, light.lighter(160)), (1.0, light),
+        ]))
+    else:
+        painter.fillPath(cut, qcolor("#05090e"))
+    painter.restore()
+
+
+def paint_backlit_label(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item["style"]
+    rect = widget_rect(item)
+    short_side = min(rect.width(), rect.height())
+    if short_side <= 0:
+        return
+
+    lit = bool(style.get("backlight_default", True)) if value is None else _pressed(value)
+    light = qcolor(style.get("fill_on"), LED_COLOR_PRESETS["Amber"])
+    lens_color = qcolor(style.get("fill"), "#111820")
+    radius = short_side * 0.14
+    inset = short_side * 0.115
+    lens = rect.adjusted(inset, inset, -inset, -inset)
+    lens_path = _rounded(lens, radius * 0.58)
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    _paint_hardware_bezel(painter, rect, radius)
+    if style.get("backlight_style") == "laser":
+        _paint_laser_cut_label(painter, item, lens, short_side, lit, light, lens_color)
+        painter.restore()
+        return
+    painter.setBrush(lens_color)
+    painter.drawPath(lens_path)
+    if lit:
+        glow = QtGui.QRadialGradient(QtCore.QPointF(0.5, 0.43), 0.72)
+        glow.setCoordinateMode(QtGui.QGradient.CoordinateMode.ObjectMode)
+        middle = QtGui.QColor(light)
+        middle.setAlphaF(light.alphaF() * 0.64)
+        edge = QtGui.QColor(light)
+        edge.setAlphaF(light.alphaF() * 0.17)
+        glow.setStops([(0.0, middle), (0.52, light.darker(188)), (1.0, edge)])
+        painter.setBrush(glow)
+        painter.drawPath(lens_path)
+
+    shine = lens.adjusted(0, 0, 0, -lens.height() * 0.54)
+    painter.setBrush(_hardware_gradient(shine, [(0, qcolor("#28ffffff")), (1, qcolor("#00ffffff"))]))
+    painter.drawRoundedRect(shine, radius * 0.58, radius * 0.58)
+    text_color = qcolor(style.get("font_color"), "#f4efe4")
+    if not lit:
+        text_color = text_color.darker(178)
+    _draw_label(painter, item, lens.adjusted(inset, 0, -inset, 0), color=text_color)
+    painter.restore()
+
+
+def paint_segment_display(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    radius = side * 0.10
+    bezel = side * 0.075
+    screen = rect.adjusted(bezel, bezel, -bezel, -bezel)
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    _paint_hardware_bezel(painter, rect, radius)
+    painter.setBrush(qcolor(style.get("fill"), "#09100f"))
+    painter.drawRoundedRect(screen, radius * 0.53, radius * 0.53)
+    if value is not None:
+        margin = side * 0.092
+        paint_segment_cells(
+            painter, screen.adjusted(margin, margin, -margin, -margin),
+            text=format_segment_value(value, segment_decimals(style), segment_min_digits(style)),
+            count=segment_count(style), fourteen=style.get("segment_layout") != "7",
+            color=qcolor(style.get("fill_on"), LED_COLOR_PRESETS["Green"]),
+        )
+    painter.restore()
+
+
+def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGui.QColor, lit: bool, bezel: bool, modern=False):
     def disc(radius: float, brush):
         painter.setBrush(brush)
         painter.drawEllipse(center, radius, radius)
@@ -2220,7 +2345,14 @@ def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGu
             *(min(1.0, component * strength + highlight) for component in color.getRgbF()[:3])
         )
 
-    if bezel:
+    if bezel and modern:
+        surround = QtCore.QRectF(center.x() - 0.47, center.y() - 0.47, 0.94, 0.94)
+        path = QtGui.QPainterPath()
+        path.addEllipse(surround)
+        _paint_brushed_surface(painter, path, surround, qcolor("#9ba3ab"))
+        disc(0.39, qcolor("#232a30"))
+        disc(0.35, qcolor("#090e13"))
+    elif bezel:
         metal = QtGui.QLinearGradient(center.x(), center.y() - 0.44, center.x(), center.y() + 0.44)
         metal.setStops([
             (0.0, qcolor("#87939a")), (0.15, qcolor("#363f45")), (0.43, qcolor("#13191e")),
@@ -2237,7 +2369,7 @@ def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGu
         painter.setPen(QtCore.Qt.PenStyle.NoPen)
 
     radius = 0.325
-    if lit:
+    if lit and not modern:
         glow = QtGui.QRadialGradient(center, 0.49)
         edge = QtGui.QColor(color)
         edge.setAlpha(80)
@@ -2257,7 +2389,7 @@ def _paint_led_lamp(painter: QtGui.QPainter, center: QtCore.QPointF, color: QtGu
     disc(radius, lens)
 
     reflection = QtGui.QRadialGradient(focal, radius * 0.61)
-    reflection.setColorAt(0, QtGui.QColor(255, 255, 255, 125 if lit else 78))
+    reflection.setColorAt(0, QtGui.QColor(255, 255, 255, 60 if modern else 125 if lit else 78))
     reflection.setColorAt(1, QtGui.QColor(255, 255, 255, 0))
     painter.setBrush(reflection)
     painter.drawEllipse(focal, radius * 0.60, radius * 0.33)
@@ -2283,7 +2415,8 @@ def paint_led(painter: QtGui.QPainter, item: dict[str, Any], value):
         offset = index - (len(slots) - 1) / 2
         center = QtCore.QPointF(0, offset) if vertical else QtCore.QPointF(offset, 0)
         color = qcolor(style.get(f"led_{slot}_color"), LED_COLOR_PRESETS[LED_DEFAULT_COLORS[slot]])
-        _paint_led_lamp(painter, center, color, lit, bool(style.get("led_bezel", True)))
+        _paint_led_lamp(painter, center, color, lit, bool(style.get("led_bezel", True)),
+                        style.get("hardware_style") == "modern")
 
 
 def paint_hud_tape(painter: QtGui.QPainter, item: dict[str, Any], value):
@@ -2429,6 +2562,885 @@ def paint_button(painter: QtGui.QPainter, item: dict[str, Any], value):
                 painter.setPen(_pen(border, border_w))
                 painter.drawPath(outline)
     _draw_label(painter, item, rect)
+    painter.restore()
+
+
+def _hardware_gradient(rect, stops, *, vertical=True):
+    end = rect.bottomLeft() if vertical else rect.topRight()
+    gradient = QtGui.QLinearGradient(rect.topLeft(), end)
+    gradient.setStops(stops)
+    return gradient
+
+
+def _paint_hardware_bezel(painter, rect, radius, vertical=True):
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(_hardware_gradient(rect, [
+        (0.0, qcolor("#68737b")),
+        (0.18, qcolor("#30373c")),
+        (0.75, qcolor("#14191d")),
+        (1.0, qcolor("#4b535b")),
+    ], vertical=vertical))
+    painter.drawRoundedRect(rect, radius, radius)
+
+
+def _paint_brushed_surface(painter, path, rect, color):
+    painter.save()
+    painter.setClipPath(path, QtCore.Qt.ClipOperation.IntersectClip)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(_hardware_gradient(rect, [
+        (0.0, color.lighter(155)), (0.24, color.darker(112)), (0.48, color.lighter(117)),
+        (0.75, color.lighter(133)), (1.0, color.darker(142)),
+    ]))
+    painter.drawRect(rect)
+    strokes = max(28, min(160, round(rect.height() * 0.8)))
+    for index in range(1, strokes):
+        dark = index % 3 != 0
+        tint = QtGui.QColor(0, 0, 0, 14 + index % 4 * 4) if dark else QtGui.QColor(255, 255, 255, 32)
+        y = rect.top() + rect.height() * index / strokes
+        painter.setPen(_pen(tint, rect.height() / (strokes * 4.5)))
+        painter.drawLine(QtCore.QPointF(rect.left(), y), QtCore.QPointF(rect.right(), y))
+    painter.restore()
+
+
+def _hardware_well(painter, rect, radius, modern):
+    if modern:
+        _paint_brushed_surface(painter, _rounded(rect, radius), rect, qcolor("#727b83"))
+    else:
+        _paint_hardware_bezel(painter, rect, radius)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+
+
+def _square_button_rect(item):
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    square = QtCore.QRectF(0, 0, side, side)
+    square.moveCenter(rect.center())
+    return square
+
+
+def _push_button_light_color(style, light_state):
+    if light_state == PUSH_BUTTON_TRANSITION:
+        return qcolor(style.get("gps_transition_color"), LED_COLOR_PRESETS["Amber"])
+    return qcolor(style.get("gps_indicator_color"), LED_COLOR_PRESETS["Green"])
+
+
+def _paint_push_button_face_details(painter, item, face, light_state, indicator):
+    if not indicator:
+        _draw_label(painter, item, face)
+        return
+
+    height = face.height()
+    center = face.center()
+    label_area = QtCore.QRectF(face)
+    label_area.setHeight(height * 0.49)
+    _draw_label(painter, item, label_area)
+    light = _push_button_light_color(item["style"], light_state)
+    lit = bool(light_state)
+    darkest = light.darker(520)
+    if indicator in ("airbus", "bar"):
+        width = face.width() * (0.66 if indicator == "airbus" else 0.46)
+        depth = height * (0.31 if indicator == "airbus" else 0.11)
+        centers = (QtCore.QPointF(center.x(), face.top() + height * 0.72),)
+        radius = depth * 0.13
+    else:
+        width = depth = min(face.width(), height) * 0.125
+        radius = width / 2
+        offsets = ((0, 0.60), (0, 0.82)) if indicator == "boeing" else ((-width, 0.72), (width, 0.72))
+        centers = tuple(QtCore.QPointF(center.x() + dx, face.top() + height * y) for dx, y in offsets)
+
+    rim = min(width, depth) * 0.18
+    for point in centers:
+        lens = QtCore.QRectF(0, 0, width, depth)
+        lens.moveCenter(point)
+        painter.setBrush(qcolor("#111519"))
+        painter.drawRoundedRect(lens.adjusted(-rim, -rim, rim, rim), radius + rim, radius + rim)
+        painter.setBrush(_hardware_gradient(lens, [
+            (0, light.lighter(155) if lit else darkest.lighter(165)),
+            (0.27, light if lit else darkest),
+            (1, light.darker(145) if lit else darkest.darker(155)),
+        ]))
+        painter.drawRoundedRect(lens, radius, radius)
+
+
+def paint_push_button(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item.get("style") or {}
+    rect = _square_button_rect(item)
+    side = rect.width()
+    if side <= 0:
+        return
+    down, lit = value if isinstance(value, tuple) and len(value) == 2 else (_pressed(value), False)
+    color = qcolor(style.get("fill"), "#858b93")
+    inset = side * (0.16 if down else 0.12)
+    face = rect.adjusted(inset, inset, -inset, -inset - side * 0.06)
+    face.translate(0, side * (0.04 if down else 0))
+    radius = side * 0.09
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    _hardware_well(painter, rect, radius, style.get("hardware_style") == "modern")
+    cavity = rect.adjusted(side * 0.07, side * 0.07, -side * 0.07, -side * 0.07)
+    painter.setBrush(qcolor("#0c1014"))
+    painter.drawRoundedRect(cavity, radius * 0.7, radius * 0.7)
+    if not down:
+        lip = face.translated(0, side * 0.06)
+        painter.setBrush(color.darker(190))
+        painter.drawRoundedRect(lip, radius * 0.55, radius * 0.55)
+    painter.setBrush(_hardware_gradient(face, [
+        (0.0, color.darker(160) if down else color.lighter(155)),
+        (0.14, color.darker(110) if down else color.lighter(126)),
+        (0.52, color),
+        (1.0, color.lighter(115) if down else color.darker(157)),
+    ]))
+    painter.drawRoundedRect(face, radius * 0.55, radius * 0.55)
+    content = face.adjusted(side * 0.03, 0, -side * 0.03, 0)
+    _paint_push_button_face_details(painter, item, content, lit, push_button_indicator(item))
+    painter.restore()
+
+
+def paint_gps_button(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    pressed, lit = value if isinstance(value, tuple) and len(value) == 2 else (_pressed(value), False)
+    indicator = push_button_indicator(item)
+    has_bezel_light = indicator in ("bar", "dots")
+    color = qcolor(style.get("fill"), GPS_BUTTON_COLOR_PRESETS["Black plastic"])
+    radius = side * 0.12
+    inset = side * 0.10
+    face = rect.adjusted(inset, inset * 0.85, -inset, -side * (0.31 if has_bezel_light else 0.18))
+    if pressed:
+        press_inset = side * 0.025
+        face.adjust(press_inset, press_inset, -press_inset, -press_inset)
+        face.translate(0, side * 0.055)
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    _hardware_well(painter, rect, radius, False)
+    cavity = rect.adjusted(side * 0.045, side * 0.045, -side * 0.045, -side * 0.045)
+    painter.setBrush(qcolor("#0d1013"))
+    painter.drawRoundedRect(cavity, radius * 0.75, radius * 0.75)
+    if not pressed:
+        painter.setBrush(color.darker(190))
+        painter.drawRoundedRect(face.translated(0, side * 0.065), radius * 0.55, radius * 0.55)
+    painter.setBrush(_hardware_gradient(face, [
+        (0.0, color.darker(156) if pressed else color.lighter(154)),
+        (0.13, color.darker(112) if pressed else color.lighter(120)),
+        (0.72, color),
+        (1.0, color.darker(138)),
+    ]))
+    painter.drawRoundedRect(face, radius * 0.55, radius * 0.55)
+    content = face.adjusted(side * 0.06, 0, -side * 0.06, 0)
+    _paint_push_button_face_details(painter, item, content, lit, None if has_bezel_light else indicator)
+
+    if has_bezel_light:
+        lens_height = side * 0.075
+        lens_width = min(rect.width() * 0.38, side * 0.94) if indicator == "bar" else lens_height
+        center = QtCore.QPointF(rect.center().x(), rect.bottom() - side * 0.14)
+        spacing = (0,) if indicator == "bar" else (-side * 0.13, side * 0.13)
+        light = _push_button_light_color(style, lit)
+        for offset in spacing:
+            lens = QtCore.QRectF(0, 0, lens_width, lens_height)
+            lens.moveCenter(center + QtCore.QPointF(offset, 0))
+            lens_radius = lens_height * 0.5
+            rim = side * 0.024
+            surround = lens.adjusted(-rim, -rim, rim, rim)
+            painter.setBrush(qcolor("#292e34"))
+            painter.drawRoundedRect(surround, lens_radius + rim, lens_radius + rim)
+            painter.setBrush(light if lit else light.darker(580))
+            painter.drawRoundedRect(lens, lens_radius, lens_radius)
+    painter.restore()
+
+
+def paint_display_button(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item["style"]
+    rect = _square_button_rect(item)
+    side = rect.width()
+    if side <= 0:
+        return
+
+    pressed = _pressed(value)
+    bezel_radius = side * 0.17
+    margin = side * 0.10
+    screen = rect.adjusted(margin, margin, -margin, -margin - side * 0.045)
+    if pressed:
+        inset = side * 0.047
+        screen = screen.adjusted(inset, inset, -inset, -inset)
+        screen.translate(0, side * 0.048)
+    screen_radius = side * 0.11
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(_hardware_gradient(rect, [(0, qcolor("#36404a")), (0.40, qcolor("#1c222a")), (1, qcolor("#090d12"))]))
+    painter.drawRoundedRect(rect, bezel_radius, bezel_radius)
+    well = rect.adjusted(side * 0.065, side * 0.065, -side * 0.065, -side * 0.065)
+    painter.setBrush(qcolor("#06090d"))
+    painter.drawRoundedRect(well, side * 0.13, side * 0.13)
+    screen_path = _rounded(screen, screen_radius)
+    color_key = "fill_on" if pressed else "fill"
+    painter.setBrush(fill_brush(style.get(color_key), "#132032", rect=screen))
+    painter.drawPath(screen_path)
+    painter.setBrush(_hardware_gradient(screen, [
+        (0.0, qcolor("#32ffffff" if not pressed else "#18ffffff")),
+        (0.42, qcolor("#05ffffff")),
+        (1.0, qcolor("#42020710")),
+    ]))
+    painter.drawPath(screen_path)
+    painter.setClipPath(screen_path, QtCore.Qt.ClipOperation.IntersectClip)
+
+    pad = side * 0.075
+    content = screen.adjusted(pad, pad, -pad, -pad)
+    icon_rect = QtCore.QRectF(content)
+    has_label = bool(style.get("show_label", True) and item.get("label"))
+    if has_label:
+        icon_rect.setHeight(content.height() * 0.65)
+
+    icon_drawn = pressed and _draw_image_path(painter, style.get("image_path_on") or "", icon_rect, True)
+    if not icon_drawn:
+        icon_drawn = _draw_image_path(painter, style.get("image_path") or "", icon_rect, True)
+    if icon_drawn and has_label:
+        content.setTop(icon_rect.bottom())
+    _draw_label(painter, item, content)
+    painter.restore()
+
+
+def _paint_metal_rocker_lever(painter, rect, side, pitch, vertical, color, modern):
+    """Draw a threaded toggle mount and a lever tilted toward the active position."""
+    painter.save()
+    painter.setClipPath(_rounded(rect, side * 0.09), QtCore.Qt.ClipOperation.IntersectClip)
+    painter.translate(rect.center())
+    painter.scale(side, side)
+    center = QtCore.QPointF()
+    metal = qcolor("#b7c3cb") if modern else color.lighter(195)
+    metal_edge = metal.darker(215)
+    highlight = metal.lighter(160)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+
+    # A washer and a faceted retaining nut sit above the recessed panel.
+    washer = QtCore.QRectF(-0.29, -0.29, 0.58, 0.58)
+    painter.setBrush(qcolor("#020407"))
+    painter.drawEllipse(washer.translated(0.024, 0.043))
+    painter.setBrush(_hardware_gradient(washer, [
+        (0.0, highlight), (0.25, metal.darker(135)), (0.65, metal_edge), (1.0, metal.lighter(124)),
+    ]))
+    painter.drawEllipse(washer)
+    corners = [
+        QtCore.QPointF(0.25 * math.cos(index * math.tau / 6), 0.25 * math.sin(index * math.tau / 6))
+        for index in range(6)
+    ]
+    painter.setBrush(metal_edge)
+    painter.drawPolygon(QtGui.QPolygonF(corners))
+    face_tones = (117, 100, 142, 187, 154, 170)
+    for index, first in enumerate(corners):
+        second = corners[(index + 1) % len(corners)]
+        painter.setBrush(metal.darker(face_tones[index]))
+        painter.drawPolygon(QtGui.QPolygonF([first, second, second * 0.87, first * 0.87]))
+
+    # The collar's narrow rings suggest the exposed threads and pivot socket.
+    for radius, tint in ((0.182, metal_edge), (0.164, metal), (0.142, metal.darker(165)), (0.120, metal.lighter(131))):
+        painter.setBrush(tint)
+        painter.drawEllipse(center, radius, radius)
+    socket = QtCore.QRectF(-0.105, -0.105, 0.21, 0.21)
+    painter.setBrush(_hardware_gradient(socket, [(0, qcolor("#080c10")), (1, qcolor("#4e5961"))]))
+    painter.drawEllipse(socket)
+
+    # A side-lit taper and a separate rounded tip make the lever read in depth.
+    travel = rect.height() if vertical else rect.width()
+    reach = min(0.61, travel / side * 0.32)
+    tip = QtCore.QPointF(0.055, pitch * reach) if vertical else QtCore.QPointF(pitch * reach, 0.055)
+    forward = tip / math.hypot(tip.x(), tip.y())
+    normal = QtCore.QPointF(forward.y(), -forward.x())
+    if (normal.x() if vertical else normal.y()) < 0:
+        normal = -normal
+    root = forward * -0.055
+    shoulder = tip - forward * 0.135
+
+    for width, alpha in ((0.29, 36), (0.23, 78), (0.17, 122)):
+        painter.setPen(_pen(QtGui.QColor(0, 0, 0, alpha), width))
+        painter.drawLine(root + QtCore.QPointF(0.039, 0.061), tip + QtCore.QPointF(0.065, 0.102))
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+
+    shaft = QtGui.QPainterPath(root - normal * 0.086)
+    shaft.quadTo(root - forward * 0.052, root + normal * 0.086)
+    shaft.lineTo(shoulder + normal * 0.047)
+    shaft.lineTo(shoulder - normal * 0.047)
+    shaft.closeSubpath()
+    reflection = QtGui.QLinearGradient(root - normal * 0.085, root + normal * 0.085)
+    reflection.setStops([(0, metal_edge), (0.24, highlight), (0.41, metal),
+                         (0.7, metal.darker(148)), (1, metal_edge)])
+    painter.setBrush(reflection)
+    painter.drawPath(shaft)
+
+    cap = QtGui.QPainterPath(shoulder - normal * 0.059)
+    cap.quadTo(shoulder - forward * 0.023, shoulder + normal * 0.059)
+    cap.lineTo(tip + normal * 0.087)
+    cap.quadTo(tip + forward * 0.078, tip - normal * 0.087)
+    cap.closeSubpath()
+    cap_light = QtGui.QLinearGradient(tip - normal * 0.087, tip + normal * 0.087)
+    cap_light.setStops([(0, metal.darker(175)), (0.22, highlight), (0.49, metal.lighter(113)),
+                        (0.76, metal.darker(131)), (1, metal_edge)])
+    painter.setBrush(cap_light)
+    painter.drawPath(cap)
+    painter.setPen(_pen(highlight, 0.009))
+    painter.drawLine(shoulder - normal * 0.035, tip - normal * 0.044)
+    painter.restore()
+
+
+def paint_rocker(painter: QtGui.QPainter, item: dict[str, Any], value):
+    style = item.get("style") or {}
+    rect = widget_rect(item)
+    vertical = style.get("orientation") != "horizontal"
+    positions = switch_positions(item["type"])
+    if value not in positions:
+        value = "center" if "center" in positions else positions[0]
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    pitch = 0 if value == "center" else -1 if value == positions[0] else 1
+    color = qcolor(style.get("fill"), "#555b63")
+    bezel = qcolor(style.get("border"), "#13171b")
+    fraction = side * 0.085
+    inner = rect.adjusted(fraction, fraction, -fraction, -fraction)
+    inset = side * 0.15
+    face = rect.adjusted(
+        inset + (side * 0.05 if pitch == -1 and not vertical else 0),
+        inset + (side * 0.05 if pitch == -1 and vertical else 0),
+        -inset - (side * 0.05 if pitch == 1 and not vertical else 0),
+        -inset - (side * 0.05 if pitch == 1 and vertical else 0),
+    )
+    radius = side * 0.13
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    modern = style.get("hardware_style") == "modern"
+    if modern:
+        _hardware_well(painter, rect, radius, True)
+    else:
+        _paint_hardware_bezel(painter, rect, radius, vertical)
+    painter.setBrush(bezel)
+    painter.drawRoundedRect(inner, radius * 0.7, radius * 0.7)
+    if item["type"] == "metal_rocker":
+        _paint_metal_rocker_lever(painter, inner, side, pitch, vertical, color, modern)
+        if style.get("show_label"):
+            _draw_label(painter, item, rect)
+        painter.restore()
+        return
+    if modern:
+        paddle = face.adjusted(face.width() * 0.07, face.height() * 0.07, -face.width() * 0.07, -face.height() * 0.07)
+        _paint_brushed_surface(painter, _rounded(paddle, radius * 0.5), paddle, color.lighter(150))
+        face = paddle
+    painter.setBrush(_hardware_gradient(face, [
+        (0.0, color.darker(175) if pitch < 0 else color.lighter(158)),
+        (0.16, color.darker(125) if pitch < 0 else color.lighter(127)),
+        (0.48, color.lighter(112)),
+        (0.52, color.darker(117)),
+        (0.84, color.darker(125) if pitch > 0 else color.lighter(120)),
+        (1.0, color.darker(175) if pitch > 0 else color.lighter(140)),
+    ], vertical=vertical))
+    if modern:
+        painter.setOpacity(_opacity(style) * 0.42)
+    painter.drawRoundedRect(face, radius * 0.55, radius * 0.55)
+    painter.setOpacity(_opacity(style))
+
+    selected = (positions.index(value) + 0.5) / len(positions)
+    cx = face.center().x() if vertical else face.left() + face.width() * selected
+    cy = face.top() + face.height() * selected if vertical else face.center().y()
+    mark = QtCore.QRectF(cx - side * 0.13, cy - side * 0.024, side * 0.26, side * 0.048)
+    if not vertical:
+        mark = QtCore.QRectF(cx - side * 0.024, cy - side * 0.13, side * 0.048, side * 0.26)
+    painter.setBrush(qcolor("#d8dde2"))
+    painter.drawRoundedRect(mark, side * 0.02, side * 0.02)
+    if style.get("show_label"):
+        _draw_label(painter, item, face)
+    painter.restore()
+
+
+def knob_pointer(item, x, y):
+    point = scene_to_widget_local(item, x, y)
+    rect = widget_rect(item)
+    if item.get("type") in THUMBWHEEL_TYPES:
+        if item["style"].get("orientation") == "horizontal":
+            travel = (point.x() - rect.left()) / max(1, rect.width())
+        else:
+            travel = (rect.bottom() - point.y()) / max(1, rect.height())
+        return max(0.0, min(1.0, travel)) * ROTARY_DETENT * 8, abs(travel - 0.5)
+    offset = point - rect.center()
+    return math.degrees(math.atan2(offset.x(), -offset.y())), math.hypot(offset.x(), offset.y()) / max(1, min(rect.width(), rect.height()))
+
+
+_DUAL_SHAFT_RADIUS = 0.48
+_DUAL_INNER_RADIUS = 0.305
+_DUAL_PUSH_RADIUS = 0.15
+_AIRBUS_EDGE_RADIUS = 0.48
+_AIRBUS_SELECTOR_RADIUS = 0.34
+_AIRBUS_CAP_RADIUS = 0.215
+_BOEING_KNOB_RADIUS = 0.48
+_BOEING_BANK_RING_START = 0.32
+_BOEING_BANK_MARKINGS = (-105, -52.5, 0, 52.5, 105)
+_THUMBWHEEL_PRESS_FRACTION = 0.115
+
+
+def knob_hot_zone(item, radius, angle=0):
+    """Return the shaft or push control selected at a normalized radius."""
+    widget_type = item.get("type")
+    if widget_type in THUMBWHEEL_TYPES:
+        if widget_type == "thumbwheel" and item["style"].get("thumbwheel_press") and radius <= _THUMBWHEEL_PRESS_FRACTION:
+            return "push"
+        return ""
+    if widget_type in AIRBUS_ROTARY_TYPES:
+        if radius > _AIRBUS_EDGE_RADIUS:
+            return None
+        if radius <= _AIRBUS_CAP_RADIUS:
+            return "push" if not radius or abs(angle) <= 90 else "pull"
+        if radius > _AIRBUS_SELECTOR_RADIUS and (selector := OUTER_ROTARY_SELECTORS.get(widget_type)):
+            return selector[0 if angle < 0 else 1][0]
+        return ""
+    if widget_type in BOEING_ROTARY_TYPES:
+        if radius > _BOEING_KNOB_RADIUS:
+            return None
+        if widget_type == "boeing_heading_knob" and radius > _BOEING_BANK_RING_START:
+            index = min(range(len(_BOEING_BANK_MARKINGS)), key=lambda i: abs(angle - _BOEING_BANK_MARKINGS[i]))
+            return OUTER_ROTARY_SELECTORS[widget_type][index][0]
+        return "center" if radius < 0.12 else ""
+    if widget_type != "dual_shaft_knob":
+        return "push" if radius <= 0.23 else ""
+    if radius > _DUAL_SHAFT_RADIUS:
+        return None
+    if radius <= _DUAL_PUSH_RADIUS:
+        return "push"
+    return "inner" if radius <= _DUAL_INNER_RADIUS else "outer"
+
+
+def paint_dual_shaft_knob(painter, item, value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    outer, inner, pushed, active = value if isinstance(value, tuple) and len(value) == 4 else (0, 0, False, "")
+    metal = style.get("hardware_style") == "modern"
+    color = qcolor(style.get("fill"), "#34383f")
+    accent = qcolor(style.get("indicator"), "#ffb969")
+    center = QtCore.QPointF()
+
+    def disc(radius, brush):
+        painter.setBrush(brush)
+        painter.drawEllipse(center, radius, radius)
+
+    def ring(radius, small_radius, angle, shaft):
+        surface = QtCore.QRectF(-radius, -radius, radius * 2, radius * 2)
+        ring_color = qcolor(style.get(f"{shaft}_ring_color", style.get("fill")), "#34383f")
+        surface_color = ring_color.lighter(240 if shaft == "inner" else 205) if metal else ring_color.lighter(117)
+        disc(radius, _hardware_gradient(surface, [
+            (0, surface_color.lighter(195)), (0.15, surface_color.lighter(132)),
+            (0.52, surface_color), (0.83, surface_color.darker(170)), (1, surface_color.lighter(119)),
+        ]))
+        if style.get("knob_ridges", True):
+            ridges = 28 if shaft == "outer" else 20
+            for index in range(ridges):
+                radians = math.radians(angle) + math.tau * index / ridges
+                radial = QtCore.QPointF(math.sin(radians), -math.cos(radians))
+                painter.setPen(_pen("#ad090d12", 0.015))
+                painter.drawLine(radial * (small_radius + 0.028), radial * (radius - 0.012))
+            painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        disc(small_radius, qcolor("#0a0e13"))
+        if active == shaft:
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.setPen(_pen(accent, 0.012))
+            painter.drawEllipse(center, radius - 0.012, radius - 0.012)
+            painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.save()
+        painter.rotate(angle)
+        painter.setBrush(accent if active == shaft else qcolor("#f0efe8"))
+        marker = QtCore.QRectF(-0.011, -radius + 0.021, 0.022, max(0.018, (radius - small_radius) * 0.61))
+        painter.drawRoundedRect(marker, 0.007, 0.007)
+        painter.restore()
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.translate(rect.center())
+    painter.scale(side, side)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    disc(_DUAL_SHAFT_RADIUS, qcolor("#0c1117"))
+    ring(_DUAL_SHAFT_RADIUS - 0.018, _DUAL_INNER_RADIUS, outer, "outer")
+    ring(_DUAL_INNER_RADIUS - 0.013, _DUAL_PUSH_RADIUS + 0.008, inner, "inner")
+    push_radius = _DUAL_PUSH_RADIUS * (0.83 if pushed else 0.95)
+    pad = QtCore.QRectF(-push_radius, -push_radius, push_radius * 2, push_radius * 2)
+    pad_color = color.darker(148) if pushed else color.lighter(163)
+    disc(push_radius, _hardware_gradient(pad, [
+        (0, pad_color.lighter(120)), (0.45, pad_color), (1, pad_color.darker(172)),
+    ]))
+    if side >= 44:
+        painter.save()
+        painter.scale(1 / side, 1 / side)
+        font = QtGui.QFont("Segoe UI")
+        font.setBold(True)
+        font.setPixelSize(max(4, round(side * 0.065)))
+        painter.setFont(font)
+        painter.setPen(accent if pushed else qcolor("#f3f0e7"))
+        painter.drawText(QtCore.QRectF(-side * 0.143, -side * 0.09, side * 0.286, side * 0.18),
+                         QtCore.Qt.AlignmentFlag.AlignCenter, "PUSH")
+        painter.restore()
+    painter.restore()
+    if style.get("show_label"):
+        _draw_label(painter, item, rect.adjusted(0, rect.height() * 0.85, 0, 0))
+
+
+def paint_airbus_knob(painter, item, value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    selector = OUTER_ROTARY_SELECTORS.get(item["type"], ())
+    angle, pushed, pulled, position = value if isinstance(value, tuple) and len(value) == 4 else (0, False, False, "")
+    color = qcolor(style.get("fill"), "#575c64")
+    accent = qcolor(style.get("indicator"), "#ffbf70")
+    letters = qcolor(style.get("font_color"), "#f4efe4")
+    center = QtCore.QPointF()
+
+    def disc(radius, colors):
+        bounds = QtCore.QRectF(-radius, -radius, radius * 2, radius * 2)
+        painter.setBrush(_hardware_gradient(bounds, colors))
+        painter.drawEllipse(bounds)
+
+    def legend(text, x, y, ink, size):
+        painter.save()
+        painter.scale(1 / side, 1 / side)
+        font = QtGui.QFont("Segoe UI")
+        font.setBold(True)
+        font.setPixelSize(max(1, round(size * side)))
+        painter.setFont(font)
+        painter.setPen(ink)
+        bounds = QtCore.QRectF((x - 0.14) * side, (y - 0.055) * side, side * 0.28, side * 0.11)
+        painter.drawText(bounds, QtCore.Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.translate(rect.center())
+    painter.scale(side, side)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    disc(_AIRBUS_EDGE_RADIUS, [(0, qcolor("#535b63")), (0.52, qcolor("#272d34")), (1, qcolor("#0d1015"))])
+
+    radius = (_AIRBUS_SELECTOR_RADIUS if selector else _AIRBUS_EDGE_RADIUS) - 0.006
+    disc(radius, [(0, color.lighter(154)), (0.45, color), (1, color.darker(195))])
+    painter.save()
+    painter.rotate(angle)
+    if style.get("knob_ridges", True):
+        painter.setPen(_pen(color.darker(195), 0.018))
+        for index in range(24):
+            theta = index * math.tau / 24
+            radial = QtCore.QPointF(math.sin(theta), math.cos(theta))
+            painter.drawLine(radial * (radius - 0.065), radial * (radius - 0.014))
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(letters)
+    painter.drawRoundedRect(QtCore.QRectF(-0.012, -radius + 0.027, 0.024, 0.056), 0.008, 0.008)
+    painter.restore()
+
+    if selector:
+        for x, (slot, label) in zip((-0.242, 0.242), selector):
+            selected = slot == (position or selector[0][0])
+            legend(label, x, -0.335, accent if selected else letters, 0.071)
+            painter.setBrush(accent if selected else color)
+            painter.drawEllipse(QtCore.QPointF(math.copysign(0.398, x), 0.09), 0.013, 0.013)
+
+    painter.setBrush(qcolor("#1b2025"))
+    painter.drawEllipse(center, _AIRBUS_CAP_RADIUS + 0.008, _AIRBUS_CAP_RADIUS + 0.008)
+    cap_radius = _AIRBUS_CAP_RADIUS + (0.015 if pulled else -0.018 if pushed else 0)
+    cap_color = color.lighter(145 if pulled else 85 if pushed else 110)
+    if style.get("hardware_style") == "modern":
+        bounds = QtCore.QRectF(-cap_radius, -cap_radius, cap_radius * 2, cap_radius * 2)
+        path = QtGui.QPainterPath()
+        path.addEllipse(bounds)
+        _paint_brushed_surface(painter, path, bounds, cap_color.lighter(137))
+    else:
+        disc(cap_radius, [(0, cap_color.lighter(151)), (0.48, cap_color), (1, cap_color.darker(172))])
+    painter.setPen(_pen("#ac191d22", 0.012))
+    painter.drawLine(QtCore.QPointF(-cap_radius * 0.77, 0), QtCore.QPointF(cap_radius * 0.77, 0))
+    legend("PUSH", 0, -0.083, accent if pushed else letters, 0.082)
+    legend("PULL", 0, 0.084, accent if pulled else letters, 0.082)
+    painter.restore()
+    if style.get("show_label"):
+        _draw_label(painter, item, rect.adjusted(0, rect.height() * 0.85, 0, 0))
+
+
+def paint_boeing_knob(painter, item, value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    kind = item["type"]
+    angle = value[0] if isinstance(value, tuple) and value else 0
+    bank_selector = OUTER_ROTARY_SELECTORS.get(kind, ())
+    color = qcolor(style.get("fill"), "#747b83")
+    accent = qcolor(style.get("indicator"), "#ffbf70")
+    legend = qcolor(style.get("font_color"), "#f4efe4")
+    radius, ridges = {
+        "boeing_course_knob": (0.395, 16),
+        "boeing_speed_knob": (0.367, 20),
+        "boeing_heading_knob": (0.296, 18),
+        "boeing_altitude_knob": (0.402, 12),
+    }[kind]
+
+    def disc(size, colors):
+        bounds = QtCore.QRectF(-size, -size, 2 * size, 2 * size)
+        painter.setBrush(_hardware_gradient(bounds, colors))
+        painter.drawEllipse(bounds)
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.translate(rect.center())
+    painter.scale(side, side)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    disc(_BOEING_KNOB_RADIUS, [(0, qcolor("#657079")), (0.42, qcolor("#3d444b")), (1, qcolor("#13181d"))])
+    if bank_selector:
+        selected = value[3] if isinstance(value, tuple) and len(value) == 4 else bank_selector[0][0]
+        painter.save()
+        painter.scale(1 / side, 1 / side)
+        font = QtGui.QFont("Segoe UI")
+        font.setPixelSize(max(1, round(side * 0.086)))
+        font.setBold(True)
+        painter.setFont(font)
+        for stop, (slot, text) in zip(_BOEING_BANK_MARKINGS, bank_selector):
+            theta = math.radians(stop)
+            center = QtCore.QPointF(math.sin(theta), -math.cos(theta)) * (0.400 * side)
+            bounds = QtCore.QRectF(0, 0, side * 0.20, side * 0.10)
+            bounds.moveCenter(center)
+            painter.setPen(accent if slot == selected else legend)
+            painter.drawText(bounds, QtCore.Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+
+    painter.rotate(angle)
+    disc(radius + 0.018, [(0, qcolor("#333b42")), (1, qcolor("#0d1117"))])
+    disc(radius, [(0, color.lighter(147)), (0.48, color), (1, color.darker(213))])
+    if style.get("knob_ridges", True):
+        for index in range(ridges):
+            theta = math.tau * index / ridges
+            radial = QtCore.QPointF(math.sin(theta), math.cos(theta))
+            painter.setPen(_pen(color.darker(175), 0.023))
+            painter.drawLine(radial * (radius * 0.71), radial * (radius * 0.98))
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    face_radius = radius * 0.70
+    if style.get("hardware_style") == "modern":
+        face = QtCore.QRectF(-face_radius, -face_radius, 2 * face_radius, 2 * face_radius)
+        path = QtGui.QPainterPath()
+        path.addEllipse(face)
+        _paint_brushed_surface(painter, path, face, color.lighter(140))
+    else:
+        disc(face_radius, [(0, color.lighter(160)), (0.52, color), (1, color.darker(158))])
+    painter.setBrush(legend)
+    painter.drawRoundedRect(QtCore.QRectF(-0.014, -radius + 0.035, 0.028, 0.093), 0.007, 0.007)
+    painter.restore()
+    if style.get("show_label"):
+        _draw_label(painter, item, rect.adjusted(0, rect.height() * 0.82, 0, 0))
+
+
+def paint_thumbwheel(painter, item, value):
+    style = item["style"]
+    bounds = widget_rect(item)
+    rect = QtCore.QRectF(bounds)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    angle, pressed = value if isinstance(value, tuple) and len(value) == 2 else (0, False)
+    press_enabled = item["type"] == "thumbwheel" and style.get("thumbwheel_press")
+    color = qcolor(style.get("fill"), "#333940")
+    radius = side * 0.14
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    if style.get("orientation") == "horizontal":
+        painter.translate(bounds.center())
+        painter.rotate(90)
+        rect = QtCore.QRectF(-bounds.height() / 2, -bounds.width() / 2, bounds.height(), bounds.width())
+    _hardware_well(painter, rect, radius, style.get("hardware_style") == "modern")
+    well = rect.adjusted(side * 0.12, side * 0.13, -side * 0.12, -side * 0.13)
+    painter.setBrush(qcolor("#101419"))
+    painter.drawRoundedRect(well, radius * 0.72, radius * 0.72)
+    wheel = well.adjusted(side * 0.085, side * 0.06, -side * 0.085, -side * 0.06)
+    painter.setBrush(_hardware_gradient(wheel, [(0, color.darker(185)), (0.42, color.lighter(160)),
+                                                  (0.64, color), (1, color.darker(220))]))
+    track = _rounded(wheel, radius * 0.55)
+    painter.drawPath(track)
+    if style.get("knob_ridges", True):
+        painter.save()
+        painter.setClipPath(track, QtCore.Qt.ClipOperation.IntersectClip)
+        pitch = wheel.height() / 8
+        phase = (angle / ROTARY_DETENT / 3) % 1
+        for index in range(9):
+            y = wheel.top() + (index - phase) * pitch
+            painter.setPen(_pen(color.darker(225), side * 0.042))
+            painter.drawLine(QtCore.QPointF(wheel.left(), y), QtCore.QPointF(wheel.right(), y))
+            painter.setPen(_pen(color.lighter(175), side * 0.017))
+            painter.drawLine(QtCore.QPointF(wheel.left(), y + side * 0.032), QtCore.QPointF(wheel.right(), y + side * 0.032))
+        painter.restore()
+    if press_enabled:
+        pad_height = min(wheel.height() * 0.55, rect.height() * _THUMBWHEEL_PRESS_FRACTION * 2)
+        pad = QtCore.QRectF(0, 0, wheel.width() * 0.77, pad_height)
+        pad.moveCenter(wheel.center())
+        painter.setBrush(qcolor("#101419"))
+        painter.drawRoundedRect(pad.adjusted(-2, -2, 2, 2), radius * 0.42, radius * 0.42)
+        face = pad.adjusted(1, 1, -1, -1) if pressed else pad
+        painter.setBrush(_hardware_gradient(face, [
+            (0, qcolor("#30343a" if pressed else "#555b63")), (1, qcolor("#16191d")),
+        ]))
+        painter.drawRoundedRect(face, radius * 0.32, radius * 0.32)
+    painter.restore()
+    if press_enabled and side >= 28:
+        painter.save()
+        painter.setOpacity(_opacity(style))
+        font = QtGui.QFont("Segoe UI")
+        font.setBold(True)
+        font.setPixelSize(max(6, int(side * 0.13)))
+        painter.setFont(font)
+        painter.setPen(qcolor("#c5cbd0" if pressed else "#f4efe4"))
+        painter.drawText(bounds, QtCore.Qt.AlignmentFlag.AlignCenter, "PUSH")
+        painter.restore()
+    _draw_label(painter, item, bounds.adjusted(0, bounds.height() * 0.81, 0, 0) if press_enabled else bounds)
+
+
+def _selector_angles(count):
+    return tuple(-135 + 270 * index / (count - 1) for index in range(count))
+
+
+def paint_cockpit_knob(painter, item, value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    center = rect.center()
+    selector = item["type"] in SELECTOR_KNOB_TYPES
+    modern = style.get("hardware_style") == "modern"
+    color = qcolor(style.get("fill"), "#666a70")
+    pressed = False
+    if selector:
+        positions = switch_positions(item)
+        angles = _selector_angles(len(positions))
+        angle = angles[positions.index(value)] if value in positions else angles[0]
+    else:
+        angle, pressed = value if isinstance(value, tuple) and len(value) == 2 else (0, False)
+
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.translate(center)
+    painter.scale(side, side)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    outer_radius = 0.36 if selector else 0.46
+    rim = QtCore.QRectF(-outer_radius, -outer_radius, 2 * outer_radius, 2 * outer_radius)
+    rim_path = QtGui.QPainterPath()
+    rim_path.addEllipse(rim)
+    if modern:
+        _paint_brushed_surface(painter, rim_path, rim, qcolor("#a0a7ad"))
+    else:
+        painter.setBrush(_hardware_gradient(rim, [(0, qcolor("#59636b")), (0.55, qcolor("#292f35")), (1, qcolor("#151a20"))]))
+        painter.drawEllipse(rim)
+    painter.setBrush(qcolor("#101419"))
+    painter.drawEllipse(QtCore.QPointF(), outer_radius - 0.025, outer_radius - 0.025)
+    if selector:
+        font = QtGui.QFont()
+        font.setPixelSize(max(1, round(side * 0.073)))
+        painter.save()
+        painter.scale(1 / side, 1 / side)
+        painter.setFont(font)
+        for stop, label in zip(angles, selector_labels(style, item["type"])):
+            if item["type"] == "efis_range_knob" and stop == angle:
+                painter.setPen(qcolor("#ffbf70"))
+            else:
+                painter.setPen(qcolor(style.get("font_color"), "#f3f0e8"))
+            theta = math.radians(stop)
+            p = QtCore.QPointF(side * 0.435 * math.sin(theta), -side * 0.435 * math.cos(theta))
+            width = max(side * 0.15, side * 0.66 / len(angles))
+            text = painter.fontMetrics().elidedText(label, QtCore.Qt.TextElideMode.ElideRight, int(width))
+            painter.drawText(QtCore.QRectF(p.x() - width / 2, p.y() - side * 0.055, width, side * 0.11),
+                             QtCore.Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+    painter.rotate(angle)
+    radius = 0.28 if selector else 0.36 if not pressed else 0.324
+    face = QtCore.QRectF(-radius, -radius, radius * 2, radius * 2)
+    painter.setBrush(color.darker(185))
+    painter.drawEllipse(face)
+    if not selector and style.get("knob_ridges", True):
+        painter.setPen(_pen(color.lighter(142), 0.014))
+        for index in range(24):
+            theta = index * math.tau / 24
+            unit = QtCore.QPointF(math.sin(theta), math.cos(theta))
+            painter.drawLine(unit * (radius * 0.81), unit * (radius * 0.98))
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        face.adjust(radius * 0.20, radius * 0.20, -radius * 0.20, -radius * 0.20)
+    cap = QtGui.QPainterPath()
+    cap.addEllipse(face)
+    if modern:
+        aluminum = color.lighter(142) if color.lightness() < 85 else color.lighter(182)
+        _paint_brushed_surface(painter, cap, face, aluminum.darker(130) if pressed else aluminum)
+    else:
+        painter.setBrush(_hardware_gradient(face, [
+            (0, color.lighter(125) if pressed else color.lighter(162)),
+            (0.52, color), (1, color.darker(170)),
+        ]))
+        painter.drawEllipse(face)
+    if selector:
+        grip = QtCore.QRectF(-0.10, -0.26, 0.20, 0.45)
+        painter.setBrush(_hardware_gradient(grip, [(0, color.lighter(190)), (0.5, color.lighter(126)), (1, color.darker(160))]))
+        painter.drawRoundedRect(grip, 0.038, 0.038)
+    painter.setBrush(qcolor("#f2eee1"))
+    painter.drawRoundedRect(QtCore.QRectF(-0.018, -radius * 0.83, 0.036, 0.12), 0.012, 0.012)
+    painter.restore()
+    if style.get("show_label"):
+        _draw_label(painter, item, rect.adjusted(0, rect.height() * 0.76, 0, 0))
+
+
+def paint_cockpit_panel(painter, item, _value):
+    style = item["style"]
+    rect = widget_rect(item)
+    side = min(rect.width(), rect.height())
+    if side <= 0:
+        return
+    step = min(9, side * 0.06)
+    radius = min(side / 4, _corner_radius(style, 8))
+    color = qcolor(style.get("fill"), "#363f47")
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setOpacity(_opacity(style))
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(color.darker(220))
+    painter.drawRoundedRect(rect, radius, radius)
+    face = rect.adjusted(step * 0.4, step * 0.34, -step * 0.85, -step * 1.1)
+    if style.get("hardware_style") == "modern":
+        _paint_brushed_surface(painter, _rounded(face, radius), face, color)
+    else:
+        painter.setBrush(_hardware_gradient(face, [(0, color.lighter(145)), (0.10, color), (1, color.darker(116))]))
+        painter.drawRoundedRect(face, radius, radius)
+    if style.get("panel_screws", True):
+        margin = max(step * 1.6, min(18, side * 0.1))
+        fasteners = face.adjusted(margin, margin, -margin, -margin)
+        screw_r = min(7.5, side * 0.042)
+        for index, point in enumerate((fasteners.topLeft(), fasteners.topRight(), fasteners.bottomRight(), fasteners.bottomLeft())):
+            screw = QtCore.QRectF(point.x() - screw_r, point.y() - screw_r, screw_r * 2, screw_r * 2)
+            painter.setPen(QtCore.Qt.PenStyle.NoPen)
+            painter.setBrush(qcolor("#11171d"))
+            painter.drawEllipse(point, screw_r * 1.17, screw_r * 1.17)
+            painter.setBrush(_hardware_gradient(screw, [(0, qcolor("#dee0dd")), (0.4, qcolor("#858b8e")), (1, qcolor("#393f45"))]))
+            painter.drawEllipse(screw)
+            painter.save()
+            painter.translate(point)
+            painter.rotate(25 + index * 27)
+            painter.setPen(_pen("#272d33", screw_r * 0.29))
+            painter.drawLine(QtCore.QPointF(-screw_r * 0.64, 0), QtCore.QPointF(screw_r * 0.64, 0))
+            painter.restore()
+    _draw_label(painter, item, face)
     painter.restore()
 
 
@@ -5247,6 +6259,9 @@ _PAINTERS = {
     "axis_graph": paint_axis_graph,
     "axis_bars": paint_axis_bars,
     "button": paint_button,
+    "push_button": paint_push_button,
+    "gps_button": paint_gps_button,
+    "display_button": paint_display_button,
     "led": paint_led,
     "speed_tape": paint_hud_tape,
     "altitude_tape": paint_hud_tape,
@@ -5256,7 +6271,20 @@ _PAINTERS = {
     "switch_4way": paint_switch_4way,
     "switch_2way": paint_switch_2way,
     "switch_3way": paint_switch_3way,
+    "rocker_2way": paint_rocker,
+    "rocker_3way": paint_rocker,
+    "metal_rocker": paint_rocker,
+    "rotary_knob": paint_cockpit_knob,
+    "dual_shaft_knob": paint_dual_shaft_knob,
+    **dict.fromkeys(AIRBUS_ROTARY_TYPES, paint_airbus_knob),
+    **dict.fromkeys(BOEING_ROTARY_TYPES, paint_boeing_knob),
+    **dict.fromkeys(THUMBWHEEL_TYPES, paint_thumbwheel),
+    "selector_knob": paint_cockpit_knob,
+    "efis_range_knob": paint_cockpit_knob,
+    "cockpit_panel": paint_cockpit_panel,
     "label": paint_label,
+    "backlit_label": paint_backlit_label,
+    "segment_display": paint_segment_display,
     "sys_stats": paint_sys_stats,
     "stopwatch": paint_stopwatch,
     "input_display": paint_input_display,
@@ -5338,6 +6366,8 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
     rect = widget_rect(item)
     if widget_type in (
         "label",
+        "backlit_label",
+        "segment_display",
         "panel",
         "shape",
         "image",
@@ -5348,6 +6378,15 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         "efb",
         "ocr",
         "button",
+        "push_button",
+        "gps_button",
+        "display_button",
+        "rotary_knob",
+        "dual_shaft_knob",
+        *AIRBUS_ROTARY_TYPES,
+        *BOEING_ROTARY_TYPES,
+        "thumbwheel",
+        "cockpit_panel",
         "axis_mouse",
         "axis_graph",
         "axis_bars",
@@ -5363,6 +6402,20 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         vertical = str(style.get("orientation") or "horizontal").casefold() == "vertical"
         t = (y - rect.y()) / max(1.0, rect.height()) if vertical else (x - rect.x()) / max(1.0, rect.width())
         return "on" if t >= 0.5 else "off"
+    if widget_type in SELECTOR_KNOB_TYPES:
+        offset = local - rect.center()
+        angle = math.degrees(math.atan2(offset.x(), -offset.y()))
+        positions = switch_positions(item)
+        angles = _selector_angles(len(positions))
+        index = min(range(len(angles)), key=lambda index: abs((angle - angles[index] + 180) % 360 - 180))
+        return positions[index]
+    if widget_type in ROCKER_WIDGET_TYPES:
+        vertical = style.get("orientation") != "horizontal"
+        offset = y - rect.y() if vertical else x - rect.x()
+        length = rect.height() if vertical else rect.width()
+        positions = switch_positions(widget_type)
+        index = int(offset / max(1.0, length) * len(positions))
+        return positions[max(0, min(index, len(positions) - 1))]
     if widget_type == "switch_4way":
         geo = _switch_4way_geometry(item)
         cx, cy = geo["cx"], geo["cy"]

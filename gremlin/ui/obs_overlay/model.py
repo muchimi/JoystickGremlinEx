@@ -194,6 +194,11 @@ def tape_scale(widget_type: str, style: dict) -> tuple[float, float, float, floa
     return low, high, span, max(0.01, number("tape_step"))
 
 
+BOEING_ROTARY_TYPES = (
+    "boeing_course_knob", "boeing_speed_knob", "boeing_heading_knob", "boeing_altitude_knob", "boeing_vs_wheel",
+)
+THUMBWHEEL_TYPES = ("thumbwheel", "boeing_vs_wheel")
+
 WIDGET_TYPES = (
     "axis_bar",
     "axis_radio",
@@ -212,14 +217,33 @@ WIDGET_TYPES = (
     "axis_ternary",
     "axis_radar",
     "button",
+    "push_button",
+    "gps_button",
+    "display_button",
     "led",
     *TAPE_WIDGET_TYPES,
     "hat",
     "switch_4way",
     "switch_2way",
     "switch_3way",
+    "rocker_2way",
+    "rocker_3way",
+    "metal_rocker",
+    "rotary_knob",
+    "dual_shaft_knob",
+    "thumbwheel",
+    "fcu_speed_knob",
+    "fcu_altitude_knob",
+    "fcu_heading_knob",
+    "efis_baro_knob",
+    "efis_range_knob",
+    *BOEING_ROTARY_TYPES,
+    "selector_knob",
+    "cockpit_panel",
     "toggle",
     "label",
+    "backlit_label",
+    "segment_display",
     "sys_stats",
     "stopwatch",
     "input_display",
@@ -237,12 +261,29 @@ WIDGET_TYPES = (
 
 PALETTE_TYPES = (
     "button",
+    "push_button",
+    "gps_button",
+    "display_button",
     "led",
     *TAPE_WIDGET_TYPES,
     "hat",
     "switch_4way",
     "switch_2way",
     "switch_3way",
+    "rocker_2way",
+    "rocker_3way",
+    "metal_rocker",
+    "rotary_knob",
+    "dual_shaft_knob",
+    "thumbwheel",
+    "fcu_speed_knob",
+    "fcu_altitude_knob",
+    "fcu_heading_knob",
+    "efis_baro_knob",
+    "efis_range_knob",
+    *BOEING_ROTARY_TYPES,
+    "selector_knob",
+    "cockpit_panel",
     "toggle",
     "axis_bar",
     "axis_radio",
@@ -263,6 +304,8 @@ PALETTE_TYPES = (
     "axis_graph",
     "axis_bars",
     "label",
+    "backlit_label",
+    "segment_display",
     "input_display",
     "shape",
     "image",
@@ -275,12 +318,17 @@ PALETTE_TYPES = (
 )
 
 PALETTE_GROUPS = (
-    ("Buttons", ("button", "toggle", "hat", "switch_4way", "switch_2way", "switch_3way")),
-    ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_encoder", "axis_paddle")),
+    ("Buttons", ("button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
+                 "selector_knob", "hat", "switch_4way", "switch_2way", "switch_3way")),
+    ("Encoders", ("axis_encoder", "rotary_knob", "dual_shaft_knob", "thumbwheel")),
+    ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_paddle")),
     ("Double axis", ("axis_stick_square", "axis_crosshair", "axis_stick_circle", "axis_mouse")),
     ("3 Axis", ("axis_xyz", "axis_polar", "axis_ternary", "axis_radar")),
-    ("Meters", ("led", *TAPE_WIDGET_TYPES, "sys_stats", "stopwatch")),
-    ("Other", ("axis_graph", "axis_bars", "label", "input_display", "shape", "image", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
+    ("Meters", ("led", "segment_display", *TAPE_WIDGET_TYPES, "sys_stats", "stopwatch")),
+    ("Special", ("fcu_speed_knob", "fcu_heading_knob", "fcu_altitude_knob", "efis_baro_knob", "efis_range_knob",
+                 *BOEING_ROTARY_TYPES)),
+    ("Other", ("cockpit_panel", "axis_graph", "axis_bars", "label", "backlit_label", "input_display",
+               "shape", "image", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
 )
 
 DEFAULT_SIZES = {
@@ -305,13 +353,36 @@ DEFAULT_SIZES = {
     "axis_ternary": (300, 280),
     "axis_radar": (240, 240),
     "button": (88, 32),
+    "push_button": (72, 72),
+    "gps_button": (104, 52),
+    "display_button": (80, 80),
     "led": (72, 72),
     "toggle": (88, 32),
     "hat": (108, 108),
     "switch_4way": (120, 120),
     "switch_2way": (100, 100),
     "switch_3way": (48, 120),
+    "rocker_2way": (58, 100),
+    "rocker_3way": (58, 112),
+    "metal_rocker": (58, 100),
+    "rotary_knob": (100, 100),
+    "dual_shaft_knob": (124, 124),
+    "thumbwheel": (68, 124),
+    "fcu_speed_knob": (132, 132),
+    "fcu_altitude_knob": (152, 152),
+    "fcu_heading_knob": (132, 132),
+    "efis_baro_knob": (152, 152),
+    "efis_range_knob": (152, 152),
+    "boeing_course_knob": (112, 112),
+    "boeing_speed_knob": (112, 112),
+    "boeing_heading_knob": (152, 152),
+    "boeing_altitude_knob": (124, 124),
+    "boeing_vs_wheel": (72, 132),
+    "selector_knob": (150, 150),
+    "cockpit_panel": (460, 260),
     "label": (140, 28),
+    "backlit_label": (148, 44),
+    "segment_display": (236, 64),
     "sys_stats": (220, 88),
     "stopwatch": (180, 180),
     "input_display": (560, 220),
@@ -345,12 +416,25 @@ DEFAULT_LABELS = {
     "axis_ternary": "",
     "axis_radar": "",
     "button": "BTN",
+    "display_button": "KEY",
+    "fcu_speed_knob": "SPD",
+    "fcu_heading_knob": "HDG",
+    "fcu_altitude_knob": "ALT",
+    "efis_baro_knob": "BARO",
+    "efis_range_knob": "RANGE",
+    "boeing_course_knob": "COURSE",
+    "boeing_speed_knob": "IAS/MACH",
+    "boeing_heading_knob": "HEADING",
+    "boeing_altitude_knob": "ALTITUDE",
+    "boeing_vs_wheel": "V/S",
+    "thumbwheel": "",
     "toggle": "",
     "hat": "",
     "switch_4way": "",
     "switch_2way": "",
     "switch_3way": "",
     "label": "Label",
+    "backlit_label": "STATUS",
     "sys_stats": "",
     "stopwatch": "",
     "input_display": "",
@@ -372,6 +456,20 @@ LED_COLOR_PRESETS = {
     "Orange": "#ff771c",
     "Green": "#40f87a",
     "Blue": "#389bff",
+}
+PUSH_BUTTON_COLOR_PRESETS = {"Gray plastic": "#858b93", **LED_COLOR_PRESETS}
+GPS_BUTTON_COLOR_PRESETS = {"Black plastic": "#272a2f", "Gray plastic": "#595e65", **LED_COLOR_PRESETS}
+PUSH_BUTTON_TRANSITION = 2
+PUSH_BUTTON_INDICATOR_STYLES = {
+    "none": "None",
+    "bar": "Bar",
+    "dots": "Two horizontal dots",
+    "airbus": "Airbus rectangle",
+    "boeing": "Boeing stacked dots",
+}
+KNOB_RING_COLOR_PRESETS = {
+    "Gray": "#34383f",
+    **{name: LED_COLOR_PRESETS[name] for name in ("Green", "Amber", "Red", "Blue")},
 }
 LED_DEFAULT_COLORS = {"left": "Red", "middle": "Amber", "right": "Green"}
 LED_VARIANTS = {
@@ -883,6 +981,7 @@ def default_style(widget_type: str) -> dict[str, Any]:
         )
     elif widget_type == "led":
         style.update(
+            hardware_style="retro",
             led_variant="single",
             led_orientation="horizontal",
             led_reverse=False,
@@ -907,6 +1006,44 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "image_keep_aspect": True,
             }
         )
+    elif widget_type == "push_button":
+        style.update(
+            hardware_style="retro",
+            fill=PUSH_BUTTON_COLOR_PRESETS["Gray plastic"],
+            font_size=12,
+            appearance_mode="press",
+            appearance_state="",
+            appearance_state_id="",
+            gps_indicator="none",
+            gps_indicator_color=LED_COLOR_PRESETS["Green"],
+            gps_transition_color=LED_COLOR_PRESETS["Amber"],
+        )
+    elif widget_type == "gps_button":
+        style.update(fill=GPS_BUTTON_COLOR_PRESETS["Black plastic"], font_size=12, font_color="#ffffff",
+                     gps_indicator="bar", gps_indicator_color=LED_COLOR_PRESETS["Green"],
+                     gps_transition_color=LED_COLOR_PRESETS["Amber"])
+    elif widget_type == "display_button":
+        style.update(fill="#132032", fill_on="#224a68", font_size=12,
+                     image_path="", image_path_on="", appearance_mode="press")
+    elif widget_type in ROCKER_WIDGET_TYPES:
+        style.update(orientation="vertical", fill="#555b63", border="#13171b", show_label=False,
+                     hardware_style="modern" if widget_type == "metal_rocker" else "retro")
+    elif widget_type in ("rotary_knob", *SELECTOR_KNOB_TYPES):
+        style.update(fill="#666a70", hardware_style="retro", knob_ridges=True, show_label=False,
+                     selector_labels=list(DEFAULT_SELECTOR_LABELS))
+    elif widget_type == "dual_shaft_knob":
+        style.update(fill=KNOB_RING_COLOR_PRESETS["Gray"], hardware_style="retro", knob_ridges=True, show_label=False)
+    elif widget_type == "thumbwheel":
+        style.update(fill="#25282d", orientation="vertical", knob_ridges=True, show_label=False,
+                     thumbwheel_self_center=False, thumbwheel_press=False)
+    elif widget_type in AIRBUS_ROTARY_TYPES:
+        style.update(fill="#575c64", indicator="#ffbf70", hardware_style="retro", knob_ridges=True, show_label=False)
+    elif widget_type in BOEING_ROTARY_TYPES:
+        color = "#333940" if widget_type in ("boeing_speed_knob", "boeing_vs_wheel") else "#747b83"
+        style.update(fill=color, indicator="#ffbf70", hardware_style="retro", knob_ridges=True, show_label=False)
+    elif widget_type == "cockpit_panel":
+        style.update(fill="#363f47", hardware_style="retro", panel_screws=True, show_label=False,
+                     corner_radius=8.0)
     elif widget_type == "toggle":
         style.update(
             {
@@ -997,6 +1134,12 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "show_label": True,
             }
         )
+    elif widget_type == "backlit_label":
+        style.update(fill="#111820", fill_on=LED_COLOR_PRESETS["Amber"], backlight_style="face",
+                     backlight_default=True, font_size=13)
+    elif widget_type == "segment_display":
+        style.update(fill="#09100f", fill_on=LED_COLOR_PRESETS["Green"], segment_layout="14",
+                     segment_count=6, segment_decimals=-1, segment_min_digits=1, segment_power_default=True)
     elif widget_type == "sys_stats":
         style.update(
             {
@@ -1309,6 +1452,7 @@ SINGLE_AXIS_TYPES = (
 )
 SERIES_WIDGET_TYPES = ("axis_graph", "axis_bars")
 NO_BINDING_WIDGET_TYPES = (
+    "cockpit_panel",
     "led",
     "label",
     "panel",
@@ -1333,18 +1477,71 @@ NO_DEADZONE_WIDGET_TYPES = NO_BINDING_WIDGET_TYPES + (
     "switch_4way",
     "switch_2way",
     "switch_3way",
+    "push_button",
+    "gps_button",
+    "display_button",
+    "rocker_2way",
+    "rocker_3way",
 )
 
-SWITCH_WIDGET_TYPES = ("switch_4way", "switch_2way", "switch_3way", "toggle")
+SQUARE_BUTTON_TYPES = ("push_button", "display_button")
+MOMENTARY_BUTTON_TYPES = (*SQUARE_BUTTON_TYPES, "gps_button")
+BUTTON_WIDGET_TYPES = ("button", *MOMENTARY_BUTTON_TYPES)
+STATUS_PUSH_BUTTON_TYPES = ("push_button", "gps_button")
+ROCKER_WIDGET_TYPES = ("rocker_2way", "rocker_3way", "metal_rocker")
+SELECTOR_KNOB_TYPES = ("selector_knob", "efis_range_knob")
+LATCHED_SWITCH_TYPES = ("toggle", *SELECTOR_KNOB_TYPES, *ROCKER_WIDGET_TYPES)
+AIRBUS_ROTARY_TYPES = ("fcu_speed_knob", "fcu_altitude_knob", "fcu_heading_knob", "efis_baro_knob")
+ROTARY_WIDGET_TYPES = ("rotary_knob", "dual_shaft_knob", "thumbwheel", *AIRBUS_ROTARY_TYPES, *BOEING_ROTARY_TYPES)
+SWITCH_WIDGET_TYPES = ("switch_4way", "switch_2way", "switch_3way", *ROTARY_WIDGET_TYPES, *LATCHED_SWITCH_TYPES)
+DEFAULT_SELECTOR_LABELS = ("1", "2", "3")
+ROTARY_DETENT = 15
 SWITCH_4WAY_POSITIONS = ("n", "e", "s", "w", "center")
 SWITCH_2WAY_POSITIONS = ("a", "center", "b")
 SWITCH_3WAY_POSITIONS = ("up", "center", "down")
 SWITCH_TOGGLE_POSITIONS = ("off", "on")
+ALTITUDE_STEP_POSITIONS = ("step_100", "step_1000")
+BOEING_BANK_ANGLES = (10, 15, 20, 25, 30)
+OUTER_ROTARY_SELECTORS = {
+    "fcu_altitude_knob": ((ALTITUDE_STEP_POSITIONS[0], "100"), (ALTITUDE_STEP_POSITIONS[1], "1000")),
+    "efis_baro_knob": (("unit_inhg", "inHg"), ("unit_hpa", "hPa")),
+    "boeing_heading_knob": tuple((f"bank_{angle}", str(angle)) for angle in BOEING_BANK_ANGLES),
+}
+EFIS_RANGE_LABELS = ("10", "20", "40", "80", "160", "320")
+ROTARY_DIRECTION_TITLES = (("ccw", "Counterclockwise"), ("cw", "Clockwise"))
+FCU_ROTARY_BINDING_TITLES = (*ROTARY_DIRECTION_TITLES, ("push", "Push"), ("pull", "Pull"))
 SWITCH_POSITION_TITLES = {
     "switch_4way": (("n", "North"), ("e", "East"), ("s", "South"), ("w", "West"), ("center", "Center")),
     "switch_2way": (("a", "North / Position 1"), ("center", "Center"), ("b", "South / Position 2")),
     "switch_3way": (("up", "Up"), ("center", "Center"), ("down", "Down")),
     "toggle": (("off", "Off / Position 1"), ("on", "On / Position 2")),
+    "rocker_2way": (("off", "Position 1"), ("on", "Position 2")),
+    "rocker_3way": (("up", "Position 1"), ("center", "Center"), ("down", "Position 2")),
+    "metal_rocker": (("off", "Position 1"), ("on", "Position 2")),
+    "rotary_knob": (("ccw", "Counterclockwise"), ("cw", "Clockwise"), ("push", "Push")),
+    "dual_shaft_knob": (
+        ("outer_ccw", "Outer counterclockwise"), ("outer_cw", "Outer clockwise"),
+        ("inner_ccw", "Inner counterclockwise"), ("inner_cw", "Inner clockwise"), ("push", "Center push"),
+    ),
+    "thumbwheel": (("ccw", "Down or left"), ("cw", "Up or right"), ("push", "Center press")),
+    "fcu_speed_knob": FCU_ROTARY_BINDING_TITLES,
+    "fcu_heading_knob": FCU_ROTARY_BINDING_TITLES,
+    "fcu_altitude_knob": (
+        *FCU_ROTARY_BINDING_TITLES,
+        (ALTITUDE_STEP_POSITIONS[0], "Select 100 ft"), (ALTITUDE_STEP_POSITIONS[1], "Select 1,000 ft"),
+    ),
+    "efis_baro_knob": (
+        *FCU_ROTARY_BINDING_TITLES[:2], ("push", "Push / QNH or QFE"), ("pull", "Pull / STD"),
+        ("unit_inhg", "Select inHg"), ("unit_hpa", "Select hPa"),
+    ),
+    "boeing_course_knob": ROTARY_DIRECTION_TITLES,
+    "boeing_speed_knob": ROTARY_DIRECTION_TITLES,
+    "boeing_heading_knob": (
+        *ROTARY_DIRECTION_TITLES,
+        *((position, f"Bank limit {angle}°") for position, angle in OUTER_ROTARY_SELECTORS["boeing_heading_knob"]),
+    ),
+    "boeing_altitude_knob": ROTARY_DIRECTION_TITLES,
+    "boeing_vs_wheel": (("ccw", "Down / decrease"), ("cw", "Up / increase")),
 }
 _SWITCH_POSITION_ALIASES = {
     "a": "up",
@@ -1366,22 +1563,39 @@ def widget_is_switch(widget_type: str | None) -> bool:
     return canonical_widget_type(widget_type or "") in SWITCH_WIDGET_TYPES
 
 
-def switch_positions(widget_type: str | None) -> tuple[str, ...]:
+def selector_labels(style, widget_type=None):
+    if widget_type == "efis_range_knob":
+        return EFIS_RANGE_LABELS
+    raw = (style or {}).get("selector_labels")
+    if not isinstance(raw, (list, tuple)):
+        return DEFAULT_SELECTOR_LABELS
+    labels = tuple(text for entry in raw[:12] if (text := str(entry).strip()))
+    return labels if len(labels) >= 2 else DEFAULT_SELECTOR_LABELS
+
+
+def switch_positions(widget_type: str | dict | None) -> tuple[str, ...]:
+    item = widget_type if isinstance(widget_type, dict) else {}
+    if isinstance(widget_type, dict):
+        widget_type = item.get("type")
     kind = canonical_widget_type(widget_type or "")
     if kind == "switch_4way":
         return SWITCH_4WAY_POSITIONS
     if kind == "switch_2way":
         return SWITCH_2WAY_POSITIONS
-    if kind == "switch_3way":
+    if kind in ("switch_3way", "rocker_3way"):
         return SWITCH_3WAY_POSITIONS
-    if kind == "toggle":
+    if kind in ("toggle", "rocker_2way", "metal_rocker"):
         return SWITCH_TOGGLE_POSITIONS
+    if kind in ROTARY_WIDGET_TYPES:
+        return tuple(position for position, _ in SWITCH_POSITION_TITLES[kind])
+    if kind in SELECTOR_KNOB_TYPES:
+        return tuple(f"position_{index}" for index in range(1, len(selector_labels(item.get("style"), kind)) + 1))
     return ()
 
 
 def switch_rest_position(widget_type: str | None) -> str | None:
     kind = canonical_widget_type(widget_type or "")
-    if kind in ("switch_4way", "switch_3way", "switch_2way"):
+    if kind in ("switch_4way", "switch_3way", "switch_2way", "rocker_3way"):
         return "center"
     return None
 
@@ -1439,11 +1653,11 @@ def switch_binding(item: dict[str, Any] | None, position: str) -> dict[str, Any]
     return default_toggle_binding()
 
 
-def default_switch_bindings(widget_type: str | None) -> dict[str, Any]:
+def default_switch_bindings(widget_type: str | dict | None) -> dict[str, Any]:
     return {position: default_toggle_binding() for position in switch_positions(widget_type)}
 
 
-def normalize_switch_bindings(widget_type: str | None, raw=None) -> dict[str, Any]:
+def normalize_switch_bindings(widget_type: str | dict | None, raw=None) -> dict[str, Any]:
     result = default_switch_bindings(widget_type)
     if isinstance(raw, dict):
         src = raw.get("bindings") if isinstance(raw.get("bindings"), dict) else raw
@@ -1462,11 +1676,13 @@ def normalize_switch_bindings(widget_type: str | None, raw=None) -> dict[str, An
 
 
 def widget_binding_kind(widget_type: str) -> str:
+    if widget_type == "segment_display":
+        return "segment_display"
     if widget_type in XYZ_WIDGET_TYPES:
         return "xyz"
     if widget_type in XY_WIDGET_TYPES:
         return "xy"
-    if widget_type in ("button", "stopwatch", "ocr"):
+    if widget_type in (*BUTTON_WIDGET_TYPES, "backlit_label", "stopwatch", "ocr"):
         return "button"
     if widget_type in SWITCH_WIDGET_TYPES:
         return "switch"
@@ -2438,6 +2654,20 @@ def button_appearance_mode(item: dict[str, Any] | None) -> str:
     return "state" if raw == "state" else "press"
 
 
+def push_button_indicator(item: dict[str, Any]) -> str | None:
+    if item.get("type") in STATUS_PUSH_BUTTON_TYPES:
+        indicator = (item.get("style") or {}).get("gps_indicator")
+        if isinstance(indicator, str) and indicator in PUSH_BUTTON_INDICATOR_STYLES and indicator != "none":
+            return indicator
+    return None
+
+
+def web_button_target(item: dict[str, Any]) -> str:
+    if item.get("type") in BUTTON_WIDGET_TYPES:
+        return str((item.get("style") or {}).get("web_target_page_id") or "")
+    return ""
+
+
 def button_appearance_state_name(item: dict[str, Any] | None) -> str:
     """GEX state name when button appearance follows a state (ON/OFF fills)."""
     style = (item or {}).get("style") if isinstance(item, dict) else None
@@ -2522,12 +2752,16 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
     if widget_type == "stopwatch":
         item["binding"] = default_toggle_binding()
         item["binding_y"] = default_toggle_binding()
-    elif widget_type == "button":
+    elif widget_type == "segment_display":
+        item["binding_y"] = default_toggle_binding()
+    elif widget_type in (*BUTTON_WIDGET_TYPES, "backlit_label"):
         item["binding"]["input_type"] = "button"
+        if widget_type in STATUS_PUSH_BUTTON_TYPES:
+            item["binding_y"] = default_toggle_binding()
     elif widget_type == "hat":
         item["binding"]["input_type"] = "hat"
     if widget_type in SWITCH_WIDGET_TYPES:
-        item["bindings"] = default_switch_bindings(widget_type)
+        item["bindings"] = default_switch_bindings(item)
     if widget_type == "shape":
         from .shapes import default_shape_points, normalize_shape_kind
 
@@ -3293,7 +3527,7 @@ class OverlayScene(QtCore.QObject):
         item["style"] = style
         if widget_type == "led":
             item["led_inputs"] = normalize_led_inputs(raw.get("led_inputs"))
-        if widget_type == "button" and isinstance(raw.get("mapping_xml"), str):
+        if widget_type in BUTTON_WIDGET_TYPES and isinstance(raw.get("mapping_xml"), str):
             item["mapping_xml"] = raw["mapping_xml"]
         item["visibility"] = normalize_visibility(raw.get("visibility"))
         if isinstance(raw.get("crop"), dict):
@@ -3342,10 +3576,12 @@ class OverlayScene(QtCore.QObject):
         if widget_type == "stopwatch":
             item["binding"] = normalize_toggle_binding(item.get("binding"))
             item["binding_y"] = normalize_toggle_binding(item.get("binding_y"))
+        elif widget_type in ("segment_display", *STATUS_PUSH_BUTTON_TYPES):
+            item["binding_y"] = normalize_toggle_binding(item.get("binding_y"))
         if widget_type == "ocr":
             item["binding"] = normalize_toggle_binding(item.get("binding"))
         if widget_type in SWITCH_WIDGET_TYPES:
-            item["bindings"] = normalize_switch_bindings(widget_type, raw)
+            item["bindings"] = normalize_switch_bindings(item, raw)
             if widget_type in ("switch_4way", "switch_2way"):
                 style["switch_appearance"] = normalize_switch_appearance(style.get("switch_appearance"))
             if widget_type == "toggle":
@@ -3542,7 +3778,10 @@ class OverlayScene(QtCore.QObject):
         if push_undo:
             self.push_undo()
         item = new_widget(widget_type, x, y)
-        item["z"] = max((w.get("z", 0) for w in self.widgets), default=-1) + 1
+        if item["type"] == "cockpit_panel":
+            item["z"] = min((w.get("z", 0) for w in self.widgets), default=1) - 1
+        else:
+            item["z"] = max((w.get("z", 0) for w in self.widgets), default=-1) + 1
         if self.canvas.get("snap_to_grid"):
             grid = max(1, int(self.canvas.get("grid_size", 8)))
             item["x"] = int(round(item["x"] / grid) * grid)
@@ -3678,7 +3917,14 @@ class OverlayScene(QtCore.QObject):
         saved_bindings = item.get("bindings") if isinstance(item.get("bindings"), dict) else None
         if widget_type in SWITCH_WIDGET_TYPES:
             previous = saved_bindings if old_kind == "switch" else None
-            item["bindings"] = normalize_switch_bindings(widget_type, previous)
+            if previous is not None and old_type in ROCKER_WIDGET_TYPES and widget_type in ROCKER_WIDGET_TYPES:
+                old_positions = switch_positions(old_type)
+                new_positions = switch_positions(widget_type)
+                previous = {
+                    new_positions[0]: previous.get(old_positions[0]),
+                    new_positions[-1]: previous.get(old_positions[-1]),
+                }
+            item["bindings"] = normalize_switch_bindings(item, previous)
             if widget_type in ("switch_4way", "switch_2way"):
                 new_style["switch_appearance"] = normalize_switch_appearance(new_style.get("switch_appearance"))
             if old_kind == "button":
@@ -3708,6 +3954,8 @@ class OverlayScene(QtCore.QObject):
         item["binding"] = default_binding()
         item["binding_y"] = default_binding()
         item["binding_z"] = default_binding()
+        if widget_type in ("segment_display", *STATUS_PUSH_BUTTON_TYPES):
+            item["binding_y"] = default_toggle_binding()
         if new_kind == "button":
             item["binding"]["input_type"] = "button"
             if widget_type == "stopwatch":
@@ -4756,6 +5004,8 @@ class OverlayScene(QtCore.QObject):
         for key, value in fields.items():
             if key == "style":
                 item["style"].update(value)
+                if item.get("type") == "selector_knob" and "selector_labels" in value:
+                    item["bindings"] = normalize_switch_bindings(item, item["bindings"])
                 if item.get("type") in ("switch_4way", "switch_2way") and "switch_appearance" in (value or {}):
                     item["style"]["switch_appearance"] = normalize_switch_appearance(item["style"].get("switch_appearance"))
                 _refresh_font_scale_base(item, value)
@@ -4769,7 +5019,7 @@ class OverlayScene(QtCore.QObject):
                         entry.update(fields)
                         entry = normalize_toggle_binding(entry)
                     current[position] = entry
-                item["bindings"] = normalize_switch_bindings(item.get("type"), current)
+                item["bindings"] = normalize_switch_bindings(item, current)
             elif key == "visibility":
                 item["visibility"] = normalize_visibility(value)
             elif key == "blink":
@@ -4961,7 +5211,7 @@ class OverlayScene(QtCore.QObject):
         def mapped_ids(pages):
             for page in pages:
                 for widget in page["widgets"]:
-                    if widget["type"] == "button" and widget.get("id"):
+                    if widget["type"] in BUTTON_WIDGET_TYPES and widget.get("id"):
                         yield widget["id"]
                     elif widget["type"] == "ocr":
                         for rule in widget["ocr_rules"]:
