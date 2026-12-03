@@ -67,7 +67,7 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-; Use the repository demos even when recompiling Setup with an existing application package.
+; Stage the repository demos for installation into the original user's profile folder.
 Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples\*.gexoverlay"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 #else

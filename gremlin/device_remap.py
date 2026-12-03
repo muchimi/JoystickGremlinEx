@@ -660,10 +660,14 @@ def remap_output_devices(root, devices, replacements, *, saved_root=None):
 
 
 def write_remapped_profile(filename, root):
+    return write_profile_with_backup(filename, root, backup_kind="guid-remap")
+
+
+def write_profile_with_backup(filename, root, *, backup_kind):
     """Back up the saved profile and atomically replace it with the new XML."""
     payload = etree.tostring(root, pretty_print=True, xml_declaration=True, encoding="utf-8")
     path = Path(filename)
-    backup = path.with_name(f"{path.stem}.guid-remap-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}.xml")
+    backup = path.with_name(f"{path.stem}.{backup_kind}-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}.xml")
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(

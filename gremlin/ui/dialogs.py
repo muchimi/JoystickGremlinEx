@@ -2063,6 +2063,13 @@ class OptionsDialog(BaseDialogUi):
             tooltip="When enabled, TTS entries will be generated automatically when the profile is loaded.\nThis could significantly increase the load time when enabled depending on entries to generate.",
         )
 
+        self.skip_legacy_tts_conversion_widget = QDataCheckbox(
+            "Skip legacy TTS conversion on profile load",
+            value=self.config.skip_legacy_tts_conversion,
+            callback=self._skip_legacy_tts_conversion_changed,
+            tooltip="Load legacy Text to Speech and PyTTS actions without offering to convert them to Edge AI TTS.",
+        )
+
         box = QBoxFrameLayout(title="Voice options", transparent=True)
         box.addWidget(self.tts_enabled_widget)
         box.addWidget(self.tts_mode_switch_enabled_widget)
@@ -2070,6 +2077,7 @@ class OptionsDialog(BaseDialogUi):
         box.addWidget(self.initial_load_mode_tts_widget)
         box.addWidget(self.suppress_duplicate_widget)
         box.addWidget(self.generate_on_load_widget)
+        box.addWidget(self.skip_legacy_tts_conversion_widget)
 
         tts = gremlin.tts.TextToSpeech()
 
@@ -2133,6 +2141,9 @@ class OptionsDialog(BaseDialogUi):
 
     def _generate_on_load_changed(self, value):
         self.config.tts_generate_on_load = value
+
+    def _skip_legacy_tts_conversion_changed(self, value: bool):
+        self.config.skip_legacy_tts_conversion = value
 
     @QtCore.Slot()
     def _voice_change_cb(self):

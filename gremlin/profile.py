@@ -18,6 +18,7 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 import copy
+import html
 import logging
 import os
 import re
@@ -214,6 +215,75 @@ class ProfileConverter:
 
     def __init__(self):
         pass
+
+    def offer_legacy_tts_conversion(self, filename, parent=None):
+        """Offer to migrate both legacy speech actions and Play Sound in PyTTS mode."""
+        config = gremlin.config.Configuration()
+        if config.skip_legacy_tts_conversion:
+            return
+
+        try:
+            original = os.stat(filename)
+            parser = etree.XMLParser(resolve_entities=False)
+            tree = parse_profile_xml(filename, parser)
+        except (OSError, ValueError, etree.XMLSyntaxError):
+            return  # The profile loader reports unreadable files.
+
+        legacy_mode = PlayMode.to_string(PlayMode.PyTTS)
+        nodes = tree.xpath("//text-to-speech | //play-sound[@mode=$mode]", mode=legacy_mode)
+        if not nodes:
+            return
+
+        buttons = QtWidgets.QMessageBox.StandardButton
+        action_label = "action" if len(nodes) == 1 else "actions"
+        choice = QtWidgets.QMessageBox.question(
+            parent,
+            "Convert legacy text to speech",
+            f"Convert {len(nodes)} legacy text-to-speech {action_label} to Edge AI TTS?\n\n"
+            "Gremlin will save a backup and update this profile to use the default Edge AI voice. "
+            "Generating new speech with Edge AI requires an internet connection.",
+            buttons.Yes | buttons.No,
+            buttons.No,
+        )
+        if choice != buttons.Yes:
+            return
+
+        from gremlin.device_remap import write_profile_with_backup
+        from gremlin.sound import DEFAULT_ETTS_SPEAKER
+
+        try:
+            current = os.stat(filename)
+            if (original.st_ino, original.st_size, original.st_mtime_ns) != (current.st_ino, current.st_size, current.st_mtime_ns):
+                raise OSError("The profile changed while the conversion prompt was open.")
+
+            edge_mode = PlayMode.to_string(PlayMode.EdgeAI)
+            for node in nodes:
+                if node.tag == "text-to-speech":
+                    rate = safe_read(node, "rate", int, 100) or 100
+                    volume = safe_read(node, "volume", int, 50)
+                    node.set("volume", str(max(0, min(100, volume if volume is not None else 50))))
+                    node.set("text", html.escape(node.get("text", "")))
+                    suppress = config.tts_suppress_duplicate and not safe_read(node, "override-suppress", bool, False)
+                    node.set("tts-sup-dup", str(suppress))
+                    node.set("tts-cool-dup", str(config.tts_suppress_cooldown))
+                    for attribute in ("voice_id", "rate", "clear-queue", "abort", "override-suppress"):
+                        node.attrib.pop(attribute, None)
+                    node.tag = "play-sound"
+                else:
+                    rate = safe_read(node, "pytts_speed", int, 100) or 100
+                    node.attrib.pop("tts_file", None)
+
+                node.set("mode", edge_mode)
+                node.set("speaker", DEFAULT_ETTS_SPEAKER)
+                # PyTTS uses 100 WPM as its baseline. Edge uses a percentage offset.
+                node.set("etts_speed", str(max(50, min(300, rate)) - 100))
+                node.set("etts_volume", "0")
+
+            backup = write_profile_with_backup(filename, tree, backup_kind="legacy-tts")
+            syslog.info(f"CONVERT: converted {len(nodes)} legacy TTS {action_label}; backup saved to {backup}")
+        except OSError as exc:
+            syslog.exception("Unable to save the legacy TTS conversion for %s", filename)
+            QtWidgets.QMessageBox.warning(parent, "Legacy text-to-speech conversion failed", str(exc))
 
     def is_current(self, fname, *, root=None):
         """Returns whether or not the provided profile is current.

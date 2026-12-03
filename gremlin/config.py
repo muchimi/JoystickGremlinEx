@@ -4156,6 +4156,14 @@ class Configuration(QtCore.QObject):
         self._set_data("tts_generate_on_load", value)
 
     @property
+    def skip_legacy_tts_conversion(self) -> bool:
+        return self._get_data("skip_legacy_tts_conversion", False)
+
+    @skip_legacy_tts_conversion.setter
+    def skip_legacy_tts_conversion(self, value: bool):
+        self._set_data("skip_legacy_tts_conversion", value)
+
+    @property
     def ai_tts_overwrite_filenames(self) -> str:
         return self._get_data("ai_tts_overwrite_filenames", None)
 

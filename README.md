@@ -57,6 +57,9 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T117A)
+- Fix: demo files not where expected
+
 ### (m77T117)
 - New: Polish pass on overlay/web and new controls added to the designer.
 - New: UI: added navigation hotkeys (shift left and right arrows) when highlight mode is enabled to navigate to the prior input or next input based on what had been selected.  

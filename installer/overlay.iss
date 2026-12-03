@@ -36,6 +36,9 @@ begin
     Log(Failure);
     SuppressibleMsgBox(Failure + #13#10 +
       'You can import it from _internal\examples in the installation folder.', mbError, MB_OK, IDOK);
+  end
+  else if not DeleteFile(ExpandConstant('{app}\_internal\examples\') + Name) then begin
+    Log('Unable to remove the staged demo overlay: ' + Name);
   end;
 end;
 
@@ -53,6 +56,8 @@ begin
     finally
       FindClose(Example);
     end;
+    { Remove the staging directory if all demos were handled and no other files remain. }
+    RemoveDir(ExpandConstant('{app}\_internal\examples'));
   end;
 end;
 

@@ -986,8 +986,11 @@ class GremlinUi(QRememberMainWindow):
                 return
 
         self._select_input_handler(
-            device_guid, InputType.OpenSoundControl, message_key,
-            force_switch=True, extra_data={"source": "osc_highlight"},
+            device_guid,
+            InputType.OpenSoundControl,
+            message_key,
+            force_switch=True,
+            extra_data={"source": "osc_highlight"},
         )
 
     def _axis_state_change(self, event):
@@ -4848,11 +4851,7 @@ class GremlinUi(QRememberMainWindow):
 
                             # A tab refresh can rebuild list/model objects. Re-resolve the
                             # input item from ids to avoid selecting a stale object reference.
-                            lookup_id = (
-                                restore_input_id
-                                if input_type == InputType.OpenSoundControl and isinstance(restore_input_id, str)
-                                else input_id
-                            )
+                            lookup_id = restore_input_id if input_type == InputType.OpenSoundControl and isinstance(restore_input_id, str) else input_id
                             if input_type is not None and input_id is not None:
                                 resolved_item = self._find_input_item(device_guid, input_type, lookup_id)
                                 if resolved_item is not None:
@@ -4881,8 +4880,11 @@ class GremlinUi(QRememberMainWindow):
                                     index = widget.indexOf(input_item)
 
                             if (
-                                index == -1 and requested_specific_input and input_item is not None
-                                and self.config.filter_auto_unhide and self.is_highligthing_enabled
+                                index == -1
+                                and requested_specific_input
+                                and input_item is not None
+                                and self.config.filter_auto_unhide
+                                and self.is_highligthing_enabled
                             ):
                                 if input_type == InputType.OpenSoundControl:
                                     if extra_data and extra_data.get("source") == "osc_highlight":
@@ -4914,8 +4916,10 @@ class GremlinUi(QRememberMainWindow):
                             if index == -1:
                                 device = gremlin.joystick_handling.getDevice(device_guid)
                                 if (
-                                    device and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii)
-                                    and self.is_highligthing_enabled and self.config.filter_auto_unhide
+                                    device
+                                    and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii)
+                                    and self.is_highligthing_enabled
+                                    and self.config.filter_auto_unhide
                                 ):
                                     widget.setInputVisible(input_item, True, emit=True)
                                     index = widget.indexOf(input_item)
@@ -5341,7 +5345,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionOverlayControl.setIcon(overlay_icon)
         try:
             self.ui.actionOverlayControl.setVisible(bool(self.config.startup_overlay_enabled))
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
         # Toolbar actions
@@ -5719,7 +5723,7 @@ class GremlinUi(QRememberMainWindow):
             self.status_bar_is_active_widget.setText(f"<b>Status:</b> {text_running}")
             self._update_mode_status_bar_ui()
 
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             log_sys_error(f"Unable to update status bar event: {event}")
             syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -5727,10 +5731,10 @@ class GremlinUi(QRememberMainWindow):
     def _update_mode_change(self, new_mode):
         self._update_ui_mode(new_mode)
 
-    def _update_mode_status_bar(self, mode: str = None):
+    def _update_mode_status_bar(self, mode: str | None = None):
         gremlin.util.InvokeUiMethod(self._update_mode_status_bar_ui, mode)  # ensure on UI thread
 
-    def _update_mode_status_bar_ui(self, mode: str = None):
+    def _update_mode_status_bar_ui(self, mode: str | None = None):
         """updates the mode status bar with current runtime and edit modes"""
         gremlin.util.assert_ui_thread()
         try:
@@ -5835,7 +5839,11 @@ class GremlinUi(QRememberMainWindow):
                 device_guid, input_type, input_id = history[index]
                 if self.getTabIndexForDevice(device_guid) >= 0:
                     self._select_input(
-                        device_guid, input_type, input_id, force_update=True, force_switch=True,
+                        device_guid,
+                        input_type,
+                        input_id,
+                        force_update=True,
+                        force_switch=True,
                         extra_data={"reveal_input": True},
                     )
                     if (
@@ -5962,8 +5970,8 @@ class GremlinUi(QRememberMainWindow):
 
     def _reorder_tabs(self):
         """opens a dialog to reorder tabs"""
-        import gremlin.ui.ui_common
         import gremlin.ui.dialogs
+        import gremlin.ui.ui_common
 
         dialog = gremlin.ui.dialogs.DeviceDisplayDialog(parent=self)
         dialog.exec()
@@ -6029,6 +6037,7 @@ class GremlinUi(QRememberMainWindow):
         if emit and gremlin.shared_state.is_running:
             self._activate_ui(False)
         self.setUIState(False)
+        gremlin.profile.ProfileConverter().offer_legacy_tts_conversion(source_xml, parent=self)
         added_maestro_slots = gremlin.maestro.Maestro().offerProfileDevices(source_xml, parent=self)
         # Clear the old Qt objects on their owning thread, before parsing on a
         # worker. The worker must not poll QTabBar or destroy cached widgets.
@@ -6164,7 +6173,7 @@ class GremlinUi(QRememberMainWindow):
                     # save a copy using new setup if any
                     try:
                         new_profile.to_xml(self._comparative_file)
-                    except Exception as cmp_err:
+                    except Exception as cmp_err: # noqa: BLE001
                         # Non-fatal: comparative snapshot must not abort profile load / freeze UI
                         syslog.error(f"Profile: comparative XML export failed (ignored): {cmp_err}")
                         syslog.error(traceback.format_exc())
@@ -6213,7 +6222,7 @@ class GremlinUi(QRememberMainWindow):
                     syslog.error(f"{err}\n{traceback.format_exc()}")
                     self._profile_load_stack.clear()
 
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     syslog.error("Profile load error (generic):")
                     syslog.error(traceback.format_exc())
                     # Must not call QMessageBox.exec from the worker thread (freezes UI).
@@ -6228,7 +6237,7 @@ class GremlinUi(QRememberMainWindow):
                         self.new_profile()
                         new_profile = gremlin.shared_state.current_profile
                         self.profile = new_profile
-                    except Exception as fallback_err:
+                    except Exception as fallback_err:  # noqa: BLE001
                         syslog.error(f"Profile: empty fallback failed: {fallback_err}")
                         return False
 
@@ -6341,7 +6350,7 @@ class GremlinUi(QRememberMainWindow):
                 ["cmd", "/c", f"timeout /t 5 /nobreak >nul & taskkill /F /PID {pid}"],
                 creationflags=subprocess.CREATE_NO_WINDOW,
             )
-        except Exception as ex:
+        except Exception as ex:  # noqa: BLE001
             syslog.error(f"{ansiFail()} to force close process {pid}: {ex}")
 
     def _get_device_profile(self, device):
@@ -6378,7 +6387,7 @@ class GremlinUi(QRememberMainWindow):
             time.sleep(0.01)
         return result
 
-    def _save_changes_request_ui(self, callback: Callable = None):
+    def _save_changes_request_ui(self, callback: Callable | None = None):
         """Asks the user what to do in case of a profile change.
 
         Presents the user with a dialog asking whether or not to save or
@@ -6445,7 +6454,7 @@ class GremlinUi(QRememberMainWindow):
 
             try:
                 self.profile.to_xml(tmp_path)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 syslog.warning(f"Failed to write profile to temporary XML file: {e}")
                 return False
 
@@ -6462,7 +6471,7 @@ class GremlinUi(QRememberMainWindow):
             try:
                 if os.path.isfile(tmp_path):
                     os.remove(tmp_path)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 syslog.warning(f"Failed to remove temporary XML file: {e}")
 
             return is_changed
@@ -6713,11 +6722,10 @@ class GremlinUi(QRememberMainWindow):
 
         # see what is displayed currently in the UI
         data = widget.input_item_list_view.selected_item()
-        if data:
-            # if event.event_type == InputType.JoystickButton:
-            #     pass
-            if data.input_type == event.event_type and data.input_id == event.identifier:
-                return False
+        # if event.event_type == InputType.JoystickButton:
+        #     pass
+        if data and data.input_type == event.event_type and data.input_id == event.identifier:
+            return False
 
         process_input = False
         is_new_device = self._last_input_event is None or self._last_input_event.hardwareKey != event.hardwareKey
@@ -6732,10 +6740,9 @@ class GremlinUi(QRememberMainWindow):
 
             self._input_delay = 1
 
-            if process_input:
-                if self._last_input_timestamp + self._input_delay > time.time():
-                    # delay not occured yet
-                    process_input = False
+            if process_input and self._last_input_timestamp + self._input_delay > time.time():
+                # delay not occured yet
+                process_input = False
 
         else:
             process_input = is_new_device
@@ -6756,12 +6763,12 @@ class GremlinUi(QRememberMainWindow):
 
         :param text the text to display
         """
-        self.status_bar_repeater_widget.setText("<b>Repeater: </b> {}".format(text))
+        self.status_bar_repeater_widget.setText(f"<b>Repeater: </b> {text}")
 
-    def _update_window_title(self, title: str = None):
+    def _update_window_title(self, title: str | None= None):
         gremlin.util.InvokeUiMethod(self._update_window_title_ui, title)
 
-    def _update_window_title_ui(self, title: str = None):
+    def _update_window_title_ui(self, title: str | None = None):
         """Updates the window title to include the current profile."""
         assert gremlin.util.is_ui_thread()
         if title is None:
@@ -6802,7 +6809,7 @@ def configure_logger(config: dict):
     try:
         if unlink and os.path.isfile(log_file):
             os.unlink(log_file)  # @IgnoreException
-    except IOError as err:
+    except OSError:
         syslog.error(f"Unable to remove old log file [{log_file}] - another instance may be running")
         # syslog.error(f"{err}\n{traceback.format_exc()}")
         return False
@@ -6876,11 +6883,11 @@ if __name__ == "__main__":
     # The overlay page is drawn in the widget. This has to be set before QApplication exists.
     try:
         QtCore.QCoreApplication.setAttribute(QtCore.Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
     try:
         import PySide6.QtWebEngineWidgets  # noqa: F401
-    except Exception:
+    except Exception:  # noqa: BLE001, S110
         pass
 
     # command line parser - setup configuration based on command line arguments

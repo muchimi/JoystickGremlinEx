@@ -150,8 +150,12 @@ class TextToSpeech:
         override_suppress: bool = False,
     ):
         # m77T13 - use the play engine to speak the text + cache
-        sound = Sound()
-        sound.playPyTTS(text, voice=self._current_voice.name if self._current_voice else self.default_voice.name, rate=rate, timed_random=self._timed_random)
+        voice = self._current_voice or self.default_voice or next(iter(self.voices or ()), None)
+        if voice is None:
+            syslog.warning("TTS: No voice available for speech playback")
+            return
+
+        Sound().playPyTTS(text, voice=voice.name, rate=rate)
 
 
 

@@ -52,7 +52,7 @@ If the **LAN URL** later shows another port because the page has an override or 
 
 ## Star Citizen Flight Operations demo
 
-[Download SC Flight Operations.gexoverlay](../examples/SC%20Flight%20Operations.gexoverlay) or find it in `_internal\examples` in a packaged GremlinEx build. Import it from the **Overlay** tab with the profile stopped. Import replaces the profile's overlay pages, so export any current layout you want to keep. Open **Star Citizen Flight Operations** with **Open in browser** or use its **LAN URL** on a tablet. The panel is already interactive and targets `StarCitizen.exe`.
+[Download SC Flight Operations.gexoverlay](../examples/SC%20Flight%20Operations.gexoverlay), find it in your GremlinEx profile folder after running Setup, or look in `_internal\examples` in the portable ZIP. Import it from the **Overlay** tab with the profile stopped. Import replaces the profile's overlay pages, so export any current layout you want to keep. Open **Star Citizen Flight Operations** with **Open in browser** or use its **LAN URL** on a tablet. The panel is already interactive and targets `StarCitizen.exe`.
 
 ![Flight Operations panel showing example Star Citizen telemetry](assets/sc_flight_operations.png)
 
