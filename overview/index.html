@@ -3,9 +3,11 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
+        <meta name="description" content="See how GremlinEx maps HOTAS buttons, merges joystick axes, serves browser-based cockpit panels, and uses live simulator telemetry.">
       
       
-        <link rel="canonical" href="https://github.com/muchimi/JoystickGremlinEx/overview/">
+      
+        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/overview/">
       
       
         <link rel="prev" href="..">
@@ -22,7 +24,7 @@
     
     
       
-        <title>Overview - GremlinEx</title>
+        <title>Joystick Remapping, Cockpit Panels, and Telemetry Overview - GremlinEx</title>
       
     
     
@@ -121,7 +123,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Overview
+              Joystick Remapping, Cockpit Panels, and Telemetry Overview
             
           </span>
         </div>
@@ -2334,7 +2336,7 @@
 
 
 <h1 id="gremlinex-overview">GremlinEx overview<a class="headerlink" href="#gremlinex-overview" title="Permanent link">¶</a></h1>
-<p>GremlinEx (GEX) turns physical controls and software inputs into virtual joystick, gamepad, keyboard, and mouse outputs for Windows games and simulators. Start with one mapping, such as a joystick button that sends a keyboard shortcut. The same profile can later combine a stick, throttle, and pedals into one virtual joystick or use an interactive Web panel to control a game.</p>
+<p>GremlinEx (GEX) handles Windows joystick and HOTAS remapping for games and simulators. It turns physical controls and software inputs into virtual joystick, gamepad, keyboard, and mouse outputs. Start with one mapping, such as a joystick button that sends a keyboard shortcut. The same profile can later combine a stick, throttle, and pedals into one virtual joystick or use an interactive Web panel to control a game.</p>
 <p>Inputs can come from joysticks, gamepads, throttles, pedals, keyboards, mice, Stream Deck keys and dials, or controls on an interactive Web page. A profile can also react to voice commands, named states, game telemetry, and incoming Open Sound Control (OSC) messages.</p>
 <p>This overview covers the m77 series.</p>
 <h2 id="common-use-cases">Common use cases<a class="headerlink" href="#common-use-cases" title="Permanent link">¶</a></h2>
@@ -2454,7 +2456,7 @@
 </table>
 <p>GEX also has advanced filtering of input for devices that are "chatty" or "noisy" with full deadzone and curve support.</p>
 <h4 id="interactive-graphical-panels">Interactive graphical panels<a class="headerlink" href="#interactive-graphical-panels" title="Permanent link">¶</a></h4>
-<p>Build a cockpit or button panel in the <strong>Overlay/Web</strong> designer and serve it from GEX’s built-in Web server. Drag in switches, knobs, faders, gauges, and displays, or create your own controls with the <strong>Button Designer</strong> and <strong>Gauge Designer</strong>. A tablet button can run the same mapping as a physical switch. Returning telemetry can move a needle or light an indicator, and the same profile can play a click or speak a warning. <a href="../button_designer_user_guide/">Button Designer User Guide</a> · <a href="../gauge_designer_user_guide/">Gauge Designer User Guide</a> · <a href="../web_overlay_user_guide/#add-and-test-a-touch-control">Add a touch control</a></p>
+<p>Build a touchscreen cockpit panel or flight sim button box in the <strong>Overlay/Web</strong> designer and serve it from GEX’s built-in Web server. Drag in switches, knobs, faders, gauges, and displays, or create your own controls with the <strong>Button Designer</strong> and <strong>Gauge Designer</strong>. A tablet button can run the same mapping as a physical switch. Returning telemetry can move a needle or light an indicator, and the same profile can play a click or speak a warning. <a href="../button_designer_user_guide/">Button Designer User Guide</a> · <a href="../gauge_designer_user_guide/">Gauge Designer User Guide</a> · <a href="../web_overlay_user_guide/#add-and-test-a-touch-control">Add a touch control</a></p>
 <p>The bundled <strong>Overlay Demo</strong> profile is ready to use. Try a Stream Deck–style <strong>Button Panel</strong>, turn an encoder in the <strong>Knob Gallery</strong>, or run the A320 landing gear lamp test. The demos use the built-in Loopback device, so you can try the controls with just GEX and a browser. <a href="../web_overlay_user_guide/#loopback-demo-profile">Load the demo and wire a panel key to a game input</a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-button-panel.png" data-desc-position="bottom"><img alt="The Overlay Demo Button Panel with a grid of touch-operated cockpit keys" src="../assets/loopback-demo-button-panel.png"></a></p>
 <h3 id="transform-inputs-before-they-reach-the-game">Transform inputs before they reach the game<a class="headerlink" href="#transform-inputs-before-they-reach-the-game" title="Permanent link">¶</a></h3>
@@ -2472,7 +2474,7 @@
 </tr>
 <tr>
 <td>Combine controls from different devices</td>
-<td>Merge two toe brakes into one axis, or scale a steering axis with another control. Use <strong>Virtual Remap</strong> for merges and <a href="../usage/#afcs-axis-flow-designer">AFCS</a> for graphs with several processing steps.</td>
+<td>Merge two toe brakes into one axis, or scale a steering axis with another control. Use <a href="../actions/map_to_vjoy_user_guide/#merge-axes">Virtual Remap</a> to merge axes and <a href="../usage/#afcs-axis-flow-designer">AFCS</a> for graphs with several processing steps.</td>
 </tr>
 <tr>
 <td>Give a throttle detents</td>
@@ -2539,6 +2541,9 @@
 
 
 
+
+  
+  
 
 
 

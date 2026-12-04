@@ -3,9 +3,11 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
+        <meta name="description" content="Map throttle detents, split joystick axis ranges, and trigger keyboard shortcuts or virtual buttons as an axis crosses a gate.">
       
       
-        <link rel="canonical" href="https://github.com/muchimi/JoystickGremlinEx/actions/gated_axis_user_guide/">
+      
+        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/actions/gated_axis_user_guide/">
       
       
         <link rel="prev" href="../../curve_editor_user_guide/">
@@ -22,7 +24,7 @@
     
     
       
-        <title>Gated Axis User Guide - GremlinEx</title>
+        <title>Throttle Detent Mapping with Gated Axis - GremlinEx</title>
       
     
     
@@ -121,7 +123,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Gated Axis User Guide
+              Throttle Detent Mapping with Gated Axis
             
           </span>
         </div>
@@ -2970,13 +2972,13 @@
 
 
 
-<h1 id="gated-axis-user-guide">Gated Axis — User Guide<a class="headerlink" href="#gated-axis-user-guide" title="Permanent link">¶</a></h1>
+<h1 id="gated-axis-user-guide">Gated Axis User Guide for Throttle Detent Mapping<a class="headerlink" href="#gated-axis-user-guide" title="Permanent link">¶</a></h1>
 <p><strong>Gated Axis</strong> divides an axis into boundaries called <strong>gates</strong> and the <strong>ranges</strong> between them. Each gate or range can contain its own action containers. Use it to send commands when a throttle crosses a detent, hold a button while a lever is in a zone, or remap part of an axis to a different output span.</p>
 <p>Gated Axis decides <strong>when</strong> nested actions run and <strong>which axis value</strong> they receive. The nested actions—such as <a href="../map_to_vjoy_user_guide/">Virtual Remap</a> or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the <a href="../../mapping/#general-approach-to-mapping">Mapping Guide</a>.</p>
 <p>This guide is based on the supplied action and the available supporting gate-handler implementation. Shared action/container controls may differ between builds.</p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
-<li><a href="#gated-axis-user-guide">Gated Axis — User Guide</a></li>
+<li><a href="#gated-axis-user-guide">Gated Axis User Guide for Throttle Detent Mapping</a></li>
 <li><a href="#contents">Contents</a></li>
 <li><a href="#before-you-start">Before you start</a></li>
 <li><a href="#understand-gates-and-ranges">Understand gates and ranges</a><ul>
@@ -3535,6 +3537,9 @@
 
 
 
+
+  
+  
 
 
 
