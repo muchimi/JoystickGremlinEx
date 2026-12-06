@@ -2399,7 +2399,7 @@ def switch_status(ctx):
 </code></pre>
 <p>Activate the profile, open the page in a browser, and click the button. The handler runs when the pointer is released over the same button. Cancelling the gesture or releasing outside it leaves the label alone.</p>
 <h2 id="example-feed-a-history-widget-from-telemetry">Feed a History widget from telemetry<a class="headerlink" href="#example-feed-a-history-widget-from-telemetry" title="Permanent link">¶</a></h2>
-<p>Add a <strong>History</strong> widget. Under <strong>Bindings</strong>, choose <strong>Custom module</strong> and enter <code>cpu</code> as its <strong>Published value</strong>. Add a <strong>Label</strong> named <code>CPU Warning</code>. The telemetry callback below feeds the History widget and shows the warning label when CPU usage reaches 85%.</p>
+<p>Add a <strong>History</strong> widget. Open <strong>Input Bindings…</strong>, select the widget’s data input, and choose <strong>Custom module</strong> and enter <code>cpu</code> as its <strong>Published value</strong>. Add a <strong>Label</strong> named <code>CPU Warning</code>. The telemetry callback below feeds the History widget and shows the warning label when CPU usage reaches 85%.</p>
 <pre><code class="language-python">from gremlin.overlay_api import on_input, on_start, on_telemetry
 
 
@@ -2455,7 +2455,7 @@ def set_up_links(ctx):
 <tr>
 <td><strong>Temperature Fader</strong></td>
 <td>A horizontal <strong>Fader</strong> with <code>@on_widget_change("Temperature Fader")</code>. Dragging gives the handler a value from −1 at the left to +1 at the right.</td>
-<td><strong>Bindings → Custom module</strong>, published value <code>fader_position</code>. Set <strong>Input minimum</strong> to <code>-1</code> and <strong>Input maximum</strong> to <code>1</code>.</td>
+<td>In <strong>Input Bindings…</strong>, select the axis input and choose <strong>Custom module</strong> with published value <code>fader_position</code>. Set <strong>Input minimum</strong> to <code>-1</code> and <strong>Input maximum</strong> to <code>1</code>.</td>
 </tr>
 <tr>
 <td><strong>Unit Rocker</strong></td>
@@ -2615,6 +2615,18 @@ def select_display(ctx, position):
 <td>Update supported style keys. For a custom gauge, pass dial settings under <code>style={"gauge": {...}}</code>.</td>
 </tr>
 <tr>
+<td><code>widget.enabled</code>, <code>widget.visible</code></td>
+<td>Read the effective enabled and visibility states.</td>
+</tr>
+<tr>
+<td><code>widget.enabled_binding</code>, <code>widget.visibility_binding</code></td>
+<td>Read copies of the widget's live input bindings.</td>
+</tr>
+<tr>
+<td><code>widget.update(enabled_binding=..., visibility_binding=...)</code></td>
+<td>Replace either live binding with a binding dictionary. Pass <code>None</code> for a binding to clear it.</td>
+</tr>
+<tr>
 <td><code>widget.set_range(minimum, maximum, needle=0)</code></td>
 <td>Set a fixed scale for a graph or tape. On a custom gauge this changes the dial scale and the input range of the selected needle. Needle indexes start at 0.</td>
 </tr>
@@ -2624,6 +2636,20 @@ def select_display(ctx, position):
 </tr>
 </tbody>
 </table>
+<p>For example, assign two <strong>Custom module</strong> inputs and publish their initial values. The corresponding tabs in the designer are <strong>Enabled input</strong> and <strong>Visibility input</strong> under <strong>Input Bindings…</strong>.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_start
+
+@on_start
+def setup(ctx):
+    widget = ctx.page.widget("Action")
+    widget.update(
+        enabled_binding={"source": "custom", "custom_name": "ready"},
+        visibility_binding={"source": "custom", "custom_name": "show_action"},
+    )
+    ctx.publish("ready", False)
+    ctx.publish("show_action", True)
+</code></pre>
+<p>The button appears disabled until <code>ready</code> becomes true. Publishing <code>False</code> for <code>show_action</code> hides it. The visibility input also gates <code>widget.show()</code>. These binding updates apply to the live session.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <table>
 <thead>

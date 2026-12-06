@@ -2614,7 +2614,7 @@
 </tr>
 <tr>
 <td><strong>Display Gallery</strong></td>
-<td>Move the shared fader and watch a gauge needle, heading tape, and history plot update together.</td>
+<td>Move the shared fader to update the gauge, heading tape, and history. Open <strong>Output mappings…</strong> on <strong>Count +</strong> to see separate containers for the counter’s Loopback output and its click sound.</td>
 </tr>
 <tr>
 <td><strong>A320 Gear and Exterior Lights</strong></td>
@@ -2636,7 +2636,7 @@
 <h3 id="wire-a-demo-key-to-a-game-input">Wire a demo key to a game input<a class="headerlink" href="#wire-a-demo-key-to-a-game-input" title="Permanent link">¶</a></h3>
 <p>The <strong>Lights</strong> key already sends press and release events to a named <strong>Loopback</strong> button. That button runs the demo’s <strong>Play Sound/TTS</strong> actions. You can add a game output to the same input and keep the click feedback.</p>
 <ol>
-<li>Stop the demo profile. In <strong>Overlay/Web</strong>, select <strong>Button Panel</strong> and click the <strong>Lights</strong> key in the designer. Under <strong>Bindings → Virtual</strong>, confirm the device is <strong>Loopback</strong> and note the selected button name beginning with <strong>Button Panel · Lights</strong>.</li>
+<li>Stop the demo profile. In <strong>Overlay/Web</strong>, select <strong>Button Panel</strong> and click the <strong>Lights</strong> key in the designer. Open <strong>Output mappings…</strong>, expand its <strong>Virtual Remap</strong> action, and note the Loopback button name beginning with <strong>Button Panel · Lights</strong>.</li>
 <li>In the <strong>Loopback</strong> tab, select that named button in <strong>Default</strong> mode. Add a <strong>Basic</strong> container with a <strong>Virtual Remap</strong> action. Choose your Maestro or vJoy output device and an unused virtual button. Use <strong>Hold</strong> to send the press and release through to the game. <a href="../actions/map_to_vjoy_user_guide/#create-your-first-mapping">Virtual Remap setup</a></li>
 <li>Save and activate the profile. Verify the virtual button presses and releases in GEX’s <strong>Input Viewer</strong>. Then assign it to the desired command in the game’s controls and test the <strong>Lights</strong> key in your browser. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Loopback mapping guide</a></li>
 </ol>
@@ -2658,7 +2658,7 @@
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-editor-page-controls.png" data-desc-position="bottom"><img alt="Overlay/Web page list with Web selected. Callouts mark New Page, Import, Export, and Delete." src="../assets/overlay-editor-page-controls.png"></a></p>
 <h3 id="3-check-the-buttons-against-your-mappings">3. Check the buttons against your mappings<a class="headerlink" href="#3-check-the-buttons-against-your-mappings" title="Permanent link">¶</a></h3>
 <p>Click empty space to open <strong>Canvas</strong> settings. Confirm the page uses <strong>Web</strong> mode and <strong>Interactive</strong> is enabled. The demo targets <code>StarCitizen.exe</code> for keyboard output. Check <strong>Keyboard target</strong> if the browser and game are on the same PC or if you use a different executable.</p>
-<p>The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer and edit <strong>Bindings → Keyboard/mouse</strong> if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.</p>
+<p>The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer, open <strong>Output mappings…</strong>, and edit <strong>Map to Keyboard/Mouse Ex</strong> if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.</p>
 <table>
 <thead>
 <tr>
@@ -2701,8 +2701,8 @@
 </tr>
 </tbody>
 </table>
-<p>The red <strong>Eject</strong> button starts with its guard closed on both Star Citizen panels. Double-tap <strong>2× Open</strong> on the guard, then press <strong>Eject</strong> separately. Tap <strong>Close</strong> once to lower the guard. To change its shortcut, use <strong>Edit Button… → Positions → Pressed → Touch output</strong>. The standalone Overlay Demo profile uses a local Loopback button for the same interaction.</p>
-<p>If you already have a working game binding on a Maestro or vJoy button, choose <strong>Bindings → Virtual</strong> and select that button. To reuse a GremlinEx action, create a named <strong>Loopback</strong> button and bind the overlay to it. Copy the existing container and action to that Loopback input in the same profile mode. For example, both a hardware switch and the tablet's <strong>Toggle gear</strong> button can trigger a shared Loopback mapping. If the game advertises the gear command, the Loopback mapping can also use <strong>Map to Star Citizen</strong>. Save after making changes. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Loopback guide</a> · <a href="../devices/star_citizen_user_guide/#send-a-command-to-the-game">Send a command to Star Citizen</a></p>
+<p>The red <strong>Eject</strong> button starts with its guard closed on both Star Citizen panels. Double-tap <strong>2× Open</strong> on the guard, then press <strong>Eject</strong> separately. Tap <strong>Close</strong> once to lower the guard. To change its shortcut, open <strong>Output mappings…</strong>, select the <strong>Pressed</strong> tab, and edit <strong>Map to Keyboard/Mouse Ex</strong>. The standalone Overlay Demo profile uses a local Loopback button for the same interaction.</p>
+<p>If you already have a working game binding on a Maestro or vJoy button, add a <strong>Virtual Remap</strong> action under <strong>Output mappings…</strong> and select that button. To reuse a GremlinEx action, copy its container directly into <strong>Output mappings…</strong> or use a named <strong>Loopback</strong> button to share a single mapping with a hardware switch. If the game advertises the gear command, you can also add <strong>Map to Star Citizen</strong>. Save after making changes. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Loopback guide</a> · <a href="../devices/star_citizen_user_guide/#send-a-command-to-the-game">Send a command to Star Citizen</a></p>
 <h3 id="4-allow-the-web-port-through-the-master-pcs-firewall">4. Allow the Web port through the master PC's firewall<a class="headerlink" href="#4-allow-the-web-port-through-the-master-pcs-firewall" title="Permanent link">¶</a></h3>
 <p>Open <strong>Options → Overlay/Web</strong> on the master PC and click <strong>Firewall Setup…</strong> next to <strong>Web server port</strong>. A fresh installation uses TCP <code>9100</code>. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows <strong>Private</strong> network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.</p>
 <p>All Web pages share the configured HTTP port. If you change <strong>Web server port</strong>, copy the updated <strong>LAN URL</strong> and check the firewall rule for the TCP port shown in that URL. For manual configuration or HTTP fallback mode, see <a href="#allow-http-through-windows-firewall">Allow HTTP through Windows Firewall</a>.</p>
@@ -2861,7 +2861,7 @@
 <p><strong>Use your existing Star Citizen axis mappings</strong></p>
 <ol>
 <li>In Star Citizen, open <strong>Options → Keybindings → Advanced Controls Customization</strong> and select <strong>Joystick/HOTAS</strong>. Note the joystick and axis already assigned to each action you want to control. Use GremlinEx’s <strong>Input Viewer</strong> to identify the matching virtual device and axis if the joystick is listed by number. <a href="https://support.robertsspaceindustries.com/hc/en-us/articles/360000134267-Set-up-keybindings-for-your-peripherals">RSI keybinding setup</a></li>
-<li>In GremlinEx, open the <strong>Overlay/Web</strong> designer, select the page, and click the fader itself. In <strong>Bindings</strong>, set <strong>Source</strong> to <strong>Virtual</strong>. Choose the matching output under <strong>Device</strong>, then choose the action’s existing axis under <strong>Axis</strong>. Repeat for each fader and save the profile. Use <strong>Invert</strong> if the axis moves in the opposite direction.</li>
+<li>In GremlinEx, open the <strong>Overlay/Web</strong> designer, select the page, and click the fader itself. Open <strong>Output mappings…</strong> and add or edit <strong>Virtual Remap</strong>. Choose the device and the axis assigned in the game. Use <strong>Reverse Axis</strong> if the axis moves in the opposite direction. Repeat for each fader and save the profile.</li>
 <li>Open the interactive web panel and drag each fader to test it. For an action you haven’t mapped yet, select it in Star Citizen’s <strong>Joystick/HOTAS</strong> binding editor and move the web fader while the game is listening for an axis.</li>
 </ol>
 <p>Buttons with amber dots use the custom shortcuts below. Assign the listed shortcut to the corresponding in-game action, or edit the demo button to send your existing shortcut. Hold buttons marked <strong>HOLD</strong> for the game’s hold action. The table shows the key to press with <strong>Right Ctrl</strong>.</p>
@@ -3060,7 +3060,7 @@
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-editor-workspace.png" data-desc-position="bottom"><img alt="Annotated Overlay/Web editor showing the page list, canvas, widget tools, and selected widget inspector." src="../assets/overlay-editor-workspace.png"></a></p>
 <h2 id="link-directly-to-a-page">Link directly to a page<a class="headerlink" href="#link-directly-to-a-page" title="Permanent link">¶</a></h2>
 <p>Copied links use <code>?page=&lt;page-id&gt;</code>, so they keep working if you rename the page. You can also enter a unique page name, for example <code>http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry</code>. All pages share the same Web server port. If GremlinEx cannot find a unique match, the browser shows the page chooser.</p>
-<p>To open another panel from an Interactive Web page, select a button and choose <strong>Bindings → Open web page</strong>. A Python module can also set the destination. The <a href="../overlay_module_api/#run-the-two-page-demo">Backing Module API demo</a> shows working links in both directions.</p>
+<p>To open another panel from an Interactive Web page, select a button, open <strong>Output mappings…</strong>, and add <strong>Map to Overlay</strong> with the <strong>Switch Page</strong> command. Choose a destination. You can test page switches in <strong>Basic</strong> containers in the Web preview while the profile is stopped. A Python module can also set the destination. The <a href="../overlay_module_api/#run-the-two-page-demo">Backing Module API demo</a> shows working links in both directions.</p>
 <p><strong>Options → Overlay/Web</strong> shows the host IP and the selected Web page's URL. If the selected overlay is a different type, it shows the first Web page's URL, or the default server address if there are no Web pages.</p>
 <h2 id="allow-http-through-windows-firewall">Allow HTTP through Windows Firewall<a class="headerlink" href="#allow-http-through-windows-firewall" title="Permanent link">¶</a></h2>
 <p>With <strong>Enable web services</strong> checked, click <strong>Firewall Setup…</strong> beside <strong>Web server port</strong>. GremlinEx checks for an existing rule. If a rule is needed, Windows may ask for administrator approval. The new rule allows inbound TCP on that port for GremlinEx from the local subnet on Private networks.</p>
@@ -3078,17 +3078,17 @@ as <code>9101</code> with HTTP on <code>9100</code>. Apply the same app and subn
 rule. Use these rules on the trusted LAN.</p>
 <h2 id="add-and-test-a-touch-control">Add and test a touch control<a class="headerlink" href="#add-and-test-a-touch-control" title="Permanent link">¶</a></h2>
 <ol>
-<li>Add a <strong>Button</strong>, select it, and open <strong>Bindings</strong> in the inspector. Choose <strong>Virtual</strong>, then select a device and button. Set the widget's label to the function you plan to assign.</li>
+<li>Add a <strong>Button</strong>, select it, and open <strong>Output mappings…</strong>. Add <strong>Virtual Remap</strong>, then select a device and button. Set the widget's label to the function you plan to assign.</li>
 <li>With <strong>Interactive</strong> enabled, press and hold the button in the browser. Check the virtual device in GremlinEx's Input Viewer. The button should press while held and release when you lift your finger.</li>
 <li>Assign a Maestro or vJoy button in the game or simulator. For Loopback, map the button to a GremlinEx action and activate the profile.</li>
 </ol>
 <p>To use Loopback for output, create a named button or axis on the <strong>Loopback</strong>
-tab. In an overlay button or fader, choose <strong>Bindings → Virtual → Loopback</strong>
-and select the control by name. A button writes its press and release to
+tab. Add <strong>Virtual Remap</strong> under the widget’s <strong>Output mappings…</strong>, then
+select <strong>Loopback</strong> and the control by name. A button writes its press and release to
 Loopback. A fader writes its position and keeps that value when released.</p>
-<p>A button bound to an ordinary GEX state toggles that state on each tap. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the <a href="../obs_overlay/">Overlay guide</a>.</p>
+<p>To toggle a GEX state from a button, add <strong>Map to State</strong> in <strong>Output mappings…</strong> and choose <strong>Toggle</strong>. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the <a href="../obs_overlay/">Overlay guide</a>.</p>
 <p>To display game data or incoming OSC on a Web overlay, choose <strong>Game telemetry</strong>
-or <strong>OSC</strong> under <strong>Bindings</strong>. Configure the command or address and argument
+or <strong>OSC</strong> on the relevant <strong>Input Bindings…</strong> tab. Configure the command or address and argument
 in GremlinEx. The browser displays the resulting axis or button state.</p>
 <p>If the browser and game are on the same PC, select the game under <strong>Canvas → Keyboard target</strong> on the Web page, or set a target in <strong>Profile Options</strong> and leave the page on <strong>Profile default</strong>. GremlinEx briefly focuses the game to send keyboard input, then returns focus to the previous window. A press is skipped if the saved game window is unavailable.</p>
 <h2 id="fit-the-panel-to-your-screen">Fit the panel to your screen<a class="headerlink" href="#fit-the-panel-to-your-screen" title="Permanent link">¶</a></h2>

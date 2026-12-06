@@ -1813,6 +1813,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#manage-containers-on-a-condition-tab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage containers on a condition tab
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-and-position-gates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2585,6 +2596,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#manage-containers-on-a-condition-tab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage containers on a condition tab
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add-and-position-gates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2975,7 +2997,6 @@
 <h1 id="gated-axis-user-guide">Gated Axis User Guide for Throttle Detent Mapping<a class="headerlink" href="#gated-axis-user-guide" title="Permanent link">¶</a></h1>
 <p><strong>Gated Axis</strong> divides an axis into boundaries called <strong>gates</strong> and the <strong>ranges</strong> between them. Each gate or range can contain its own action containers. Use it to send commands when a throttle crosses a detent, hold a button while a lever is in a zone, or remap part of an axis to a different output span.</p>
 <p>Gated Axis decides <strong>when</strong> nested actions run and <strong>which axis value</strong> they receive. The nested actions—such as <a href="../map_to_vjoy_user_guide/">Virtual Remap</a> or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the <a href="../../mapping/#general-approach-to-mapping">Mapping Guide</a>.</p>
-<p>This guide is based on the supplied action and the available supporting gate-handler implementation. Shared action/container controls may differ between builds.</p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
 <li><a href="#gated-axis-user-guide">Gated Axis User Guide for Throttle Detent Mapping</a></li>
@@ -2988,6 +3009,7 @@
 </ul>
 </li>
 <li><a href="#create-your-first-mapping">Create your first mapping</a></li>
+<li><a href="#manage-containers-on-a-condition-tab">Manage containers on a condition tab</a></li>
 <li><a href="#add-and-position-gates">Add and position gates</a><ul>
 <li><a href="#add-a-gate-at-the-physical-control-position">Add a gate at the physical control position</a></li>
 <li><a href="#add-a-gate-at-a-chosen-slider-position">Add a gate at a chosen slider position</a></li>
@@ -3108,13 +3130,23 @@
 <li>Select <strong>Add</strong> to create a gate at the live marker position.</li>
 <li>Double-click that gate's handle, or right-click it and select <strong>Configure...</strong>.</li>
 <li>In the gate configuration dialog, select <strong>Condition: Cross (inc)</strong>.</li>
-<li>Add a container and the required output action inside that tab.</li>
+<li>On that tab, select <strong>Map to Keyboard/Mouse Ex</strong> in the <strong>Actions</strong> picker and click <strong>+</strong>. Adding an action from this picker creates a <strong>Basic</strong> container for it.</li>
 <li>Configure the nested action's output. For example, use <strong>Pulse Single</strong> in <strong>Map to Keyboard/Mouse Ex</strong> to send a short command.</li>
 <li>Close the configuration dialog and save the profile.</li>
 <li>Move across the gate in both directions while observing the event display.</li>
 <li>Start the profile and confirm that the target application receives the intended command.</li>
 </ol>
 <p>The increasing condition should respond when the axis crosses from below the gate to above it. Moving back uses the decreasing direction, which can have a different mapping.</p>
+<h2 id="manage-containers-on-a-condition-tab">Manage containers on a condition tab<a class="headerlink" href="#manage-containers-on-a-condition-tab" title="Permanent link">¶</a></h2>
+<p>Each gate or range condition has its own mapping editor. A green dot on a tab indicates that it has a mapping. In profile format V18, a tab can hold several containers, just like a device input.</p>
+<ol>
+<li>Open the gate or range configuration and select the condition tab you want to edit.</li>
+<li>To add another container, choose a type in the <strong>Container</strong> picker and click the <strong>+</strong> next to it. Add actions inside that container. Use the <strong>Actions</strong> picker at the top of the tab to create a <strong>Basic</strong> container automatically.</li>
+<li>To remove one container, click <strong>Delete Mapping</strong> on its header and confirm. Use <strong>Delete container(s)</strong> beside the <strong>Container</strong> picker to clear the mappings on the selected tab.</li>
+<li>To copy one container, click <strong>Copy</strong> on its header. To copy all containers on that tab, use <strong>Copy container(s)</strong> beside the <strong>Container</strong> picker. Open a compatible target tab and use <strong>Paste container(s)</strong> in its <strong>Container</strong> row. You can also copy between a condition tab, a device input, and an <a href="../../obs_overlay/#output-mappings">overlay output trigger</a>. Check the pasted action destinations and conditions.</li>
+</ol>
+<p>Crossing tabs, <strong>Enter Range</strong>, <strong>Exit Range</strong>, and <strong>Range Hold</strong> expose button mappings. <strong>In Range</strong> and <strong>Outside of Range</strong> expose axis mappings. Paste into a tab that supports the container and actions you copied.</p>
+<p>For example, put the keyboard shortcut and a <strong>Play Sound/TTS</strong> cue in separate containers on <strong>Cross (inc)</strong>. The same crossing triggers both. You can replace or remove the cue without changing the shortcut.</p>
 <h2 id="add-and-position-gates">Add and position gates<a class="headerlink" href="#add-and-position-gates" title="Permanent link">¶</a></h2>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/gated_axis_guide_editor.png" data-desc-position="bottom"><img alt="Gated Axis editor showing the live axis marker, the Add and Normalize controls, and three gates at -1.000, 0.600, and 1.000." src="../../assets/gated_axis_guide_editor.png"></a></p>
 <p>The middle gate at <strong>0.600</strong> divides the axis into two ranges. The small arrow beneath the slider marks the current input position.</p>
@@ -3255,7 +3287,7 @@
 <p>This condition supplies the natural release when the axis leaves. It does not need a timed release to simulate the end of a crossing pulse.</p>
 <h3 id="outside-of-range">Outside of Range<a class="headerlink" href="#outside-of-range" title="Permanent link">¶</a></h3>
 <p>This condition can process many input updates while the axis remains outside the interval. It is not equivalent to “fire once when exiting.” Use Exit Range for a one-shot exit command.</p>
-<p>In the reviewed handler, Outside of Range events carry a released/false button state, and the editor exposes a button-type mapping on this tab. Check the nested action's execution settings; a press-only mapping may not react. Use Range Hold for the common “on inside, off outside” requirement.</p>
+<p><strong>Outside of Range</strong> exposes an axis mapping and runs while the value is outside the interval. Use <strong>Range Hold</strong> for a single button press on entry and release on exit.</p>
 <h2 id="choose-a-range-output-mode">Choose a range output mode<a class="headerlink" href="#choose-a-range-output-mode" title="Permanent link">¶</a></h2>
 <p>The following settings are available on a range's <strong>In Range</strong> tab.</p>
 <table>

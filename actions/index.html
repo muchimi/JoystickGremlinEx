@@ -3651,9 +3651,9 @@ This action is an advanced joystick axis mapper/filter.   The premise of Gated A
 <p>A gate can be added to the action by right clicking anywhere on a range, or adding a gate manually.</p>
 <p>Gates can be moved by the mouse, or by clicking the record button which will move the gate to the live input position (the black marker on the display), or the value can be manually input.  The mouse wheel over the gate position number will also increment or decrement the gate's position.</p>
 <h3 id="gate-mappings">Gate mappings<a class="headerlink" href="#gate-mappings" title="Permanent link">¶</a></h3>
-<p>The gate mapping configuration window is access by clicking on the gate's configure button, or right clicking a gate.</p>
+<p>Open the gate mapping editor with the gate’s <strong>Configure</strong> button or the <strong>Configure…</strong> command on its context menu.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/gated_axis_gate_condition.png" data-desc-position="bottom"><img alt="gate mapping" src="../assets/gated_axis_gate_condition.png"></a></p>
-<p>Each gate condition has its own set of mappings.   Mappings will see the gate as a momentary (button) input so only actions suitable for a button will be available for selection.</p>
+<p>Each gate condition has a tab with its own button mappings. A green dot marks a mapped tab. Select a tab to add, delete, copy, or paste containers. Each tab can hold multiple containers in V18 profiles. <a href="gated_axis_user_guide/#manage-containers-on-a-condition-tab">Manage containers on a condition tab</a></p>
 <table>
 <thead>
 <tr>
@@ -3663,8 +3663,8 @@ This action is an advanced joystick axis mapper/filter.   The premise of Gated A
 </thead>
 <tbody>
 <tr>
-<td>Cross</td>
-<td>The gate will trigger whenever the input crosses the gate</td>
+<td>Crossed</td>
+<td>The gate triggers whenever the input crosses the gate.</td>
 </tr>
 <tr>
 <td>Cross (inc)</td>
@@ -3686,7 +3686,7 @@ This action is an advanced joystick axis mapper/filter.   The premise of Gated A
 <h3 id="range-mapping">Range mapping<a class="headerlink" href="#range-mapping" title="Permanent link">¶</a></h3>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/gated_axis_range_condition.png" data-desc-position="bottom"><img alt="range actions" src="../assets/gated_axis_range_condition.png"></a></p>
 <p>A range lets you map actions whenever the input enters a range, exits a range, or is within a range.  Each as its own set of mappings.</p>
-<p>Actions mapped to a range will see it as a joystick axis input.</p>
+<p><strong>In Range</strong> and <strong>Outside of Range</strong> expose axis mappings. <strong>Enter Range</strong>, <strong>Exit Range</strong>, and <strong>Range Hold</strong> expose button mappings. Each tab has its own containers.</p>
 <table>
 <thead>
 <tr>

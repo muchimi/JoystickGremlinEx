@@ -2232,29 +2232,14 @@
 </table>
 <p>For a multi-position switch, <strong>Vertical</strong> places the positions from top to bottom. <strong>Horizontal</strong> places them from left to right. On the <strong>Positions</strong> tab, select a position and enable <strong>Return to default when released</strong> if it should be temporary. Leave the option clear for a latching position.</p>
 <h2 id="bind-feedback-and-touch">Bind feedback and touch<a class="headerlink" href="#bind-feedback-and-touch" title="Permanent link">¶</a></h2>
-<p>On the <strong>Positions</strong> tab, select the position you want to configure.</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>What it does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Position feedback</strong></td>
-<td>Reads a source to show when this position is active. Use a physical or virtual button, a keyboard or mouse input, a profile state, OSC, game telemetry, or a custom module.</td>
-</tr>
-<tr>
-<td><strong>Touch output</strong></td>
-<td>Sends an output when you operate this position on the live panel. Choose <strong>Virtual button</strong> to use Loopback, Maestro, or vJoy. You can also choose <strong>Profile state</strong> or <strong>Keyboard/mouse</strong>.</td>
-</tr>
-</tbody>
-</table>
-<p>For virtual buttons and profile states, selecting a position asserts its output and clears the other position outputs. A spring-loaded position returns to the default output on release. Keyboard and mouse outputs follow the press and release.</p>
-<p>For a self-contained test, create a named button on the <strong>Loopback</strong> tab. Set the position’s <strong>Touch output</strong> to <strong>Virtual button</strong>, select <strong>Loopback</strong>, and choose that named input. Assign a GremlinEx action to the input in the <strong>Loopback</strong> tab. You can point <strong>Position feedback</strong> at the same input to reflect its state on the panel. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Set up a Loopback mapping</a></p>
+<p>Add or apply the design and select the widget on the canvas.</p>
+<ol>
+<li>Open <strong>Input Bindings…</strong> and select the position’s feedback tab, such as <strong>Pressed feedback</strong>. Choose a physical or virtual button, a keyboard or mouse input, a profile state, OSC, game telemetry, or a custom module. Use <strong>Use this binding</strong> to turn the feedback off temporarily, or <strong>Clear</strong> to remove it.</li>
+<li>Open <strong>Output mappings…</strong> and select the position’s output tab, such as <strong>Pressed</strong>. Add <strong>Virtual Remap</strong>, <strong>Map to State</strong>, <strong>Map to Keyboard/Mouse Ex</strong>, or another button-compatible action. Each position can have multiple containers. A green dot marks positions with mappings. <a href="../obs_overlay/#output-mappings">Add, remove, and copy output containers</a></li>
+</ol>
+<p>Selecting a position sends its pressed value and releases the other position triggers. A spring-loaded position returns to the default position on release. Choose a hold-style action if the destination should follow those press and release events.</p>
+<p>For a self-contained test, create a named button on the <strong>Loopback</strong> tab. In the position’s <strong>Output mappings…</strong> tab, add <strong>Virtual Remap</strong> and select the named Loopback button. You can select the same Loopback input on the position’s feedback tab to reflect its state on the panel. <a href="../devices/loopback_device_user_guide/#write-to-a-loopback-input">Set up a Loopback mapping</a></p>
 <p>Enable <strong>Interactive</strong> on the page and activate the profile. Press and release the button on the live panel and check its Loopback input in <strong>Input Viewer</strong>. For a spring-return position, verify that it returns to the default on release.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/button-designer-positions.png" data-desc-position="bottom"><img alt="Positions tab showing a spring-return position with separate feedback and touch output fields" src="../assets/button-designer-positions.png"></a></p>
 <h2 id="add-png-or-svg-artwork">Add PNG or SVG artwork<a class="headerlink" href="#add-png-or-svg-artwork" title="Permanent link">¶</a></h2>
 <p>Use <strong>Shared artwork</strong> for images reused across positions. Click <strong>Browse…</strong> beside the layer you want to set. To change a layer for one position, select it under <strong>Positions</strong> and browse to a different image. <strong>Clear</strong> on that position restores the shared layer.</p>
 <table>
@@ -2289,10 +2274,10 @@
 <ol>
 <li>On the <strong>Button</strong> tab, check <strong>Enable protective cover</strong>. Set <strong>Start with cover open</strong> if you want the initial state to be open.</li>
 <li>Toggle <strong>Preview cover open</strong> to inspect both states. The preview checkbox only changes the preview. If you supply cover art, configure <strong>Closed cover</strong> and <strong>Open cover</strong> in <strong>Shared artwork</strong> or under the selected position.</li>
-<li>To run a mapping when the guard opens, click <strong>Guard-open output</strong> and select a separate virtual button. For example, choose a named Loopback input such as <code>guard open</code> and add a <strong>Play Sound/TTS</strong> action to it. Set the action to execute on press. The guard sends one pulse when it opens. <a href="../actions/play_sound_user_guide/#create-your-first-sound-mapping">Set up a sound or spoken cue</a></li>
-<li>Apply the design, enable <strong>Interactive</strong> on the page, and activate the profile. On the live panel, double-tap <strong>2× Open</strong> to lift the cover. Press the button separately, then tap <strong>Close</strong> once to lower the cover. The closed cover blocks the button’s touch output. Closing the cover does not send the Guard-open pulse.</li>
+<li>To run a mapping when the guard opens, apply the design, select the widget, and open <strong>Output mappings… → Guard opened</strong>. Add a <strong>Play Sound/TTS</strong> action that executes on press. The guard sends one pulse when it opens. <a href="../actions/play_sound_user_guide/#create-your-first-sound-mapping">Set up a sound or spoken cue</a></li>
+<li>Enable <strong>Interactive</strong> on the page and activate the profile. On the live panel, double-tap <strong>2× Open</strong> to lift the cover. Press the button separately, then tap <strong>Close</strong> once to lower the guard. The closed cover blocks the button’s position triggers.</li>
 </ol>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/button-designer-guard.png" data-desc-position="bottom"><img alt="Button tab showing the Eject example with its protective cover enabled, starting closed, and a Loopback guard-open output" src="../assets/button-designer-guard.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/button-designer-guard.png" data-desc-position="bottom"><img alt="Button tab showing the Eject example with its protective cover enabled and starting closed" src="../assets/button-designer-guard.png"></a></p>
 <p>In the standalone demo, open either Star Citizen panel from <strong>Demo Home</strong>. Double-tap the <strong>Eject</strong> guard to hear the Edge TTS warning on the GEX PC. The demo routes the guard and button mapping through local Loopback inputs. <a href="../web_overlay_user_guide/#loopback-demo-profile">Try the bundled demo</a></p>
 <h2 id="save-share-and-troubleshoot">Save, share, and troubleshoot<a class="headerlink" href="#save-share-and-troubleshoot" title="Permanent link">¶</a></h2>
 <p>Save the profile after you add or apply a design. To share a page with its PNG and SVG layers, use <strong>Export Overlay/Web</strong> to create a <code>.gexoverlay</code> package. On the receiving profile, review the bindings after import. If the design uses actions attached to Loopback inputs, share the GEX profile as well so its mappings are available. <a href="../obs_overlay/#share-an-overlay-package">Share an overlay package</a></p>
@@ -2306,7 +2291,7 @@
 <tbody>
 <tr>
 <td>The control changes in the preview but does nothing in a browser</td>
-<td>Enable <strong>Interactive</strong>, activate the profile, and test the live page. Check <strong>Touch output</strong> on the position you pressed.</td>
+<td>Enable <strong>Interactive</strong>, activate the profile, and test the live page. Check the position’s tab in <strong>Output mappings…</strong>.</td>
 </tr>
 <tr>
 <td>The switch holds its position when you release it</td>
@@ -2314,7 +2299,7 @@
 </tr>
 <tr>
 <td>The cover opens but no sound plays</td>
-<td>Check <strong>Guard-open output</strong> and the separate Loopback input’s <strong>Play Sound/TTS</strong> action. For Edge TTS, the initial speech generation needs Internet access.</td>
+<td>Check the <strong>Guard opened</strong> tab in <strong>Output mappings…</strong> and confirm <strong>Play Sound/TTS</strong> executes on press. The bundled demo routes the pulse through a Loopback button, so check the sound action on that Loopback input.</td>
 </tr>
 <tr>
 <td>An imported position shows a question mark</td>
