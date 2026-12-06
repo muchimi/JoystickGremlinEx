@@ -1179,6 +1179,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#find-the-examples-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find the examples folder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#load-the-profile-and-open-demo-home" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2320,6 +2331,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#find-the-examples-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find the examples folder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#load-the-profile-and-open-demo-home" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2588,9 +2610,16 @@
 <p>Turn a phone, tablet, or another computer into an interactive cockpit panel, a flight sim button box, or a live telemetry dashboard. Build the panel in the <strong>Overlay/Web</strong> tab on the Windows computer running GremlinEx, then open the page's <strong>LAN URL</strong> on a device connected to the same local network.</p>
 <h2 id="loopback-demo-profile">Load and try the Overlay Demo profile<a class="headerlink" href="#loopback-demo-profile" title="Permanent link">¶</a></h2>
 <p>The standalone <strong>Overlay Demo</strong> profile brings together a button panel, control galleries, and sample cockpits. You can try it on the Windows PC running GEX or from a browser elsewhere on your local network. The controls use GEX’s built-in <strong>Loopback</strong> device, so the demo works without a game, physical controller, or virtual joystick driver.  The demo showcases how to wire audio cues to the interactions - all files are included.</p>
+<h3 id="find-the-examples-folder">Find the examples folder<a class="headerlink" href="#find-the-examples-folder" title="Permanent link">¶</a></h3>
+<p>Choose <strong>Actions → Open Examples Folder…</strong> in GEX. This opens the profile copy in File Explorer if it exists, or the bundled copy otherwise.</p>
+<ul>
+<li><strong>Profile copy.</strong> Setup creates the profile folder if needed and copies the examples into it. In GEX, choose <strong>Actions → Open GremlinEx Folder…</strong> and open <code>examples</code>. The default path is <code>%USERPROFILE%\Joystick Gremlin Ex\examples</code>. If Setup found edited examples, check for <strong>Bundled examples</strong> or a numbered <strong>Bundled examples</strong> folder inside <code>examples</code>.</li>
+<li><strong>Installed copy.</strong> Search Windows Start for <strong>GremlinEx Examples</strong>. If your installer predates that shortcut, open the folder containing <code>gremlinEx.exe</code> and browse to <code>_internal\examples</code>.</li>
+<li><strong>Portable ZIP.</strong> Open <code>_internal\examples</code> in the extracted folder containing <code>gremlinEx.exe</code>. If your build has neither copy, get the files from the repository. <a href="https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples">GremlinEx examples</a></li>
+</ul>
 <h3 id="load-the-profile-and-open-demo-home">Load the profile and open Demo Home<a class="headerlink" href="#load-the-profile-and-open-demo-home" title="Permanent link">¶</a></h3>
 <ol>
-<li>Find <strong>Overlay Demo Profile</strong> in the <code>examples</code> subfolder of your GremlinEx profile folder if you selected <strong>Install examples</strong> in Setup. The installed and portable distributions also include it under <code>_internal\examples</code>. Keep <strong>Overlay Demo.xml</strong>, <strong>Overlay Demo.json</strong>, and the <strong>artwork</strong> folder together. <a href="https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples/Overlay%20Demo%20Profile">Overlay Demo Profile folder</a></li>
+<li>Open <strong>Overlay Demo Profile</strong> from the <a href="#find-the-examples-folder">examples folder</a>. If you plan to edit the bundled copy, first copy the entire folder to a writable location. Keep <strong>Overlay Demo.xml</strong>, <strong>Overlay Demo.json</strong>, and the <strong>artwork</strong> folder together.</li>
 <li>In GEX, choose <strong>File → Load Profile</strong> and open <strong>Overlay Demo.xml</strong>. In <strong>Options → Modules</strong>, make sure <strong>Overlay</strong> and <strong>Loopback</strong> are enabled. In <strong>Options → Overlay/Web</strong>, turn on <strong>Enable web services</strong>.</li>
 <li>Activate the profile. Open <strong>Overlay/Web</strong>, select <strong>Demo Home</strong> under <strong>Web</strong>, and click <strong>Open in browser</strong> beside <strong>LAN URL</strong>.</li>
 </ol>
@@ -2642,6 +2671,7 @@
 </ol>
 <h2 id="try-the-star-citizen-example">Add the Star Citizen button panel demo<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
 <p>The <strong>Star Citizen Telemetry</strong> page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the <strong>master PC</strong> runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.</p>
+<p>For a ready-to-load test profile, find <strong>Star Citizen Panel</strong> in the <a href="#find-the-examples-folder">examples folder</a>. Keep <code>star_citizen_panel.xml</code> and <code>star_citizen_panel.json</code> together and open the XML using <strong>File → Load Profile</strong>. Both demo packages are already loaded. The profile uses the LIVE build’s stock keyboard and mouse bindings, with unassigned controls and virtual-axis faders left unbound. Activate the profile, open <strong>Star Citizen Flight Operations</strong> on a phone or tablet, and keep the game in the foreground for mouse-based controls.</p>
 <h3 id="1-enable-the-modules-on-the-master-pc">1. Enable the modules on the master PC<a class="headerlink" href="#1-enable-the-modules-on-the-master-pc" title="Permanent link">¶</a></h3>
 <ol>
 <li>In <strong>Options → Modules</strong>, enable <strong>Overlay</strong> and <strong>Star Citizen</strong>. In <strong>Options → Overlay/Web</strong>, turn on <strong>Enable web services</strong>.</li>
@@ -2652,7 +2682,7 @@
 <h3 id="2-import-the-demo-into-your-existing-profile">2. Import the demo into your existing profile<a class="headerlink" href="#2-import-the-demo-into-your-existing-profile" title="Permanent link">¶</a></h3>
 <ol>
 <li>Open your Star Citizen profile and deactivate it. Import adds pages to the existing layout by default. To swap out the entire layout, select <strong>Replace existing pages</strong> in the import dialog.</li>
-<li>Open <strong>Overlay/Web</strong> and click the yellow <strong>Import Overlay/Web</strong> folder icon next to <strong>New Page</strong>. Select <strong>SC Ex Example.gexoverlay</strong>. If you selected <strong>Install examples</strong> in Setup, look in your GremlinEx profile folder’s <code>examples</code> subfolder. In the portable ZIP, look in <code>_internal\examples</code>.</li>
+<li>Open <strong>Overlay/Web</strong> and click the yellow <strong>Import Overlay/Web</strong> folder icon next to <strong>New Page</strong>. Select <strong>SC Ex Example.gexoverlay</strong> from the <a href="#find-the-examples-folder">examples folder</a>.</li>
 <li>Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the <strong>Star Citizen Telemetry</strong> page and save the profile.</li>
 </ol>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-editor-page-controls.png" data-desc-position="bottom"><img alt="Overlay/Web page list with Web selected. Callouts mark New Page, Import, Export, and Delete." src="../assets/overlay-editor-page-controls.png"></a></p>
@@ -2714,7 +2744,7 @@
 <li>With the profile running and your character seated in a ship, try a control such as <strong>Toggle lights</strong>. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check <strong>Interactive</strong>, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.</li>
 </ol>
 <h2 id="star-citizen-flight-operations-demo">Star Citizen Flight Operations demo<a class="headerlink" href="#star-citizen-flight-operations-demo" title="Permanent link">¶</a></h2>
-<p><a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay">Download SC Flight Operations.gexoverlay</a>, find it in your GremlinEx profile folder’s <code>examples</code> subfolder if you selected <strong>Install examples</strong> in Setup, or look in <code>_internal\examples</code> in the portable ZIP. Import it from the <strong>Overlay/Web</strong> tab with the profile stopped. Leave <strong>Replace existing pages</strong> unchecked to add it to your current layout. Open <strong>Star Citizen Flight Operations</strong> with <strong>Open in browser</strong> or use its <strong>LAN URL</strong> on a tablet. The panel is already interactive and targets <code>StarCitizen.exe</code>.</p>
+<p>Import <strong>SC Flight Operations.gexoverlay</strong> from the <a href="#find-the-examples-folder">examples folder</a> using the <strong>Overlay/Web</strong> tab with the profile stopped. Leave <strong>Replace existing pages</strong> unchecked to add it to your current layout. Open <strong>Star Citizen Flight Operations</strong> with <strong>Open in browser</strong> or use its <strong>LAN URL</strong> on a tablet. The panel is already interactive and targets <code>StarCitizen.exe</code>. <a href="https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay">Download SC Flight Operations.gexoverlay</a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Flight Operations panel showing example Star Citizen telemetry" src="../assets/sc_flight_operations.png"></a></p>
 <p>The vehicle and master-mode displays and the VTOL, gear, lights, power, flight-ready, engines, wings, and shield indicators follow Star Citizen telemetry. The gear and wing backlights are amber while deploying or retracting, green when deployed, and off when retracted. The ATC, night-vision, and door lights show a button press. Enable the game's telemetry using the <a href="../devices/star_citizen_user_guide/#enable-telemetry-on-windows">Star Citizen setup guide</a>.</p>
 <table>

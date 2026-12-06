@@ -1,0 +1,2719 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Setup GEX to connect to Star Citizen's telemetry service panel and view the demo panel in a browser.">
+      
+      
+      
+        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/quick_start/star_citizen_panel/">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>How to connect to Star Citizen and use the demo panel - GremlinEx</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/made-with-gex.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#star-citizen-setup" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GremlinEx" class="md-header__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GremlinEx
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              How to connect to Star Citizen and use the demo panel
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../overview/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Overview
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../joystick_to_gex/" class="md-tabs__link">
+          
+  
+  
+  Quick Start
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../usage/" class="md-tabs__link">
+          
+  
+  
+  Usage
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../obs_overlay/" class="md-tabs__link">
+          
+  
+  
+  Overlays
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../devices/bitfocus_companion_setup_guide/" class="md-tabs__link">
+          
+  
+  
+  Devices
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../containers/" class="md-tabs__link">
+          
+  
+  
+  Containers
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../actions/" class="md-tabs__link">
+          
+  
+  
+  Actions
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../mapping/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Mapping Guide
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../resources/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Resources
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../scripting/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Scripting
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../credits/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Credits
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GremlinEx" class="md-nav__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    GremlinEx
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3">
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Quick Start
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../joystick_to_gex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map a joystick to a GEX device
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrate_vjoy_to_gex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Convert a vJoy profile to GEX devices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../capture_keyboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capture and map a keyboard input
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web_panel_keyboard_tts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Send a keyboard command from a Web panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web_panel_lan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open a Web panel on a phone or tablet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Record and edit a macro
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Usage
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../profile_startup_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profile Startup and States
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../input_panel_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Input Panel, Filters, and Pagination
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5">
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlays
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../obs_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../button_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Button Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overlay_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Devices
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/bitfocus_companion_setup_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../telemetry_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Game Telemetry User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/loopback_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loopback Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/msfs_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MSFS SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/osc_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OSC Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/star_citizen_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/state_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/voice_commands_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Voice Commands User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Containers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Containers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/sequence_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequence User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/tempoex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TempoEx User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8">
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Actions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Actions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Action Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../curve_editor_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Curve Editor User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/gated_axis_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gated Axis User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/keyboard_ex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to Keyboard/Mouse Ex User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_state_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to State User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/play_sound_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Play Sound/TTS User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual Remap User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../resources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../credits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#assumption" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assumption
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment Variables
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gex-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GEX setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="GEX setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ensure-the-overlay-services-are-enabled" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensure the overlay services are enabled.
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ensure-the-overlayweb-device-is-visible-in-the-device-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensure the Overlay/Web device is visible in the device list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#locate-the-example-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Locate the example folder
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#load-the-demo-star-citizen-panel-profile-in-gex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load the demo Star Citizen panel profile in GEX
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#note-the-url-of-the-gex-web-panel-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Note the URL of the GEX web panel server
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-star-citizen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run Star Citizen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#navigating-the-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Navigating the demo
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Navigating the demo">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bindings-sent-by-the-demo-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bindings sent by the demo panels
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="star-citizen-setup">Star Citizen Setup<a class="headerlink" href="#star-citizen-setup" title="Permanent link">¶</a></h1>
+<h2 id="assumption">Assumption<a class="headerlink" href="#assumption" title="Permanent link">¶</a></h2>
+<p>You have Star Citizen installed on the same machine you have GEX installed.  You can login Star Citizen and run it.</p>
+<p>This guide is valid for Star Citizen 4.10.3 and CIG may change the options for release 5.x and later.  The documentation will be updated as needed.</p>
+<p>This example does not require any connected hardware to the GEX machine.  It sends default keyboard and mouse commands to Star Citizen, and reads data from the Star Citizen telemetry server, and does not include any joystick bindings.</p>
+<h2 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Permanent link">¶</a></h2>
+<p>Star Citizen requires a pair of environment variables to be setup before you run its launcher.</p>
+<ol>
+<li><strong>GRPC_CLIENT_SERVER_ENABLED=true</strong>   This variable enables the telemetry service in the game.</li>
+<li>(optional) <strong>GRPC_CLIENT_SERVER_PORT=127.0.0.1</strong> or <strong>GRPC_CLIENT_SERVER_PORT=127.0.0.1:2942</strong> This variable defines the telemetry server's IP address and optionally its port number.  The default address is localhost (127.0.0.1) and the default port is <strong>2942</strong>.  This does not need to be set unless you are running the server on a different address or port.  If just changing the port number, use the next environment variable instead.</li>
+<li>(optional) <strong>GRPC_CLIENT_SERVER_ADDRESS=2942</strong>  This specifies the port number if different from the default <strong>2942</strong>.   This does not need to be set unless your changed the port number.</li>
+</ol>
+<p>Here's the <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables?view=powershell-7.6#set-environment-variables-in-the-system-control-panel">Microsoft guide on how to set environment variables in Windows</a></p>
+<p><strong>Important</strong>  The Star Citizen launcher and game must be restarted after you've changed any of these variables.  Note that closing the launcher does not exit the launcher by default as it only gets minimized to the system tray.  It has to be closed and restarted.   You can sign out and sign back into Windows to make sure the changes are active.</p>
+<h2 id="gex-setup">GEX setup<a class="headerlink" href="#gex-setup" title="Permanent link">¶</a></h2>
+<h3 id="ensure-the-overlay-services-are-enabled">Ensure the overlay services are enabled.<a class="headerlink" href="#ensure-the-overlay-services-are-enabled" title="Permanent link">¶</a></h3>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/web%20server%20options.png" data-desc-position="bottom"><img alt="options" src="../assets/web%20server%20options.png"></a></p>
+<ol>
+<li>Open the GEX options panel and select the <strong>Overlay/Web</strong> tab</li>
+<li>Ensure <strong>Enable Overlay</strong> is checked.</li>
+<li>Ensure <strong>Enable Web Services</strong>  is checked</li>
+<li>(recommended) Check the server running in design mode so you can see your changes "live" from a client browser.</li>
+</ol>
+<p><strong>Important</strong> Changes made on this page require a GEX restart.</p>
+<h3 id="ensure-the-overlayweb-device-is-visible-in-the-device-list">Ensure the Overlay/Web device is visible in the device list<a class="headerlink" href="#ensure-the-overlayweb-device-is-visible-in-the-device-list" title="Permanent link">¶</a></h3>
+<p>Depending on your setup, GEX may not display the Overlay/Web device by default in its device list.  If the tab is not visible, and you have enabled the overlay options in the prior step, and restarted GEX, check the filter settings for the tab.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/missing_overlay_tab.png" data-desc-position="bottom"><img alt="check filter" src="../assets/missing_overlay_tab.png"></a></p>
+<ol>
+<li>If you do not see the <strong>Overlay/Web</strong> device in the tab list, it may be filtered (hidden).</li>
+<li>If filtered, open the <strong>Filter</strong> menu and check that the <strong>Overlay/Web</strong> device is checked.</li>
+</ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/enable_overlay_filter.png" data-desc-position="bottom"><img alt="enable filter" src="../assets/enable_overlay_filter.png"></a></p>
+<p><strong>Important</strong> The Overlay/Web device is not visible when the <strong>Overlay</strong> module is disabled.</p>
+<h2 id="locate-the-example-folder">Locate the example folder<a class="headerlink" href="#locate-the-example-folder" title="Permanent link">¶</a></h2>
+<p>When GEX is installed, examples are placed in the default profile folder.  You can navigate to this folder via the Actions menu, "Open Example Folder...".</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/open_example_folder.png" data-desc-position="bottom"><img alt="example" src="../assets/open_example_folder.png"></a></p>
+<h2 id="load-the-demo-star-citizen-panel-profile-in-gex">Load the demo Star Citizen panel profile in GEX<a class="headerlink" href="#load-the-demo-star-citizen-panel-profile-in-gex" title="Permanent link">¶</a></h2>
+<p>Locate the <strong>Star Citizen Panel</strong> folder in the examples.  From the GEX file menu, open the <code>star_citizen_panel.xml</code> profile.</p>
+<p><strong>Important</strong> This profile has a sidecar (companion) file called <strong>star_citizen_panel.json</strong> that must be co-located with the .XML file.  This file contains necessary profile configuration information used by the profile file.  If you copy the example profile to another folder, please make sure you also copy the sidecar files for this profile along with it.</p>
+<h2 id="note-the-url-of-the-gex-web-panel-server">Note the URL of the GEX web panel server<a class="headerlink" href="#note-the-url-of-the-gex-web-panel-server" title="Permanent link">¶</a></h2>
+<p>The URL is displayed on top of the panel page.  You can copy this URL to the clipboard, or you can click the <strong>View in browser</strong> button to open the panel in the local browser.</p>
+<p>You can open the panel in multiple clients at once.  The recommended setup is to view the panel from a different computer or phone or tablet so that the panel does not interfere with the game's focus or cause flashing issues.  The local web browser is however recommended when you are designing panels so you can see the changes live as they would appear in a browser.</p>
+<h2 id="run-star-citizen">Run Star Citizen<a class="headerlink" href="#run-star-citizen" title="Permanent link">¶</a></h2>
+<p>For the panel to be interactive and receive telemetry, Star Citizen must be running.  Most of the telemetry data is only active when you are in a ship, ensure you are seated in the pilot ship in the game.</p>
+<p>Note that the panels send keyboard commands to the game, those do not use telemetry.  However status lights and readouts (meters) on the panels get their data from the telemetry server in Star Citizen.</p>
+<h2 id="navigating-the-demo">Navigating the demo<a class="headerlink" href="#navigating-the-demo" title="Permanent link">¶</a></h2>
+<p>The demo includes several panels that you can switch to via the menu at the bottom of each panel.  Not all buttons have default bindings in Star Citizen so it's possible that if you changed default bindings, or if the binding is not mapped, pressing a button will not do anything if the game does not recognize the command.</p>
+<h3 id="bindings-sent-by-the-demo-panels">Bindings sent by the demo panels<a class="headerlink" href="#bindings-sent-by-the-demo-panels" title="Permanent link">¶</a></h3>
+<p>These are the keyboard and mouse inputs sent by the bundled profile. Keep Star Citizen in the foreground for mouse controls. Page navigation stays within the Web panel, and unassigned controls send no game input.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Control</th>
+<th>Input sent to Star Citizen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE GEAR</td>
+<td><code>N</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE WINGS</td>
+<td><code>Left Alt+K</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE ENGINES</td>
+<td><code>I</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>SET FLIGHT READY</td>
+<td><code>Right Alt+R</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE POWER</td>
+<td><code>U</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE LIGHTS</td>
+<td><code>L</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>TOGGLE SHIELDS</td>
+<td><code>O</code></td>
+</tr>
+<tr>
+<td>Star Citizen Telemetry</td>
+<td>Eject (guard open)</td>
+<td><code>Right Alt+Y</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Power allocation knob (inner ring counterclockwise)</td>
+<td><code>Left Alt+F6</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Power allocation knob (inner ring clockwise)</td>
+<td><code>F6</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Power allocation knob (outer ring counterclockwise)</td>
+<td><code>Left Alt+F7</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Power allocation knob (outer ring clockwise)</td>
+<td><code>F7</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Power allocation knob (center press)</td>
+<td><code>F8</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>VTOL</td>
+<td><code>K</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>LANDING GEAR</td>
+<td><code>N</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>LIGHTS</td>
+<td><code>L</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>NIGHT VISION</td>
+<td><code>Right Alt+L</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>MAIN POWER</td>
+<td><code>U</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>FLIGHT READY</td>
+<td><code>Right Alt+R</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>ENGINES</td>
+<td><code>I</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>WINGS</td>
+<td><code>Left Alt+K</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>CALL ATC</td>
+<td><code>Left Alt+N</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>CARGO ATC</td>
+<td><code>Right Alt+N</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>SHIELDS</td>
+<td><code>O</code></td>
+</tr>
+<tr>
+<td>Star Citizen Flight Operations</td>
+<td>Eject (guard open)</td>
+<td><code>Right Alt+Y</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>CYCLE MODE HOLD</td>
+<td><code>B</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>ENGAGE QUANTUM HOLD</td>
+<td><code>Left mouse button</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>SPACE BRAKE</td>
+<td><code>X</code></td>
+</tr>
+<tr>
+<td>Flight Control</td>
+<td>COUPLED</td>
+<td><code>C</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>RESET ALLOCATION</td>
+<td><code>F8</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Engines allocation decrease</td>
+<td><code>Left Alt+F6</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Engines allocation increase</td>
+<td><code>F6</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Weapons allocation decrease</td>
+<td><code>Left Alt+F5</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Weapons allocation increase</td>
+<td><code>F5</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Shields allocation decrease</td>
+<td><code>Left Alt+F7</code></td>
+</tr>
+<tr>
+<td>Power Allocation</td>
+<td>Shields allocation increase</td>
+<td><code>F7</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>AIM TYPE</td>
+<td><code>Right Alt+G</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>GIMBALS</td>
+<td><code>G</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PREV PRESET</td>
+<td><code>Mouse wheel up</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>NEXT PRESET</td>
+<td><code>Mouse wheel down</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>NEXT MISSILE</td>
+<td><code>Mouse wheel down</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>SALVO +</td>
+<td><code>G</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>RESET SALVO</td>
+<td><code>Left Alt+G</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>IN VIEW</td>
+<td><code>T</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>ATTACKER</td>
+<td><code>4</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>HOSTILE</td>
+<td><code>5</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>FRIENDLY</td>
+<td><code>6</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>ALL TARGETS</td>
+<td><code>7</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>UNLOCK</td>
+<td><code>Left Alt+T</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>NEXT SUB</td>
+<td><code>R</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>RESET SUB</td>
+<td><code>Left Alt+R</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PIN 1</td>
+<td><code>Left Alt+1</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PIN 2</td>
+<td><code>Left Alt+2</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PIN 3</td>
+<td><code>Left Alt+3</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>LOCK PIN 1</td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>LOCK PIN 2</td>
+<td><code>2</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>LOCK PIN 3</td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>CLEAR PINS</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PING (HOLD)</td>
+<td><code>Tab</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>EXIT REMOTE</td>
+<td><code>Y</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>PREV TURRET</td>
+<td><code>A</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>NEXT TURRET</td>
+<td><code>D</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>RECENTER (HOLD)</td>
+<td><code>C</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>GYRO</td>
+<td><code>E</code></td>
+</tr>
+<tr>
+<td>Targeting</td>
+<td>MOUSE MODE</td>
+<td><code>Q</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>SCAN MODE</td>
+<td><code>V</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>PING HOLD</td>
+<td><code>Tab</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>SCAN HOLD</td>
+<td><code>Left mouse button</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>FOCUS -</td>
+<td><code>Mouse wheel down</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>FOCUS +</td>
+<td><code>Mouse wheel up</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>PREV CONTACT</td>
+<td><code>Right Ctrl+Up Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>NEXT CONTACT</td>
+<td><code>Right Ctrl+Down Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>PREV CONTACT PAGE</td>
+<td><code>Right Ctrl+Left Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>NEXT CONTACT PAGE</td>
+<td><code>Right Ctrl+Right Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>PREV SCAN PAGE</td>
+<td><code>Up Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>NEXT SCAN PAGE</td>
+<td><code>Down Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>PREV TAB</td>
+<td><code>Left Arrow</code></td>
+</tr>
+<tr>
+<td>Scanning</td>
+<td>NEXT TAB</td>
+<td><code>Right Arrow</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>INDUSTRIAL MODE</td>
+<td><code>M</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>FRACTURE / EXTRACT</td>
+<td><code>Left Alt+Left mouse button</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>LASER ON / OFF</td>
+<td><code>Left mouse button</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>CONSUMABLE 1</td>
+<td><code>Left Alt+1</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>CONSUMABLE 2</td>
+<td><code>Left Alt+2</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>CONSUMABLE 3</td>
+<td><code>Left Alt+3</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>PERMANENT MOD</td>
+<td><code>Left Alt+4</code></td>
+</tr>
+<tr>
+<td>Mining</td>
+<td>PING HOLD</td>
+<td><code>Tab</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The PC browser cannot open the panel</td>
+<td>Check <strong>Enable web services</strong>, the server status, and the configured port. If a different application uses that port, use <strong>Find available port</strong> and copy the new URL.</td>
+</tr>
+<tr>
+<td>It works on the PC only</td>
+<td>Check the LAN address, the Private-network firewall rule, and whether guest Wi-Fi isolates devices.</td>
+</tr>
+<tr>
+<td>The panel displays but buttons do nothing</td>
+<td>Check <strong>Interactive</strong>, activate the profile, and verify the button’s binding and mapped action.</td>
+</tr>
+</tbody>
+</table>
+<p>Keep the server on a trusted LAN. GEX serves the panels over HTTP without a sign-in or PIN. <a href="../../web_overlay_user_guide/#allow-http-through-windows-firewall">Firewall setup and manual rule</a> · <a href="../../web_overlay_user_guide/#troubleshooting">Web overlay troubleshooting</a></p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+  
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+  <img class="gex-watermark" src="../../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>
