@@ -10,6 +10,10 @@
         <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/quick_start/star_citizen_panel/">
       
       
+        <link rel="prev" href="../web_panel_lan/">
+      
+      
+        <link rel="next" href="../../usage/">
       
       
         
@@ -248,11 +252,13 @@
   
   
   
+    
+  
   
     
     
-      <li class="md-tabs__item">
-        <a href="../joystick_to_gex/" class="md-tabs__link">
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
           
   
   
@@ -537,24 +543,29 @@
       
   
   
+    
   
   
+  
     
     
     
     
-      
-      
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3">
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked="">
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
             
   
   
@@ -572,7 +583,7 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
           <label class="md-nav__title" for="__nav_3">
             <span class="md-nav__icon md-icon"></span>
             
@@ -582,6 +593,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -674,6 +713,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../macros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Record and edit a macro
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../web_panel_keyboard_tts/" class="md-nav__link">
         
   
@@ -727,17 +794,44 @@
                 
   
   
+    
   
   
-    <li class="md-nav__item">
-      <a href="../macros/" class="md-nav__link">
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set up the Star Citizen demo panel
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
         
   
   
   <span class="md-ellipsis">
     
   
-    Record and edit a macro
+    Set up the Star Citizen demo panel
   
 
     
@@ -746,6 +840,170 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#assumption" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assumption
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment Variables
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gex-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GEX setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="GEX setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ensure-the-overlay-services-are-enabled" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensure the overlay services are enabled
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-web-server-options-for-the-overlay-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the web server options for the overlay module
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ensure-the-overlayweb-device-is-visible-in-the-device-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ensure the Overlay/Web device is visible in the device list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#locate-the-example-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Locate the example folder
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#load-the-demo-star-citizen-panel-profile-in-gex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Load the demo Star Citizen panel profile in GEX
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#note-the-url-of-the-gex-web-panel-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Note the URL of the GEX web panel server
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-star-citizen" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run Star Citizen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#navigating-the-demo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Navigating the demo
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Navigating the demo">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bindings-sent-by-the-demo-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bindings sent by the demo panels
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
     </li>
   
 
@@ -2027,7 +2285,18 @@
   <a href="#ensure-the-overlay-services-are-enabled" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Ensure the overlay services are enabled.
+        Ensure the overlay services are enabled
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configure-the-web-server-options-for-the-overlay-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure the web server options for the overlay module
       
     </span>
   </a>
@@ -2154,14 +2423,27 @@
 <p>Here's the <a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables?view=powershell-7.6#set-environment-variables-in-the-system-control-panel">Microsoft guide on how to set environment variables in Windows</a></p>
 <p><strong>Important</strong>  The Star Citizen launcher and game must be restarted after you've changed any of these variables.  Note that closing the launcher does not exit the launcher by default as it only gets minimized to the system tray.  It has to be closed and restarted.   You can sign out and sign back into Windows to make sure the changes are active.</p>
 <h2 id="gex-setup">GEX setup<a class="headerlink" href="#gex-setup" title="Permanent link">¶</a></h2>
-<h3 id="ensure-the-overlay-services-are-enabled">Ensure the overlay services are enabled.<a class="headerlink" href="#ensure-the-overlay-services-are-enabled" title="Permanent link">¶</a></h3>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/web%20server%20options.png" data-desc-position="bottom"><img alt="options" src="../assets/web%20server%20options.png"></a></p>
+<h3 id="ensure-the-overlay-services-are-enabled">Ensure the overlay services are enabled<a class="headerlink" href="#ensure-the-overlay-services-are-enabled" title="Permanent link">¶</a></h3>
 <ol>
+<li>check that the overlay module is available in global options (click the cog button in the toolbar).</li>
+</ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/global_options.png" data-desc-position="bottom"><img alt="options" src="../assets/global_options.png"></a></p>
+<ol>
+<li>Check the module is enabled.</li>
+</ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/modules_setup.png" data-desc-position="bottom"><img alt="options" src="../assets/modules_setup.png"></a></p>
+<ol>
+<li>Restart GEX if you changed options.</li>
+</ol>
+<h3 id="configure-the-web-server-options-for-the-overlay-module">Configure the web server options for the overlay module<a class="headerlink" href="#configure-the-web-server-options-for-the-overlay-module" title="Permanent link">¶</a></h3>
+<ol>
+<li>Select the <strong>modules</strong> page of the global options.</li>
 <li>Open the GEX options panel and select the <strong>Overlay/Web</strong> tab</li>
 <li>Ensure <strong>Enable Overlay</strong> is checked.</li>
 <li>Ensure <strong>Enable Web Services</strong>  is checked</li>
 <li>(recommended) Check the server running in design mode so you can see your changes "live" from a client browser.</li>
 </ol>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/web%20server%20options.png" data-desc-position="bottom"><img alt="options" src="../assets/web%20server%20options.png"></a></p>
 <p><strong>Important</strong> Changes made on this page require a GEX restart.</p>
 <h3 id="ensure-the-overlayweb-device-is-visible-in-the-device-list">Ensure the Overlay/Web device is visible in the device list<a class="headerlink" href="#ensure-the-overlayweb-device-is-visible-in-the-device-list" title="Permanent link">¶</a></h3>
 <p>Depending on your setup, GEX may not display the Overlay/Web device by default in its device list.  If the tab is not visible, and you have enabled the overlay options in the prior step, and restarted GEX, check the filter settings for the tab.</p>
