@@ -1896,6 +1896,21 @@ def swap_ext(path, ext=None, prefix="", suffix=""):
     return swapext(path, ext, prefix, suffix)
 
 
+def write_profile_json(path, data: dict) -> bool:
+    """Replace a profile JSON sidecar only after its full contents are written."""
+    path = QtCore.QDir.fromNativeSeparators(os.path.normpath(path))
+    content = json.dumps(data, sort_keys=True, indent=4).encode("utf-8")
+    output = QtCore.QSaveFile(path)
+    if (
+        not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+        or output.write(content) != len(content)
+        or not output.commit()
+    ):
+        syslog.warning("Profile: could not write JSON sidecar %s: %s", path, output.errorString())
+        return False
+    return True
+
+
 def get_next_file(path: str, max_index=100, roundrobin: bool = True, delete=True):
     if os.path.isfile(path):
         index = 1

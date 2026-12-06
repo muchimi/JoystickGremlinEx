@@ -44,11 +44,11 @@ import gremlin.ui
 import gremlin.util
 from dinput import DeviceSummary
 from gremlin import execution_guard
-from gremlin.runtime_timers import RuntimeTimers
 from gremlin.fastqueue import FastQueue
 from gremlin.filter import EMAFilter
 from gremlin.input_types import InputType
 from gremlin.profiler import ignore_function
+from gremlin.runtime_timers import RuntimeTimers
 from gremlin.types import CallbackMode, DeviceType, EventSourceType
 
 syslog = logging.getLogger("system")
@@ -627,7 +627,6 @@ class EventListener(QtCore.QObject):
     profile_hook = Signal()  # hook functors - before profile start is emitted
     profile_unhook = Signal()  # unhook functors - when profiles stop
 
-
     profile_activating = Signal()  # profile is being activated
     profile_deactivated = Signal()  # profile is being deactivated
 
@@ -851,8 +850,8 @@ class EventListener(QtCore.QObject):
 
     def postInit(self):
         """Post-initialization hook for the event handler"""
-        import gremlin.windows_event_hook
         import gremlin.threading
+        import gremlin.windows_event_hook
 
         config = gremlin.config.Configuration()
         self._mouse_hook_stack = 0
@@ -1215,9 +1214,7 @@ class EventListener(QtCore.QObject):
                 return
             # Reset or a newer input may have arrived after the worker took
             # this entry. Never let that stale check consume the new deadline.
-            if generation is not None and (
-                generation != self._axis_settle_generation or key in self._axis_settle_timers
-            ):
+            if generation is not None and (generation != self._axis_settle_generation or key in self._axis_settle_timers):
                 return
             try:
                 settled_raw = data.check_settling()
@@ -1367,8 +1364,8 @@ class EventListener(QtCore.QObject):
 
     def _load_hat_states(self):
         """loads current hats"""
-        from gremlin.util import dill_hat_lookup
         import gremlin.joystick_handling
+        from gremlin.util import dill_hat_lookup
 
         self._hat_state = {}
 
@@ -2850,8 +2847,8 @@ class EventHandler(QtCore.QObject):
 
     def dump_callbacks(self):
         # dump latched events
-        import gremlin.ui.keyboard_device
         import gremlin.shared_state
+        import gremlin.ui.keyboard_device
 
         _get_device_name = gremlin.shared_state.get_device_name
 
@@ -2879,8 +2876,8 @@ class EventHandler(QtCore.QObject):
     def add_latched_functor(self, device_guid, mode, event, functor):
         """registers an extra latched functor on inputs if a functor uses multiple inputs"""
         # regular event
-        import gremlin.util
         import gremlin.input_item
+        import gremlin.util
 
         if isinstance(device_guid, str):
             # convert to GUID
@@ -3022,7 +3019,6 @@ class EventHandler(QtCore.QObject):
                 return event.identifier
             case _:
                 return event.identifier
-
 
     def _matching_input_item(self, mode, event):
         """gets the matching input item from the event"""
@@ -3207,8 +3203,10 @@ class EventHandler(QtCore.QObject):
                     # Use precisely the same key shape as incoming events. A Key's
                     # callbackKey has different latch flags from Event.callbackKey.
                     key = Event(
-                        event_type=InputType.KeyboardLatched, device_guid=device_guid,
-                        identifier=key_id, mode=mode,
+                        event_type=InputType.KeyboardLatched,
+                        device_guid=device_guid,
+                        identifier=key_id,
+                        mode=mode,
                     ).callbackKey
                 else:
                     key = latched_key.callbackKey
@@ -3218,10 +3216,16 @@ class EventHandler(QtCore.QObject):
                 item_callbacks.append((installed_callback, permanent))
 
                 mode_inputs = self.latched_input_map.setdefault(device_guid, {}).setdefault(mode, {})
-                mode_inputs.setdefault(key, []).append(LatchedCallbackData(
-                    input_item, event.event_type, installed_callback,
-                    action_data=action_data, permanent=permanent, key=chord_key,
-                ))
+                mode_inputs.setdefault(key, []).append(
+                    LatchedCallbackData(
+                        input_item,
+                        event.event_type,
+                        installed_callback,
+                        action_data=action_data,
+                        permanent=permanent,
+                        key=chord_key,
+                    )
+                )
                 if verbose:
                     syslog.info(f"CALLBACK: registered chord member {key_id} for {input_item.display_name} in mode {mode}")
             return
@@ -3311,8 +3315,10 @@ class EventHandler(QtCore.QObject):
                     device = gremlin.joystick_handling.getDevice(device_guid)
                     telemetry_button = (
                         event.event_type == InputType.StarCitizen
-                        and device is not None and device.device_type == DeviceType.StarCitizen
-                        and device.connected and not device.disabled
+                        and device is not None
+                        and device.device_type == DeviceType.StarCitizen
+                        and device.connected
+                        and not device.disabled
                     )
                     if not telemetry_button:
                         if verbose:
@@ -3822,6 +3828,7 @@ class EventHandler(QtCore.QObject):
 
     def _create_change_mode_callback(self, event, m_list, f_list):
         """gets a return callback for mode changes"""
+
         def execute():
             if self._mode_timers.active:
                 self._execute_callbacks(event, m_list, f_list)
@@ -3866,8 +3873,8 @@ class EventHandler(QtCore.QObject):
         """
 
         import gremlin.config
-        import gremlin.keyboard
         import gremlin.execution_graph
+        import gremlin.keyboard
 
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_inputs or config.verbose_mode_exec
@@ -3910,17 +3917,13 @@ class EventHandler(QtCore.QObject):
                 else:
                     input_item = data
 
-                m_list, f_list = self._execute_event(
-                    event, input_item, skip_execute=skip_execute, callback=callback, latched_key=latched_key
-                )
+                m_list, f_list = self._execute_event(event, input_item, skip_execute=skip_execute, callback=callback, latched_key=latched_key)
                 matching_callbacks.extend(m_list or [])
                 matching_functors.extend(f_list or [])
 
             return matching_callbacks, matching_functors
         else:
             return self._execute_event(event, None, skip_execute=skip_execute)
-
-
 
     def _execute_event(self, event: Event, input_item=None, skip_execute=False, callback: Callable = None, latched_key=None):
         """main execution (runtime) event handler - queues trigger callbacks on event input
@@ -3932,8 +3935,8 @@ class EventHandler(QtCore.QObject):
         """
 
         import gremlin.config
-        import gremlin.keyboard
         import gremlin.execution_graph
+        import gremlin.keyboard
 
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_inputs or config.verbose_mode_exec
@@ -3941,7 +3944,6 @@ class EventHandler(QtCore.QObject):
         # verbose = True
 
         self.registry.update(event)  # record the event
-
 
         try:
             # mode to act on
@@ -3954,7 +3956,6 @@ class EventHandler(QtCore.QObject):
             m_list = []
             f_list = []
             v_list = []
-
 
             if verbose:
                 syslog.info(
@@ -4033,10 +4034,7 @@ class EventHandler(QtCore.QObject):
                     """Preserve reverse-translated keyboard identities when matching."""
                     if left == right:
                         return True
-                    return (
-                        gremlin.keyboard.KeyMap.reverse_translate(left) == right
-                        or gremlin.keyboard.KeyMap.reverse_translate(right) == left
-                    )
+                    return gremlin.keyboard.KeyMap.reverse_translate(left) == right or gremlin.keyboard.KeyMap.reverse_translate(right) == left
 
                 def keyPressed(key: gremlin.keyboard.Key):
                     """Check this chord member against the event's held-key snapshot."""
@@ -4059,9 +4057,6 @@ class EventHandler(QtCore.QObject):
                     syslog.info(f"Found {len(latched_inputs)} latched inputs for input item: {input_item.display_name}")
                     for index, latched_input in enumerate(latched_inputs):
                         syslog.info(f"\t[{index}]: {latched_input}")
-
-
-
 
                 if not event.extra_data:
                     # ensure additional data passed on in the event exists
@@ -4234,9 +4229,7 @@ class EventHandler(QtCore.QObject):
                         syslog.info(f"EVENT: [Joystick] no matching inputs for {event.identifier!s} mode: {self.runtime_mode}")
                 else:
                     if verbose:
-                        syslog.info(
-                            f"EVENT: [Joystick] found callbacks for {event.identifier!s} mode: {self.runtime_mode}  m: {len(m_list)} f: {len(f_list)}"
-                        )
+                        syslog.info(f"EVENT: [Joystick] found callbacks for {event.identifier!s} mode: {self.runtime_mode}  m: {len(m_list)} f: {len(f_list)}")
                 # if verbose_detailed and not (m_list or f_list): syslog.info(f"EVENT: [Joystick] no matching inputs for {str(event.identifier)} mode: {self.runtime_mode}")
             else:
                 # other inputs including control inputs
@@ -4409,7 +4402,7 @@ class EventHandler(QtCore.QObject):
                 import gremlin.execution_graph
 
                 ec = gremlin.execution_graph.ExecutionContext()
-                callback_list = ec.getCallbacks(self.overlay_callbacks[event.device_guid], key, self.runtime_mode)
+                callback_list = ec.getCallbacks(self.overlay_callbacks[event.device_guid], key, event.mode or self.runtime_mode)
 
         if not self.process_callbacks:
             return [c[0] for c in callback_list if c[1]]
@@ -4579,13 +4572,9 @@ class EventHandler(QtCore.QObject):
             return [vd.execute_callback]
         return []
 
-
-    def _matching_keys(self, key : gremlin.keyboard.Key) -> bool:
-        """ checks the key and related latched keys are pressed """
+    def _matching_keys(self, key: gremlin.keyboard.Key) -> bool:
+        """checks the key and related latched keys are pressed"""
         callback_key = frozenset(key.sequence)
-
-
-
 
     def _matching_latched_callbacks(self, event, key, input_item=None):
         """Read the same per-member, per-input callback map addCallback writes."""
@@ -4656,9 +4645,9 @@ class JoystickState:
 
     def reset(self):
         """resets the ignored device list"""
+        import gremlin.config
         import gremlin.joystick_handling
         import gremlin.shared_state
-        import gremlin.config
 
         self._input_ignored_device_list.clear()
         self._output_ignored_device_list.clear()
@@ -4675,10 +4664,7 @@ class JoystickState:
                 self.setOutputEnabled(device_guid, True)
             elif dev.is_virtual:
                 is_input_enabled = bool(current_profile and current_profile.settings.getVirtualAsInput(dev))
-                is_input_enabled = (
-                    is_input_enabled and dev.connected and not dev.disabled and dev.input_enabled
-                    and not dev.data.get("failover", False)
-                )
+                is_input_enabled = is_input_enabled and dev.connected and not dev.disabled and dev.input_enabled and not dev.data.get("failover", False)
                 self.setInputEnabled(device_guid, is_input_enabled)
                 self.setOutputEnabled(device_guid, True)
 
@@ -4737,8 +4723,8 @@ class JoystickState:
 
     def setOutputEnabled(self, device_guid, enabled: bool):
         """marks a device as output ignored"""
-        import gremlin.joystick_handling
         import gremlin.config
+        import gremlin.joystick_handling
 
         verbose = gremlin.config.Configuration().verbose_mode_vjoy
         if not isinstance(device_guid, str):
@@ -4755,10 +4741,7 @@ class JoystickState:
         profile = gremlin.shared_state.current_profile
         for dev in gremlin.joystick_handling.virtual_devices(connected_only=False):
             input_enabled = bool(profile and profile.settings.getVirtualAsInput(dev))
-            input_enabled = (
-                input_enabled and dev.connected and not dev.disabled and dev.input_enabled
-                and not dev.data.get("failover", False)
-            )
+            input_enabled = input_enabled and dev.connected and not dev.disabled and dev.input_enabled and not dev.data.get("failover", False)
             self.setInputEnabled(dev.device_guid, input_enabled)
 
 
@@ -4902,8 +4885,8 @@ class AxisData:
         :param action: optiona - action requesting the value in case multiple curves are to be applied
 
         """
-        import gremlin.ui.axis_calibration
         import gremlin.joystick_handling
+        import gremlin.ui.axis_calibration
 
         device_guid = self.device_guid
         input_id = self.input_id
@@ -5321,15 +5304,21 @@ class AxisState:
         :param value: default value if needed
 
         """
+        import gremlin.joystick_handling
         import gremlin.types
         import gremlin.ui.osc_device
-        import gremlin.joystick_handling
 
         assert device_guid is not None, "invalid device id"
         dev: dinput.DeviceSummary = gremlin.joystick_handling.getDevice(device_guid)
         if not dev:
             syslog.warning(f"device not found: [{device_guid!s}]")
             return AxisValues(0, 0)
+
+        if dev.device_type == DeviceType.Overlay:
+            # Overlay axes emit normalized values and have widget IDs rather than hardware axis numbers.
+            if value is None:
+                value = gremlin.joystick_handling.get_axis(dev, input_id)
+            return AxisValues(value, value)
 
         if dev.axis_count:
             assert input_id in dev.axis_id_map, "invalid input id"
@@ -5760,6 +5749,7 @@ class JoystickEventProcessor:
     ):
         """Remove matching UI listeners; the default source removes all providers."""
         import gremlin.input_item
+
         assert isinstance(callback, Callable), "invalid callback"
         input_id_key = gremlin.input_item.getInputIdKey(input_id) if input_id is not None else None
         if device_guid is not None and not isinstance(device_guid, dinput.GUID):

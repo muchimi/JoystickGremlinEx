@@ -30,8 +30,8 @@ from .SimConnect.Enum import *
 
 # from .SimConnect.MobiFlight import *
 from .SimConnect.SimConnectBridge import *
-from .telemetry import SimConnectTelemetry
 from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry.simconnect import SimConnectTelemetry
 import enum
 import time
 import threading

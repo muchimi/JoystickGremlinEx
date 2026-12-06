@@ -2,6 +2,15 @@
 
 Use this guide to build and test an m77 profile that drives a virtual joystick or gamepad, sends keyboard and mouse commands, or controls an OSC device or simulator directly. See the [Overview](overview.md) for the major features and the [Action Reference](actions.md) for individual mapping controls.
 
+## Quick starts
+
+- [Map a physical joystick to a GEX Maestro device](quick_start/joystick_to_gex.md)
+- [Convert an existing vJoy profile with Remap Profile Device](quick_start/migrate_vjoy_to_gex.md)
+- [Capture and map a keyboard input](quick_start/capture_keyboard.md)
+- [Send a keyboard command and optional spoken feedback from a Web panel](quick_start/web_panel_keyboard_tts.md)
+- [Open a Web panel on a phone or tablet](quick_start/web_panel_lan.md)
+- [Record and edit a macro](quick_start/macros.md)
+
 ## Set up an m77 profile
 
 1. Connect your controllers and open GremlinEx. Under **Options → Modules**, enable the optional integrations you plan to use. Restart if prompted.
@@ -16,6 +25,8 @@ For a game that expects a virtual controller, [configure the controller first](#
 
 ## Build and test mappings
 
+See [Input Panel, Filters, and Pagination](input_panel_user_guide.md) to find an input, limit the displayed rows, and jump between pages.
+
 ### Containers
 
 A container controls when and how its actions run. Use **Basic** for a direct mapping, or [Sequence](containers/sequence_user_guide.md) when commands need ordered steps and timing. For example, a cockpit setup sequence can send a simulator command, wait, then play a confirmation. See the [Container Reference](containers.md).
@@ -24,11 +35,13 @@ A container controls when and how its actions run. Use **Basic** for a direct ma
 
 Add conditions when a mapping should run only while a button is held, an axis is in range, or a state has a particular value. A container condition applies to all its actions. An action condition applies to that action. Test the mapping with the condition both satisfied and unsatisfied.
 
-For a throttle detent or a flap selector that crosses several positions, use [Gated Axis](actions/gated_axis_user_guide.md) to trigger actions at gates or ranges. Use calibration and response curves to shape the axis value itself.
+For a throttle detent or a flap selector that crosses several positions, use [Gated Axis](actions/gated_axis_user_guide.md) to trigger actions at gates or ranges. Use [calibration](#axis-calibration) and [response curves](curve_editor_user_guide.md) to shape the axis value itself.
 
 ![Conditions tab on the right edge of a mapping container.](assets/condition_tab.png)
 
 #### Telemetry and OSC conditions
+
+For provider setup, telemetry triggers, and overlay readouts, see the [Game Telemetry User Guide](telemetry_user_guide.md).
 
 Add a **Telemetry Condition** to an action or container. Select **GEX telemetry** and choose a command from the catalog, or select **Incoming OSC** and enter the exact address, such as `/panel/gear`. Enable the OSC module to receive messages. For tests that use a value, select its argument position starting at 1.
 
@@ -64,11 +77,15 @@ Use **Manage Profile Modes** to create contexts such as flight, landing, or grou
 
 ### Profile settings
 
+To select a startup mode, initialize states, or run startup actions, see [Profile Startup and States](profile_startup_user_guide.md).
+
 Use the **Profile Settings** tab to select the startup mode and configure profile-specific device settings. Under **Virtual as Input → Configure…**, select a local Maestro or vJoy joystick if its controls should appear as an input tab. A Maestro joystick must be visible locally through DirectInput for this purpose.
 
 Set **Keyboard and mouse target** in **Profile Settings** or **Profile Options** if keyboard and mouse outputs should reach a named process. Enter an executable name such as `StarCitizen.exe` or click **Select…** to pick a running process or browse to an `.exe`. Save the profile. Leave the field blank to send output to the foreground window. A keyboard action or Web page with its own keyboard target uses that selection for keystrokes.
 
 The named process needs an available window. GremlinEx briefly focuses that window to send keystrokes. It sends targeted mouse actions using Windows messages, which games that require raw input may ignore.
+
+Use **Profile Options** to choose the profile’s Num Lock behavior on activation. [Num Lock settings and precedence](actions.md#numlock-behavior)
 
 ![Profile Settings with Profile Start Mode, Keyboard and mouse target, and the Virtual as Input Configure button.](assets/gex-profile-settings.png)
 
@@ -88,7 +105,7 @@ Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepa
 2. On the source input, add **Virtual Remap** for Maestro or vJoy. For an existing ViGEm gamepad, use **Map to Gamepad**. Pick the device and the control to drive. For a joystick, that can be an axis, button, or hat. For a Maestro gamepad, it can be a stick axis, trigger, button, or D-pad direction.
 3. Start the profile and check the destination in **Tools → Input Viewer**. Use **Select Used** to focus the viewer on controls the profile references. Assign the virtual output in the game once it responds in GremlinEx.
 
-If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) for device setup and mapping modes.
+If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. Follow the [vJoy migration quick start](quick_start/migrate_vjoy_to_gex.md) for a worked example. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) for device setup and mapping modes.
 
 ### Loopback device
 
@@ -119,18 +136,18 @@ Use the experimental Star Citizen module to work with supported game states in m
 
 ## Overlay pages and Web panels
 
-Enable **Overlay** under **Options → Modules**, open the **Overlay** tab, and add a page. Configure its canvas for a desktop HUD, OBS capture, or **Web**. Add a widget and select a compatible source under **Bindings**. In m77, **Virtual** covers Maestro, vJoy, and Loopback. **Game telemetry** and **OSC** can display axis values or button states.
+Enable **Overlay** under **Options → Modules**, open the **Overlay** tab, and add a page. Configure its canvas for a desktop HUD, OBS capture, or **Web**. Add a widget and select a compatible source under **Input Bindings…**. **Virtual** covers Maestro, vJoy, and Loopback. **Game telemetry** and **OSC** can display axis values or button states.
 
 - Use an **LED Status Light** for a button or state. Choose one, two, or three lenses and a horizontal or vertical layout. A three-light landing gear display can bind gear up to red, either transition state to amber, and gear down to green.
 - Use a **Speed Tape**, **Altitude Tape**, or **Heading Tape** for axis or telemetry readings. Set the orientation, range, and tick marks to suit the source and the canvas.
-- Enable **Interactive** to operate buttons, sticks, or other controls with writable bindings. For example, bind a button to a Loopback button, then map that Loopback input to an action. Use **Map to Overlay** to show panels or change their settings from a running profile.
+- Enable **Interactive** to operate buttons, sticks, or other controls with **Output mappings…**. Add actions directly to a widget trigger, or use **Virtual Remap** to drive a shared Loopback input. Use **Map to Overlay** to change pages or control widget visibility and enablement. [Overlay output mappings](obs_overlay.md#output-mappings)
 
 The [Overlay Designer guide](obs_overlay.md) covers widget setup, OBS capture, OCR, and a Star Citizen example.
 
 ### Open a Web panel
 
-1. Under **Options → Overlay**, check **Enable web services** and review **Default port** (TCP `9100` by default). Use **Firewall Setup…** to allow the default port on a Private Windows network. If you use a port override, make sure the page's port is reachable.
-2. Select **Web** in the page's canvas settings. Click **Open in browser** in the designer to preview it locally. Use the copy button next to **LAN URL** in the designer or **Options → Overlay** to open the panel from a device on the same network. The copied URL includes `?page=` so it can open a page directly.
+1. Under **Options → Overlay/Web**, check **Enable web services** and review **Web server port** (TCP 9100 on a fresh install). All Web pages share this HTTP port. Use **Firewall Setup…** to allow the configured port on a Private Windows network. [Firewall setup](web_overlay_user_guide.md#allow-http-through-windows-firewall)
+2. Select **Web** in the page’s canvas settings. Click **Open in browser** to preview locally. Copy the **LAN URL** from the designer or **Options → Overlay/Web** to open the panel from a device on the same network. The copied URL includes the page ID. [Open a specific page](web_overlay_user_guide.md#link-directly-to-a-page)
 3. Start the profile. The server lists its Web pages even if none are visible. Enable **Visible** and **Show at profile start** to open a particular panel at startup. To keep the chooser and pages available with the profile stopped, enable **Keep web server running in design mode**.
 4. If the browser and the game share a computer, use the profile's [keyboard and mouse target](#profile-settings) or set **Canvas → Keyboard target** for the page's keyboard output.
 
@@ -146,7 +163,7 @@ Enable the **StreamDeck Bridge** module. In **Options → Stream Deck**, enable 
 
 ## Voice recognition device
 
-Enable **Voice**, select a microphone and recognition model, and let the model finish downloading. Use **Monitor Input** to check the microphone. Choose a listening mode such as **Always On**, **Toggle**, or **Press to Listen**, and assign a control if the mode requires one. Add an input with a phrase, assign an action, and test it with the profile active. Separate alternate phrases with `|`, for example `gear down|lower gear`.
+Enable **Voice** in **Options → Modules**, add a phrase in the **Voice** tab, and map it to an action. Use **Recognition Options** to check the microphone and choose when GEX listens. [Set up push-to-talk and test your first voice command](devices/voice_commands_user_guide.md)
 
 ## SpaceMouse and Tobii inputs
 

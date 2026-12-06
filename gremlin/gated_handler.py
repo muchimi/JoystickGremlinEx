@@ -532,7 +532,7 @@ class GateInfo:
         """gets the inputitem for the given condition"""
         if condition not in self.item_data_map.keys():
             data = self.parent._new_input_item()
-            data.input_type = InputType.JoystickButton
+            data.input_type = self.parent.getOverrideInputType(condition)
             data.input_id = 1
             self.item_data_map[condition] = data
         return self.item_data_map[condition]
@@ -779,9 +779,7 @@ class RangeInfo:
         """gets the inputitem for the given condition"""
         if condition not in self.item_data_map.keys():
             item_data = self.parent._new_input_item()
-            # use ranged containers/actions for range conditions, buttons for the others
-            input_type = InputType.JoystickAxis if condition in (GateConditionType.InRange, GateConditionType.OutsideRange) else InputType.JoystickButton
-            item_data.input_type = input_type
+            item_data.input_type = self.parent.getOverrideInputType(condition)
             # action_data = self.parent._action_data
             self.item_data_map[condition] = item_data
         return self.item_data_map[condition]
@@ -1380,18 +1378,9 @@ class GateData:
     def getOverrideInputType(self, condition: GateConditionType) -> InputType:
         """gets the override input type for the given condition"""
         assert isinstance(condition, GateConditionType), "invalid condition"
-        match condition:
-            case GateConditionType.InRange | GateConditionType.OutsideRange:
-                # condition is an axis input
-                return InputType.JoystickAxis
-            case GateConditionType.EnterRange | GateConditionType.ExitRange:
-                # range exit/enter conditions are momentary
-                return InputType.JoystickButton
-            case GateConditionType.OnCross | GateConditionType.OnCrossIncrease | GateConditionType.OnCrossDecrease:
-                # gate crossing conditions are momentary
-                return InputType.JoystickButton
-            case _:
-                return None
+        if condition in (GateConditionType.InRange, GateConditionType.OutsideRange):
+            return InputType.JoystickAxis
+        return InputType.JoystickButton
 
     @property
     def valid_mode_list(self) -> list:
@@ -3401,6 +3390,15 @@ class GateData:
 
         return input_item
 
+    def _load_condition_input(self, input_item, condition, node, data, extra_data):
+        input_type = self.getOverrideInputType(condition)
+        input_item.setOverrideInputType(input_type)
+        input_context = dict(extra_data or {}, override_input_type=input_type)
+        # The parent action's input type must not override the nested input.
+        input_context.pop("input_type", None)
+        type_name = node.get("type") or InputType.to_string(input_type)
+        input_item.from_xml(node, data, extra_data=input_context, input_type_name=type_name)
+
     def get_xml_mode(self, node):
         """walks the xml tree up to get the mode for this gate data object"""
         current: ElementTree.Element = node
@@ -3657,12 +3655,7 @@ class GateData:
                         condition = GateConditionType.to_enum(condition_str)
 
                     new_input_item = self._new_input_item(input_item)
-                    new_input_type = self.getOverrideInputType(condition)
-                    new_input_item.setOverrideInputType(new_input_type)
-                    input_context = dict(extra_data or {})
-                    input_context["override_input_type"] = new_input_type
-
-                    new_input_item.from_xml(item_node, data, extra_data=input_context, input_type_name=item_node.get("type"))
+                    self._load_condition_input(new_input_item, condition, item_node, data, extra_data)
                     if regenerate_ids:
                         new_input_item.generateGuids()
 
@@ -3783,14 +3776,7 @@ class GateData:
                         condition_str = item_node.get("condition")
                         condition = GateConditionType.to_enum(condition_str)
                     new_input_item = self._new_input_item()
-                    # use ranged containers/actions for range conditions, buttons for the others
-                    input_type = (
-                        InputType.JoystickAxis if condition in (GateConditionType.InRange, GateConditionType.OutsideRange) else InputType.JoystickButton
-                    )
-                    new_input_item.setOverrideInputType(input_type)
-                    input_context = dict(extra_data or {})
-                    input_context["override_input_type"] = input_type
-                    new_input_item.from_xml(item_node, data, extra_data=input_context, input_type_name=item_node.get("type"))
+                    self._load_condition_input(new_input_item, condition, item_node, data, extra_data)
                     range_info.item_data_map[condition] = new_input_item
 
             # remember the created range
@@ -4860,13 +4846,10 @@ class GateConditionEditorDialog(QRememberDialog):
                     autorelease_widget.clicked.connect(self._autorelease_changed)
 
                 # condition_container_layout.addWidget(QtWidgets.QLabel("TEST 1"))
-                # all conditions are button type conditions except the in-range which is an axis
-                input_type = InputType.JoystickButton
                 # condition specific widgets
                 if condition == GateConditionType.InRange:
                     condition_container_layout.addWidget(self.output_container_widget)
                     condition_container_layout.addWidget(self.container_range_data_widget)
-                    input_type = InputType.JoystickAxis
                 # condition_container_layout.addWidget(QtWidgets.QLabel("TEST 2"))
 
                 input_item = self._range_info.itemData(condition) if self._is_range else self._gate_info.itemData(condition)
@@ -4880,7 +4863,7 @@ class GateConditionEditorDialog(QRememberDialog):
 
                 mapping_widget = gremlin.input_item.InputItemMappingWidget(
                     input_item,
-                    input_type=input_type,
+                    input_type=self._gate_data.getOverrideInputType(condition),
                     object_name=f"Gate: {input_item.display_name}",
                     spacer_height=4,
                 )

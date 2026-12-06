@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from time import monotonic
 from typing import Any
 
 from PySide6 import QtCore
@@ -32,18 +33,22 @@ from .bindings import (
     binding_for_axis,
     binding_source,
     binding_is_writable,
+    custom_button_value,
     push_button_feedback,
     read_widget_value,
     binding_is_configured,
     set_switch_latch,
+    select_custom_button_position,
     rotary_output_active,
     rotate_knob,
     rotary_feedback,
     rotary_slot,
     toggle_mode,
+    toggle_custom_button_guard,
     toggle_state,
-    virtual_binding_writable,
     widget_accepts_touch,
+    widget_is_enabled,
+    widget_is_live_visible,
     widget_needs_xy,
     widget_needs_xyz,
     write_axis,
@@ -61,10 +66,29 @@ from .model import (
     switch_binding,
     switch_positions,
 )
+from .custom_button import button_hit
 from .widgets import knob_hot_zone, knob_pointer, value_from_point
 
 syslog = logging.getLogger("system")
 SPRING_TYPES = ("axis_stick_square", "axis_stick_circle", "axis_crosshair", "hat")
+_GUARD_DOUBLE_TAP_SECONDS = 0.5
+
+
+from .widget_outputs import (
+    PRIMARY, dispatch_widget_output, has_widget_output, owns_widget_output,
+)
+
+
+def write_widget_button(item, channel, binding, active, *, target_hwnd=None):
+    if owns_widget_output(item, channel):
+        return dispatch_widget_output(item, channel, active, target_hwnd=target_hwnd)
+    return write_button(binding, active != bool(binding.get("invert")), target_hwnd=target_hwnd)
+
+
+def write_widget_axis(item, channel, binding, value):
+    if owns_widget_output(item, channel):
+        return dispatch_widget_output(item, channel, value)
+    return write_axis(binding, value)
 
 
 class OverlayTouchHandler:
@@ -73,8 +97,9 @@ class OverlayTouchHandler:
     def __init__(self, view):
         self.view = view
         self._grabs: dict[object, dict[str, Any]] = {}
-        self._rotary_queue = {}
-        self._rotary_held = {}
+        self._guard_tap = None
+        self._button_pulse_queue = {}
+        self._held_button_pulses = {}
         self._logged_ignore = False
         self._keyboard_hwnd = 0
         self._missing_keyboard_target = None
@@ -111,18 +136,20 @@ class OverlayTouchHandler:
             "Check Interactive on the Overlay/Web toolbar, then click the live overlay window (not the designer)."
         )
 
-    def press(self, pointer_id, scene_pos: QtCore.QPointF, *, pull=False) -> bool:
+    def press(self, pointer_id, scene_pos: QtCore.QPointF, *, pull=False, gesture_source=None) -> bool:
         if not self.enabled() or pointer_id in self._grabs:
             if not self.enabled():
                 self._ignore("Interactive is off")
             return False
+        first_tap, self._guard_tap = self._guard_tap, None
         item = self.view.scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True)
         if pull and (not item or item["type"] not in AIRBUS_ROTARY_TYPES):
             return False
         page_link = item and is_websocket_mode(self.view.page_canvas) and web_button_target(item)
-        if not item or (not page_link and not widget_accepts_touch(item)):
-            if item and not widget_accepts_touch(item):
-                self._ignore(f"{item.get('type')} is not bound to a writable input (virtual devices, state, mode, or keyboard)")
+        if not widget_is_enabled(item):
+            return False
+        if not page_link and not widget_accepts_touch(item):
+            self._ignore(f"{item.get('type')} is not bound to a writable input (virtual devices, state, mode, or keyboard)")
             return False
         if any(grab.get("item_id") == item["id"] for grab in self._grabs.values()):
             # Allow multiple fingers on different input_display keys of the same widget.
@@ -130,6 +157,33 @@ class OverlayTouchHandler:
                 return False
         widget_type = item.get("type")
         grab = {"item_id": item["id"], "type": widget_type, "held": False}
+        if widget_type == "custom_button":
+            design = item["style"]["button_design"]
+            current, opened = custom_button_value(item)
+            position = button_hit(item, scene_pos)
+            grab["kind"] = "custom_button"
+            if position == "guard":
+                if gesture_source is None:
+                    gesture_source = pointer_id[0] if isinstance(pointer_id, tuple) else pointer_id
+                key = (item["id"], gesture_source)
+                previous_at = first_tap[1] if first_tap and first_tap[0] == key else None
+                grab.update(kind="custom_guard", guard_key=key, pressed_at=monotonic(), previous_at=previous_at)
+            elif opened:
+                spring = design["positions"][position]["spring"]
+                if design["count"] == 1 and not spring and current == position:
+                    position = design["default"]
+                target = self._keyboard_target()
+                self._poke(item, select_custom_button_position(item, position, target))
+                binding = design["positions"][position]["touch"]
+                if not owns_widget_output(item, position) and binding_source(binding) == "keyboard" and target != 0:
+                    if write_button(binding, True, target_hwnd=target):
+                        grab["button_key"] = (dict(binding), target)
+                if spring:
+                    grab["return_button"] = (item, design["default"], target)
+                elif owns_widget_output(item, position) and binding_source(binding) == "keyboard":
+                    grab["mapped_output"] = (item, position, target)
+            self._grabs[pointer_id] = grab
+            return True
         if item.get("_module_value_control"):
             grab["kind"] = "module_value"
             self._grabs[pointer_id] = grab
@@ -148,7 +202,11 @@ class OverlayTouchHandler:
             if any(g.get("kind") == "input_display" and g.get("lookup") == lookup for g in self._grabs.values()):
                 return False
             target = self._keyboard_target() if not key.is_mouse else None
-            if not write_input_display_key(key, True, target_hwnd=target):
+            if owns_widget_output(item, lookup):
+                if not dispatch_widget_output(item, lookup, True, target_hwnd=target):
+                    return False
+                grab["mapped_output"] = (item, lookup, target)
+            elif not write_input_display_key(key, True, target_hwnd=target):
                 return False
             grab["kind"] = "input_display"
             grab["held"] = True
@@ -168,10 +226,14 @@ class OverlayTouchHandler:
                 or button_appearance_mode(item) == "press"
             )
             source = binding_source(binding)
+            if has_widget_output(item, PRIMARY):
+                target = self._keyboard_target()
+                dispatch_widget_output(item, PRIMARY, True, target_hwnd=target)
+                grab["mapped_output"] = (item, PRIMARY, target)
             if item.get("_module_clickable"):
                 grab["kind"] = "module_button"
                 self._poke(item, True)
-            elif page_link or (widget_type in MOMENTARY_BUTTON_TYPES and not binding_is_configured(binding)):
+            elif page_link or owns_widget_output(item, PRIMARY) or (widget_type in MOMENTARY_BUTTON_TYPES and not binding_is_configured(binding)):
                 grab["kind"] = "visual_button"
                 self._poke(item, True)
             elif source == "state":
@@ -205,10 +267,8 @@ class OverlayTouchHandler:
             if zone in ("push", "pull", *selector_positions):
                 binding = switch_binding(item, zone)
                 target = self._keyboard_target()
-                if binding_is_writable(binding):
-                    up = bool(binding.get("invert"))
-                    if write_button(binding, not up, target_hwnd=target):
-                        grab["rotary_output"] = (binding, up, target)
+                if write_widget_button(item, zone, binding, True, target_hwnd=target):
+                    grab["rotary_output"] = (item, zone, binding, target)
                 if zone in selector_positions:
                     set_switch_latch(item, zone)
                 grab["kind"] = "rotary_control"
@@ -241,12 +301,16 @@ class OverlayTouchHandler:
         grab = self._grabs.get(pointer_id)
         if not grab:
             return False
-        if grab.get("kind") == "input_display":
+        if grab.get("kind") in ("input_display", "custom_button"):
             return True
         scene = self.view.scene
         item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
-        if not item:
-            return False
+        if not widget_is_enabled(item) or not widget_is_live_visible(item):
+            return self.release(pointer_id)
+        if grab.get("kind") == "custom_guard":
+            if item["type"] != "custom_button" or button_hit(item, scene_pos) != "guard":
+                grab["cancelled"] = True
+            return True
         if grab.get("kind") == "module_value":
             return self._apply_module_value(item, grab, scene_pos)
         if grab.get("kind") == "rotary":
@@ -289,7 +353,7 @@ class OverlayTouchHandler:
     def wheel(self, scene_pos: QtCore.QPointF, steps: int) -> bool:
         if not steps or not self.enabled():
             return False
-        item = self.view.scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id)
+        item = self.view.scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True)
         if not item or item["type"] not in (*ROTARY_WIDGET_TYPES, *SELECTOR_KNOB_TYPES):
             return False
         if not widget_accepts_touch(item) or any(grab["item_id"] == item["id"] for grab in self._grabs.values()):
@@ -325,14 +389,34 @@ class OverlayTouchHandler:
             return False
         scene = self.view.scene
         item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
+        if not widget_is_enabled(item) or not widget_is_live_visible(item):
+            scene_pos = None
         try:
+            if mapped := grab.get("mapped_output"):
+                owner, key, target = mapped
+                hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True) if scene_pos is not None else None
+                dispatch_widget_output(
+                    owner, key, False, target_hwnd=target,
+                    cancel_navigation=hit is None or hit["id"] != owner["id"],
+                )
+            if button_key := grab.get("button_key"):
+                binding, target = button_key
+                write_button(binding, False, target_hwnd=target)
+            if return_button := grab.get("return_button"):
+                source, position, target = return_button
+                value = select_custom_button_position(source, position, target)
+                if item:
+                    self._poke(item, value)
             if output := grab.get("rotary_output"):
-                binding, up, target = output
-                write_button(binding, up, target_hwnd=target)
+                owner, channel, binding, target = output
+                write_widget_button(owner, channel, binding, False, target_hwnd=target)
             if not item:
                 return True
-            if grab.get("kind") == "input_display" and grab.get("held"):
-                write_input_display_key(grab.get("key"), False, target_hwnd=grab.get("keyboard_target"))
+            if grab.get("kind") == "custom_guard":
+                self._release_guard(item, grab, scene_pos)
+            elif grab.get("kind") == "input_display" and grab.get("held"):
+                if "mapped_output" not in grab:
+                    write_input_display_key(grab.get("key"), False, target_hwnd=grab.get("keyboard_target"))
                 self._poke_input_display(item)
             elif grab.get("kind") in ("visual_button", "module_button"):
                 self._poke(item, False)
@@ -371,19 +455,55 @@ class OverlayTouchHandler:
         finally:
             self._unlock(grab.get("item_id"))
 
+    def _release_guard(self, item, grab, scene_pos):
+        if (
+            scene_pos is None or grab.get("cancelled") or item["type"] != "custom_button"
+            or not self.enabled() or not widget_accepts_touch(item) or button_hit(item, scene_pos) != "guard"
+        ):
+            return
+        now = monotonic()
+        if now - grab["pressed_at"] > _GUARD_DOUBLE_TAP_SECONDS:
+            return
+        _, opened = custom_button_value(item)
+        previous_at = grab["previous_at"]
+        if opened or (previous_at is not None and now - previous_at <= _GUARD_DOUBLE_TAP_SECONDS):
+            value = toggle_custom_button_guard(item)
+            self._poke(item, value, lock=False)
+            output = item["style"]["button_design"].get("guard_open_output")
+            if value[1] and (has_widget_output(item, "guard") or binding_source(output) == "vjoy"):
+                self._queue_button_pulses(item, "guard", output, 1)
+        else:
+            self._guard_tap = (grab["guard_key"], now)
+
+    def release_inactive(self):
+        scene = self.view.scene
+        for pointer_id, grab in list(self._grabs.items()):
+            item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
+            if not widget_is_enabled(item) or not widget_is_live_visible(item):
+                self.release(pointer_id)
+
     def release_all(self):
+        self._guard_tap = None
         for pointer_id in list(self._grabs):
             self.release(pointer_id)
-        self._rotary_queue.clear()
-        held = self._rotary_held
-        self._rotary_held = {}
-        for widget_id, (binding, up, target, shaft) in held.items():
-            rotary_output_active.discard((widget_id, shaft))
-            write_button(binding, up, target_hwnd=target)
+        self._button_pulse_queue.clear()
+        held = self._held_button_pulses
+        self._held_button_pulses = {}
+        for widget_id, (item, channel, binding, target, shaft) in held.items():
+            if shaft is not None:
+                rotary_output_active.discard((widget_id, shaft))
+            write_widget_button(item, channel, binding, False, target_hwnd=target)
+
+    def release_gesture_source(self, source):
+        for pointer in list(self._grabs):
+            if isinstance(pointer, tuple) and pointer[0] == source:
+                self.release(pointer)
+        if self._guard_tap and self._guard_tap[0][1] == source:
+            self._guard_tap = None
 
     def _select_switch_position(self, item, position, target):
         if item["type"] == "efis_range_knob":
-            self._queue_rotary_output(item["id"], switch_binding(item, position), 1, target)
+            self._queue_button_pulses(item, position, switch_binding(item, position), 1, target, shaft="")
             return True
         return write_switch_position(item, position or None, target_hwnd=target)
 
@@ -393,39 +513,47 @@ class OverlayTouchHandler:
         self._queue_rotary_steps(item, steps, target, shaft)
 
     def _queue_rotary_steps(self, item, steps, target, shaft):
-        binding = switch_binding(item, rotary_slot(shaft, "cw" if steps > 0 else "ccw"))
-        self._queue_rotary_output(item["id"], binding, abs(steps), target, shaft)
+        channel = rotary_slot(shaft, "cw" if steps > 0 else "ccw")
+        self._queue_button_pulses(item, channel, switch_binding(item, channel), abs(steps), target, shaft)
 
-    def _queue_rotary_output(self, key, binding, count, target, shaft=""):
-        if not binding_is_writable(binding):
+    def _queue_button_pulses(self, item, channel, binding, count, target=None, shaft=None):
+        if not has_widget_output(item, channel) and (owns_widget_output(item, channel) or not binding_is_writable(binding)):
             return
-        queue = self._rotary_queue.setdefault(key, deque())
+        key = item["id"]
+        queue = self._button_pulse_queue.setdefault(key, deque())
         for _ in range(count):
-            queue.append((binding, bool(binding.get("invert")), target, shaft))
-        if key not in self._rotary_held:
-            self._drive_rotary_queue(key)
+            queue.append((item, channel, binding, target, shaft))
+        if key not in self._held_button_pulses:
+            self._drive_button_pulses(key)
 
-    def _drive_rotary_queue(self, key):
-        queue = self._rotary_queue.get(key)
+    def _drive_button_pulses(self, key):
+        queue = self._button_pulse_queue.get(key)
         if not queue:
-            self._rotary_queue.pop(key, None)
+            self._button_pulse_queue.pop(key, None)
+            return
+        scene = self.view.scene
+        item = scene.live_widget(scene.widget_by_id(key, self.view.page_id), self.view.page_id)
+        if not widget_is_enabled(item) or not widget_is_live_visible(item):
+            self._button_pulse_queue.pop(key, None)
             return
         output = queue.popleft()
-        binding, up, target, shaft = output
-        self._rotary_held[key] = output
-        rotary_output_active.add((key, shaft))
-        write_button(binding, not up, target_hwnd=target)
+        owner, channel, binding, target, shaft = output
+        self._held_button_pulses[key] = output
+        if shaft is not None:
+            rotary_output_active.add((key, shaft))
+        write_widget_button(owner, channel, binding, True, target_hwnd=target)
 
         def release_step():
-            if self._rotary_held.get(key) is not output:
+            if self._held_button_pulses.get(key) is not output:
                 return
-            write_button(binding, up, target_hwnd=target)
+            write_widget_button(owner, channel, binding, False, target_hwnd=target)
 
             def next_step():
-                if self._rotary_held.get(key) is output:
-                    rotary_output_active.discard((key, shaft))
-                    del self._rotary_held[key]
-                    self._drive_rotary_queue(key)
+                if self._held_button_pulses.get(key) is output:
+                    if shaft is not None:
+                        rotary_output_active.discard((key, shaft))
+                    del self._held_button_pulses[key]
+                    self._drive_button_pulses(key)
 
             QtCore.QTimer.singleShot(30, self.view, next_step)
 
@@ -455,6 +583,11 @@ class OverlayTouchHandler:
             return False
         if value != grab.get("value"):
             grab["value"] = value
+            if isinstance(value, str):
+                for position in switch_positions(item):
+                    dispatch_widget_output(item, position, value == position, target_hwnd=self._keyboard_target())
+            elif isinstance(value, (int, float)):
+                dispatch_widget_output(item, PRIMARY, float(value))
             self._poke(item, value)
             runtime.change_widget(self.view.page_id, item["id"], value)
         return True
@@ -464,7 +597,11 @@ class OverlayTouchHandler:
         widget_type = item.get("type")
         if widget_type == "hat":
             direction = mapped if isinstance(mapped, tuple) else (0, 0)
-            write_hat(item.get("binding"), (int(direction[0]), int(direction[1])))
+            direction = (int(direction[0]), int(direction[1]))
+            if owns_widget_output(item, PRIMARY):
+                dispatch_widget_output(item, PRIMARY, direction)
+            else:
+                write_hat(item.get("binding"), direction)
             self._poke(item, (int(direction[0]), int(direction[1])))
             return
         if widget_needs_xyz(widget_type):
@@ -473,37 +610,35 @@ class OverlayTouchHandler:
             x_val, y_val, z_val = float(mapped[0]), float(mapped[1]), float(mapped[2])
             for axis_name, axis_val in (("x", x_val), ("y", y_val), ("z", z_val)):
                 axis_bind = binding_for_axis(item, axis_name)
-                if virtual_binding_writable(axis_bind):
-                    write_axis(axis_bind, axis_val)
+                write_widget_axis(item, axis_name, axis_bind, axis_val)
             self._poke(item, (x_val, y_val, z_val))
             return
         if widget_needs_xy(widget_type):
             x_val, y_val = mapped if isinstance(mapped, tuple) else (0.0, 0.0)
             x_bind = binding_for_axis(item, "x")
             y_bind = binding_for_axis(item, "y")
-            if virtual_binding_writable(x_bind):
-                write_axis(x_bind, float(x_val))
-            if virtual_binding_writable(y_bind):
-                write_axis(y_bind, float(y_val))
+            write_widget_axis(item, "x", x_bind, float(x_val))
+            write_widget_axis(item, "y", y_bind, float(y_val))
             self._poke(item, (float(x_val), float(y_val)))
             return
         axis = float(mapped) if isinstance(mapped, (int, float)) else 0.0
-        write_axis(item.get("binding"), axis)
+        write_widget_axis(item, PRIMARY, item.get("binding"), axis)
         self._poke(item, axis)
 
     def _spring(self, item: dict[str, Any]):
         widget_type = item.get("type")
         if widget_type == "hat":
-            write_hat(item.get("binding"), (0, 0))
+            if owns_widget_output(item, PRIMARY):
+                dispatch_widget_output(item, PRIMARY, (0, 0))
+            else:
+                write_hat(item.get("binding"), (0, 0))
             self._poke(item, (0, 0))
             return
         if widget_needs_xy(widget_type):
             x_bind = binding_for_axis(item, "x")
             y_bind = binding_for_axis(item, "y")
-            if virtual_binding_writable(x_bind):
-                write_axis(x_bind, 0.0)
-            if virtual_binding_writable(y_bind):
-                write_axis(y_bind, 0.0)
+            write_widget_axis(item, "x", x_bind, 0.0)
+            write_widget_axis(item, "y", y_bind, 0.0)
             self._poke(item, (0.0, 0.0))
 
     def _poke(self, item: dict[str, Any], value, *, lock=True):

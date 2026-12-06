@@ -14,7 +14,7 @@ Actions are contained in [containers](containers.md#containers).
 | Cycle Modes | Changes profile modes as a sequence | Each trigger of the input advances to the next mode in the list |
 | Description | Adds a descriptive note to actions in a container, optionally placing an output to the log file | Used in sequence or chain containers to document/add a comment to profile logic |
 | [Gated Axis](actions/gated_axis_user_guide.md) | This action is an advanced linear axis mapper and executes actions based on axis movement, such as crossing a particular point on an axis, entering or exiting a range between two points. | Use for advanced axis mapping if you need something to happen at specific points on an axis, or specific ranges.  The action can also scale, remap or split up an axis into multiple outputs |
-| Macro | This action defines simple steps to execute such as pressing or releasing a key, setting an axis value or a state | Use this for simple macro situations.  For more advanced features, look at the sequence container |
+| [Macro](quick_start/macros.md) | Record or build an event list such as keyboard presses, releases, and pauses. | For steps that run full GEX actions, see the [Sequence container](containers/sequence_user_guide.md). |
 | Map to Gamepad | This action lets you map to a console game controller output via VIGEM | Use this if your target application only understands game controllers |
 | Map to Keyboard (legacy) | This action is a legacy action to create keyboard output, included here to be compatible with original Joystick Gremlin profiles |
 | [Map to Keyboard/Mouse Ex](actions/keyboard_ex_user_guide.md) | This action lets you output keyboard, and mouse button or mouse wheel to the output.  Supports advanced options for auto-repeat, hold, latching and various other controls.  Support multimedia key output such as volume control. | Use this when you need to send keyboard / mouse output to the target application |
@@ -28,37 +28,35 @@ Actions are contained in [containers](containers.md#containers).
 | [Map to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game) | Sends a command advertised by the local Star Citizen server. | Bind a joystick button or other input to a supported game action. |
 | [Map to State](actions/map_to_state_user_guide.md) | Changes ordinary states selected by name, list, category, or attribute. | Track switches, select command layers, pulse flags, or update related states used by expressions and conditions. |
 | Map to trigger | This action sends a virtual trigger to the profile as if the input hardware was triggered.  This can send any joystick event such as a button, hat or axis change, and looks to the profile as if the actual hardware was touched. | Use this to trigger other parts of the profile that are already mapped. This enables one input to trigger other inputs. |
-| [Map to Vjoy (Vjoy Remap)](actions/map_to_vjoy_user_guide.md) | This action lets you do advanced mapping to VJOY devices, including applying curves or merging axes. | Use this when you need to map to a vjoy device. |
+| [Virtual Remap](actions/map_to_vjoy_user_guide.md) | Drive virtual joystick axes, buttons, and hats through Maestro or vJoy, or drive Maestro XInput gamepad controls. Shape output curves, merge axes, or use buttons and encoders to adjust an axis. | [Choose an output device](actions/map_to_vjoy_user_guide.md#choose-a-virtual-output-device) |
 | Noop | This action is a placeholder action if a container requires an action and you want nothing to happen yet while using the other functionality from the container. | Use this to fill required action slots you want ignored. |
 | Pause | This action adds a delay or pauses profile execution.  | Use this as a pause/delay in sequence or chained containers.  See the Resume action to re-enable a suspended profile if used in that mode. |
 | [Play Sound/TTS](actions/play_sound_user_guide.md) | Plays WAV/MP3 files or speech generated with local TTS or Edge-TTS. Supports output-device selection, alternate phrases and folder samples, loops, fades, silence trimming, and shared audio-queue controls. | Use this for confirmation sounds, spoken announcements, and varied audio cues. |
 | Previous Mode | Returns the profile to the last mode before the most recent mode switch.  | Use this to revert to a prior mode. |
-| Remap (legacy) | This is the legacy remap for VJOY from the original Joystick Gremlin (with minor modifications) to maintain compatibility with older profiles | Use the Map to VJoy action instead. |
-| Response Curve | This is a legacy action to add a curve to an input to maintain compatibility with older profiles. | Use the curve mapper on the input device directly, or use the Map to VJOY action to curve the output to VJOY instead. |
-| Response Curve Ex | This is a more advanced legacy action added early on to GremlinEx. | Use the curve mapper on the input device directly, or use the Map to VJOY action to curve the output to VJOY instead. |
+| Remap (legacy) | This is the legacy remap for VJOY from the original Joystick Gremlin (with minor modifications) to maintain compatibility with older profiles | Use [Virtual Remap](actions/map_to_vjoy_user_guide.md#create-your-first-mapping). |
+| Response Curve | This is a legacy action to add a curve to an input to maintain compatibility with older profiles. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_vjoy_user_guide.md#apply-an-output-curve). |
+| Response Curve Ex | This is a more advanced legacy action added early on to GremlinEx. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_vjoy_user_guide.md#apply-an-output-curve). |
 | Resume | Resumes profile execution paused with the Pause action | Use this to resume a profile after it has been paused |
 | Run Process | This action will execute a command line. | Use this to launch another process from within a profile.  Be aware that UAC may prevent on some systems the execution if the account used to run GremlinEx has insufficient rights. |
-| Split Axis | This is a legacy action to split up an axis into multiple ranges. This action is to be compatible with older profiles.  | Use the Gated Axis action instead.|
+| Split Axis | This is a legacy action to split up an axis into multiple ranges. This action is to be compatible with older profiles.  | See [Gated Axis range actions](actions/gated_axis_user_guide.md#configure-range-actions) for current profiles.|
 | Switch Mode | This action lets you change the profile mode at runtime. | Use this to change modes. |
 | Temporary Mode Switch | This action temporarily changes the mode while the input is pressed, and changes back to the previous mode when released. | Use to temporarily switch modes. |
 | Text to Speech (TTS) | This action converts text to speech using the internal operating system TTS synthesis.  Voices available depend on what voice packs are installed on the system.  The output is limited to the default audio device. | While you can use this for TTS, the recommendation is to use an online AI TTS converter that lets you save a WAV file (or MP3 you can convert to WAV via Audacity for example), and use the Play Sound action instead as it is both faster and less resource intensive, and allows multiple sounds at the same time unlike TTS. |
 | Toggle Pause | Toggles the profile on/off at runtime | Use this to suspend profile execution temporarily |
-| Vjoy Remap | see Map to Vjoy | |
 | OS Action | Operating system actions. Currently only one option is available, change process focus to a new window.  Optionally starts the process if it's not running. | |
 
 ## Implementation
 
 All actions in GremlinEx are plugins written in Python.
 
-## VJoy Remap (map to vjoy) Action
+## Virtual Remap { #vjoy-remap-map-to-vjoy-action }
 
-![vjoy remap action](assets/action_vjoy_remap.png)
 
-This is probably the most common action in GremlinEx used to program VJOY devices.  The action supports mapping of linear (axis) or momentary (button/hat) inputs to a VJOY device.
+Use **Virtual Remap** for virtual joystick or Maestro gamepad output. See the [Virtual Remap User Guide](actions/map_to_vjoy_user_guide.md#create-your-first-mapping) for the current editor and setup steps.
 
-This action replaces the legacy remap option.
+This action replaces the original Joystick Gremlin **Remap** action. The vJoy examples below also apply to common virtual joystick mappings.
 
-Some of the features of vjoy remap:
+Virtual Remap supports these common operations.
 
 - map an input axis to a vjoy axis
 - apply an output curve to the vjoy axis based on input
@@ -76,9 +74,7 @@ Some of the features of vjoy remap:
 - view which buttons are in-use profile wise
 
 
-This action is takes a linear or momentary input and maps it to a VJOY virtual joystick device.  It replaces the legacy "remap" action from the original Joystick Gremlin.
-
-### Vjoy Remap modes
+### Virtual Remap modes { #vjoy-remap-modes }
 
 | Mode | Description | Typical Use-Case |
 | ----------- | ----------- | ----------- |
@@ -103,13 +99,13 @@ This action is takes a linear or momentary input and maps it to a VJOY virtual j
 
 ### Ouput Curve
 
-Vjoy Remap can apply an output curve to the output axis.  This allows GremlinEx to be able to, via multiple Vjoy Remaps and modes/conditions, to output multiple curves easily to a given output axis.  This is the preferred method over using a curve action.
+Virtual Remap can apply an output curve to the output axis.  This allows GremlinEx to be able to, via multiple Virtual Remap actions and modes/conditions, to output multiple curves easily to a given output axis.  This is the preferred method over using a curve action.
 
-There is only one curve per Vjoy Remap, however multiple remap actions can be added and enabled/disabled using conditions or modes (or both).
+There is only one curve per Virtual Remap, however multiple remap actions can be added and enabled/disabled using conditions or modes (or both).
 
 ### Axis merging
 
-Vjoy Remap can merge multiple axes from different inputs together to form a single output axis.  The first axis is the axis being mapped.  Additional merge steps can be added each with its own calculation.
+Virtual Remap can merge multiple axes from different inputs together to form a single output axis.  The first axis is the axis being mapped.  Additional merge steps can be added each with its own calculation.
 
 For all computations, all axis data is normalized to a floating point value of -1 to +1.
 
@@ -143,6 +139,7 @@ The offset applied is scaled based on the deviation, so maximum deviation of the
 
 ## Gated Axis Action
 
+Follow the [Gated Axis User Guide](actions/gated_axis_user_guide.md#create-your-first-mapping) to create a mapping, configure crossings and ranges, and test the events.
 This action is an advanced joystick axis mapper/filter.   The premise of Gated Axis is to solve common axis splitting or triggering mapping challenges and consolidates into a single action various advanced mapping features, including scaling or re-ranging of an axis. The inspiration for this action comes from the need to more easily map an axis to an output for what has been usually complex from a mapping perspective gated axis inputs to outputs.  Very specifically, gated axis can easily tackle space sims, commercial airliner, turboprop and helicopter throttle mappings in simulators, creating internal deadzones, triggers, and split one axis into several.
 
 ### What is a gate?
@@ -195,16 +192,16 @@ Gates can be moved by the mouse, or by clicking the record button which will mov
 
 ### Gate mappings
 
-The gate mapping configuration window is access by clicking on the gate's configure button, or right clicking a gate.
+Open the gate mapping editor with the gate’s **Configure** button or the **Configure…** command on its context menu.
 
 ![gate mapping](assets/gated_axis_gate_condition.png)
 
 
-Each gate condition has its own set of mappings.   Mappings will see the gate as a momentary (button) input so only actions suitable for a button will be available for selection.
+Each gate condition has a tab with its own button mappings. A green dot marks a mapped tab. Select a tab to add, delete, copy, or paste containers. Each tab can hold multiple containers in V18 profiles. [Manage containers on a condition tab](actions/gated_axis_user_guide.md#manage-containers-on-a-condition-tab)
 
 | Condition      | Description |
 | ----------- | ----------- |
-| Cross | The gate will trigger whenever the input crosses the gate |
+| Crossed | The gate triggers whenever the input crosses the gate. |
 | Cross (inc) | The gate will trigger if the gate is crossed from left to right, or in increasing value |
 | Cross (dec) | The gate will trigger if the gate is crossed from right to left, or decreasing value |
 
@@ -228,7 +225,7 @@ If individual range mappings are not needed, a default range corresponding to th
 
 A range lets you map actions whenever the input enters a range, exits a range, or is within a range.  Each as its own set of mappings.
 
-Actions mapped to a range will see it as a joystick axis input.
+**In Range** and **Outside of Range** expose axis mappings. **Enter Range**, **Exit Range**, and **Range Hold** expose button mappings. Each tab has its own containers.
 
 
 | Range Trigger  | Description |
@@ -334,7 +331,7 @@ Using the SimConnect mapper from sim variables to calculator expressions require
 
 The recommended setup is to have a single profile for Microsoft Flight Simulator, and have a mode for each aircraft type, and under that if needed, a mode for each subtype/variant.  Recommendations including having a setup for Boeing, Airbus, single prop, dual prop, single turboprop and dual turboprop, and quad engine as the base.  The Simconnect options page in GremlinEx while the sim is running will pull the current aircraft and let you associate a mode with that aircraft.  If you find the aircraft uses the default mode, it means it's being reported as a new type and likely needs to be associated with a profile mode for that type.
 
-For aircraft with detents, such as for spoiler or throttles, use the Gated Axis as it was designed precisely for this complicated need and in conjunction with other mapping features make mapping complex throttle assignments relatively easy.
+For spoiler or throttle levers with detents, use **Gated Axis** to map commands at crossings or within ranges. [Throttle detent example](actions/gated_axis_user_guide.md#hold-a-virtual-button-above-a-throttle-detent)
 
 It is also recommended to use calculator expressions as much as a possible due to the capabilities to access add-on variables that are not in SimConnect.  A [guide to calculator expressions can be found here](https://hubhop.mobiflight.com/presets/) with examples for commond add-ons.  All these work as-is in GremlinEx and allow you to access variables defined by each add-on.
 
@@ -365,6 +362,8 @@ See the [Map to State User Guide](actions/map_to_state_user_guide.md) for setup 
 This action sends output to the Octavie IFR 1 to control LEDs and modes.
 
 ### Macro
+
+Follow the [Macro quick start](quick_start/macros.md) for recording and editing steps, configuring repetition, and deciding when to use Sequence.
 
 ![macro action](assets/action_macro.png)
 
@@ -467,7 +466,7 @@ The map to keyboard/mouse Ex action can send very complex and unusual keys and m
 
 ### Numlock behavior
 
-The keyboard behavior is hard-coded in the hardware to send duplicative scan codes depending on the state of the numlock key.  To avoid issues, GremlinEx automatically turns off numlock (if it was on) while the profile is running to ensure that the keyboard sends the correct and predictable scan codes.  This can be a challenge in some situations but was necessary to ensure the keyboard mapper sends consistent keystrokes and mouse buttons when the hardware, depending on the state of numlock, sends duplicate scan codes based on its mode.   This ensures that numeric keypad keystrokes all show up as numeric keypad.
+To get predictable numeric keypad behavior, set Num Lock when the profile activates. In **Profile Options**, use **Force numlock off when profile start (Profile)** or **Force numlock on when profile start (Profile)**. Either Off setting takes precedence over the profile’s On setting. Find **Force Numlock Off (global)** in **Options → General**. If all these settings are off, GremlinEx leaves Num Lock as it is. [Profile settings](usage.md#profile-settings) · [Choose keys and mouse inputs](actions/keyboard_ex_user_guide.md#choose-keys-and-mouse-inputs)
 
 ### Target process
 

@@ -26,39 +26,46 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui
 
-from .gauges import paint_gauge
+from .custom_button import paint_custom_button
+from .gauges import GaugeReading, paint_gauge
 from .model import (
     AIRBUS_ROTARY_TYPES,
     BOEING_ROTARY_TYPES,
-    OUTER_ROTARY_SELECTORS,
-    ROTARY_DETENT,
-    THUMBWHEEL_TYPES,
+    DEFAULT_WEB_BACKGROUND,
     GPS_BUTTON_COLOR_PRESETS,
-    SELECTOR_KNOB_TYPES,
-    SQUARE_BUTTON_TYPES,
-    ROCKER_WIDGET_TYPES,
     LED_COLOR_PRESETS,
     LED_DEFAULT_COLORS,
+    OUTER_ROTARY_SELECTORS,
+    PUSH_BUTTON_TRANSITION,
+    ROCKER_WIDGET_TYPES,
+    ROTARY_DETENT,
+    SELECTOR_KNOB_TYPES,
+    SQUARE_BUTTON_TYPES,
+    THUMBWHEEL_TYPES,
     is_onscreen_mode,
+    is_websocket_mode,
     led_is_vertical,
     led_lamp_slots,
-    push_button_indicator,
-    PUSH_BUTTON_TRANSITION,
-    tape_scale,
     normalize_paddle_direction,
     normalize_switch_appearance,
+    push_button_indicator,
+    selector_labels,
     switch_2way_cardinal_slots,
     switch_2way_cardinal_to_value,
     switch_2way_value_to_cardinal,
     switch_positions,
-    selector_labels,
+    tape_scale,
 )
+from .segments import (
+    format_segment_value,
+    paint_segment_cells,
+    segment_count,
+    segment_decimals,
+    segment_min_digits,
+)
+from .shapes import button_uses_shape_path, normalize_shape_kind, shape_path, uses_shape_geometry
 
 syslog = logging.getLogger("system")
-from .shapes import button_uses_shape_path, normalize_shape_kind, shape_path, uses_shape_geometry
-from .segments import (
-    format_segment_value, paint_segment_cells, segment_count, segment_decimals, segment_min_digits,
-)
 
 
 def qcolor(value, default="#ffffff") -> QtGui.QColor:
@@ -95,13 +102,20 @@ def chroma_fill_color(canvas: dict[str, Any] | None) -> QtGui.QColor:
     return qcolor((canvas or {}).get("chroma_color"), "#00FF00")
 
 
+def canvas_fill_color(canvas: dict[str, Any]) -> QtGui.QColor:
+    if is_websocket_mode(canvas):
+        color = qcolor(canvas.get("web_background_color"), DEFAULT_WEB_BACKGROUND)
+        return QtGui.QColor.fromRgb(color.rgb())
+    return chroma_fill_color(canvas)
+
+
 def live_window_is_layered(canvas: dict[str, Any] | None, designer: bool = False) -> bool:
     """True when the live overlay must composite onto the desktop (not a black fill)."""
     if designer:
         return False
     if is_onscreen_mode(canvas):
         return True
-    return chroma_fill_color(canvas).alpha() < 255
+    return canvas_fill_color(canvas or {}).alpha() < 255
 
 
 def _font_scale(item: dict[str, Any] | None) -> float:
@@ -1455,16 +1469,50 @@ def paint_shape(painter: QtGui.QPainter, item: dict[str, Any], value):
 
 _widget_image_cache: dict[str, QtGui.QPixmap] = {}
 _widget_fill_cache: dict[tuple, QtGui.QImage] = {}
+_reported_image_paths: set[str] = set()
+
+
+def _report_unavailable_image(path: str):
+    full_path = os.path.abspath(path)
+    key = os.path.normcase(full_path)
+    if key in _reported_image_paths:
+        return
+    _reported_image_paths.add(key)
+    reason = "Unable to load image" if QtCore.QFileInfo(full_path).isFile() else "Image file not found"
+    syslog.warning("OBS OVERLAY: %s: %s", reason, full_path)
+
+
+def _paint_image_placeholder(painter: QtGui.QPainter, rect: QtCore.QRectF):
+    side = min(rect.width(), rect.height(), 48.0)
+    if side <= 0:
+        return
+    painter.save()
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.translate(rect.center())
+    painter.scale(side / 32, side / 32)
+    painter.setPen(QtGui.QPen(QtGui.QColor("#aab8c7"), 1))
+    painter.setBrush(QtGui.QColor("#202a35"))
+    painter.drawRoundedRect(QtCore.QRectF(-14, -14, 28, 28), 5, 5)
+    mark = QtGui.QPainterPath(QtCore.QPointF(-5, -6))
+    mark.cubicTo(-4, -12, 7, -12, 6, -5)
+    mark.cubicTo(5, -1, 0, -1, 0, 3)
+    ink = QtGui.QColor("#f5f7fa")
+    pen = QtGui.QPen(ink, 2.5)
+    pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+    painter.strokePath(mark, pen)
+    painter.setPen(QtCore.Qt.PenStyle.NoPen)
+    painter.setBrush(ink)
+    painter.drawEllipse(QtCore.QPointF(0, 8), 1.5, 1.5)
+    painter.restore()
 
 
 def _widget_image_pixmap(path: str) -> QtGui.QPixmap:
     if not path:
         return QtGui.QPixmap()
-    try:
-        mtime = os.path.getmtime(path)
-    except OSError:
+    modified = QtCore.QFileInfo(path).lastModified()
+    if not modified.isValid():
         return QtGui.QPixmap()
-    key = f"{path}|{mtime}"
+    key = f"{path}|{modified.toMSecsSinceEpoch()}"
     pixmap = _widget_image_cache.get(key)
     if pixmap is not None and not pixmap.isNull():
         return pixmap
@@ -1576,19 +1624,26 @@ def _draw_image_path_with_fill(
     return content
 
 
-def _draw_image_path(painter: QtGui.QPainter, path: str, rect: QtCore.QRectF, keep_aspect: bool) -> bool:
-    """Paint a file path into rect — SVG via QSvgRenderer (vector-sharp), else pixmap."""
+def _draw_image_path(
+    painter: QtGui.QPainter, path: str, rect: QtCore.QRectF, keep_aspect: bool, *, placeholder=True
+) -> bool:
+    """Paint a configured image and report whether the file could be rendered."""
     if not path or rect.isEmpty():
         return False
     from .images import is_svg_path, render_svg
 
     if is_svg_path(path):
-        return render_svg(painter, path, rect, keep_aspect=keep_aspect)
-    pixmap = _widget_image_pixmap(path)
-    if pixmap.isNull():
-        return False
-    _draw_fitted_pixmap(painter, pixmap, rect, keep_aspect)
-    return True
+        if render_svg(painter, path, rect, keep_aspect=keep_aspect):
+            return True
+    else:
+        pixmap = _widget_image_pixmap(path)
+        if not pixmap.isNull():
+            _draw_fitted_pixmap(painter, pixmap, rect, keep_aspect)
+            return True
+    _report_unavailable_image(path)
+    if placeholder:
+        _paint_image_placeholder(painter, rect)
+    return False
 
 
 def _fitted_pixmap_rect(
@@ -1633,7 +1688,6 @@ def _button_outline_path(item: dict[str, Any], rect: QtCore.QRectF) -> QtGui.QPa
 
 def paint_image(painter: QtGui.QPainter, item: dict[str, Any], value):
     from .gradient import is_gradient
-    from .images import is_svg_path, svg_renderer
 
     style = item.get("style") or {}
     rect = widget_rect(item)
@@ -1647,11 +1701,7 @@ def paint_image(painter: QtGui.QPainter, item: dict[str, Any], value):
         painter.drawRect(rect)
     path = style.get("image_path") or ""
     keep_aspect = bool(style.get("image_keep_aspect", True))
-    has_content = bool(path) and (
-        (is_svg_path(path) and svg_renderer(path) is not None)
-        or (not is_svg_path(path) and not _widget_image_pixmap(path).isNull())
-    )
-    if not has_content:
+    if not path:
         painter.setPen(_pen(style.get("border"), border_w))
         painter.setBrush(QtCore.Qt.NoBrush)
         painter.drawRect(rect)
@@ -1877,8 +1927,8 @@ def _ocr_border_pen(style: dict[str, Any], rect: QtCore.QRectF, *, armed: bool) 
 
 def paint_ocr(painter: QtGui.QPainter, item: dict[str, Any], value):
     """OCR capture frame: border-only on the live overlay; designer adds status text."""
-    from .ocr_track import OcrOverlayTracker
     from .model import normalize_ocr_region
+    from .ocr_track import OcrOverlayTracker
 
     style = item.get("style") or {}
     rect = widget_rect(item)
@@ -2596,7 +2646,7 @@ def paint_button(painter: QtGui.QPainter, item: dict[str, Any], value):
         outline = _button_outline_path(item, rect)
         set_fill_and_outline(painter, fill, border, border_w, "#3a1518", rect=rect)
         painter.drawPath(outline)
-        if has_image:
+        if image_path:
             painter.save()
             painter.setClipPath(outline)
             _draw_image_path(painter, image_path, rect, keep_aspect)
@@ -2844,10 +2894,9 @@ def paint_display_button(painter: QtGui.QPainter, item: dict[str, Any], value):
     if has_label:
         icon_rect.setHeight(content.height() * 0.65)
 
-    icon_drawn = pressed and _draw_image_path(painter, style.get("image_path_on") or "", icon_rect, True)
-    if not icon_drawn:
-        icon_drawn = _draw_image_path(painter, style.get("image_path") or "", icon_rect, True)
-    if icon_drawn and has_label:
+    path = (style.get("image_path_on") if pressed else None) or style.get("image_path") or ""
+    _draw_image_path(painter, path, icon_rect, True)
+    if path and has_label:
         content.setTop(icon_rect.bottom())
     _draw_label(painter, item, content)
     painter.restore()
@@ -4198,7 +4247,7 @@ def _paddle_body_path(length: float) -> QtGui.QPainterPath:
 
 def _paddle_pixmap(style: dict) -> QtGui.QPixmap | None:
     raw = str(style.get("paddle_image") or "").strip()
-    path = raw if raw and os.path.isfile(raw) else (_PADDLE_ASSET if os.path.isfile(_PADDLE_ASSET) else "")
+    path = raw or (_PADDLE_ASSET if os.path.isfile(_PADDLE_ASSET) else "")
     if not path:
         return None
     cached = _PADDLE_PM_CACHE.get(path)
@@ -4208,6 +4257,8 @@ def _paddle_pixmap(style: dict) -> QtGui.QPixmap | None:
 
     pm = pixmap_from_image_path(path, max_edge=1024)
     if pm.isNull():
+        if raw:
+            _report_unavailable_image(raw)
         return None
     _PADDLE_PM_CACHE[path] = pm
     return pm
@@ -4274,6 +4325,8 @@ def paint_axis_paddle(painter: QtGui.QPainter, item: dict[str, Any], value):
             painter.setPen(QtCore.Qt.NoPen)
             painter.setBrush(pin)
             painter.drawEllipse(QtCore.QPointF(0, 0), pin_r, pin_r)
+    elif user_image:
+        _paint_image_placeholder(painter, QtCore.QRectF(-side / 2, -side / 2, side, side))
     else:
         path = _paddle_body_path(length)
         painter.setPen(_pen(style.get("border"), border_w if border_w > 0 else 1.4))
@@ -6510,6 +6563,7 @@ def paint_axis_ternary(painter: QtGui.QPainter, item: dict[str, Any], value):
 
 _PAINTERS = {
     "custom_gauge": paint_gauge,
+    "custom_button": paint_custom_button,
     "axis_bar": paint_axis_bar,
     "axis_radio": paint_axis_radio,
     "axis_fader": paint_axis_fader,
@@ -6577,6 +6631,7 @@ def paint_widget(
     *,
     draw_shadow: bool = True,
     crop_ghost: bool = False,
+    enabled: bool = True,
 ):
     if not item.get("visible", True):
         # Editor-hidden widgets stay off the canvas. A runtime show can still paint
@@ -6587,12 +6642,14 @@ def paint_widget(
             return
     from .blink import blink_paint_item
 
-    item = blink_paint_item(item, value) or item
+    item = blink_paint_item(item, value.values if isinstance(value, GaugeReading) else value) or item
     fn = _PAINTERS.get(item.get("type"), paint_button)
     # Always isolate widget paint so a mid-draw exception cannot leave the
     # caller's QPainter with an unbalanced save stack (QBackingStore spam).
     painter.save()
     try:
+        if not enabled:
+            painter.setOpacity(painter.opacity() * 0.45)
         if abs(widget_rotation_deg(item)) >= 0.001:
             apply_widget_rotation(painter, item)
         active = crop_is_active(item)
@@ -6879,7 +6936,7 @@ def paint_background(
         return
     if not fallback_chroma:
         return
-    color = chroma_fill_color(canvas)
+    color = canvas_fill_color(canvas)
     if preview and color.alpha() < 255:
         _fill_checkerboard(painter, rect)
         if color.alpha() > 0:

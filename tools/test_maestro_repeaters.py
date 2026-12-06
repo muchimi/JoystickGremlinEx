@@ -154,7 +154,8 @@ macro.MODULES["gremlin.maestro_identity"] = maestro_identity
 macro.module("gremlin.maestro", MaestroOutputDevice=ENV["MaestroOutputDevice"])
 macro.module("gremlin.actions", Value=lambda value, raw=None, is_pressed=None: NS(current=value, raw=raw, is_pressed=is_pressed))
 RemapFunctor = load("action_plugins/map_to_vjoy/__init__.py", "VJoyRemapFunctor", {
-    "process_event", "_process_event", "_set_axis", "_is_maestro_target", "_output_key", "_output_device", "_send_flags", "_can_broadcast",
+    "process_event", "_process_event", "_set_axis", "_is_maestro_target", "_is_loopback_target",
+    "_output_key", "_output_device", "_send_flags", "_can_broadcast",
     "_pulse_on", "_pulse_off",
     "client_list",
 }, "object")
@@ -205,6 +206,7 @@ class MaestroRepeaterTests(unittest.TestCase):
                         instance_token=None, profile=NS(VendorId=1, ProductId=0x4701), last_axis_outputs={})
         self.service._controller_map = {1: controller}
         self.service._active_service_devices = {}
+        self.service._known_service_devices = {}
         self.service._native_gamepad_inputs = []
         ENV.update(GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, gex_product_id=lambda device_id: 0x4701)
         self.service._device_map = {1: self.maestro}
@@ -281,6 +283,15 @@ class MaestroRepeaterTests(unittest.TestCase):
         self.assertEqual(widget.percent_widgets[2].text(), "75.0 %")
         self.assertEqual(self.service.client.write.call_count, 1)
 
+    def test_maestro_current_axis_keeps_bridge_output_after_native_echo(self):
+        widget = self.widget("JoystickDeviceAxisStateWidget")
+        self.output.axis(2).value = 0.5
+        editor = widget.value_label_widgets[2]
+        pump_until(lambda: abs(editor.value() - 0.5) < 0.001)
+
+        self.processor._fireCallbacks_ui(self.event(input_id=2, value=-0.25, source=EventSourceType.dInput))
+        self.assertAlmostEqual(editor.value(), 0.5, places=3)
+
     def test_vjoy_axis_preview_receives_and_writes_failover_output(self):
         self.targets[1] = self.targets[self.key]
         self.vjoy.getAxisInputIdList = lambda: [2]
@@ -310,7 +321,7 @@ class MaestroRepeaterTests(unittest.TestCase):
                 functor._valid, functor.verbose, functor.verbose_extra = True, False, False
                 functor.vjoy_id, functor.vjoy_input_id, functor.action_mode = 1, 1, VjoyAction.VJoyAxis
                 functor.action_data = NS(virtual_device=self.maestro, action_mode=VjoyAction.VJoyAxis,
-                                        axis_mode="absolute", curve_data=None,
+                                        axis_mode="absolute", curve_data=None, invert_input=False,
                                         get_filtered_axis_value=lambda value, **kwargs: value,
                                         get_ranged_axis_value=lambda value: value)
                 functor.usage_data, functor.functor_complete = NS(is_inverted=lambda *args: False), NS(emit=Mock())

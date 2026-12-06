@@ -50,6 +50,8 @@ Use **Value** for a command that expects a specific number, such as a set event 
 
 ![Map to SimConnect axis example showing Selected command, Ranged output, inversion, and input and output ranges.](../assets/action_map_to_simconnect.png)
 
+If the lever needs separate commands at detents, see [Gated Axis gate-crossing actions](gated_axis_user_guide.md#configure-gate-crossing-actions) and [ranged scaling](gated_axis_user_guide.md#ranged-scaling).
+
 Aircraft can respond to different events for the same control. If the standard event has no effect, use the event or calculator expression documented for that aircraft.
 
 ## Fenix A320 series FCU demo

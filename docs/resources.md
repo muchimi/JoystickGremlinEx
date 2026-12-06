@@ -2,7 +2,7 @@
 
 GremlinEx includes all dependencies in the release.  There are however some companion applications that are highly recommended for full functionality:
 
-## Required modules
+## Drivers and companion modules { #required-modules }
 
 ### GEX Bridge module (m77+)
 
@@ -20,6 +20,8 @@ Installation of the bridge is compatible with vJoy however vJoy devices should b
 
 ### VJOY (legacy)
 
+VJOY is no longer a requirement and is only for compatiblity with older profiles not converted to the virtual devices included with the GEG Bridge as of m77.
+
 VJOY is an open source virtual joystick driver used by GremlinEx as output.  VJOY can be installed from: [https://github.com/jshafer817/vJoy/releases](https://github.com/jshafer817/vJoy/releases)
 
 Version recommended: 2.1.9.1 for Windows 10/11 x64.
@@ -28,7 +30,7 @@ Other versions may work, however the DLLs must match as the DLL included in Grem
 
 ### HIDHide
 
-HIDHide is an open source tool to manage by process device visibility.  In other words, HIDHide is used to "hide" inputs from games so that the game only sees VJOY as mapped through GremlinEx.  The tool is essential to avoid confusion in the game's own mapper.
+HidHide controls which applications can see your physical controllers. Use it if a game detects both the physical device and a Maestro or vJoy virtual controller. Allow GremlinEx to see the physical device, then bind the game to the virtual controller. Setup offers HidHide as an optional download. [Virtual controller troubleshooting](usage.md#troubleshooting)
 
 HIDHide and documentation is available here: [https://github.com/nefarius/HidHide](https://github.com/nefarius/HidHide)
 
@@ -40,7 +42,7 @@ This module is included in the GremlinEx release.
 
 This C++ module is part of GremlinEx and is necessary for GremlinEx to be able to access internal simulator variables and run SimConnect "expressions" not otherwise exposed via the SimConnect SDK.   This module is written in C++ and included with GremlinEx relases as a zip file.
 
-The module is compatible with Microsoft Flight Simulator 2024 and may work with MSFS 2020 (untested).
+GremlinEx Setup looks for Microsoft Store and Steam Community folders for Microsoft Flight Simulator 2020 and 2024 and offers to install the WASM package when it finds one. [SimConnect setup and troubleshooting](actions/simconnect_configuration_user_guide.md) · [Install WASM and use calculator expressions](actions/map_to_simconnect_user_guide.md#install-the-wasm-bridge-for-calculator-code)
 
 The project source code can be found here:
 
@@ -77,7 +79,7 @@ While the setup and usage of Companion is beyond the scope of this document, the
 
 ### Glass Surface control tools
 
-These tools let you design an interface for touch-screens to send data to GremlinEx for mapping purposes.  These applications run on separate computers and connect to GremlinEx via the network.  The recommended protocol is OSC because it is much more flexible and easy to use.  MIDI can work as well but it's more difficult to setup in a networked environment because it doesn't natively support this, and because the MIDI protocol was designed decades ago, it is not as flexible as OSC.
+GremlinEx includes an interactive Web panel designer for browser-based touchscreens. External tools such as Open Stage Control and TouchOSC can also exchange data with GremlinEx over OSC. [Create a Web panel](web_overlay_user_guide.md#create-and-open-a-web-page) · [Try the bundled panel demo](web_overlay_user_guide.md#loopback-demo-profile) · [OSC setup](usage.md#osc-device-open-sound-control)
 
 #### Open Stage Control
 

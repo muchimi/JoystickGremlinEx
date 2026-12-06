@@ -5,8 +5,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import win32con
+import win32file
 from PySide6 import QtWidgets
 
+from gremlin.base_profile import Profile
 from gremlin.ui.obs_overlay.model import OverlayScene
 from gremlin.ui.obs_overlay.overlay_package import PackageImport, review_import
 
@@ -102,18 +105,55 @@ class OverlayImportTests(unittest.TestCase):
             scene = OverlayScene()
             gauge = scene.add_widget("custom_gauge")
             gauge["style"]["gauge"]["cover_image"] = artwork.as_posix()
+            gauge["style"]["gauge"]["needles"][0].update(shape="Artwork", image_path=artwork.as_posix())
             self.assertTrue(scene.save_to_profile(profile))
             saved = json.loads((original / "Demo.json").read_text(encoding="utf-8"))
             stored = saved["obs_overlay"]["pages"][0]["widgets"][0]["style"]["gauge"]
             self.assertEqual(stored["cover_image"], "./cover.svg")
+            self.assertEqual(stored["needles"][0]["image_path"], "./cover.svg")
             self.assertEqual(gauge["style"]["gauge"]["cover_image"], artwork.as_posix())
 
             moved = original.rename(root / "moved")
             profile.profile_file = str(moved / "Demo.xml")
             restored = OverlayScene()
             self.assertTrue(restored.load_for_profile(profile))
-            cover = restored.widgets[0]["style"]["gauge"]["cover_image"]
-            self.assertEqual(cover, (moved / "cover.svg").as_posix())
+            restored_gauge = restored.widgets[0]["style"]["gauge"]
+            self.assertEqual(restored_gauge["cover_image"], (moved / "cover.svg").as_posix())
+            self.assertEqual(restored_gauge["needles"][0]["image_path"], (moved / "cover.svg").as_posix())
+
+    def test_locked_profile_sidecar_preserves_disk_and_reports_failed_overlay_save(self):
+        with TemporaryDirectory() as directory:
+            xml_path = Path(directory) / "Overlay Demo.xml"
+            sidecar = xml_path.with_suffix(".json")
+            config = {"streamdeck_pages": {"demo": ["Navigation"]}}
+            original = json.dumps(config)
+            sidecar.write_text(original, encoding="utf-8")
+            profile = Profile.__new__(Profile)
+            profile._configuration_data = None
+            profile.setProfileFile(str(xml_path))
+            scene = OverlayScene()
+            scene.add_widget("sys_stats")
+            scene._dirty = True
+
+            handle = win32file.CreateFile(
+                str(sidecar), win32con.GENERIC_READ, win32con.FILE_SHARE_READ,
+                None, win32con.OPEN_EXISTING, win32con.FILE_ATTRIBUTE_NORMAL, None,
+            )
+            try:
+                with self.assertLogs("system", level="WARNING") as logs:
+                    self.assertFalse(scene.save_to_profile(profile))
+                self.assertIn("overlay demo.json", logs.output[0].casefold())
+                self.assertEqual(sidecar.read_text(encoding="utf-8"), original)
+                self.assertTrue(scene._dirty)
+                self.assertEqual(profile._readConfig(), config)
+            finally:
+                win32file.CloseHandle(handle)
+
+            self.assertTrue(scene.save_to_profile(profile))
+            saved = json.loads(sidecar.read_bytes())
+            self.assertEqual(saved["streamdeck_pages"], config["streamdeck_pages"])
+            self.assertIn("obs_overlay", saved)
+            self.assertFalse(scene._dirty)
 
     def test_import_review_requires_opt_in_to_replace(self):
         for plan in (None, PackageImport(linked_layout(), {})):

@@ -17,7 +17,7 @@ Up to 20 gates can be defined.  The minimum number of gates is 2.
 
 The area of the axis between two gates is a range.  A range can "trigger" actions when entered, exited.  Raw axis values while in range can be remapped to a new output range if needed.
 
-Action lists for a range are the same as a Joystick Axis from the GremlinEx perspective.
+**In Range** and **Outside of Range** offer axis actions. **Enter Range**, **Exit Range**, and **Range Hold** offer button actions. Use **Range Hold** to send a press on entry and a release on exit.
 
 ### Range Modes
 
@@ -36,6 +36,14 @@ When the input axis is in a given range, the range mode determines the output be
 - Double click a gate or a range to view its configuration and mapping options (dialog).
 - Click the configure button for the gate or range repeater.
 - Right-click the gate or range to bring up a context menu with options.
+
+### Containers on condition tabs
+
+Select the condition tab whose mappings you want to edit. A green dot marks a tab with a mapping. Each tab can hold multiple containers in a V18 profile.
+
+- In **Actions**, choose an action and click **+** to create a **Basic** container. To choose the container type, use **Container** and its **+** button, then add the actions inside it.
+- Click **Delete Mapping** on a container header to remove that container. Use **Delete container(s)** in the **Container** row to remove the containers on the current tab.
+- **Copy** on a container header copies that container. **Copy container(s)** copies the containers on the tab. Select a compatible condition tab, device input, or overlay trigger and use **Paste container(s)**.
 
 ## Ways to add a new gate
 

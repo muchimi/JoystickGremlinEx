@@ -2,17 +2,24 @@
 """Tests for hardware telemetry discovery, units, and delivery to overlay widgets."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import StringIO
 import json
+from pathlib import Path
 from threading import Thread
 import unittest
 from unittest.mock import patch
 
 from PySide6 import QtWidgets
 
-from gremlin.hardware_telemetry import HardwareTelemetry, _LibreHardwareMonitor, _windows_gpu_readings
+from gremlin.telemetry.hardware_telemetry import HardwareTelemetry, _LibreHardwareMonitor, _Reading, _windows_gpu_readings
+from gremlin.telemetry.presentmon import PresentMonSampler
 from gremlin.telemetry import TelemetryHub
 from gremlin.ui.obs_overlay.bindings import read_widget_value
-from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+from gremlin.ui.obs_overlay.graph_track import HistoryOverlayTracker
+from gremlin.ui.obs_overlay.model import OverlayScene
+from gremlin.ui.obs_overlay.overlay_package import read_package
+from gremlin.telemetry.picker import TelemetryCommandPicker
+from tools.build_overlay_demo_profile import DemoControls, adapt_package_page
 
 
 class HardwareTelemetryTests(unittest.TestCase):
@@ -25,6 +32,95 @@ class HardwareTelemetryTests(unittest.TestCase):
         self.enterContext(patch.dict(TelemetryHub._commands, clear=True))
         self.enterContext(patch.dict(TelemetryHub._module_names, clear=True))
         self.enterContext(patch.object(TelemetryHub, "_disabled", frozenset()))
+
+    def test_standalone_demo_counter_and_history_read_live_hardware_fps(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        generated, _ = read_package(examples / "Hardware Monitor.gexoverlay")
+        adapt_package_page(generated["pages"][0], DemoControls())
+        bundled = json.loads((examples / "Overlay Demo Profile" / "Overlay Demo.json").read_bytes())["obs_overlay"]
+        source = HardwareTelemetry()
+        tracker = HistoryOverlayTracker()
+        self.addCleanup(tracker.retain, set())
+
+        for name, layout in (("generated", generated), ("bundled", bundled)):
+            with self.subTest(layout=name):
+                tracker.retain(set())
+                scene = OverlayScene()
+                scene.from_dict(layout)
+                page = next(page for page in scene.pages if page["name"] == "Hardware Monitor")
+                widgets = {item["name"]: item for item in page["widgets"]}
+                counter, history = widgets["Frame Rate Reading"], widgets["Frame Rate History"]
+                self.assertNotIn("Frame rate sample fader", widgets)
+                for now, fps in ((1.0, 120), (2.0, 143)):
+                    source._publish({"gpu/frame-rate": _Reading(fps, "Application frame rate", "FPS")})
+                    self.assertEqual(read_widget_value(counter)[0][1], str(fps))
+                    reading = read_widget_value(history, now=now)
+                    self.assertEqual(reading.current, fps)
+                    self.assertEqual(reading.samples[-1], fps)
+
+    def test_presentmon_uses_the_foreground_swap_chain_and_expires_old_frames(self):
+        sampler = PresentMonSampler()
+        with (
+            patch("gremlin.telemetry.presentmon.sys.platform", "win32"),
+            patch("gremlin.telemetry.presentmon.monotonic", return_value=10.0) as now,
+            patch.object(sampler, "_start"),
+        ):
+            sampler._read_csv(StringIO(
+                "ProcessID,SwapChainAddress,Runtime,msBetweenPresents\n"
+                "100,main,Other,12\n100,main,Other,20\n100,main,Other,16\n"
+                "100,aux,Other,2\n100,aux,Other,2\n"
+                "100,aux,Other,NA\n100,aux,Other,0\n100,aux,Other,nan\n"
+                "200,main,DXGI,10\n200,main,DXGI,10\n"
+            ))
+            self.assertEqual(sampler.sample(100), 62.5)
+            self.assertEqual(sampler.sample(200), 100)
+            self.assertEqual(sampler.sample(999), 100)
+            now.return_value = 11.0
+            self.assertIsNone(sampler.sample(100))
+
+    def test_presentmon_accepts_frametime_from_newer_csv(self):
+        sampler = PresentMonSampler()
+        with patch("gremlin.telemetry.presentmon.sys.platform", "win32"), patch.object(sampler, "_start"):
+            sampler._read_csv(StringIO(
+                "Application,ProcessID,SwapChainAddress,FrameTime\n"
+                "game.exe,100,main,10\n"
+                "game.exe,100,main,15\n"
+            ))
+            self.assertEqual(sampler.sample(100), 80)
+
+    def test_presentmon_keeps_rendering_apps_when_the_overlay_has_focus(self):
+        sampler = PresentMonSampler()
+        with (
+            patch("gremlin.telemetry.presentmon.sys.platform", "win32"),
+            patch("gremlin.telemetry.presentmon.monotonic", return_value=10.0) as now,
+            patch.object(sampler, "_start") as start,
+        ):
+            self.assertIsNone(sampler.sample(0))
+            start.assert_called_once()
+            sampler._read_csv(StringIO(
+                "Application,ProcessID,SwapChainAddress,PresentRuntime,FrameTime\n"
+                "VulkanApp.exe,100,main,Other,10\nVulkanApp.exe,100,main,Other,10\n"
+                "DirectXApp.exe,200,main,DXGI,20\nDirectXApp.exe,200,main,DXGI,20\n"
+                "DirectXApp.exe,200,main,DXGI,20\n"
+                "dwm.exe,300,main,DXGI,4\ndwm.exe,300,main,DXGI,4\n"
+                "dwm.exe,300,main,DXGI,4\ndwm.exe,300,main,DXGI,4\n"
+                f"GremlinEx.exe,{sampler._host_pid},main,DXGI,5\nGremlinEx.exe,{sampler._host_pid},main,DXGI,5\n"
+            ))
+            self.assertEqual(sampler.sample(0), 50)
+            self.assertEqual(sampler.sample(100), 100)
+            self.assertEqual(sampler.sample(sampler._host_pid), 100)
+            self.assertEqual(sampler.sample(0), 100)
+            self.assertEqual(sampler.sample(200), 50)
+            self.assertEqual(sampler.sample(sampler._host_pid), 50)
+            now.return_value = 10.75
+            sampler._read_csv(StringIO(
+                "Application,ProcessID,SwapChainAddress,PresentRuntime,FrameTime\n"
+                "VulkanApp.exe,100,main,Other,10\nVulkanApp.exe,100,main,Other,10\n"
+            ))
+            now.return_value = 11.0
+            self.assertEqual(sampler.sample(0), 100)
+            now.return_value = 12.0
+            self.assertIsNone(sampler.sample(0))
 
     def test_libre_hardware_monitor_discovery_and_gauge_binding(self):
         def sensor(adapter, path, name, kind, raw, display=""):

@@ -5975,14 +5975,15 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         # get the current mode
         mode = gremlin.shared_state.runtime_mode
         # get the profile start mode
-        start_mode = gremlin.shared_state.current_profile.get_start_mode()
+        profile = gremlin.shared_state.current_profile
+        start_mode = profile.get_start_mode()
 
         # vjoy startup config
         vs = gremlin.joystick_handling.VjoyStart()
         remote_config = getattr(self.action_data, "remote_config", None)
         scoped_startup = getattr(remote_config, "mappingClientSelectionEnabled", False) and remote_config.isCustom
         startup_route = {"route": (is_local, is_remote or is_paired, self.client_list)} if scoped_startup else {}
-        startup_device = self._output_key(self.vjoy_id) if scoped_startup else self.vjoy_id
+        startup_device = self._output_key(self.vjoy_id)
 
         if self.input_type in VJoyRemapWidget.input_type_buttons:
             # sync the start button state
@@ -6011,23 +6012,15 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             # print(f"Axis start value: vjoy: {self.vjoy_id} axis: {self.vjoy_input_id}  value: {self.axis_start_value}")
 
             match self.action_mode:
-                case VjoyAction.VJoyAxis:
-                    # straight axis
-
-                    input_id = self.action_data.hardware_input_id
-
-                    # straight axis
-                    raw_input_type = self.action_data.hardware_raw_input_type
-
-                    astate = gremlin.event_handler.AxisState()
-                    values = astate.getAxisValues(
-                        self.action_data.hardware_device_guid,
-                        self.action_data.hardware_input_id,
-                    )
-                    if not values:
-                        actual_value = self.action_data.get_raw_axis_value()
+                case VjoyAction.VJoyAxis | VjoyAction.VJoyMergeAxis:
+                    if self.action_mode == VjoyAction.VJoyMergeAxis:
+                        if self.profile_mode not in profile.get_mode_ancestors(start_mode, include_self=True):
+                            return
+                        # The merge reads and transforms all its source axes.
+                        actual_value = None
                     else:
-                        actual_value = values.actual
+                        values = gremlin.event_handler.AxisState().getAxisValues(device_guid, input_id)
+                        actual_value = values.actual if values else self.action_data.get_raw_axis_value()
 
                     # apply any curves
                     curves = self.getCurveData(None, actual_value)
@@ -6054,7 +6047,6 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                             trigger = True
                             if verbose:
                                 syslog.info(f"VJOY REMAP SYNC: {device_stub} {vjoy_stub} input : {value:0.3f}")
-                            value = value
                         case SyncMode.LastOrInput:
                             trigger = True
                             last = self.action_data.axis_last_value
@@ -6071,7 +6063,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         case SyncMode.Ignore:
                             pass  # do nothing
 
-                    if trigger and start_mode == mode:
+                    if trigger and start_mode == mode and value is not None:
                         vs.setStartValue(startup_device, self.vjoy_input_id, value, **startup_route)
                         self.action_data.axis_last_value = value
 
@@ -6940,6 +6932,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if verbose:
                             syslog.info(f"VJOY: set device [{self.vjoy_id}] axis  {self.vjoy_input_id} value: {value:0.3f}")
 
+                        if self.action_data.invert_input:
+                            value = -value
                         self.action_data.axis_last_value = value
                         self._set_axis(
                             self.vjoy_id,
@@ -8154,6 +8148,7 @@ Supports axis merging, curved output, command, hat and button mappings.
 
         self._reverse: bool = False
         self.axis_mode = "absolute"
+        self.invert_input = False
         self.axis_scaling: float = 1.0
         self.axis_start_value: float = 0.0  # start value if sync mode is set to default and the output is an axis
         self.axis_last_value = None  # last axis value
@@ -9488,6 +9483,7 @@ Supports axis merging, curved output, command, hat and button mappings.
                 self.axis_mode = safe_read(node, "axis-type", str, "absolute")
             if "axis-scaling" in node.attrib:
                 self.axis_scaling = safe_read(node, "axis-scaling", float, 1.0)
+                self.invert_input = safe_read(node, "invert-input", bool, False)
 
             if "pulse_delay" in node.attrib:
                 value = safe_read(node, "pulse_delay", int, 250)
@@ -9784,6 +9780,8 @@ Supports axis merging, curved output, command, hat and button mappings.
             case VjoyAction.VJoyAxis:
                 node.set("axis-type", safe_format(self.axis_mode, str))
                 node.set("axis-scaling", safe_format(self.axis_scaling, float))
+                if self.invert_input:
+                    node.set("invert-input", "True")
                 node.set("axis_start_value", safe_format(self.axis_start_value, float))
                 # node.set("axis_start_value_enabled", safe_format(self.axis_start_value_enabled, bool))
                 node.set("range_low", safe_format(self.button_range_min, float))

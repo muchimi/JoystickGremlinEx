@@ -1436,7 +1436,9 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
     def eventFilter(self, object, event):
         t = event.type()
         if t == QtCore.QEvent.Type.FocusOut:
-            self.action_data.sound_file = self.file_path_widget.text()
+            path = self.file_path_widget.text()
+            if path != (self.action_data.sound_file or ""):
+                self.action_data.sound_file = path
         return False
 
     def _populate_ui(self):
@@ -1713,7 +1715,12 @@ class PlaySound(gremlin.input_item.AbstractAction):
 
     @property
     def sound_file(self) -> str:
-        return self._sound_file
+        path = self._sound_file
+        if path and os.path.dirname(os.path.normpath(path)).casefold() == "sounds":
+            bundled = gremlin.util.resource_path(path)
+            if os.path.isfile(bundled):
+                return bundled
+        return path
 
     @sound_file.setter
     def sound_file(self, value: str):
@@ -1928,8 +1935,6 @@ class PlaySound(gremlin.input_item.AbstractAction):
     def play(self, blocking=False):
         """plays the sound"""
 
-        sound_file = None
-
         match self.mode:
             case PlayMode.PyTTS:
                 rate = self.pytts_speed
@@ -1943,7 +1948,6 @@ class PlaySound(gremlin.input_item.AbstractAction):
                 rate = 1.0
                 volume = 1.0
                 pitch = 0
-                sound_file = self.sound_file
             case PlayMode.Stop:
                 # stop all playbacks
                 self.stopPlayback()
@@ -1962,7 +1966,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
             volume=volume,
             pitch=pitch,
             playback_mode=self.playback_mode,
-            sound_file=self._sound_file,
+            sound_file=self.sound_file,
             sound_files=self._sound_files,
             timed_random=self._timed_random,
         )
@@ -2244,12 +2248,10 @@ class PlaySound(gremlin.input_item.AbstractAction):
 
     def _generate_xml(self):
         node = ElementTree.Element("play-sound")
-        if not self.sound_file:
-            self.sound_file = ""
         node.set("mode", PlayMode.to_string(self.mode))
 
-        if self.sound_file:
-            node.set("file", self.sound_file)
+        if self._sound_file:
+            node.set("file", self._sound_file)
 
         node.set("randomize", safe_format(self.randomize_sound_file, bool))
         node.set("blocking", safe_format(self.blocking, bool))

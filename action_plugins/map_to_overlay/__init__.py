@@ -37,16 +37,19 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.repeater import PulseWorker
 from gremlin.types import VjoyAction
-from gremlin.util import safe_format, safe_read
 from gremlin.ui.ui_common import (
+    QDataCheckbox,
     QDataComboBox,
     QDelayWidget,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
 OVERLAY_ACTIONS = (
     ("visibility", "Show/Hide Page, Group, or Widget"),
+    ("enabled", "Enable/Disable Widget"),
+    ("switch_page", "Switch Page"),
     ("interactive", "Turn Interactive mode On/Off"),
     ("control_panel", "Show/Hide Runtime Control Panel"),
     ("set_variable", "Set overlay variable"),
@@ -199,7 +202,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
                     continue
                 try:
                     paint_widget(painter, item, None, draw_shadow=False)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     continue
             return pm
 
@@ -214,7 +217,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
             paint_items.append(forced)
             try:
                 dirty = widget_dirty_rect(forced)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 dirty = QtCore.QRect(
                     int(item.get("x") or 0),
                     int(item.get("y") or 0),
@@ -235,7 +238,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
         for item in paint_items:
             try:
                 paint_widget(painter, item, None, draw_shadow=False)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 continue
     finally:
         painter.end()
@@ -555,6 +558,12 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
         self._top_form.setContentsMargins(0, 0, 0, 0)
         self._top_form.addRow("Action:", self._action_box)
         self._top_form.addRow("Mode:", self._mode_box)
+        self._switch_page = QDataComboBox(parent=self)
+        self._switch_page.currentIndexChanged.connect(self._on_switch_page)
+        self._top_form.addRow("Destination:", self._switch_page)
+        self._switch_enabled = QDataCheckbox("Use this mapping", parent=self)
+        self._switch_enabled.toggled.connect(self._on_switch_enabled)
+        self._top_form.addRow(self._switch_enabled)
         self._pulse_row = QtWidgets.QWidget(self)
         pulse_layout = QtWidgets.QHBoxLayout(self._pulse_row)
         pulse_layout.setContentsMargins(0, 0, 0, 0)
@@ -755,28 +764,35 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
 
     def _update_visibility(self):
         action = self.action_data.overlay_action
-        show_targets = action in ("visibility", "interactive")
+        show_targets = action in ("visibility", "enabled", "interactive")
         self._targets_box.setVisible(show_targets)
         self._variable_box.setVisible(action == "set_variable")
         if hasattr(self, "_image_box"):
             self._image_box.setVisible(action == "set_image")
         # Mode / Pulse apply to all actions (incl. set_variable hold/toggle/pulse).
         self._set_top_row_visible(self._mode_box, True)
+        switching = action == "switch_page"
+        self._set_top_row_visible(self._switch_page, switching)
+        self._set_top_row_visible(self._switch_enabled, switching)
+        for index, mode in enumerate(BUTTON_MODES):
+            self._mode_box.model().item(index).setEnabled(
+                not switching or mode in (VjoyAction.VJoyButtonPress, VjoyAction.VJoyButtonRelease),
+            )
+        if switching:
+            self._populate_switch_pages()
         show_pulse = self.action_data.button_mode == VjoyAction.VJoyPulse
         self._set_top_row_visible(self._pulse_row, show_pulse)
         kind_enabled = action == "visibility"
         for rb in self._kind_buttons.values():
             rb.setEnabled(kind_enabled)
-        if action == "interactive":
-            # Force page targets for interactive.
-            if self.action_data.target_kind != "page":
-                self.action_data.target_kind = "page"
-                self.action_data.selected_ids = list(self.action_data.selected_ids or [])
-            page_btn = self._kind_buttons.get("page")
-            if page_btn is not None and not page_btn.isChecked():
-                with QtCore.QSignalBlocker(page_btn):
-                    page_btn.setChecked(True)
-            self._picker.set_kind("page", list(self.action_data.selected_ids or []))
+        if action in ("interactive", "enabled"):
+            kind = "page" if action == "interactive" else "widget"
+            self.action_data.target_kind = kind
+            kind_button = self._kind_buttons[kind]
+            if not kind_button.isChecked():
+                with QtCore.QSignalBlocker(kind_button):
+                    kind_button.setChecked(True)
+            self._picker.set_kind(kind, list(self.action_data.selected_ids or []))
         self._bypass.setVisible(action == "visibility" and self.action_data.target_kind in ("group", "widget"))
         use_det = bool(self.action_data.use_detection_label)
         write = str(self.action_data.variable_write or "replace")
@@ -785,14 +801,43 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
         self._release_value.setEnabled(not bool(self.action_data.release_empty) and write == "replace")
         self._release_empty.setEnabled(write == "replace")
         self._press_empty.setEnabled(write == "replace" and not use_det)
+
+    def _populate_switch_pages(self):
+        selected = next(iter(self.action_data.selected_ids), "")
+        rows = _list_pages(_overlay_scene())
+        with QtCore.QSignalBlocker(self._switch_page):
+            self._switch_page.clear()
+            self._switch_page.addItem("Select a page", "")
+            for page in rows:
+                self._switch_page.addItem(page["name"], page["id"])
+            if selected and self._switch_page.findData(selected) < 0:
+                self._switch_page.addItem("Unavailable page", selected)
+            self._switch_page.setCurrentIndex(self._switch_page.findData(selected))
+        with QtCore.QSignalBlocker(self._switch_enabled):
+            self._switch_enabled.setChecked(self.action_data.switch_page_enabled)
+
+    def _on_switch_page(self):
+        destination = self._switch_page.currentData()
+        self.action_data.selected_ids = [destination] if destination else []
+
+    def _on_switch_enabled(self, checked):
+        self.action_data.switch_page_enabled = checked
+
     @QtCore.Slot()
     def _on_action(self):
         value = self._action_box.currentData()
         if value is None:
             return
         self.action_data.overlay_action = str(value)
-        if self.action_data.overlay_action == "interactive":
-            self.action_data.target_kind = "page"
+        if value in ("interactive", "enabled", "switch_page"):
+            kind = "widget" if value == "enabled" else "page"
+            if kind != self.action_data.target_kind:
+                self.action_data.selected_ids = []
+            self.action_data.target_kind = kind
+        if value == "switch_page" and self.action_data.button_mode not in (
+            VjoyAction.VJoyButtonPress, VjoyAction.VJoyButtonRelease,
+        ):
+            self._mode_box.setCurrentIndex(self._mode_box.findData(VjoyAction.VJoyButtonRelease))
         self._update_visibility()
 
     @QtCore.Slot()
@@ -1104,11 +1149,11 @@ def _apply_set_variable(action_data: "MapToOverlay", is_pressed: bool, event=Non
 
 
 def _set_control_panel_visible(visible: bool):
+    import gremlin.ui.obs_overlay.control_panel as panel_mod
     from gremlin.ui.obs_overlay.control_panel import (
         open_overlay_control_panel,
         overlay_control_panel_is_open,
     )
-    import gremlin.ui.obs_overlay.control_panel as panel_mod
 
     if visible:
         open_overlay_control_panel()
@@ -1246,6 +1291,28 @@ def _toggle_visibility(*, kind: str, selected_ids: list[str], bypass: bool):
     )
 
 
+def _apply_enabled_ui(selected_ids, enabled):
+    from gremlin.ui.obs_overlay.bindings import widget_is_enabled
+
+    scene = _overlay_scene()
+    if scene is None:
+        return
+    if enabled is None:
+        for wid in selected_ids:
+            page, item = _find_widget(scene, wid)
+            if item is not None:
+                current = widget_is_enabled(scene.live_widget(item, page["id"]))
+                scene.set_runtime_enabled([wid], not current)
+    else:
+        scene.set_runtime_enabled(selected_ids, enabled)
+
+
+def _switch_page_ui(page_id, browser_navigation, preview_widget_id=None):
+    manager = _overlay_manager()
+    if manager is not None:
+        manager.switch_output_page(page_id, browser_navigation, preview_widget_id=preview_widget_id)
+
+
 def _apply_interactive_ui(enabled: bool, selected_ids: list):
     scene = _overlay_scene()
     if scene is None:
@@ -1354,6 +1421,8 @@ class MapToOverlayFunctor(gremlin.base_profile.AbstractFunctor):
             )
         elif action == "interactive":
             _apply_interactive(show, list(data.selected_ids or []))
+        elif action == "enabled":
+            gremlin.util.InvokeUiMethod(_apply_enabled_ui, list(data.selected_ids), show)
         elif action == "control_panel":
             _apply_control_panel(show)
 
@@ -1372,6 +1441,8 @@ class MapToOverlayFunctor(gremlin.base_profile.AbstractFunctor):
             )
         elif action == "interactive":
             _toggle_interactive(list(data.selected_ids or []))
+        elif action == "enabled":
+            gremlin.util.InvokeUiMethod(_apply_enabled_ui, list(data.selected_ids))
         elif action == "control_panel":
             _toggle_control_panel()
 
@@ -1392,6 +1463,13 @@ class MapToOverlayFunctor(gremlin.base_profile.AbstractFunctor):
         is_pressed = bool(getattr(value, "is_pressed", getattr(event, "is_pressed", False)))
         self._last_event = event
         mode = self.action_data.button_mode
+        if self.action_data.overlay_action == "switch_page":
+            payload = getattr(event, "extra_data", None) or {}
+            if not payload.get("overlay_cancel_navigation"):
+                destination = self.action_data.page_switch_destination(is_pressed)
+                if destination:
+                    gremlin.util.InvokeUiMethod(_switch_page_ui, destination, payload.get("overlay_browser_navigation"))
+            return True
 
         if mode == VjoyAction.VJoyButton:
             # Hold: pressed → write / contribute; released → clear / release value.
@@ -1432,7 +1510,7 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
 
     name = "Map to Overlay"
     tag = "map_to_overlay"
-    hint = "Show or hide overlay pages/groups/widgets; set overlay variables; toggle interactive mode; or the runtime control panel."
+    hint = "Show or hide overlays, enable widgets, switch pages, set variables, or control interactive mode."
 
     default_button_activation = (True, True)
 
@@ -1454,6 +1532,7 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
         self.selected_ids: list[str] = []
         self.bypass_parent = False
         self.button_mode = VjoyAction.VJoyButton
+        self.switch_page_enabled = True
         self.pulse_delay = 250
         self.variable_name = ""
         self.variable_write = "replace"
@@ -1473,6 +1552,13 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
     def requires_virtual_button(self):
         return False
 
+    def page_switch_destination(self, is_pressed):
+        """Return the configured destination when this edge activates Switch Page."""
+        if (self.overlay_action == "switch_page" and self.switch_page_enabled and self.selected_ids
+                and is_pressed == (self.button_mode == VjoyAction.VJoyButtonPress)):
+            return self.selected_ids[0]
+        return None
+
     def display_name(self):
         label = dict(OVERLAY_ACTIONS).get(self.overlay_action, self.overlay_action)
         mode = VjoyAction.to_name(self.button_mode)
@@ -1491,14 +1577,7 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
 
     def _parse_xml(self, node, data=None, extra_data=None):
         action = safe_read(node, "overlay-action", str, "visibility").casefold()
-        if action not in (
-            "visibility",
-            "interactive",
-            "control_panel",
-            "set_variable",
-            "set_image",
-            "citizen_lookup",
-        ):
+        if action not in dict(OVERLAY_ACTIONS):
             action = "visibility"
         self.overlay_action = action
 
@@ -1508,6 +1587,7 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
         self.target_kind = kind
 
         self.bypass_parent = safe_read(node, "bypass-parent", bool, False)
+        self.switch_page_enabled = safe_read(node, "switch-page-enabled", bool, True)
         self.pulse_delay = safe_read(node, "pulse-delay", int, 250)
         self.variable_name = safe_read(node, "variable-name", str, "")
         write = safe_read(node, "variable-write", str, "replace").casefold()
@@ -1540,8 +1620,12 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
             if tid:
                 ids.append(tid)
         self.selected_ids = ids
-        if self.overlay_action == "interactive":
+        if action == "enabled":
+            self.target_kind = "widget"
+        elif action in ("interactive", "switch_page"):
             self.target_kind = "page"
+        if action == "switch_page" and self.button_mode not in (VjoyAction.VJoyButtonPress, VjoyAction.VJoyButtonRelease):
+            self.button_mode = VjoyAction.VJoyButtonRelease
 
     def _generate_xml(self):
         node = ElementTree.Element(MapToOverlay.tag)
@@ -1549,6 +1633,8 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
         node.set("target-kind", safe_format(self.target_kind, str))
         node.set("bypass-parent", safe_format(bool(self.bypass_parent), bool))
         node.set("button-mode", safe_format(self.button_mode.name, str))
+        if self.overlay_action == "switch_page" and not self.switch_page_enabled:
+            node.set("switch-page-enabled", "False")
         node.set("pulse-delay", safe_format(int(self.pulse_delay or 250), int))
         node.set("variable-name", safe_format(str(self.variable_name or ""), str))
         node.set("variable-write", safe_format(str(self.variable_write or "replace"), str))

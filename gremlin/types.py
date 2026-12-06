@@ -339,7 +339,6 @@ class DeviceType(IntEnum):
             DeviceType.NotSet,
             DeviceType.Settings,
             DeviceType.Plugins,
-            DeviceType.Overlay,
             DeviceType.Afcs,
         )
 

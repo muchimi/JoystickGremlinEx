@@ -452,7 +452,8 @@ class DialogChecks(unittest.TestCase):
             gremlin=NS(config=NS(Configuration=lambda: NS(dropdown_use_mouse_wheel=True)),
                        shared_state=NS(is_dark_theme=True)),
         )
-        colors = NS(groupBoxGreenColor=lambda: "#0f8633", groupBoxBlueColor=lambda: "#78c5ff")
+        colors = NS(groupBoxGreenColor=lambda: "#0f8633", groupBoxBlueColor=lambda: "#78c5ff",
+                    groupBoxGrayColor=lambda: "#808080")
         combo_namespace["Color"] = lambda: colors
         exec(compile(widgets, "gremlin/ui/ui_common.py", "exec"), combo_namespace)
         common = ModuleType("gremlin.ui.ui_common")

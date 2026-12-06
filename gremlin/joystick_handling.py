@@ -964,6 +964,8 @@ def get_curved_axis(device_guid, axis_id):
     if device.device_type == DeviceType.Loopback:
         value = get_axis(device, axis_id)
         return gremlin.event_handler.AxisState().applyCurve(device.device_guid, axis_id, value, return_null=False)
+    if device.device_type == DeviceType.Overlay:
+        return get_axis(device, axis_id)
 
     if not device.is_special:
         guid = device.device_guid
@@ -1000,14 +1002,20 @@ def get_device(device_guid: int | str | dinput.GUID | DeviceSummary, show_error=
 def get_axis(device_guid: str | dinput.GUID | int | DeviceSummary, input_id: int, normalized=True):
     """gets the value of the specified axis
     :param device_guid: device GUID (including Maestro targets), or a vJoy integer ID
-    :param input_id: axis index (1 based), non linear
-    :param: normalized  - if set - normalizes to -1.0 +1.0 floating point
+    :param input_id: hardware axis index (1 based, non-linear) or overlay axis item
+    :param normalized: normalize hardware axes to -1.0 to +1.0. Overlay axes are already normalized.
 
     """
     if isinstance(device_guid, int):
         # convert to guid from vjoy ID
         device_guid = getVjoyDeviceGuid(device_guid)
     dev: DeviceSummary = get_device(device_guid)
+    if dev and dev.device_type == DeviceType.Overlay:
+        from gremlin.ui.obs_overlay.overlay_input import OverlayInputItem
+
+        if isinstance(input_id, OverlayInputItem) and input_id.getOverrideInputType() == InputType.JoystickAxis:
+            return input_id.getAxisValue()
+        return 0.0
     if dev and dev.device_type == DeviceType.Loopback:
         if normalized:
             loopback = getattr(gremlin.shared_state.current_profile, "loopback", None)
@@ -3474,7 +3482,7 @@ class VjoyStart:
                     if route is None:
                         set_axis(key, axis_id, value)
                         if device is not None:
-                            remote_client.send_axis(key if isinstance(key, int) else device.virtual_id, axis_id, value)
+                            remote_client.send_axis(key, axis_id, value)
                     else:
                         local, remote, clients = route
                         if local:
@@ -3489,7 +3497,7 @@ class VjoyStart:
                 if route is None:
                     set_button(key, button_id, state)
                     if device is not None:
-                        remote_client.send_button(key if isinstance(key, int) else device.virtual_id, button_id, state)
+                        remote_client.send_button(key, button_id, state)
                 else:
                     local, remote, clients = route
                     if local:

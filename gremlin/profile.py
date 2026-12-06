@@ -211,7 +211,10 @@ class ProfileConverter:
     # Current profile version number
     # 16 = m76
     # 17 = m77
-    current_version = 17
+    # 18 = native Overlay/Web trigger mappings
+    current_version = 18
+    overlay_output_version = 18
+    overlay_migration_attribute = "overlay-output-migration"
 
     def __init__(self):
         pass
@@ -334,7 +337,7 @@ class ProfileConverter:
             tree = parse_profile_xml(fname)
         root = tree.getroot()
         old_version = self._determine_version(root)
-        if old_version == self.current_version:
+        if old_version >= self.current_version:
             return tree
 
         verbose = False
@@ -356,7 +359,7 @@ class ProfileConverter:
             14: self._convert_from_v14,
             15: self._convert_from_v15,
             16: self._convert_from_v16,
-            17: None,
+            17: self._convert_from_v17,
         }
 
         # Create a backup of the outdated profile
@@ -1251,6 +1254,12 @@ class ProfileConverter:
             node.set("guid", str(gremlin.util.get_guid()))
             node.set("type", ModeInputModeType.to_name(mode_type))
 
+        return root
+
+    def _convert_from_v17(self, root, fname=None):
+        """Queue the layout migration until its referenced inputs have been loaded."""
+        root.set("version", str(self.overlay_output_version))
+        root.set(self.overlay_migration_attribute, "True")
         return root
 
     def run_integrity_check(self, root, fname: str):

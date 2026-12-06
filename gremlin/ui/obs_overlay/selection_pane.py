@@ -40,6 +40,7 @@ _TYPE_TITLES = {
     "axis_fader": "Fader",
     "axis_radial": "Radial",
     "custom_gauge": "Custom Gauge",
+    "custom_button": "Custom Button",
     "axis_encoder": "Encoder",
     "axis_paddle": "Paddle",
     "axis_stick_square": "X/Y",

@@ -33,7 +33,10 @@ from gremlin.ui.ui_common import (
     Color,
 )
 
-from .bindings import OverlayValueBus, widget_accepts_touch, widget_conditions_match, widget_is_live_visible
+from .bindings import (
+    OverlayValueBus, widget_accepts_touch, widget_conditions_match, widget_is_enabled,
+    widget_is_live_visible, widget_visibility_input_active,
+)
 from .model import (
     DEFAULT_GUIDE_COLOR,
     OVERLAY_WINDOW_TITLE,
@@ -47,6 +50,7 @@ from .qt_guard import alive
 from .touch import OverlayTouchHandler
 from .widgets import (
     apply_widget_rotation,
+    canvas_fill_color,
     chroma_fill_color,
     crop_edit_uses_handles,
     crop_insets,
@@ -561,6 +565,13 @@ class OverlayView(QtWidgets.QWidget):
         if self.interactive:
             self._schedule_update(None)
             return
+        if self._touch is not None:
+            self._touch.release_inactive()
+        if not widget_ids or any(
+            (item := self._view_widget(widget_id)) and item["type"] in ("browser", "efb")
+            for widget_id in widget_ids
+        ):
+            self._sync_browsers()
         # Track which widget bodies need a paint. Background/shadows stay in the
         # static layer and are only restored under dirty rects.
         if not widget_ids:
@@ -575,14 +586,17 @@ class OverlayView(QtWidgets.QWidget):
 
         # Layered HWNDs must blit the full client (partial Qt updates smear), but
         # the expensive CPU work is only the dirty body patch into _frame_pm.
+        animating = self.bus.gauges_animating(
+            widget_id for widget_id in (widget_ids or ()) if self._view_widget(widget_id)
+        )
         if live_window_is_layered(self.page_canvas, designer=False):
-            self._schedule_update(None)
+            self._schedule_update(None, animating=animating)
             return
         if getattr(self.scene, "mouse_reposition_enabled", False):
-            self._schedule_update(None)
+            self._schedule_update(None, animating=animating)
             return
         if self._dirty_body_ids is None:
-            self._schedule_update(None)
+            self._schedule_update(None, animating=animating)
             return
         united = QtCore.QRect()
         for widget_id in self._dirty_body_ids:
@@ -593,9 +607,9 @@ class OverlayView(QtWidgets.QWidget):
             united = rect if united.isNull() else united.united(rect)
         if united.isNull():
             return
-        self._schedule_update(united)
+        self._schedule_update(united, animating=animating)
 
-    def _schedule_update(self, rect: QtCore.QRect | None):
+    def _schedule_update(self, rect: QtCore.QRect | None, *, animating=False):
         # Translucent HWNDs must always clear the full client; partial updates smear.
         if rect is not None and live_window_is_layered(self.page_canvas, designer=self.interactive):
             rect = None
@@ -610,11 +624,12 @@ class OverlayView(QtWidgets.QWidget):
             return
         self._update_queued = True
         delay_ms = 0
-        if not self.interactive:
+        if not self.interactive and not animating:
             # Cap live paint rate. Full-scene layered redraws were starving the
             # Python GIL and delaying joystick→vJoy on the event thread.
+            # Animated needles are already paced by their own timer.
             elapsed_ms = (time.monotonic() - self._last_flush_mono) * 1000.0
-            min_ms = 33.0  # ~30 Hz
+            min_ms = 33
             if elapsed_ms < min_ms:
                 delay_ms = int(min_ms - elapsed_ms)
         QtCore.QTimer.singleShot(delay_ms, self, self._flush_update)
@@ -761,8 +776,7 @@ class OverlayView(QtWidgets.QWidget):
             ch,
             normalize_background_mode(canvas),
             bool(is_onscreen_mode(canvas)),
-            str(canvas.get("chroma") or ""),
-            str(canvas.get("fill") or ""),
+            canvas_fill_color(canvas).rgba(),
             str(canvas.get("background_image") or ""),
         ]
         for item in self._sorted_widgets():
@@ -893,7 +907,7 @@ class OverlayView(QtWidgets.QWidget):
         if is_onscreen_mode(self.page_canvas):
             painter.fillRect(canvas_rect, QtCore.Qt.transparent)
         else:
-            painter.fillRect(canvas_rect, chroma_fill_color(self.page_canvas))
+            painter.fillRect(canvas_rect, canvas_fill_color(self.page_canvas))
         # Hit pads must use SourceOver. Source mode would replace chroma with
         # near-transparent black and show as solid black boxes in windowed mode.
         painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
@@ -905,8 +919,8 @@ class OverlayView(QtWidgets.QWidget):
             for item in items:
                 if not widget_is_live_visible(item):
                     continue
-                value = self.bus.value_for(item)
-                paint_widget(painter, item, value, draw_shadow=False)
+                value = self.bus.paint_value_for(item)
+                paint_widget(painter, item, value, draw_shadow=False, enabled=widget_is_enabled(item))
         finally:
             set_live_fast_paint(False)
 
@@ -976,7 +990,7 @@ class OverlayView(QtWidgets.QWidget):
             if is_onscreen_mode(self.page_canvas):
                 painter.fillRect(united, QtCore.Qt.transparent)
             else:
-                painter.fillRect(united, chroma_fill_color(self.page_canvas))
+                painter.fillRect(united, canvas_fill_color(self.page_canvas))
             painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
             # Include condition-hidden visible widgets so reposition pads survive dirty patches.
             pad_items = []
@@ -1042,7 +1056,7 @@ class OverlayView(QtWidgets.QWidget):
                 if is_onscreen_mode(self.page_canvas):
                     painter.fillRect(clear_rect, QtCore.Qt.transparent)
                 else:
-                    painter.fillRect(clear_rect, chroma_fill_color(self.page_canvas))
+                    painter.fillRect(clear_rect, canvas_fill_color(self.page_canvas))
                 painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
                 if not is_onscreen_mode(self.page_canvas):
                     paint_background(painter, self.page_canvas, canvas_rect, preview=False, fallback_chroma=False)
@@ -1072,12 +1086,12 @@ class OverlayView(QtWidgets.QWidget):
                         finally:
                             painter.restore()
                     continue
-                conditions_ok = widget_conditions_match(item)
+                conditions_ok = widget_visibility_input_active(item) and widget_conditions_match(item)
                 # Designer tab: never mirror live inputs while a profile is running.
                 if self.interactive and gremlin.shared_state.is_running:
                     value = None
                 else:
-                    value = self.bus.value_for(item)
+                    value = self.bus.paint_value_for(item)
                 crop_ghost = len(self.scene.selected_ids) == 1 and item.get("id") in self.scene.selected_ids and crop_is_active(item)
                 if self.interactive and not conditions_ok:
                     painter.save()
@@ -1694,7 +1708,8 @@ class OverlayWindow(QtWidgets.QWidget):
             elif state == QtGui.QEventPoint.State.Updated:
                 handled = touch.move(pid, scene) or handled
             elif state == QtGui.QEventPoint.State.Released:
-                handled = touch.release(pid) or handled
+                release_pos = None if event.type() == QtCore.QEvent.Type.TouchCancel else scene
+                handled = touch.release(pid, release_pos) or handled
         if event.type() == QtCore.QEvent.Type.TouchCancel:
             self.view.release_touch()
             return True

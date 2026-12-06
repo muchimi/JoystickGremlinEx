@@ -22,10 +22,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from pathlib import Path
+from time import monotonic
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-import gremlin.joystick_handling as joystick
 from gremlin.ui.ui_common import (
     Buttons,
     QDataCheckbox,
@@ -38,17 +38,22 @@ from gremlin.ui.ui_common import (
     QWrapableLabel,
 )
 
-from .bindings import overlay_device_label, overlay_physical_devices, overlay_virtual_devices, read_gauge_input
+from .bindings import read_gauge_input
 from .gauges import (
-    CLOCK_SOURCES,
     GAUGE_EXAMPLES,
     GAUGE_LAYERS,
+    NEEDLE_DETAIL_RANGES,
     NEEDLE_LIMIT,
+    NEEDLE_FRAME_MS,
+    NEEDLE_SPEED_RANGE,
     NEEDLE_TYPES,
+    GaugeNeedleMotion,
+    GaugeReading,
     default_needle,
     example_gauge,
     gauge_values,
     generated_major_ticks,
+    iter_gauge_artwork,
     normalize_gauge,
     paint_gauge,
     parse_tick_marks,
@@ -56,21 +61,13 @@ from .gauges import (
 from .images import image_intrinsic_size, overlay_images_dir
 from .inspector import ColorButton
 from .model import default_page, new_widget
-from .overlay_package import PackageImport, export_gauge_package, read_package, review_import
+from .overlay_package import PACKAGE_SUFFIX, PackageImport, export_gauge_package, read_package, review_import
 from .package_media import collect_media, install_media
 
 GAUGE_PACKAGE_SUFFIX = ".gexgauge"
 GAUGE_PACKAGE_FILTER = f"GEX gauge package (*{GAUGE_PACKAGE_SUFFIX})"
+GAUGE_IMPORT_FILTER = f"Gauge and Overlay/Web packages (*{GAUGE_PACKAGE_SUFFIX} *{PACKAGE_SUFFIX})"
 _IMAGE_FILTER = "Gauge artwork (*.png *.svg)"
-_SOURCES = (
-    ("Fixed value", "fixed"),
-    ("Physical axis", "physical"),
-    ("Virtual axis", "vjoy"),
-    ("OSC", "osc"),
-    ("Telemetry", "telemetry"),
-    ("Custom module", "custom"),
-    *((label, key) for key, label in CLOCK_SOURCES.items()),
-)
 _DIAL_FIELDS = (
     ("scale_min", "Scale start", -1e9, 1e9),
     ("scale_max", "Scale end", -1e9, 1e9),
@@ -82,11 +79,13 @@ _DIAL_FIELDS = (
     ("minor_ticks", "Minor ticks per division", 0, 12),
 )
 _DEFAULT_LAYOUT_SIZES = {"dial": (220, 220), "horizontal": (360, 140), "vertical": (140, 360)}
-_NEEDLE_FIELDS = (
+_NEEDLE_APPEARANCE_FIELDS = (
     ("anchor_x", "Anchor X", 0, 100, "%"),
     ("anchor_y", "Anchor Y", 0, 100, "%"),
     ("length", "Needle length", 0, 100, "%"),
     ("width", "Needle width", 1, 24, ""),
+)
+_NEEDLE_INPUT_FIELDS = (
     ("input_min", "Input minimum", -1e9, 1e9, ""),
     ("input_max", "Input maximum", -1e9, 1e9, ""),
     ("angle_min", "Angle at minimum", -3600, 3600, "°"),
@@ -99,6 +98,9 @@ class _GaugePreview(QtWidgets.QWidget):
     def __init__(self, designer):
         super().__init__(designer)
         self.designer = designer
+        self.motion = GaugeNeedleMotion()
+        self._live_values = None
+        self._next_sample = 0.0
         self.setMinimumSize(245, 245)
         self.setAccessibleName("Gauge preview")
 
@@ -114,7 +116,16 @@ class _GaugePreview(QtWidgets.QWidget):
             "h": height,
             "style": {"gauge": gauge},
         }
-        values = gauge_values(gauge, read_gauge_input) if self.designer.live_preview.isChecked() else None
+        values = None
+        if self.designer.live_preview.isChecked():
+            now = monotonic()
+            first_sample = self.motion.layout is None
+            if first_sample or now >= self._next_sample:
+                self._live_values = gauge_values(gauge, read_gauge_input)
+                self._next_sample = now + 0.033 if first_sample else max(now, self._next_sample + 0.033)
+            self.motion.step(now)
+            self.motion.set_target(gauge, self._live_values, now)
+            values = GaugeReading(self._live_values, self.motion.positions)
         painter = QtGui.QPainter(self)
         try:
             painter.fillRect(self.rect(), self.palette().brush(QtGui.QPalette.ColorRole.Base))
@@ -144,7 +155,8 @@ class GaugeDesigner(QtWidgets.QDialog):
         tools.addWidget(self._examples, 1)
         tools.addWidget(QDataPushButton("Load example", clicked=self._load_example))
         import_button = Buttons.getFolderWidget(
-            label="Import package…", no_keyboard=False, width=None, height=None,
+            label="Import package…", tooltip="Load a custom gauge from a gauge or Overlay/Web package.",
+            no_keyboard=False, width=None, height=None,
         )
         import_button.clicked.connect(self._import_package)
         tools.addWidget(import_button)
@@ -182,7 +194,8 @@ class GaugeDesigner(QtWidgets.QDialog):
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
         self._preview_timer = QtCore.QTimer(self)
-        self._preview_timer.setInterval(100)
+        self._preview_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._preview_timer.setInterval(NEEDLE_FRAME_MS)
         self._preview_timer.timeout.connect(self._preview.update)
         self.finished.connect(self._preview_timer.stop)
         self._load_fields(self._item["name"])
@@ -212,23 +225,10 @@ class GaugeDesigner(QtWidgets.QDialog):
         )
         form.addRow(note)
         for key, label in GAUGE_LAYERS:
-            row = QtWidgets.QWidget()
-            buttons = QtWidgets.QHBoxLayout(row)
-            buttons.setContentsMargins(0, 0, 0, 0)
-            path = QLineEdit(readonly=True)
-            path.setAccessibleName(label + " image")
-            self._artwork[key] = path
-            buttons.addWidget(path, 1)
-            browse = Buttons.getFolderWidget(
-                label="Browse…", tooltip=f"Choose the {label.lower()} image", no_keyboard=False,
-                width=None, height=None,
+            row, self._artwork[key] = self._artwork_picker(
+                label, "Built-in artwork", lambda field=key: self.gauge[field],
+                lambda value, field=key: self._set_dial(field, value),
             )
-            browse.clicked.connect(lambda _checked=False, field=key: self._browse_artwork(field))
-            buttons.addWidget(browse)
-            buttons.addWidget(QDataPushButton(
-                "Clear", tooltip=f"Clear the {label.lower()} image",
-                clicked=lambda _checked=False, field=key: self._set_artwork(field, ""),
-            ))
             form.addRow(label, row)
         for key, label in (("caption", "Dial caption"), ("units", "Units")):
             text = QLineEdit()
@@ -329,6 +329,26 @@ class GaugeDesigner(QtWidgets.QDialog):
     def _needles_tab(self):
         tab = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(tab)
+        self._motion_form = QtWidgets.QFormLayout()
+        self._smooth_motion = QDataCheckbox(
+            "Smooth needle movement",
+            tooltip="Animate all needles between readings. Clear to move instantly.",
+        )
+        self._smooth_motion.toggled.connect(self._change_motion)
+        self._motion_form.addRow(self._smooth_motion)
+        for key, label, suffix in (
+            ("needle_rotation_speed", "Rotation speed", " °/s"),
+            ("needle_travel_speed", "Travel speed", " %/s"),
+        ):
+            speed = QtWidgets.QDoubleSpinBox()
+            speed.setRange(*NEEDLE_SPEED_RANGE)
+            speed.setSuffix(suffix)
+            speed.setKeyboardTracking(False)
+            speed.valueChanged.connect(lambda value, field=key: self._set_dial(field, value))
+            self._dial_controls[key] = speed
+            self._motion_form.addRow(label, speed)
+        layout.addLayout(self._motion_form)
+
         self._needle_list = QtWidgets.QListWidget()
         self._needle_list.setAccessibleName("Gauge needles")
         self._needle_list.setFixedHeight(100)
@@ -348,15 +368,21 @@ class GaugeDesigner(QtWidgets.QDialog):
         actions.addWidget(self._remove_button)
         actions.addStretch()
         layout.addLayout(actions)
-        self._needle_scroll = QtWidgets.QScrollArea()
-        self._needle_scroll.setWidgetResizable(True)
-        layout.addWidget(self._needle_scroll)
+        tabs = QDataTab()
+        self._needle_appearance = self._scroll(QtWidgets.QWidget())
+        self._needle_input = self._scroll(QtWidgets.QWidget())
+        tabs.addTab(self._needle_appearance, "Appearance")
+        tabs.addTab(self._needle_input, "Input and calibration")
+        layout.addWidget(tabs)
         return tab
 
     def _load_fields(self, name):
         self._name.setText(name)
         with QtCore.QSignalBlocker(self._layout_picker):
             self._layout_picker.setCurrentIndex(self._layout_picker.findData(self.gauge["layout"]))
+        with QtCore.QSignalBlocker(self._smooth_motion):
+            self._smooth_motion.setChecked(self.gauge["needle_motion"] == "smooth")
+        self._update_motion_fields()
         self._update_tick_layout()
         for key, path in self._artwork.items():
             self._display_artwork(path, self.gauge[key])
@@ -381,21 +407,41 @@ class GaugeDesigner(QtWidgets.QDialog):
     @staticmethod
     def _display_artwork(field, path):
         field.setText(Path(path).name if path else "")
-        field.setPlaceholderText("Built-in artwork")
-        field.setToolTip(path or "Using the built-in artwork")
+        field.setToolTip(path or field.placeholderText())
 
-    def _set_artwork(self, key, path):
-        self._display_artwork(self._artwork[key], path)
-        self._set_dial(key, path)
+    def _artwork_picker(self, label, placeholder, current_path, set_path):
+        row = QtWidgets.QWidget()
+        buttons = QtWidgets.QHBoxLayout(row)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        field = QLineEdit(readonly=True)
+        field.setAccessibleName(label + " image")
+        field.setPlaceholderText(placeholder)
+        self._display_artwork(field, current_path())
+        buttons.addWidget(field, 1)
 
-    def _browse_artwork(self, key):
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select gauge artwork", self.gauge[key], _IMAGE_FILTER)
-        if not path:
-            return
-        if Path(path).suffix.lower() not in (".png", ".svg") or not image_intrinsic_size(path):
-            QtWidgets.QMessageBox.warning(self, "Gauge artwork", "Choose a readable PNG or SVG image.")
-            return
-        self._set_artwork(key, path)
+        def update(path):
+            self._display_artwork(field, path)
+            set_path(path)
+
+        def browse_image():
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select gauge artwork", current_path(), _IMAGE_FILTER)
+            if not path:
+                return
+            if Path(path).suffix.lower() not in (".png", ".svg") or not image_intrinsic_size(path):
+                QtWidgets.QMessageBox.warning(self, "Gauge artwork", "Choose a readable PNG or SVG image.")
+                return
+            update(path)
+
+        browse = Buttons.getFolderWidget(
+            label="Browse…", tooltip=f"Choose the {label.lower()} image", no_keyboard=False,
+            width=None, height=None,
+        )
+        browse.clicked.connect(browse_image)
+        buttons.addWidget(browse)
+        buttons.addWidget(QDataPushButton(
+            "Clear", tooltip=f"Clear the {label.lower()} image", clicked=lambda: update(""),
+        ))
+        return row, field
 
     def _set_dial(self, key, value):
         self.gauge[key] = value
@@ -407,9 +453,22 @@ class GaugeDesigner(QtWidgets.QDialog):
         layout = self._layout_picker.currentData()
         self._resize_for_layout(layout)
         self.gauge["layout"] = layout
+        self._update_motion_fields()
         self._update_tick_layout()
         self._show_needle(self._needle_list.currentRow())
         self._preview.update()
+
+    def _change_motion(self, enabled):
+        self._set_dial("needle_motion", "smooth" if enabled else "instant")
+        self._update_motion_fields()
+
+    def _update_motion_fields(self):
+        dial = self.gauge["layout"] == "dial"
+        smooth = self.gauge["needle_motion"] == "smooth"
+        for key, visible in (("needle_rotation_speed", dial), ("needle_travel_speed", not dial)):
+            speed = self._dial_controls[key]
+            self._motion_form.setRowVisible(speed, visible)
+            speed.setEnabled(smooth)
 
     def _resize_for_layout(self, layout):
         current = self.gauge["layout"]
@@ -425,6 +484,7 @@ class GaugeDesigner(QtWidgets.QDialog):
             self._tick_form.setRowVisible(self._dial_controls[key], not dial)
 
     def _refresh_needles(self, row=0):
+        self._preview.motion = GaugeNeedleMotion()
         with QtCore.QSignalBlocker(self._needle_list):
             self._needle_list.clear()
             self._needle_list.addItems([needle["name"] for needle in self.gauge["needles"]])
@@ -451,14 +511,13 @@ class GaugeDesigner(QtWidgets.QDialog):
     def _show_needle(self, row):
         if row < 0:
             return
-        previous = self._needle_scroll.takeWidget()
-        if previous is not None:
-            previous.deleteLater()
         needle = self.gauge["needles"][row]
         layout = self.gauge["layout"]
         linear = layout != "dial"
-        panel = QtWidgets.QWidget()
-        form = QtWidgets.QFormLayout(panel)
+        appearance_panel = QtWidgets.QWidget()
+        appearance = QtWidgets.QFormLayout(appearance_panel)
+        input_panel = QtWidgets.QWidget()
+        form = QtWidgets.QFormLayout(input_panel)
         name = QLineEdit(needle["name"])
 
         def rename(text):
@@ -467,28 +526,91 @@ class GaugeDesigner(QtWidgets.QDialog):
             self._preview.update()
 
         name.textEdited.connect(rename)
-        form.addRow("Name", name)
+        appearance.addRow("Name", name)
         shapes = QDataComboBox(auto_adjust=False)
-        shapes.addItems(("Bar",) if linear else NEEDLE_TYPES)
-        if not linear:
-            shapes.setCurrentText(needle["shape"] if needle["shape"] in NEEDLE_TYPES else "Pointer")
-        shapes.setEnabled(not linear)
-        shapes.currentTextChanged.connect(lambda value: self._set_needle(needle, "shape", value))
-        form.addRow("Needle type", shapes)
+        shapes.addItems(("Bar", "Artwork") if linear else NEEDLE_TYPES)
+        if shapes.findText(needle["shape"]) >= 0:
+            shapes.setCurrentText(needle["shape"])
+        appearance.addRow("Needle type", shapes)
         color = ColorButton(needle["color"], preserve_transparent=False, allow_gradient=False)
         color.color_changed.connect(lambda value: self._set_needle(needle, "color", value))
-        form.addRow("Color", color)
+        appearance.addRow("Color", color)
 
-        source = QDataComboBox(auto_adjust=False)
-        for label, key in _SOURCES:
-            source.addItem(label, key)
-        source.setCurrentIndex(source.findData(needle["binding"]["source"]))
-        form.addRow("Input source", source)
-        input_box = QtWidgets.QWidget()
-        input_form = QtWidgets.QFormLayout(input_box)
-        input_form.setContentsMargins(0, 0, 0, 0)
-        form.addRow(input_box)
-        self._input_fields(input_form, needle["binding"])
+        spins = {}
+
+        def add_spin(fields, key, label, low, high, suffix="", color_key=None):
+            spin = QtWidgets.QDoubleSpinBox()
+            spin.setDecimals(4 if key in ("input_min", "input_max", "preview") else 1)
+            spin.setRange(low, high)
+            spin.setSuffix(suffix)
+            spin.setKeyboardTracking(False)
+            spin.setValue(needle[key])
+            spin.valueChanged.connect(lambda value: self._set_needle(needle, key, value))
+            spins[key] = spin
+            if color_key is None:
+                fields.addRow(label, spin)
+                return spin
+            color = ColorButton(needle[color_key], preserve_transparent=False, allow_gradient=False)
+            color.setAccessibleName("Edge color" if key == "edge_width" else "Center line color")
+            color.color_changed.connect(lambda value: self._set_needle(needle, color_key, value))
+            spin.setAccessibleName(label)
+            row = QtWidgets.QWidget()
+            controls = QtWidgets.QHBoxLayout(row)
+            controls.setContentsMargins(0, 0, 0, 0)
+            controls.addWidget(spin, 1)
+            controls.addWidget(color)
+            fields.addRow(label, row)
+            return row
+
+        for key, label, low, high, suffix in _NEEDLE_APPEARANCE_FIELDS:
+            if linear:
+                if key == ("anchor_x" if layout == "horizontal" else "anchor_y"):
+                    continue
+                label = {
+                    "anchor_x": "Bar center X", "anchor_y": "Bar center Y",
+                    "length": "Bar length", "width": "Bar thickness",
+                }[key]
+            add_spin(appearance, key, label, low, high, suffix)
+        artwork, _ = self._artwork_picker(
+            "Needle artwork", "Choose a PNG or SVG",
+            lambda: needle["image_path"], lambda path: self._set_needle(needle, "image_path", path),
+        )
+        appearance.addRow("Needle artwork", artwork)
+        add_spin(appearance, "image_pivot_x", "Image pivot X", 0, 100, "%")
+        add_spin(appearance, "image_pivot_y", "Image pivot Y", 0, 100, "%")
+        spins["image_pivot_x"].setToolTip("Pivot position measured from the left edge of the image.")
+        spins["image_pivot_y"].setToolTip("Pivot position measured from the top edge of the image.")
+
+        detail_fields = []
+        if not linear:
+            for key, label, color_key in (
+                ("edge_width", "Edge thickness", "edge_color"),
+                ("center_line_width", "Center line thickness", "center_line_color"),
+                ("hub_diameter", "Hub diameter", None),
+            ):
+                detail_fields.append(add_spin(appearance, key, label, *NEEDLE_DETAIL_RANGES[key], color_key=color_key))
+
+        def update_appearance(shape):
+            uses_image = shape == "Artwork"
+            for field in (artwork, spins["image_pivot_x"], spins["image_pivot_y"]):
+                appearance.setRowVisible(field, uses_image)
+            for field in (color, spins["width"], *detail_fields):
+                appearance.setRowVisible(field, not uses_image)
+            length_label = appearance.labelForField(spins["length"])
+            length_label.setText("Artwork size" if uses_image else ("Bar length" if linear else "Needle length"))
+
+        def change_shape(shape):
+            previous_defaults = default_needle(shape=needle["shape"])
+            new_defaults = default_needle(shape=shape)
+            self._set_needle(needle, "shape", shape)
+            if not linear:
+                for key in ("width", "hub_diameter"):
+                    if needle[key] == previous_defaults[key]:
+                        spins[key].setValue(new_defaults[key])
+            update_appearance(shape)
+
+        shapes.currentTextChanged.connect(change_shape)
+        update_appearance(shapes.currentText())
 
         movement = (
             "Bar needles travel along the chosen axis."
@@ -497,24 +619,10 @@ class GaugeDesigner(QtWidgets.QDialog):
         help_text = QWrapableLabel(f"{movement} Joystick axes range from −1 to 1. OSC and telemetry use the received value.")
         help_text.setWordWrap(True)
         form.addRow(help_text)
-        spins = {}
-        for key, label, low, high, suffix in _NEEDLE_FIELDS:
-            if linear:
-                if key in ("angle_min", "angle_max", "anchor_x" if layout == "horizontal" else "anchor_y"):
-                    continue
-                label = {
-                    "anchor_x": "Bar center X", "anchor_y": "Bar center Y",
-                    "length": "Bar length", "width": "Bar thickness",
-                }.get(key, label)
-            spin = QtWidgets.QDoubleSpinBox()
-            spin.setDecimals(4 if key in ("input_min", "input_max", "preview") else 1)
-            spin.setRange(low, high)
-            spin.setSuffix(suffix)
-            spin.setKeyboardTracking(False)
-            spin.setValue(needle[key])
-            spin.valueChanged.connect(lambda value, field=key: self._set_needle(needle, field, value))
-            spins[key] = spin
-            form.addRow(label, spin)
+        for key, label, low, high, suffix in _NEEDLE_INPUT_FIELDS:
+            if linear and key in ("angle_min", "angle_max"):
+                continue
+            add_spin(form, key, label, low, high, suffix)
 
         wrap = QDataCheckbox(
             "Repeat along the track" if linear else "Repeat around the dial", value=needle["wrap"],
@@ -523,90 +631,15 @@ class GaugeDesigner(QtWidgets.QDialog):
         wrap.toggled.connect(lambda value: self._set_needle(needle, "wrap", value))
         form.addRow(wrap)
 
-        def change_source(_):
-            old = needle["binding"]["source"]
-            current = source.currentData()
-            needle["binding"]["source"] = current
-            if current in CLOCK_SOURCES:
-                spins["input_min"].setValue(0)
-                spins["input_max"].setValue(12 if current == "clock_hour" else 60)
-                if not linear:
-                    spins["angle_min"].setValue(0)
-                    spins["angle_max"].setValue(360)
-            elif current in ("physical", "vjoy") and old not in ("physical", "vjoy"):
-                spins["input_min"].setValue(-1)
-                spins["input_max"].setValue(1)
-            if {current, old} == {"physical", "vjoy"}:
-                needle["binding"].update(device_guid="", device_name="", vjoy_id=0, input_id=0)
-            while input_form.rowCount():
-                input_form.removeRow(0)
-            self._input_fields(input_form, needle["binding"])
-            self._preview.update()
-
-        source.currentIndexChanged.connect(change_source)
-        self._needle_scroll.setWidget(panel)
-
-    def _input_fields(self, form, binding):
-        source = binding["source"]
-        if source in ("osc", "telemetry", "custom"):
-            from .inspector import add_message_binding_fields
-
-            add_message_binding_fields(form, self, binding, source, binding.update, axis=True, native=True)
-            return
-        if source not in ("physical", "vjoy"):
-            return
-        devices = overlay_physical_devices("axis") if source == "physical" else overlay_virtual_devices("axis")
-        device_box = QDataComboBox(auto_adjust=False)
-        axis_box = QDataComboBox(auto_adjust=False)
-        device_box.addItem("Unbound", None)
-        saved_device = binding.get("device_guid", "")
-        index = 0
-        for device in devices:
-            device_box.addItem(overlay_device_label(device), device)
-            if str(device.device_guid).casefold() == saved_device.casefold():
-                index = device_box.count() - 1
-        if saved_device and not index:
-            device_box.addItem(binding.get("device_name") or saved_device, None)
-            index = device_box.count() - 1
-        device_box.setCurrentIndex(index)
-        form.addRow("Device", device_box)
-        form.addRow("Axis", axis_box)
-
-        def list_axes():
-            device = device_box.currentData()
-            axis_id = binding.get("input_id", 0)
-            with QtCore.QSignalBlocker(axis_box):
-                axis_box.clear()
-                axis_box.addItem("Unbound", 0)
-                if device is not None:
-                    for axis in device.axis_index_list():
-                        if axis > 0:
-                            axis_box.addItem(device.get_axis_name(axis), axis)
-                if axis_id and axis_box.findData(axis_id) < 0:
-                    axis_box.addItem(f"Axis {axis_id} (unavailable)", axis_id)
-                axis_box.setCurrentIndex(max(0, axis_box.findData(axis_id)))
-                axis_box.setEnabled(device is not None)
-
-        def change_device():
-            device = device_box.currentData()
-            key = joystick.virtual_device_key(device) if device is not None and source == "vjoy" else 0
-            binding.update(
-                device_guid=str(device.device_guid) if device is not None else "",
-                device_name=overlay_device_label(device) if device is not None else "",
-                vjoy_id=key if isinstance(key, int) else 0,
-                input_id=0,
-            )
-            list_axes()
-
-        list_axes()
-        device_box.currentIndexChanged.connect(change_device)
-        axis_box.currentIndexChanged.connect(lambda: binding.update(input_id=axis_box.currentData()))
+        self._needle_appearance.setWidget(appearance_panel)
+        self._needle_input.setWidget(input_panel)
 
     def _set_needle(self, needle, key, value):
         needle[key] = value
         self._preview.update()
 
     def _toggle_preview(self, enabled):
+        self._preview.motion = GaugeNeedleMotion()
         if enabled:
             self._preview_timer.start()
         else:
@@ -615,7 +648,7 @@ class GaugeDesigner(QtWidgets.QDialog):
 
     def _load_example(self):
         name = self._examples.currentText()
-        gauge = example_gauge(name)
+        gauge = normalize_gauge(example_gauge(name))
         self._resize_for_layout(gauge["layout"])
         self.gauge = gauge
         self._load_fields(name)
@@ -643,16 +676,24 @@ class GaugeDesigner(QtWidgets.QDialog):
             QtWidgets.QMessageBox.warning(self, "Gauge package", f"Could not save the gauge package.\n{err}")
 
     def _import_package(self):
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Import gauge package", "", GAUGE_PACKAGE_FILTER)
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Import gauge from package", "", GAUGE_IMPORT_FILTER)
         if not path:
             return
         try:
             layout, assets = read_package(path)
-            pages = layout["pages"]
-            widgets = pages[0].get("widgets") if len(pages) == 1 else None
-            if not isinstance(widgets, list) or len(widgets) != 1 or widgets[0].get("type") != "custom_gauge":
-                raise ValueError("Choose a package containing one custom gauge.")
-            plan = PackageImport(layout, assets)
+            item = self._choose_package_gauge(layout)
+            if item is None:
+                return
+            style = item.get("style")
+            gauge = style.get("gauge") if isinstance(style, dict) else None
+            if not isinstance(gauge, dict):
+                gauge = {}
+            # Import the gauge's artwork and needle bindings without bringing in the rest of the page.
+            page = default_page()
+            page["widgets"] = [{"type": "custom_gauge", "style": {"gauge": gauge}}]
+            selection = {"pages": [page]}
+            artwork = {member: assets[member] for owner, key in iter_gauge_artwork(gauge) if (member := owner[key]) in assets}
+            plan = PackageImport(selection, artwork)
             if plan.devices:
                 reviewed = review_import(self, plan, gauge=True)
                 if reviewed is None:
@@ -661,24 +702,40 @@ class GaugeDesigner(QtWidgets.QDialog):
             else:
                 choices = {}
             plan.resolve_devices(choices)
-            if assets:
-                install_media(layout, assets, Path(overlay_images_dir(self._scene)))
-            item = widgets[0]
+            if artwork:
+                install_media(selection, artwork, Path(overlay_images_dir(self._scene)))
             size = (
                 max(8, min(4000, int(item.get("w") or 220))),
                 max(8, min(4000, int(item.get("h") or 220))),
             )
-            self.gauge = normalize_gauge((item.get("style") or {}).get("gauge"))
+            self.gauge = normalize_gauge(gauge)
             self.result_size = size
             self._load_fields(str(item.get("name") or "Custom Gauge"))
         except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Gauge package", f"Could not import the gauge package.\n{err}")
 
+    def _choose_package_gauge(self, layout):
+        gauges = [
+            (page.get("name") or "Page", item)
+            for page in layout["pages"]
+            for item in page.get("widgets") or ()
+            if isinstance(item, dict) and item.get("type") == "custom_gauge"
+        ]
+        if not gauges:
+            raise ValueError("Choose a package containing a Custom Gauge widget.")
+        if len(gauges) == 1:
+            return gauges[0][1]
+        choices = [f"{page_name} / {item.get('name') or 'Custom Gauge'}" for page_name, item in gauges]
+        if len(set(choices)) != len(choices):
+            choices = [f"{number}. {label}" for number, label in enumerate(choices, 1)]
+        choice, accepted = QtWidgets.QInputDialog.getItem(self, "Choose gauge", "Custom gauge", choices, 0, False)
+        return gauges[choices.index(choice)][1] if accepted else None
+
     def accept(self):
         if not self._update_tick_marks():
             self._tabs.setCurrentWidget(self._ticks_tab)
             return
-        if any(self.gauge[key] for key, _ in GAUGE_LAYERS):
+        if any(iter_gauge_artwork(self.gauge)):
             # Use the overlay package pipeline to retain linked SVG artwork when moving files into the profile.
             page = default_page()
             item = self.result_widget()

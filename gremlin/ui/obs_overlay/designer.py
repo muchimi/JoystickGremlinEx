@@ -37,6 +37,8 @@ from gremlin.ui.ui_common import (
     QDataComboBox,
     QDataLineEdit,
     QDataPushButton,
+    QDataRadioButton,
+    QDataRadioButtonGroup,
     QHeaderLabel,
     QHorizontalLine,
     QIconPushButton,
@@ -129,6 +131,7 @@ WIDGET_TITLES = {
     "axis_fader": "Fader",
     "axis_radial": "Radial",
     "custom_gauge": "Custom Gauge",
+    "custom_button": "Custom Button",
     "axis_encoder": "Encoder",
     "axis_paddle": "Paddle",
     "axis_stick_square": "X/Y",
@@ -224,6 +227,7 @@ WIDGET_TOOLTIPS = {
     "axis_fader": "Slider / fader for one axis.",
     "axis_radial": "Radial gauge for one axis.",
     "custom_gauge": "Open the gauge designer for artwork, needles, input calibration, or example gauges.",
+    "custom_button": "Design a push button or switch with artwork, position bindings, and an optional guard.",
     "axis_encoder": "Rotary encoder-style display.",
     "axis_paddle": "Paddle / throttle arc.",
     "axis_stick_square": "Two-axis stick in a square pad.",
@@ -280,7 +284,12 @@ _BANNER_SETTINGS = ("Gremlin Ex", "Overlay")
 _BANNER_PREF_KEY = "show_action_banner"
 _PANE_PREF_KEY = "show_selection_pane"
 _PALETTE_VIEW_KEY = "palette_view"
-_PALETTE_VIEWS = ("list", "wrap", "thumbnails")
+_PALETTE_DEFAULT_VIEW = "icons"
+_PALETTE_VIEWS = {
+    "list": "mdi6.format-list-bulleted",
+    "wrap": "mdi6.wrap",
+    "icons": "mdi6.view-grid",
+}
 _PANE_DEFAULT_WIDTH = 220
 _PANE_MIN_WIDTH = 200
 _PANE_MAX_WIDTH = 280
@@ -329,8 +338,8 @@ def _set_pane_pref_visible(visible: bool):
 
 
 def _palette_view_mode() -> str:
-    raw = str(QtCore.QSettings(*_BANNER_SETTINGS).value(_PALETTE_VIEW_KEY, "wrap") or "wrap").casefold()
-    return raw if raw in _PALETTE_VIEWS else "wrap"
+    raw = str(QtCore.QSettings(*_BANNER_SETTINGS).value(_PALETTE_VIEW_KEY, _PALETTE_DEFAULT_VIEW)).casefold()
+    return raw if raw in _PALETTE_VIEWS else _PALETTE_DEFAULT_VIEW
 
 
 def _set_palette_view_mode(mode: str):
@@ -338,14 +347,14 @@ def _set_palette_view_mode(mode: str):
 
 
 class WidgetPaletteButton(QDataPushButton):
-    def __init__(self, widget_type, title, description, thumbnails, **kwargs):
-        super().__init__("" if thumbnails else title, tooltip=description, **kwargs)
+    def __init__(self, widget_type, title, description, icons_only, **kwargs):
+        super().__init__("" if icons_only else title, tooltip=description, **kwargs)
         self._widget_type = widget_type
         self._title = title
         self._description = description
         self.setAccessibleName(title)
         self.setAccessibleDescription(description)
-        if thumbnails:
+        if icons_only:
             self.setIcon(palette_icon(widget_type))
             self.setIconSize(QtCore.QSize(62, 40))
             self.setFixedSize(68, 48)
@@ -685,6 +694,7 @@ class DesignerCanvas(OverlayView):
         self._rotate_start_mouse = 0.0
         self._start_rotations: dict[str, float] = {}
         self._pan_last = QtCore.QPointF()
+        self._move_press_pos = QtCore.QPointF()
         self.setAcceptDrops(True)
         self.setCursor(QtCore.Qt.ArrowCursor)
         self.setContextMenuPolicy(QtCore.Qt.DefaultContextMenu)
@@ -914,11 +924,8 @@ class DesignerCanvas(OverlayView):
                 self.scene.set_selection(group_ids)
             if not any(widget_is_locked(self.scene.widget_by_id(sid)) is False for sid in self.scene.selected_ids):
                 return
-            self.scene.push_undo()
-            self._mode = "move"
-            self.scene.begin_geometry_gesture()
-            self._last = pos
-            self.setCursor(QtCore.Qt.SizeAllCursor)
+            self._mode = "move_pending"
+            self._move_press_pos = event.globalPosition()
             return
         guide = self.guide_at(pos)
         if guide:
@@ -948,6 +955,19 @@ class DesignerCanvas(OverlayView):
             event.accept()
             return
         pos = self.map_to_scene(event.position())
+        if self._mode == "move_pending":
+            if not (event.buttons() & QtCore.Qt.LeftButton):
+                self._mode = None
+                return
+            offset = event.globalPosition() - self._move_press_pos
+            if offset.manhattanLength() < QtWidgets.QApplication.startDragDistance():
+                return
+            self.scene.push_undo()
+            self._mode = "move"
+            self.scene.begin_geometry_gesture()
+            self._last = self.map_to_scene(event.position() - offset)
+            self.setCursor(QtCore.Qt.SizeAllCursor)
+
         if self._mode == "move":
             dx = pos.x() - self._last.x()
             dy = pos.y() - self._last.y()
@@ -2277,6 +2297,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             "Open in browser",
             tooltip="Open this page in the default browser. Starts a Web preview if needed.",
             clicked=self._open_websocket_url,
+            icon=gremlin.util.load_icon("mdi.web", qta_color=Color().blueColor()),
         )
         self._websocket_link_controls = getHContainer(
             ["LAN URL", self._websocket_url, copy_button, open_button],
@@ -2619,12 +2640,16 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         view_layout.addWidget(QtWidgets.QLabel("Widgets"))
         self._palette_view = _palette_view_mode()
         view_layout.addStretch(1)
-        view_mode = QDataComboBox()
+        view_mode = QDataRadioButtonGroup(
+            [("", mode, mode.title()) for mode in _PALETTE_VIEWS],
+            value=self._palette_view,
+            callback=self._on_palette_view,
+            add_stretch=False,
+        )
         view_mode.setAccessibleName("Widget palette view")
-        for title, mode in zip(("List", "Wrap", "Thumbnails"), _PALETTE_VIEWS):
-            view_mode.addItem(title, mode)
-        view_mode.setCurrentIndex(view_mode.findData(self._palette_view))
-        view_mode.currentIndexChanged.connect(lambda: self._on_palette_view(view_mode.currentData()))
+        for button in view_mode.findChildren(QDataRadioButton):
+            button.setAccessibleName(button.toolTip())
+            button.setIcon(gremlin.util.load_icon(_PALETTE_VIEWS[button.data], use_qta=True))
         view_layout.addWidget(view_mode)
         layout.addWidget(view_row)
         layout.addWidget(QHorizontalLine())
@@ -2679,7 +2704,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         return scroll
 
     def _on_palette_view(self, mode: str):
-        self._palette_view = mode if mode in _PALETTE_VIEWS else "wrap"
+        self._palette_view = mode if mode in _PALETTE_VIEWS else _PALETTE_DEFAULT_VIEW
         _set_palette_view_mode(self._palette_view)
         self._rebuild_palette_widgets()
 
@@ -2687,13 +2712,13 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
         title = preset[0] if preset else WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
-        if not preset and widget_type not in ("cockpit_panel", "custom_gauge"):
+        if not preset and widget_type not in ("cockpit_panel", "custom_gauge", "custom_button"):
             tip = f"{tip}\n\nClick to add. With a widget selected, click to change its type."
         return WidgetPaletteButton(
             widget_type,
             title,
             tip,
-            self._palette_view == "thumbnails",
+            self._palette_view == "icons",
             clicked=button_callback(self._add_widget, widget_type),
         )
 
@@ -2726,8 +2751,8 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _add_widget(self, widget_type: str):
         if gremlin.shared_state.is_running:
             return
-        if widget_type == "custom_gauge":
-            self._add_custom_gauge()
+        if widget_type in ("custom_gauge", "custom_button"):
+            self._add_designed_widget(widget_type)
             return
         preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
         if not preset and widget_type != "cockpit_panel" and self.scene.convert_selected(widget_type):
@@ -2744,13 +2769,15 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self.scene._emit()
         self.canvas.setFocus()
 
-    def _add_custom_gauge(self):
+    def _add_designed_widget(self, widget_type):
+        from .button_designer import ButtonDesigner
         from .gauge_designer import GaugeDesigner
 
         page_id = self._selected_page_id()
         if not page_id:
             return
-        dialog = GaugeDesigner(self.scene, parent=self)
+        designer = GaugeDesigner if widget_type == "custom_gauge" else ButtonDesigner
+        dialog = designer(self.scene, parent=self)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         if gremlin.shared_state.is_running or self._selected_page_id() != page_id:

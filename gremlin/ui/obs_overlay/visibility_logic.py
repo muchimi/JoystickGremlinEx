@@ -111,12 +111,32 @@ def assign_condition_letters(conditions: list[dict[str, Any]]) -> list[dict[str,
     return conditions
 
 
+BOOLEAN_OPERATIONS = ("AND", "OR", "XOR", "NAND", "NOR", "XNOR")
+VISIBILITY_JOIN_OPERATIONS = dict(zip(("all", "any", "xor", "nand", "nor", "xnor"), BOOLEAN_OPERATIONS))
+_NEGATED_OPERATIONS = {"NAND": "AND", "NOR": "OR", "XNOR": "XOR"}
+
+
 def default_join_expression(letters: list[str], join: str = "all") -> str:
     names = [str(letter).strip().upper() for letter in letters if str(letter or "").strip()]
     if not names:
         return ""
-    op = " OR " if str(join or "all").casefold() == "any" else " AND "
-    return op.join(names)
+    operation = VISIBILITY_JOIN_OPERATIONS.get(str(join).casefold(), "AND")
+    combined = _NEGATED_OPERATIONS.get(operation, operation)
+    expression = f" {combined} ".join(names)
+    return f"NOT ({expression})" if operation in _NEGATED_OPERATIONS else expression
+
+
+def combine_boolean_inputs(values: list[bool], operation: str) -> bool | None:
+    if not values:
+        return None
+    combined = _NEGATED_OPERATIONS.get(operation, operation)
+    if combined == "AND":
+        active = all(values)
+    elif combined == "XOR":
+        active = bool(sum(values) % 2)
+    else:
+        active = any(values)
+    return not active if operation in _NEGATED_OPERATIONS else active
 
 
 def effective_visibility_expression(vis: dict[str, Any] | None, letters: list[str] | None = None) -> str:

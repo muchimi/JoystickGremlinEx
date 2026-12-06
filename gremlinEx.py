@@ -7135,7 +7135,7 @@ if __name__ == "__main__":
         # input map tracking instance
         iim_tracker = WidgetCacheTracker()
 
-        from gremlin.hardware_telemetry import HardwareTelemetry
+        from gremlin.telemetry.hardware_telemetry import HardwareTelemetry
 
         hardware_telemetry = HardwareTelemetry()
         hardware_telemetry.start()

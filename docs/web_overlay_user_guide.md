@@ -1,20 +1,51 @@
-# Web Overlay User Guide
+---
+title: "Flight Sim Cockpit Panels and Web Overlays"
+description: "Build touchscreen cockpit panels for a flight simulator or Star Citizen. Open a Web overlay on a phone or tablet and try the bundled button panel."
+---
 
-Use a phone, tablet, or another computer as a live display or touch panel for GremlinEx. Build the panel in the **Overlay/Web** tab on the Windows computer running GremlinEx, then open the page's **LAN URL** on a device connected to the same local network.
+# Web Overlay User Guide for Cockpit Panels { #web-overlay-user-guide }
 
-## Open the standalone Loopback demo { #loopback-demo-profile }
+Turn a phone, tablet, or another computer into an interactive cockpit panel, a flight sim button box, or a live telemetry dashboard. Build the panel in the **Overlay/Web** tab on the Windows computer running GremlinEx, then open the page's **LAN URL** on a device connected to the same local network.
 
-The standalone profile contains **Demo Home**, three widget galleries, and the pages from all eight bundled overlay demos. It uses the built-in **Loopback** device and sample readings. [Overlay Demo Profile folder](https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples/Overlay%20Demo%20Profile)
+## Load and try the Overlay Demo profile { #loopback-demo-profile }
 
-1. Find **Overlay Demo Profile** in your GremlinEx profile folder’s `examples` subfolder if you selected **Install examples** in Setup. You can also find it under `_internal\examples` in the installed or portable GEX distribution. Keep **Overlay Demo.xml**, **Overlay Demo.json**, and the **artwork** folder together.
-2. In GEX, choose **File → Open Profile** and open **Overlay Demo.xml**. If you disabled **Overlay**, **Loopback**, or **Enable web services**, enable them in Options.
-3. Activate the profile. On **Overlay/Web → Web**, select **Demo Home** and click **Open in browser**. Choose any panel from the home page and use **Demo home** at the bottom to return.
+The standalone **Overlay Demo** profile brings together a button panel, control galleries, and sample cockpits. You can try it on the Windows PC running GEX or from a browser elsewhere on your local network. The controls use GEX’s built-in **Loopback** device, so the demo works without a game, physical controller, or virtual joystick driver.  The demo showcases how to wire audio cues to the interactions - all files are included.
 
-![Demo Home with links to the widget galleries and the bundled cockpit, telemetry, and monitor panels](assets/loopback-demo-demo-home.png)
+### Load the profile and open Demo Home
 
-Open **Switch Gallery** to see latching and spring-return controls, **Knob Gallery** to turn encoders and select detents, or **Display Gallery** to drive a gauge, heading tape, and history plot with a shared fader. On the A320 gear page, select **DOWN** to light the three green triangles or hold **Lamp Test** to light all six lamps. The stand-alone adaptations use local inputs, so simulator and hardware readouts show sample values. [Widget gallery previews](overlay_widget_showcase.md#standalone-loopback-demo-profile)
+1. Find **Overlay Demo Profile** in the `examples` subfolder of your GremlinEx profile folder if you selected **Install examples** in Setup. The installed and portable distributions also include it under `_internal\examples`. Keep **Overlay Demo.xml**, **Overlay Demo.json**, and the **artwork** folder together. [Overlay Demo Profile folder](https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples/Overlay%20Demo%20Profile)
+2. In GEX, choose **File → Load Profile** and open **Overlay Demo.xml**. In **Options → Modules**, make sure **Overlay** and **Loopback** are enabled. In **Options → Overlay/Web**, turn on **Enable web services**.
+3. Activate the profile. Open **Overlay/Web**, select **Demo Home** under **Web**, and click **Open in browser** beside **LAN URL**.
 
-## Add the Star Citizen demo to your profile { #try-the-star-citizen-example }
+![Demo Home with links to Button Panel, the control galleries, and the bundled cockpit and telemetry panels](assets/loopback-demo-demo-home.png)
+
+### Try the controls
+
+| From Demo Home | What to try |
+| --- | --- |
+| **Button Panel** | Tap the **Lights** key and listen for its press and release sounds on the GEX PC. The key grid uses artwork from the Star Citizen `SC_SD` Companion page. |
+| **Switch Gallery** and **Knob Gallery** | Try latching and spring-return switches. Drag or scroll an encoder and listen for the rollover tick at each detent. |
+| **Display Gallery** | Move the shared fader to update the gauge, heading tape, and history. Open **Output mappings…** on **Count +** to see separate containers for the counter’s Loopback output and its click sound. |
+| **A320 Gear and Exterior Lights** | Select **DOWN** to light the three green triangles, or hold **Lamp Test** to light all six lamps. |
+| **Star Citizen Telemetry** or **Star Citizen Flight Operations** | Double-tap **2× Open** on the **Eject** guard. An Edge TTS action on the GEX PC announces “Warning, button guard is removed.” Tap **Close** once to lower the guard. |
+
+Use **Demo home** at the bottom of each panel to return. The simulator panels use sample inputs in this profile. The **Hardware Monitor** FPS counter and history graph show live frame-rate data when available. [Widget gallery previews](overlay_widget_showcase.md#standalone-loopback-demo-profile)
+
+### Open the demo on a phone or tablet
+
+1. On the GEX PC, select **Demo Home** in **Overlay/Web** and copy its **LAN URL**.
+2. Connect the phone or tablet to the same local network. Open the full URL in its browser and tap **Button Panel** or another panel.
+3. If the page opens on the GEX PC but the other device cannot reach it, check that both can communicate on the LAN and run **Firewall Setup…** in **Options → Overlay/Web**. If the page loads but touches do nothing, check that the profile is active and the page has **Interactive** enabled. [Windows Firewall setup](#allow-http-through-windows-firewall)
+
+### Wire a demo key to a game input
+
+The **Lights** key already sends press and release events to a named **Loopback** button. That button runs the demo’s **Play Sound/TTS** actions. You can add a game output to the same input and keep the click feedback.
+
+1. Stop the demo profile. In **Overlay/Web**, select **Button Panel** and click the **Lights** key in the designer. Open **Output mappings…**, expand its **Virtual Remap** action, and note the Loopback button name beginning with **Button Panel · Lights**.
+2. In the **Loopback** tab, select that named button in **Default** mode. Add a **Basic** container with a **Virtual Remap** action. Choose your Maestro or vJoy output device and an unused virtual button. Use **Hold** to send the press and release through to the game. [Virtual Remap setup](actions/map_to_vjoy_user_guide.md#create-your-first-mapping)
+3. Save and activate the profile. Verify the virtual button presses and releases in GEX’s **Input Viewer**. Then assign it to the desired command in the game’s controls and test the **Lights** key in your browser. [Loopback mapping guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input)
+
+## Add the Star Citizen button panel demo { #try-the-star-citizen-example }
 
 The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the **master PC** runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.
 
@@ -38,7 +69,7 @@ The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight r
 
 Click empty space to open **Canvas** settings. Confirm the page uses **Web** mode and **Interactive** is enabled. The demo targets `StarCitizen.exe` for keyboard output. Check **Keyboard target** if the browser and game are on the same PC or if you use a different executable.
 
-The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer and edit **Bindings → Keyboard/mouse** if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.
+The following keys are stored in the package. Compare them with your Star Citizen keyboard bindings. Select a button in the designer, open **Output mappings…**, and edit **Map to Keyboard/Mouse Ex** if your game uses a different shortcut. The indicators keep their telemetry bindings when you change a button.
 
 | Demo button | Packaged shortcut |
 | --- | --- |
@@ -49,14 +80,17 @@ The following keys are stored in the package. Compare them with your Star Citize
 | Toggle power | `U` |
 | Toggle lights | `L` |
 | Toggle shields | `O` |
+| Eject | `Right Alt+Y` |
 
-If you already have a working game binding on a Maestro or vJoy button, choose **Bindings → Virtual** and select that button. To reuse a GremlinEx action, create a named **Loopback** button and bind the overlay to it. Copy the existing container and action to that Loopback input in the same profile mode. For example, both a hardware switch and the tablet's **Toggle gear** button can trigger a shared Loopback mapping. If the game advertises the gear command, the Loopback mapping can also use **Map to Star Citizen**. Save after making changes. [Loopback guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input) · [Send a command to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game)
+The red **Eject** button starts with its guard closed on both Star Citizen panels. Double-tap **2× Open** on the guard, then press **Eject** separately. Tap **Close** once to lower the guard. To change its shortcut, open **Output mappings…**, select the **Pressed** tab, and edit **Map to Keyboard/Mouse Ex**. The standalone Overlay Demo profile uses a local Loopback button for the same interaction.
+
+If you already have a working game binding on a Maestro or vJoy button, add a **Virtual Remap** action under **Output mappings…** and select that button. To reuse a GremlinEx action, copy its container directly into **Output mappings…** or use a named **Loopback** button to share a single mapping with a hardware switch. If the game advertises the gear command, you can also add **Map to Star Citizen**. Save after making changes. [Loopback guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input) · [Send a command to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game)
 
 ### 4. Allow the Web port through the master PC's firewall
 
 Open **Options → Overlay/Web** on the master PC and click **Firewall Setup…** next to **Web server port**. A fresh installation uses TCP `9100`. Approve Windows elevation if prompted and wait for GremlinEx to confirm an inbound rule. The rule applies to the GremlinEx executable on the Windows **Private** network profile and allows connections from the local subnet. The default Setup option checks this rule at installation.
 
-If the **LAN URL** later shows another port because the page has an override or the server used a fallback, allow that actual TCP port as well. For a manual rule or when the page loads in HTTP fallback mode, see [Allow HTTP through Windows Firewall](#allow-http-through-windows-firewall).
+All Web pages share the configured HTTP port. If you change **Web server port**, copy the updated **LAN URL** and check the firewall rule for the TCP port shown in that URL. For manual configuration or HTTP fallback mode, see [Allow HTTP through Windows Firewall](#allow-http-through-windows-firewall).
 
 ### 5. Open the panel on a phone or tablet
 
@@ -129,7 +163,7 @@ The demo faders default to the Maestro output **gex-2**. In the overlay package�
 **Use your existing Star Citizen axis mappings**
 
 1. In Star Citizen, open **Options → Keybindings → Advanced Controls Customization** and select **Joystick/HOTAS**. Note the joystick and axis already assigned to each action you want to control. Use GremlinEx’s **Input Viewer** to identify the matching virtual device and axis if the joystick is listed by number. [RSI keybinding setup](https://support.robertsspaceindustries.com/hc/en-us/articles/360000134267-Set-up-keybindings-for-your-peripherals)
-2. In GremlinEx, open the **Overlay/Web** designer, select the page, and click the fader itself. In **Bindings**, set **Source** to **Virtual**. Choose the matching output under **Device**, then choose the action’s existing axis under **Axis**. Repeat for each fader and save the profile. Use **Invert** if the axis moves in the opposite direction.
+2. In GremlinEx, open the **Overlay/Web** designer, select the page, and click the fader itself. Open **Output mappings…** and add or edit **Virtual Remap**. Choose the device and the axis assigned in the game. Use **Reverse Axis** if the axis moves in the opposite direction. Repeat for each fader and save the profile.
 3. Open the interactive web panel and drag each fader to test it. For an action you haven’t mapped yet, select it in Star Citizen’s **Joystick/HOTAS** binding editor and move the web fader while the game is listening for an axis.
 
 Buttons with amber dots use the custom shortcuts below. Assign the listed shortcut to the corresponding in-game action, or edit the demo button to send your existing shortcut. Hold buttons marked **HOLD** for the game’s hold action. The table shows the key to press with **Right Ctrl**.
@@ -174,9 +208,13 @@ The local lamp test uses the demo’s Python backing module. [Download the demo 
 
 ## Create and open a web page
 
+For the server, URL, and mobile browser steps in one place, see [Open a Web panel on a phone or tablet](quick_start/web_panel_lan.md).
+
+For an end-to-end example, follow the [Web panel quick start](quick_start/web_panel_keyboard_tts.md) to send a keyboard command through Loopback and add optional spoken feedback.
+
 1. Open the profile you want to use. If the **Overlay/Web** tab is missing, enable **Overlay** under **Options → Modules**. In **Options → Overlay/Web**, check **Enable web services**.
 2. In **Overlay/Web**, select the vertical **Web** tab in the page list and click **New Page**. Double-click the page in the list to name it.
-3. Click empty canvas space to show the **Canvas** inspector.
+3. Click empty canvas space to show the **Canvas** inspector. New Web pages start with a solid dark background. Use **Background color** to change it.
 4. Choose a **Device preset** that matches how you’ll hold the phone or tablet, or use **Custom (canvas size)** and set the width and height yourself. Add controls and indicators from the palette. Leave a patch of empty canvas so you can reach the mobile toolbar.
 5. For a port other than `9100`, set **Web server port** in **Options → Overlay/Web** or in the Web editor’s **Configure…** dialog. The saved HTTP port serves all Web pages. **Find available port** helps if the chosen port is in use. Turn on **Interactive** if the page should accept input.
 6. Click **Open in browser** next to **LAN URL** to open the selected overlay in the default browser on the GremlinEx computer. The button starts a preview if the server is stopped.
@@ -191,7 +229,7 @@ On the GremlinEx computer, the **Connection** field shows whether the page choos
 
 Copied links use `?page=<page-id>`, so they keep working if you rename the page. You can also enter a unique page name, for example `http://192.168.1.95:9100/?page=Star%20Citizen%20Telemetry`. All pages share the same Web server port. If GremlinEx cannot find a unique match, the browser shows the page chooser.
 
-To open another panel from an Interactive Web page, select a button and choose **Bindings → Open web page**. A Python module can also set the destination. The [Backing Module API demo](overlay_module_api.md#run-the-two-page-demo) shows working links in both directions.
+To open another panel from an Interactive Web page, select a button, open **Output mappings…**, and add **Map to Overlay** with the **Switch Page** command. Choose a destination. You can test page switches in **Basic** containers in the Web preview while the profile is stopped. A Python module can also set the destination. The [Backing Module API demo](overlay_module_api.md#run-the-two-page-demo) shows working links in both directions.
 
 **Options → Overlay/Web** shows the host IP and the selected Web page's URL. If the selected overlay is a different type, it shows the first Web page's URL, or the default server address if there are no Web pages.
 
@@ -216,19 +254,19 @@ rule. Use these rules on the trusted LAN.
 
 ## Add and test a touch control
 
-1. Add a **Button**, select it, and open **Bindings** in the inspector. Choose **Virtual**, then select a device and button. Set the widget's label to the function you plan to assign.
+1. Add a **Button**, select it, and open **Output mappings…**. Add **Virtual Remap**, then select a device and button. Set the widget's label to the function you plan to assign.
 2. With **Interactive** enabled, press and hold the button in the browser. Check the virtual device in GremlinEx's Input Viewer. The button should press while held and release when you lift your finger.
 3. Assign a Maestro or vJoy button in the game or simulator. For Loopback, map the button to a GremlinEx action and activate the profile.
 
 To use Loopback for output, create a named button or axis on the **Loopback**
-tab. In an overlay button or fader, choose **Bindings → Virtual → Loopback**
-and select the control by name. A button writes its press and release to
+tab. Add **Virtual Remap** under the widget’s **Output mappings…**, then
+select **Loopback** and the control by name. A button writes its press and release to
 Loopback. A fader writes its position and keeps that value when released.
 
-A button bound to an ordinary GEX state toggles that state on each tap. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the [Overlay guide](obs_overlay.md).
+To toggle a GEX state from a button, add **Map to State** in **Output mappings…** and choose **Toggle**. Sticks and hats return to center when released, while faders keep their last value. Widgets bound to physical controls display live input from the hardware. For more about widget types, bindings, and layout tools, see the [Overlay guide](obs_overlay.md).
 
 To display game data or incoming OSC on a Web overlay, choose **Game telemetry**
-or **OSC** under **Bindings**. Configure the command or address and argument
+or **OSC** on the relevant **Input Bindings…** tab. Configure the command or address and argument
 in GremlinEx. The browser displays the resulting axis or button state.
 
 If the browser and game are on the same PC, select the game under **Canvas → Keyboard target** on the Web page, or set a target in **Profile Options** and leave the page on **Profile default**. GremlinEx briefly focuses the game to send keyboard input, then returns focus to the previous window. A press is skipped if the saved game window is unavailable.

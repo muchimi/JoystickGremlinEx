@@ -57,7 +57,7 @@ Activate the profile, open the page in a browser, and click the button. The hand
 
 ## Feed a History widget from telemetry { #example-feed-a-history-widget-from-telemetry }
 
-Add a **History** widget. Under **Bindings**, choose **Custom module** and enter `cpu` as its **Published value**. Add a **Label** named `CPU Warning`. The telemetry callback below feeds the History widget and shows the warning label when CPU usage reaches 85%.
+Add a **History** widget. Open **Input Bindings…**, select the widget’s data input, and choose **Custom module** and enter `cpu` as its **Published value**. Add a **Label** named `CPU Warning`. The telemetry callback below feeds the History widget and shows the warning label when CPU usage reaches 85%.
 
 ```python
 from gremlin.overlay_api import on_input, on_start, on_telemetry
@@ -118,7 +118,7 @@ The decorators look up the control by its **Geometry → Name**. The input bindi
 
 | Widget name | Control and callback | Feedback binding |
 | --- | --- | --- |
-| **Temperature Fader** | A horizontal **Fader** with `@on_widget_change("Temperature Fader")`. Dragging gives the handler a value from −1 at the left to +1 at the right. | **Bindings → Custom module**, published value `fader_position`. Set **Input minimum** to `-1` and **Input maximum** to `1`. |
+| **Temperature Fader** | A horizontal **Fader** with `@on_widget_change("Temperature Fader")`. Dragging gives the handler a value from −1 at the left to +1 at the right. | In **Input Bindings…**, select the axis input and choose **Custom module** with published value `fader_position`. Set **Input minimum** to `-1` and **Input maximum** to `1`. |
 | **Unit Rocker** | A horizontal **2-position Rocker** with `@on_widget_change("Unit Rocker")`. The left half sends `"off"` for Celsius and the right half sends `"on"` for Fahrenheit. | Set **Position 1** to **Custom module** value `use_celsius` and **Position 2** to `use_fahrenheit`. |
 | **Display Rocker** | A horizontal **2-position Rocker** with `@on_widget_change("Display Rocker")`. The left half shows the gauge and the right half shows the number. | Set **Position 1** to **Custom module** value `show_gauge` and **Position 2** to `show_numeric`. |
 | **Reset** | A **Button** with `@on_widget_click("Reset")`. It restores 25 °C and selects the gauge. | Leave the button’s normal binding unassigned. |
@@ -210,8 +210,30 @@ Name lookup is case-insensitive. Use unique names within the relevant page list 
 | `widget.show()` / `widget.hide()` | Force the live widget visible or hidden. |
 | `widget.update(label="Ready", visible=True)` | Change label or visibility. `x`, `y`, `w`, `h`, and `rotation` update geometry in canvas pixels or degrees. |
 | `widget.update(style={"font_color": "#64e0cb"})` | Update supported style keys. For a custom gauge, pass dial settings under `style={"gauge": {...}}`. |
+| `widget.enabled`, `widget.visible` | Read the effective enabled and visibility states. |
+| `widget.enabled_binding`, `widget.visibility_binding` | Read copies of the widget's live input bindings. |
+| `widget.update(enabled_binding=..., visibility_binding=...)` | Replace either live binding with a binding dictionary. Pass `None` for a binding to clear it. |
 | `widget.set_range(minimum, maximum, needle=0)` | Set a fixed scale for a graph or tape. On a custom gauge this changes the dial scale and the input range of the selected needle. Needle indexes start at 0. |
 | `widget.link_to(page_name_or_id)` | Set a button’s browser destination to another Web page. |
+
+For example, assign two **Custom module** inputs and publish their initial values. The corresponding tabs in the designer are **Enabled input** and **Visibility input** under **Input Bindings…**.
+
+```python
+from gremlin.overlay_api import on_start
+
+@on_start
+def setup(ctx):
+    widget = ctx.page.widget("Action")
+    widget.update(
+        enabled_binding={"source": "custom", "custom_name": "ready"},
+        visibility_binding={"source": "custom", "custom_name": "show_action"},
+    )
+    ctx.publish("ready", False)
+    ctx.publish("show_action", True)
+```
+
+The button appears disabled until `ready` becomes true. Publishing `False` for `show_action` hides it. The visibility input also gates `widget.show()`. These binding updates apply to the live session.
+
 
 ## Troubleshooting
 

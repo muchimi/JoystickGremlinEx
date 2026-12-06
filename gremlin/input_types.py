@@ -39,7 +39,7 @@ class InputType(enum.IntEnum):
     OctaviIfr1 = 12  # octavi IFR1
     StreamDeck = 13  # Elgato Stream Deck via plugin bridge
     Voice = 14  # Voice input
-    OverlayButton = 15  # Overlay HUD button (profile XML / events; UI uses JoystickButton)
+    OverlayButton = 15  # Overlay trigger dispatch key; mappings use the trigger input type.
     StarCitizen = 16  # Star Citizen specific input
     SpaceMouse = 17  # source of standard axis and button events from a SpaceMouse
     Loopback = 18  # source of standard axis and button events from an internal output
@@ -190,7 +190,7 @@ _InputType_to_display_lookup = {
     InputType.StreamDeck: "Stream Deck",
     InputType.Mouse: "Mouse",
     InputType.Voice: "Voice",
-    InputType.OverlayButton: "Overlay/Web Button",
+    InputType.OverlayButton: "Overlay/Web Trigger",
     InputType.StarCitizen: "Star Citizen",
     InputType.SpaceMouse: "SpaceMouse",
     InputType.Tobii: "Tobii",

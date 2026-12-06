@@ -21,7 +21,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from lxml import etree
 
@@ -30,6 +30,32 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ProfileDeviceLoadingChecks(unittest.TestCase):
+    def test_visibility_filters_serialize_aliases_with_their_own_input_ids(self):
+        from gremlin import joystick_handling
+        from gremlin.base_profile import Settings
+        from gremlin.input_types import InputType
+
+        alias = "c8d925a058e311f08002444553540000"
+        canonical = "ee98a20204bf11f08002444553540000"
+        device = NS(device_id=canonical, name="Resolved device")
+        button = InputType.JoystickButton
+        axis = InputType.JoystickAxis
+        settings = Settings(NS(profile_file=None))
+        settings.input_visible_map = {
+            alias: {button: {9: True, 3: True}},
+            canonical: {button: {2: True, 3: False}, axis: {1: True}},
+        }
+
+        with patch.object(joystick_handling, "getDevice", return_value=device):
+            saved = settings.to_xml()
+        entries = saved.findall("./input-filter/device")
+        self.assertEqual([row.get("device") for row in entries], [canonical])
+        self.assertEqual({(row.get("type"), row.get("id")) for row in entries[0]},
+                         {(InputType.to_string(button), "9"), (InputType.to_string(button), "2"),
+                          (InputType.to_string(axis), "1")})
+        self.assertEqual(settings.input_visible_map[alias][button], {9: True, 3: True})
+        self.assertEqual(settings.input_visible_map[canonical][button], {2: True, 3: False})
+
     def setUp(self):
         names = {"refresh_devices", "getVjoyDeviceGuid", "vjoy_info_from_vjoy_id", "maestro_info_from_index"}
         tree = ast.parse((ROOT / "gremlin/joystick_handling.py").read_bytes())

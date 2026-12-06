@@ -230,7 +230,7 @@ Use one state as the input that changes a second state. In this example, a physi
 
 The second Map to State action belongs to **light_request's State Device mapping**, with aux_lights selected as its target. This placement makes the state transition trigger the next action in the chain.
 
-To observe a virtual output too, select aux_lights in the State Device and add a normal Hold-style Map to vJoy button action. The virtual button follows aux_lights and stays pressed between the first and second requests.
+To observe a virtual output too, select aux_lights in the State Device and add a normal Hold-style [Virtual Remap button action](map_to_vjoy_user_guide.md#map-buttons). The virtual button follows aux_lights and stays pressed between the first and second requests.
 
 For a second state that should follow light_request On and Off instead of toggling independently, change the second Map to State action to Hold. Keep the chain directed from light_request to aux_lights; do not add a return mapping that changes light_request from aux_lights.
 

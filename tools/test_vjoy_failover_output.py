@@ -56,7 +56,8 @@ def load(path, names, namespace, methods=None):
 def device(kind, *, connected=True, failover=False):
     return NS(device_guid=f"{kind.name}-1", name="gex-1" if kind == DeviceType.Maestro else "VJoy 1", device_type=kind, is_virtual=True,
               vjoy_id=1 if kind == DeviceType.VJoy else -1, virtual_id=0 if kind == DeviceType.Maestro else 1,
-              connected=connected, disabled=False, is_gamepad=False, button_count=128, data={"failover": failover})
+              connected=connected, disabled=False, is_gamepad=False, button_count=128,
+              get_button_input_ids=lambda: range(1, 129), data={"failover": failover})
 
 
 class MacroOutput:
@@ -108,7 +109,7 @@ class FailoverOutputChecks(unittest.TestCase):
         )
         load("gremlin/joystick_handling.py", {
             "OutputTarget", "_maestro_failover_id", "_maestro_output_summary", "_find_output_target", "get_output_target", "get_output_device", "parse_virtual_device_key",
-            "get_maestro_failover_devices", "is_failover_device",
+            "get_maestro_failover_devices", "is_failover_device", "is_loopback_output",
             "get_virtual_device", "virtual_device_key", "resolve_output_targets", "updateFailoverMap",
         }, self.namespace)
         for name in ("get_output_target", "get_output_device", "get_virtual_device", "virtual_device_key",
@@ -118,7 +119,7 @@ class FailoverOutputChecks(unittest.TestCase):
         self.handling.resolve_output_targets = self.resolve_targets
         self.handling.is_vjoy_connected = lambda index: True  # Failover metadata is connected.
         load("action_plugins/map_to_vjoy/__init__.py", {"VJoyRemapFunctor"}, self.namespace, {
-            "_is_maestro_target", "_output_key", "_target_device", "_is_output_connected", "_output_device",
+            "_is_maestro_target", "_is_loopback_target", "_output_key", "_target_device", "_is_output_connected", "_output_device",
             "_can_broadcast", "_send_flags", "client_list", "getSteppedIndexDataKey", "profile_start", "profile_mode_changed", "_set_axis", "_get_axis", "_bump_axis", "_process_event",
         })
         self.functor = self.namespace["VJoyRemapFunctor"]()
@@ -306,6 +307,39 @@ class FailoverOutputChecks(unittest.TestCase):
                 self.assertEqual(target.out_id, 16 - device_id)
                 self.assertEqual(target.remote_id, device_id)
 
+    def test_axis_startup_uses_maestro_identity_when_slot_differs_from_vjoy_id(self):
+        self.maestro.virtual_id = 5
+        self.devices.append(self.maestro)
+        self.resolve_targets()
+        f = self.functor
+        f.profile_mode, f.input_type = "Default", InputType.JoystickAxis
+        f.vjoy_id, f.vjoy_input_id = 5, 3
+        f.range_low, f.range_high = -1.0, 1.0
+        f.usage_data.set_range = Mock()
+        f.getCurveData = Mock(return_value=[])
+        action = f.action_data
+        action.virtual_device = self.maestro
+        action.hardware_input_id = 7
+        action.hardware_raw_input_type = InputType.JoystickAxis
+        action.sync_mode = SyncMode.Input
+        action.get_filtered_axis_value = Mock(side_effect=lambda value, curves: 0.25 if value is None else -value)
+        action.get_ranged_axis_value = lambda value: value
+        services = self.namespace["gremlin"]
+        services.event_handler = NS(AxisState=lambda: NS(getAxisValues=lambda *args: NS(actual=0.5)))
+        services.shared_state.current_profile.get_mode_ancestors = lambda mode, include_self: [mode]
+
+        for mode, expected in ((VjoyAction.VJoyAxis, -0.5), (VjoyAction.VJoyMergeAxis, 0.25)):
+            with self.subTest(mode=mode):
+                self.start.reset_mock()
+                f.action_mode = action.action_mode = mode
+                f.profile_start()
+                self.start.setStartValue.assert_called_once_with(self.maestro.device_guid, 3, expected)
+
+        self.start.reset_mock()
+        f.profile_mode = "mining"
+        f.profile_start()
+        self.start.setStartValue.assert_not_called()
+
     def test_renamed_maestro_keeps_failover_identity_and_gamepad_does_not_take_it(self):
         self.maestro.name = "Pilot controls"
         self.maestro.virtual_id = 7
@@ -349,6 +383,25 @@ class FailoverOutputChecks(unittest.TestCase):
                     startup.apply()
                 self.assertEqual(backend.setButton.call_args_list, [call(slot, 128, True), call(slot, 1, False)])
                 self.assertEqual(self.remote.send_button.call_args_list, [call(1, 128, True), call(1, 1, False)])
+
+    def test_startup_sends_direct_maestro_identity_to_remote_clients(self):
+        services = self.namespace["gremlin"]
+        services.remote.remote_client = self.remote
+        services.singleton_decorator = NS(SingletonDecorator=lambda cls: cls)
+        load("gremlin/joystick_handling.py", {"VjoyStart"}, self.namespace, {"apply"})
+        self.namespace.update(getDeviceFromVjoyId=lambda key: self.maestro, set_axis=Mock(), set_button=Mock())
+        key = self.maestro.device_guid
+        self.maestro.virtual_id = 5
+        startup = self.namespace["VjoyStart"]()
+        startup._axis_data = {key: {3: 0.5}}
+        startup._button_data = {key: {1: True}}
+        startup._axis_routes = startup._button_routes = {}
+        with patch.dict(sys.modules, {"gremlin": services, "gremlin.remote": services.remote}):
+            startup.apply()
+
+        self.namespace["set_axis"].assert_called_once_with(key, 3, 0.5)
+        self.remote.send_axis.assert_called_once_with(key, 3, 0.5)
+        self.remote.send_button.assert_called_once_with(key, 1, True)
 
     def test_profile_refresh_rebuilds_failover_before_caching_targets(self):
         self.devices.append(self.maestro)

@@ -1511,11 +1511,12 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             return list(self._valid_container_names_cache)
 
         container_list = []
-        input_type = self.input_type
         override_type = self.getOverrideInputType()
+        input_type = override_type if self.is_action else self.input_type
+        is_axis = override_type == InputType.JoystickAxis if self.is_action else self.is_axis
         for entry in gremlin.plugin_manager.ContainerPlugins().repository.values():
             if not entry.input_types or input_type in entry.input_types or override_type in entry.input_types:
-                if entry.axis_only and not self.is_axis:
+                if entry.axis_only and not is_axis:
                     continue
                 container_list.append(entry.name)
 
@@ -5664,20 +5665,11 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
         for actions in [a for a in self.action_sets if a is not None]:
             need_virtual_button = need_virtual_button or any(a.requires_virtual_button() for a in actions if a is not None)
 
-        if need_virtual_button:
-            if self.virtual_button is None:
-                input_type = self.parent.input_type
-                vb = AbstractContainer.virtual_button_lut.get(input_type, None)
-                if vb:
-                    self.virtual_button = vb(self)
-
-            elif not isinstance(
-                self.virtual_button,
-                AbstractContainer.virtual_button_lut[self.parent.input_type],
-            ):
-                self.virtual_button = AbstractContainer.virtual_button_lut[self.parent.input_type](self)
-        else:
+        factory = self.virtual_button_lut.get(self.get_input_type()) if need_virtual_button else None
+        if factory is None:
             self.virtual_button = None
+        elif not isinstance(self.virtual_button, factory):
+            self.virtual_button = factory(self)
 
     @property
     def has_virtual_button(self) -> bool:
@@ -5947,7 +5939,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
 
         self.virtual_button = None
         if vb_node is not None:
-            item = AbstractContainer.virtual_button_lut[self.get_input_type()]
+            item = self.virtual_button_lut.get(self.get_input_type())
             if item is not None:
                 self.virtual_button = item(self)
                 self.virtual_button.from_xml(vb_node, data, extra_data)
@@ -7266,15 +7258,24 @@ class BaseActivationCondition(gremlin.base_classes.BaseCallbacks):
 
     def __init__(self, target: AbstractAction | AbstractContainer, rule: ActivationRule, conditions: ConditionModel = None):
         """Creates a new instance."""
-        import gremlin.ui.joystick_device
-        import gremlin.ui.keyboard_device
-        import gremlin.ui.state_device
-
         super().__init__()
         assert rule in (ActivationRule.All, ActivationRule.Any), "invalid rule"
         assert isinstance(target, (AbstractContainer, AbstractAction)), "invalid container type"
 
-        self.condition_lookup = {
+        self.condition_lookup = self.condition_factories()
+        self._rule = rule
+        self._container = target
+        # use special conditions if needed
+        self._conditions = conditions if conditions is not None else target.conditions
+        self._id = gremlin.util.get_guid()
+
+    @staticmethod
+    def condition_factories():
+        import gremlin.ui.joystick_device
+        import gremlin.ui.keyboard_device
+        import gremlin.ui.state_device
+
+        return {
             "keyboard": gremlin.ui.keyboard_device.BaseKeyboardCondition,
             "joystick": gremlin.ui.joystick_device.BaseJoystickCondition,
             "vjoy": BaseVJoyCondition,
@@ -7283,12 +7284,6 @@ class BaseActivationCondition(gremlin.base_classes.BaseCallbacks):
             "mode": BaseModeCondition,
             "telemetry": BaseTelemetryCondition,
         }
-
-        self._rule = rule
-        self._container = target
-        # use special conditions if needed
-        self._conditions = conditions if conditions is not None else target.conditions
-        self._id = gremlin.util.get_guid()
 
     @property
     def conditions(self):
@@ -11346,6 +11341,11 @@ class InputItemMappingWidget(QtWidgets.QWidget):
             self.always_execute,
         ]
 
+        if self._input_item.is_action or self._input_item.getRawInputType() == InputType.OverlayButton:
+            # Embedded editors have less horizontal space than a device tab.
+            widgets.remove(self.container_selector)
+            layout.addWidget(getHContainer(self.container_selector, widget_only=True))
+
         self.dropdown_widget, self.dropdown_layout = getHContainer(widgets)
         layout.addWidget(self.dropdown_widget)
         # Do not lock minimumWidth to sizeHint — that forced the right splitter
@@ -11637,7 +11637,7 @@ class TelemetryConditionWidget(AbstractConditionWidget):
 
     def _create_ui(self, extra_data=None):
         from gremlin.osc_triggers import MESSAGE_CONDITIONS, RANGE_CONDITIONS
-        from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+        from gremlin.telemetry.picker import TelemetryCommandPicker
 
         self.setTitle("Telemetry Condition")
         condition = self.condition
@@ -12154,7 +12154,7 @@ class ConditionView(AbstractView):
         ActivationRule.Any: "Any",
     }
 
-    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None):
+    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None, *, exclude=(), show_rule=True):
         """Creates a new instance.
 
         :param parent the parent of this widget
@@ -12175,6 +12175,9 @@ class ConditionView(AbstractView):
             "Mode": [BaseModeCondition, ModeConditionWidget],
             "Telemetry": [BaseTelemetryCondition, TelemetryConditionWidget],
         }
+
+        for name in exclude:
+            self.condition_map.pop(name, None)
 
         self._container = container
         self._input_item = container.input_item
@@ -12199,9 +12202,13 @@ class ConditionView(AbstractView):
         self.rule_selector.addItem("All")
         self.rule_selector.addItem("Any")
         self.rule_selector.currentTextChanged.connect(self._rule_changed_cb)
-        self.controls_layout.addWidget(QtWidgets.QLabel("Requires"))
-        self.controls_layout.addWidget(self.rule_selector)
-        self.controls_layout.addWidget(QtWidgets.QLabel("condition(s):"))
+        if show_rule:
+            self.controls_layout.addWidget(QtWidgets.QLabel("Requires"))
+            self.controls_layout.addWidget(self.rule_selector)
+            self.controls_layout.addWidget(QtWidgets.QLabel("condition(s):"))
+        else:
+            self.rule_selector.setParent(self)
+            self.rule_selector.hide()
 
         self.controls_layout.addStretch()
 

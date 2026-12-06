@@ -40,7 +40,7 @@ def overlay_device_guid():
     return gremlin.shared_state.overlay_tab_guid
 
 
-def _ensure_overlay_special_device():
+def ensure_overlay_device():
     guid = overlay_device_guid()
     if gremlin.joystick_handling.getDevice(guid) is None:
         placeholder = dinput.DeviceSummary()
@@ -53,28 +53,33 @@ def _ensure_overlay_special_device():
 
 
 class OverlayInputItem(gremlin.input_item.InputItem):
-    """Profile input for one overlay button widget."""
+    """Profile InputItem for an overlay trigger, dispatched by its message key."""
 
-    def __init__(self, mode_object=None, device_guid=None):
+    def __init__(self, mode_object=None, device_guid=None, *, input_type=InputType.JoystickButton):
         self._widget_id = ""
         self._title = ""
         if device_guid is None and mode_object is not None and getattr(mode_object, "parent", None) is not None:
             device_guid = getattr(mode_object.parent, "device_guid", None)
         if device_guid is None:
             device_guid = overlay_device_guid()
-        _ensure_overlay_special_device()
+        ensure_overlay_device()
         super().__init__(
             mode_object,
             InputType.OverlayButton,
             device_guid=device_guid,
             custom_input_id_handler=self._handle_input_id_callback,
-            override_input_type=InputType.JoystickButton,
+            override_input_type=input_type,
         )
         self.setInputIdCallback(self._handle_input_id_callback)
         self.setInputType(InputType.OverlayButton)
-        self.setOverrideInputType(InputType.JoystickButton)
-        self._is_button = True
-        self.is_axis = False
+        self.set_trigger_type(input_type)
+
+    def set_trigger_type(self, input_type):
+        self.setOverrideInputType(input_type)
+        self._is_button = input_type == InputType.JoystickButton
+        self.is_axis = input_type == InputType.JoystickAxis
+        if not self.is_axis:
+            self.setAxisValue(0.0)
 
     def _handle_input_id_callback(self):
         return self
@@ -111,20 +116,27 @@ class OverlayInputItem(gremlin.input_item.InputItem):
         return self.display_name if full else (self._title or self._widget_id or "Overlay/Web button")
 
     def parse_xml(self, node, data=None, extra_data=None):
-        if node.tag not in ("input", "overlay"):
+        if node.tag not in ("input", "overlay", "action_containers"):
             return
         if node.get("guid"):
             self.setId(read_guid(node, "guid"))
         self._widget_id = safe_read(node, "widget-id", str, "")
         self._title = safe_read(node, "title", str, "")
-        self.setOverrideInputType(InputType.JoystickButton)
-        self._is_button = True
+        self.set_trigger_type(self.xml_trigger_type(node) or self.getOverrideInputType())
 
-    def from_xml(self, node, data=None, extra_data=None):
+    @staticmethod
+    def xml_trigger_type(node):
+        return {
+            "axis": InputType.JoystickAxis,
+            "hat": InputType.JoystickHat,
+            "button": InputType.JoystickButton,
+        }.get(node.get("type") or node.get("trigger-type"))
+
+    def from_xml(self, node, data=None, extra_data=None, *, defer_containers=False, input_type_name=None):
         for child in node:
             if child.tag in ("input", "overlay"):
                 self.parse_xml(child, data, extra_data)
-        if node.tag in ("input", "overlay"):
+        if node.tag in ("input", "overlay", "action_containers"):
             self.parse_xml(node, data, extra_data)
         parent = node.getparent()
         if parent is None or parent.tag not in ("mode", "gate", "states", "voices"):
@@ -135,17 +147,21 @@ class OverlayInputItem(gremlin.input_item.InputItem):
             mode.append(node)
         extra = dict(extra_data or {})
         extra.setdefault("input_item", self)
-        extra.setdefault("input_type", InputType.OverlayButton)
+        input_type = self.getOverrideInputType()
+        extra["input_type"] = InputType.OverlayButton
+        extra["override_input_type"] = input_type
         extra.setdefault("mode_object", getattr(self, "parent", None))
-        super().from_xml(node, data, extra)
-        self.setOverrideInputType(InputType.JoystickButton)
-        self.setInputType(InputType.OverlayButton)
+        super().from_xml(node, data, extra, defer_containers=True)
+        self.set_trigger_type(input_type)
+        if not defer_containers:
+            self._load_containers_from_xml(node, extra)
 
     def to_xml(self, parent_node=None):
         node = ElementTree.Element("overlay")
         node.set("guid", str(self.id))
         node.set("widget-id", self._widget_id or "")
         node.set("title", self._title or "")
+        node.set("type", InputType.to_string(self.getOverrideInputType()))
         super().to_xml(node)
         return node
 
@@ -165,9 +181,9 @@ def _edit_mode() -> str | None:
     return gremlin.shared_state.edit_mode or gremlin.shared_state.current_mode
 
 
-def _profile_mode_names() -> list[str]:
+def _profile_mode_names(profile=None) -> list[str]:
     names: list[str] = []
-    profile = gremlin.shared_state.current_profile
+    profile = profile or gremlin.shared_state.current_profile
     if profile is not None:
         try:
             raw = profile.get_modes() if hasattr(profile, "get_modes") else profile.mode_list()
@@ -178,8 +194,8 @@ def _profile_mode_names() -> list[str]:
         except Exception:
             pass
     current = _edit_mode()
-    if current and current not in names:
-        names.insert(0, current)
+    if current and not names:
+        names.append(current)
     master = getattr(gremlin.shared_state, "master_mode", None)
     if master:
         names = [name for name in names if name != master]
@@ -188,36 +204,35 @@ def _profile_mode_names() -> list[str]:
     return names
 
 
-def _mode_node(mode: str | None = None):
-    profile = gremlin.shared_state.current_profile
-    if not profile:
+def _mode_node(mode: str | None = None, *, profile=None, create=False):
+    profile = profile or gremlin.shared_state.current_profile
+    if not hasattr(profile, "getDeviceNode"):
         return None
-    mode = mode or _edit_mode() or next(iter(_profile_mode_names()), None)
-    if not mode:
-        return None
-    guid = _ensure_overlay_special_device()
-    device_node = profile.getDeviceNode(guid, autocreate=True)
+    if mode is None:
+        names = _profile_mode_names(profile)
+        edit_mode = _edit_mode()
+        mode = edit_mode if edit_mode in names else names[0]
+    guid = ensure_overlay_device() if create else overlay_device_guid()
+    device_node = profile.getDeviceNode(guid, autocreate=create)
     if device_node is None:
         return None
+    if not create:
+        return device_node.modes.get(mode)
     device = gremlin.joystick_handling.getDevice(guid)
     if device is not None:
         device_node.device = device
-        try:
-            device.device_type = DeviceType.Overlay
-        except Exception:
-            pass
     return device_node.ensure_mode_exists(mode)
 
 
-def find_overlay_input(widget_id: str, mode: str | None = None) -> OverlayInputItem | None:
+def find_overlay_input(widget_id: str, mode: str | None = None, *, profile=None) -> OverlayInputItem | None:
     widget_id = str(widget_id or "")
     if not widget_id:
         return None
     if mode:
-        return find_overlay_input_in_mode(widget_id, mode)
+        return find_overlay_input_in_mode(widget_id, mode, profile=profile)
     mapped = None
-    for name in _profile_mode_names():
-        item = find_overlay_input_in_mode(widget_id, name)
+    for name in _profile_mode_names(profile):
+        item = find_overlay_input_in_mode(widget_id, name, profile=profile)
         if item is None:
             continue
         if overlay_input_has_mappings(item):
@@ -227,11 +242,11 @@ def find_overlay_input(widget_id: str, mode: str | None = None) -> OverlayInputI
     return mapped
 
 
-def find_overlay_input_in_mode(widget_id: str, mode: str | None) -> OverlayInputItem | None:
+def find_overlay_input_in_mode(widget_id: str, mode: str | None, *, profile=None) -> OverlayInputItem | None:
     widget_id = str(widget_id or "")
     if not widget_id:
         return None
-    mode_object = _mode_node(mode)
+    mode_object = _mode_node(mode, profile=profile)
     if mode_object is None:
         return None
     config = mode_object.getConfig(InputType.OverlayButton) or {}
@@ -306,6 +321,9 @@ def dump_overlay_mapping_xml(item: OverlayInputItem | None) -> str:
         node = item.to_xml()
         if node is None:
             return ""
+        # Like gated-axis sub-inputs, portable mappings wrap an InputItem's
+        # container children and declare the trigger's input type on the node.
+        node.tag = "action_containers"
         return ElementTree.tostring(node, encoding="unicode")
     except Exception as err:
         syslog.error(f"OBS OVERLAY: mapping xml dump failed: {err}")
@@ -330,10 +348,10 @@ def write_widget_mapping_xml(
 
 
 def _mapping_xml_root(fragment):
-    if fragment.tag in ("overlay", "input"):
+    if fragment.tag in ("overlay", "input", "action_containers"):
         return fragment
     for child in fragment.iter():
-        if child.tag in ("overlay", "input"):
+        if child.tag in ("overlay", "input", "action_containers"):
             return child
     return fragment
 
@@ -341,24 +359,28 @@ def _mapping_xml_root(fragment):
 def _load_mapping_containers(item: OverlayInputItem, xml_text: str) -> bool:
     import gremlin.plugin_manager
 
-    fragment = _mapping_xml_root(ElementTree.fromstring(xml_text))
-    if fragment.tag not in ("overlay", "input"):
+    parser = ElementTree.XMLParser(resolve_entities=False, no_network=True)
+    fragment = _mapping_xml_root(ElementTree.fromstring(xml_text, parser))
+    if fragment.tag not in ("overlay", "input", "action_containers"):
         syslog.warning("OBS OVERLAY: mapping xml is not an overlay node")
         return False
+    declared_type = item.xml_trigger_type(fragment)
+    if declared_type is not None and declared_type != item.getOverrideInputType():
+        syslog.warning("OBS OVERLAY: saved mapping has a different input type for %s", item.widget_id)
+        return False
     extra = {
-        "input_type": InputType.OverlayButton,
+        "input_type": item.getOverrideInputType(),
         "input_item": item,
         "mode_object": getattr(item, "parent", None),
     }
     item.from_xml(fragment, item, extra)
     if overlay_input_has_mappings(item):
-        item.setOverrideInputType(InputType.JoystickButton)
         item.setInputType(InputType.OverlayButton)
         return True
     plugin_manager = gremlin.plugin_manager.ContainerPlugins()
     item.containers.clear()
-    extra = {"input_type": InputType.JoystickButton, "input_item": item}
-    for child in list(fragment) + list(fragment.iter("container")):
+    extra = {"input_type": item.getOverrideInputType(), "input_item": item}
+    for child in fragment.findall("container"):
         if child.tag != "container":
             continue
         tag = child.get("type")
@@ -367,7 +389,6 @@ def _load_mapping_containers(item: OverlayInputItem, xml_text: str) -> bool:
         new_container = plugin_manager.tag_map[tag](item, extra_data=extra)
         new_container.from_xml(child, item, extra)
         item.containers.addContainer(new_container)
-    item.setOverrideInputType(InputType.JoystickButton)
     item.setInputType(InputType.OverlayButton)
     ok = overlay_input_has_mappings(item)
     if not ok:
@@ -375,18 +396,18 @@ def _load_mapping_containers(item: OverlayInputItem, xml_text: str) -> bool:
     return ok
 
 
-def apply_overlay_mapping_xml(widget_id: str, title: str, xml_text: str) -> OverlayInputItem | None:
+def apply_overlay_mapping_xml(widget_id: str, title: str, xml_text: str, *, input_type=InputType.JoystickButton, profile=None) -> OverlayInputItem | None:
     text = str(xml_text or "").strip()
     if not text:
-        remove_overlay_input(widget_id)
+        remove_overlay_input(widget_id, profile=profile)
         return None
     loaded = None
-    for mode in _profile_mode_names():
-        item = ensure_overlay_input(widget_id, title, mode)
+    for mode in _profile_mode_names(profile):
+        item = ensure_overlay_input(widget_id, title, mode, input_type=input_type, profile=profile)
         if item is None:
             continue
         try:
-            if _load_mapping_containers(item, text):
+            if dump_overlay_mapping_xml(item) == text or _load_mapping_containers(item, text):
                 loaded = item
         except Exception as err:
             syslog.error(f"OBS OVERLAY: mapping xml load failed ({mode}): {err}")
@@ -417,13 +438,11 @@ def write_ocr_rule_mapping_xml(
 def sync_overlay_mappings_to_widgets(scene) -> None:
     if scene is None:
         return
-    from .model import BUTTON_WIDGET_TYPES, normalize_ocr_rules
+    from .model import normalize_ocr_rules
 
     for page in getattr(scene, "pages", None) or []:
         for widget in page.get("widgets") or []:
-            if widget.get("type") in BUTTON_WIDGET_TYPES:
-                write_widget_mapping_xml(widget)
-            elif widget.get("type") == "ocr":
+            if widget.get("type") == "ocr":
                 live = []
                 for rule in normalize_ocr_rules(widget.get("ocr_rules")):
                     write_ocr_rule_mapping_xml(widget, rule)
@@ -432,7 +451,7 @@ def sync_overlay_mappings_to_widgets(scene) -> None:
                     widget["ocr_rules"] = live
 
 
-def remap_overlay_mapping(mapping, remaps, *, input_id=None) -> None:
+def remap_overlay_mapping(mapping, remaps, *, input_id=None, regenerate_ids=False) -> None:
     xml = mapping.get("mapping_xml")
     if not xml:
         return
@@ -447,6 +466,23 @@ def remap_overlay_mapping(mapping, remaps, *, input_id=None) -> None:
         fragment.set("widget-id", input_id)
         fragment.attrib.pop("guid", None)
         changed = True
+    if regenerate_ids:
+        from uuid import uuid4
+
+        identities = {}
+        for element in root.iter():
+            for attr in ("container_id", "action_id", "set-guid", "condition_id"):
+                if ident := element.get(attr):
+                    if ident not in identities:
+                        identities[ident] = uuid4().hex
+            if element.tag == "action-set" and (ident := element.get("guid")):
+                if ident not in identities:
+                    identities[ident] = uuid4().hex
+        for element in root.iter():
+            for attr, value in element.attrib.items():
+                if value in identities:
+                    element.set(attr, identities[value])
+        changed = True
     for action in root.iter("map_to_overlay"):
         ids = remaps.get(action.get("target-kind", "page"), {})
         for target in action.findall("target"):
@@ -458,49 +494,56 @@ def remap_overlay_mapping(mapping, remaps, *, input_id=None) -> None:
         mapping["mapping_xml"] = ElementTree.tostring(root, encoding="unicode")
 
 
-def restore_overlay_mappings_from_widgets(scene, *, pages=None) -> None:
-    if scene is None or not gremlin.shared_state.current_profile:
-        return
-    from .model import BUTTON_WIDGET_TYPES, normalize_ocr_rules, ocr_rule_input_id, widget_display_name
+def restore_overlay_mappings_from_widgets(scene, *, pages=None, profile=None, migrate=False, prefer_native=False, retry=False):
+    profile = profile or gremlin.shared_state.current_profile
+    if scene is None or profile is None or not hasattr(profile, "getDeviceNode"):
+        return False, False
+    from .model import normalize_ocr_rules, ocr_rule_input_id
+    from .widget_outputs import prepare_widget_outputs
 
+    changed, pending = prepare_widget_outputs(
+        scene, pages=pages, profile=profile, migrate=migrate, prefer_native=prefer_native, retry=retry,
+    )
     for page in (scene.pages if pages is None else pages):
         for widget in page.get("widgets") or []:
-            if widget.get("type") in BUTTON_WIDGET_TYPES:
-                xml = widget.get("mapping_xml")
+            if widget.get("type") == "ocr":
                 widget_id = str(widget.get("id") or "")
-                if xml:
-                    apply_overlay_mapping_xml(widget_id, widget_display_name(widget), str(xml))
-                else:
-                    remove_overlay_input(widget_id)
-            elif widget.get("type") == "ocr":
-                widget_id = str(widget.get("id") or "")
-                for rule in normalize_ocr_rules(widget.get("ocr_rules")):
+                rules = normalize_ocr_rules(widget.get("ocr_rules"))
+                for rule in rules:
                     rule_id = str(rule.get("id") or "")
                     input_id = ocr_rule_input_id(widget_id, rule_id)
                     title = f"OCR · {rule.get('name') or rule.get('display_name') or 'Rule'}"
-                    xml = rule.get("mapping_xml")
-                    if xml:
-                        apply_overlay_mapping_xml(input_id, title, str(xml))
+                    native = find_overlay_input(input_id, profile=profile) if prefer_native else None
+                    if overlay_input_has_mappings(native):
+                        rule["mapping_xml"] = dump_overlay_mapping_xml(native)
+                    elif xml := rule.get("mapping_xml"):
+                        apply_overlay_mapping_xml(input_id, title, str(xml), profile=profile)
                     else:
-                        remove_overlay_input(input_id)
+                        remove_overlay_input(input_id, profile=profile)
+                widget["ocr_rules"] = rules
+    if pending:
+        profile.overlay_output_migration_pending = True
+    return changed, pending
 
-def ensure_overlay_input(widget_id: str, title: str = "", mode: str | None = None) -> OverlayInputItem | None:
+def ensure_overlay_input(widget_id: str, title: str = "", mode: str | None = None, *, input_type=InputType.JoystickButton, profile=None) -> OverlayInputItem | None:
     widget_id = str(widget_id or "")
     if not widget_id:
         return None
-    profile = gremlin.shared_state.current_profile
-    if not profile:
+    profile = profile or gremlin.shared_state.current_profile
+    if not hasattr(profile, "getDeviceNode"):
         return None
-    mode_object = _mode_node(mode)
+    mode_object = _mode_node(mode, profile=profile, create=True)
     if mode_object is None:
         return None
-    existing = find_overlay_input_in_mode(widget_id, mode)
+    existing = find_overlay_input_in_mode(widget_id, mode, profile=profile)
     if existing is not None:
+        if existing.getOverrideInputType() != input_type:
+            existing.set_trigger_type(input_type)
         if title:
             existing.title = title
         return existing
     guid = overlay_device_guid()
-    item = OverlayInputItem(mode_object=mode_object, device_guid=guid)
+    item = OverlayInputItem(mode_object=mode_object, device_guid=guid, input_type=input_type)
     item.widget_id = widget_id
     item.title = title or ""
     mode_object.addInputItem(item)
@@ -511,16 +554,16 @@ def ensure_overlay_input(widget_id: str, title: str = "", mode: str | None = Non
     return item
 
 
-def remove_overlay_input(widget_id: str, mode: str | None = None):
+def remove_overlay_input(widget_id: str, mode: str | None = None, *, profile=None):
     widget_id = str(widget_id or "")
     if not widget_id:
         return
-    profile = gremlin.shared_state.current_profile
+    profile = profile or gremlin.shared_state.current_profile
     if profile is None:
         return
-    modes = [mode] if mode else _profile_mode_names()
+    modes = [mode] if mode else _profile_mode_names(profile)
     for name in modes:
-        item = find_overlay_input_in_mode(widget_id, name)
+        item = find_overlay_input_in_mode(widget_id, name, profile=profile)
         if item is None:
             continue
         try:
@@ -574,22 +617,33 @@ def emit_overlay_button_event(
     *,
     extra_data: dict[str, Any] | None = None,
 ) -> bool:
+    return emit_overlay_event(input_item, is_pressed, extra_data=extra_data)
+
+
+def emit_overlay_event(input_item, value, *, extra_data=None, mode=None):
     if input_item is None:
         return False
-    payload = {"input_item": input_item}
-    if isinstance(extra_data, dict):
-        payload.update(extra_data)
+    input_type = input_item.getOverrideInputType()
+    is_axis = input_type == InputType.JoystickAxis
+    is_pressed = bool(value) if input_type == InputType.JoystickButton else value != (0, 0) if not is_axis else False
+    if is_axis:
+        value = float(value)
+        input_item.setAxisValue(value)
+    elif input_type == InputType.JoystickButton:
+        value = float(is_pressed)
     event = gremlin.event_handler.Event(
         InputType.OverlayButton,
         input_item,
         overlay_device_guid(),
         is_pressed=is_pressed,
-        value=1.0 if is_pressed else 0.0,
-        raw_value=1.0 if is_pressed else 0.0,
-        override_input_type=InputType.JoystickButton,
-        extra_data=payload,
+        is_axis=is_axis,
+        value=value,
+        raw_value=value,
+        mode=mode,
+        override_input_type=input_type,
+        extra_data={"input_item": input_item, **(extra_data or {})},
+        source=EventSourceType.Overlay,
     )
-    event.source = EventSourceType.Overlay
     el = gremlin.event_handler.EventListener()
     try:
         el.overlay_event.emit(event)

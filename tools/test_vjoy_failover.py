@@ -27,7 +27,7 @@ from unittest.mock import Mock
 from uuid import UUID
 
 from lxml import etree
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtTest, QtWidgets
 from shiboken6 import Shiboken
 from test_qt_marshalling import flush_deletes
 
@@ -56,9 +56,11 @@ class Events(QtCore.QObject):
     device_change_event = QtCore.Signal()
 
 
-class IconLabel(QtWidgets.QLabel):
-    def __init__(self, icon, *, text, parent=None, **kwargs):
+class DataButton(QtWidgets.QPushButton):
+    def __init__(self, *, text, parent=None, clicked=None, **kwargs):
         super().__init__(text, parent)
+        if clicked:
+            self.clicked.connect(clicked)
 
 
 class VJoyFailoverChecks(unittest.TestCase):
@@ -70,7 +72,8 @@ class VJoyFailoverChecks(unittest.TestCase):
             config=NS(Configuration=lambda: self.config),
             joystick_handling=self.devices,
             event_handler=NS(EventListener=lambda: self.events),
-            util=NS(InvokeUiMethod=lambda method: method()),
+            util=NS(InvokeUiMethod=lambda method: method(), load_icon=Mock()),
+            shared_state=NS(ui=None),
         )
         namespace = dict(
             gremlin=self.services, re=re, parse_guid=UUID, syslog=Mock(),
@@ -81,7 +84,7 @@ class VJoyFailoverChecks(unittest.TestCase):
         )()
         self.widget_class = load_class(
             "gremlin/ui/ui_common.py", "QFailoverWidget",
-            dict(gremlin=self.services, QIconLabel=IconLabel, Shiboken=Shiboken, Callable=object),
+            dict(gremlin=self.services, QDataPushButton=DataButton, QtWidgets=QtWidgets, Shiboken=Shiboken, Callable=object),
         )
 
     def configure(self, content):
@@ -180,6 +183,15 @@ class VJoyFailoverChecks(unittest.TestCase):
         self.configure('')
         self.events.profile_loaded.emit()
         self.assertTrue(widget.isHidden())
+
+    def test_indicator_opens_the_profile_device_remapper(self):
+        open_device_remapper = Mock()
+        self.services.shared_state.ui = NS(_remap_profile_devices_cb=open_device_remapper)
+        widget = self.widget()
+        widget.show()
+        QtTest.QTest.mouseClick(widget, QtCore.Qt.MouseButton.LeftButton)
+        QtTest.QTest.keyClick(widget, QtCore.Qt.Key.Key_Space)
+        self.assertEqual(open_device_remapper.call_count, 2)
 
     def test_profile_settings_hide_failover_without_vjoy_references(self):
         self.devices.get_native_vjoy_devices = Mock(return_value=[])

@@ -22,6 +22,11 @@ from __future__ import annotations
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import gremlin.ui.ui_common
+from gremlin.ui.ui_common import (
+    Buttons,
+    QRememberDialog,
+    getHContainer,
+)
 
 from .visibility_logic import (
     VisibilityExprError,
@@ -30,11 +35,6 @@ from .visibility_logic import (
     parse_visibility_expression,
     pretty_visibility_expression,
     truth_table,
-)
-from gremlin.ui.ui_common import (
-    Buttons,
-    QRememberDialog,
-    getHContainer,
 )
 
 _FILL = QtGui.QColor(40, 90, 200)
@@ -173,7 +173,7 @@ class VisibilityPreviewDialog(QRememberDialog):
         legend_box = QtWidgets.QGroupBox("Inputs")
         legend_form = QtWidgets.QFormLayout(legend_box)
         if not legend:
-            legend_form.addRow(QtWidgets.QLabel("No modes or states yet."))
+            legend_form.addRow(QtWidgets.QLabel("No conditions yet."))
         else:
             for letter, phrase in legend:
                 legend_form.addRow(letter, QtWidgets.QLabel(phrase))

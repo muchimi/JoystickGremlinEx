@@ -1,5 +1,6 @@
 site_name: GremlinEx
-site_url: https://github.com/muchimi/JoystickGremlinEx
+site_url: https://muchimi.github.io/JoystickGremlinEx/
+site_description: "Windows joystick and HOTAS remapping, interactive cockpit panels, and game telemetry for flight simulators and Star Citizen."
 theme:
   name: material
   custom_dir: docs_overrides
@@ -31,26 +32,40 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Overview: overview.md
-  - Usage: usage.md
+  - Quick Start:
+      - Map a joystick to a GEX device: quick_start/joystick_to_gex.md
+      - Convert a vJoy profile to GEX devices: quick_start/migrate_vjoy_to_gex.md
+      - Capture and map a keyboard input: quick_start/capture_keyboard.md
+      - Send a keyboard command from a Web panel: quick_start/web_panel_keyboard_tts.md
+      - Open a Web panel on a phone or tablet: quick_start/web_panel_lan.md
+      - Record and edit a macro: quick_start/macros.md
+  - Usage:
+      - Usage Guide: usage.md
+      - Profile Startup and States: profile_startup_user_guide.md
+      - Input Panel, Filters, and Pagination: input_panel_user_guide.md
   - Overlays:
       - Overlay Designer: obs_overlay.md
+      - Button Designer User Guide: button_designer_user_guide.md
       - Gauge Designer User Guide: gauge_designer_user_guide.md
       - Overlay/Web Backing Module API: overlay_module_api.md
       - Overlay Widget Showcase: overlay_widget_showcase.md
       - Web Overlay User Guide: web_overlay_user_guide.md
   - Devices:
       - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
+      - Game Telemetry User Guide: telemetry_user_guide.md
       - Loopback Device User Guide: devices/loopback_device_user_guide.md
       - MSFS SimConnect User Guide: devices/msfs_simconnect_user_guide.md
       - OSC Device User Guide: devices/osc_device_user_guide.md
       - Star Citizen Device User Guide: devices/star_citizen_user_guide.md
       - State Device User Guide: devices/state_device_user_guide.md
+      - Voice Commands User Guide: devices/voice_commands_user_guide.md
   - Containers:
       - Container Reference: containers.md
       - Sequence User Guide: containers/sequence_user_guide.md
       - TempoEx User Guide: containers/tempoex_user_guide.md
   - Actions:
       - Action Reference: actions.md
+      - Curve Editor User Guide: curve_editor_user_guide.md
       - Gated Axis User Guide: actions/gated_axis_user_guide.md
       - Map to Keyboard/Mouse Ex User Guide: actions/keyboard_ex_user_guide.md
       - Map to State User Guide: actions/map_to_state_user_guide.md

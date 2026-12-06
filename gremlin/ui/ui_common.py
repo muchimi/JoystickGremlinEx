@@ -8227,6 +8227,13 @@ class JoystickDeviceAxisStateWidget(QtWidgets.QGroupBox):
             target = gremlin.joystick_handling.get_output_target(device.vjoy_id)
             if target is not None and target.kind == "maestro":
                 self._event_device = target.device
+        source = _viewer_event_source(self._event_device)
+        if self._event_device.data.get("maestro_key"):
+            target = gremlin.joystick_handling.get_output_target(self._event_device.device_guid)
+            if target is not None and target.kind == "maestro":
+                # The output panel starts from the bridge value. Native HID
+                # echoes can arrive later and describe a different axis layout.
+                source = EventSourceType.Virtual
         self._readonly = True
         self._min_range = -1.0
         self._max_range = 1.0
@@ -8292,7 +8299,7 @@ class JoystickDeviceAxisStateWidget(QtWidgets.QGroupBox):
                     input_id=input_id,
                     callback=self.process_event_ui,
                     mode=CallbackMode.All,
-                    source=_viewer_event_source(self._event_device),
+                    source=source,
                 )
 
                 if not self._readonly:
@@ -12329,29 +12336,29 @@ class QRememberDialog(QtWidgets.QDialog):
             pass
 
         if restored_location:
+            # use the save location
             self._ensure_visible_on_screen()
         else:
+            # center on the parent or main UI if no restore or size location is available
             self._center_on_main_window()
         return restored_location
 
     def _center_on_main_window(self):
         """Place a new dialog over GEX, or over its parent before GEX is available."""
-        anchor = getattr(getattr(gremlin, "shared_state", None), "ui", None)
-        if not isinstance(anchor, QtWidgets.QWidget) or anchor is self:
-            parent = self.parentWidget()
-            anchor = parent.window() if parent else None
-        if anchor is not None and not anchor.isMinimized():
-            center = anchor.frameGeometry().center()
-        else:
-            screen = (anchor.screen() if anchor is not None else self.screen()) or QtWidgets.QApplication.primaryScreen()
-            if screen is None:
-                return
-            center = screen.availableGeometry().center()
-
-        frame = self.frameGeometry()
-        frame.moveCenter(center)
-        self.move(frame.topLeft())
-        self._ensure_visible_on_screen()
+        main_window = getattr(getattr(gremlin, "shared_state", None), "ui", None)
+        parent = self.parentWidget()
+        parent_window = parent.window() if parent else None
+        anchor = next((
+            window for window in (main_window, parent_window)
+            if isinstance(window, QtWidgets.QWidget) and window is not self
+            and window.isVisible() and not window.isMinimized()
+        ), None)
+        screen = anchor.screen() if anchor is not None else self.screen()
+        if screen not in QtWidgets.QApplication.screens():
+            screen = QtWidgets.QApplication.primaryScreen()
+        if screen is not None:
+            center = anchor.frameGeometry().center() if anchor is not None else screen.availableGeometry().center()
+            self._fit_on_screen(screen, center)
 
     def _ensure_visible_on_screen(self):
         """Keep the restored window frame inside a current screen's work area."""
@@ -12372,7 +12379,11 @@ class QRememberDialog(QtWidgets.QDialog):
             parent = self.parentWidget()
             screen = (parent.screen() if parent else None) or QtWidgets.QApplication.primaryScreen() or screens[0]
 
+        self._fit_on_screen(screen)
+
+    def _fit_on_screen(self, screen, center=None):
         available = screen.availableGeometry()
+        frame = self.frameGeometry()
         # Include the title bar and borders when fitting the client area.
         frame_width = frame.width() - self.width()
         frame_height = frame.height() - self.height()
@@ -12381,6 +12392,8 @@ class QRememberDialog(QtWidgets.QDialog):
             min(self.height(), max(1, available.height() - frame_height)),
         )
         frame = self.frameGeometry()
+        if center is not None:
+            frame.moveCenter(center)
         # A fixed/minimum size may be larger than the screen; keep its title bar reachable.
         x = max(available.left(), min(frame.left(), available.right() - frame.width() + 1))
         y = max(available.top(), min(frame.top(), available.bottom() - frame.height() + 1))
@@ -12409,14 +12422,14 @@ class QRememberDialog(QtWidgets.QDialog):
         """occurs when window is displayed (made visible)"""
         super().showEvent(event)
         restored_location = self._apply_window_settings_ui()
-        initial_position = self.pos()
 
-        # Native decorations and layout constraints can settle after showEvent.
+        # The window manager can reposition a new dialog as its frame is created.
+        # Recenter first opens after that initial native placement.
         def settle_position():
-            if not restored_location and self.pos() == initial_position:
-                self._center_on_main_window()
-            else:
+            if restored_location:
                 self._ensure_visible_on_screen()
+            else:
+                self._center_on_main_window()
 
         QtCore.QTimer.singleShot(0, self, settle_position)
 
@@ -18794,26 +18807,27 @@ class QEnabledWidget(QDataPushButton):
             self.setIcon(Icons.invalidIcon())
 
 
-class QFailoverWidget(QIconLabel):
-    """displays a failover mode indicator"""
+class QFailoverWidget(QDataPushButton):
+    """Show virtual output failover and provide access to profile device remapping."""
 
     def __init__(
         self,
-        label: str = " Failover mode",
+        label: str = "Failover mode",
         tooltip: str = "VJOY devices shown in this selector will map to corresponding HID Maestro devices if they exist.\nThese VJOY devices are created by GEX but do not exist.",
         parent=None,
         *,
         visibility_provider: Callable[[], bool] | None = None,
     ):
         super().__init__(
-            "fa5s.info-circle",
-            use_qta=True,
-            icon_color="#2abd38",
-            icon_size=20,
             text=label,
-            tooltip=tooltip,
+            icon=gremlin.util.load_icon("fa5s.info-circle", qta_color="#2abd38"),
+            icon_size=20,
+            tooltip=f"{tooltip}\nOpen Remap Profile Devices to convert vJoy references to GEX devices.",
+            clicked=self._open_device_remapper,
             parent=parent,
         )
+        self.setAutoDefault(False)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Maximum, QtWidgets.QSizePolicy.Policy.Fixed)
 
         self._visibility_provider = visibility_provider
         self._initialized = True
@@ -18825,6 +18839,11 @@ class QFailoverWidget(QIconLabel):
             el.device_change_event.connect(self.refresh)
 
         self.refresh()
+
+    def _open_device_remapper(self):
+        ui = gremlin.shared_state.ui
+        if ui is not None:
+            ui._remap_profile_devices_cb()
 
     def _cleanup_ui(self):
         if self._initialized:

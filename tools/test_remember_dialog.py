@@ -105,6 +105,31 @@ class RememberDialogChecks(unittest.TestCase):
         self.assertEqual(dialog.size(), QtCore.QSize(410, 240))
         self.assertEqual(dialog.frameGeometry().center(), main_window.frameGeometry().center())
 
+    def test_native_first_show_move_is_recentered(self):
+        class LatePlacementDialog(QRememberDialog):
+            def showEvent(self, event):
+                super().showEvent(event)
+                self.move(0, 0)
+
+        main_window = QtWidgets.QMainWindow()
+        dialog = LatePlacementDialog("native-placement-test", width=280, height=200)
+        self.widgets.extend((main_window, dialog))
+        main_window.setGeometry(90, 60, 600, 450)
+        main_window.show()
+        with patch.object(SERVICES.shared_state, "ui", main_window):
+            dialog.show()
+            APP.processEvents()
+        self.assertEqual(dialog.frameGeometry().center(), main_window.frameGeometry().center())
+
+    def test_first_show_centers_after_shrinking_to_fit(self):
+        area = (0, 40, 500, 450)
+        with self.screens(area):
+            self.dialog._default_width = 900
+            self.dialog._default_height = 250
+            self.restore(None, None)
+            self.assert_inside(area)
+            self.assertEqual(self.dialog.frameGeometry().center(), QtCore.QRect(*area).center())
+
     def test_visible_saved_geometry_is_preserved(self):
         with self.screens((0, 0, 1920, 1040)):
             self.restore((500, 400), (100, 150))

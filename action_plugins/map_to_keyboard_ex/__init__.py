@@ -18,40 +18,34 @@
 
 
 
-from lxml import etree as ElementTree
-from lxml import etree
-
-from PySide6 import QtWidgets, QtCore, QtGui
-from gremlin.input_types import InputType
-from gremlin.input_devices import CallbackActions
-
-from gremlin.util import safe_format, safe_read
-from gremlin.keyboard import Key, sort_keys
-from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-import gremlin.config
+import html
 import logging
 import threading
 import time
-from gremlin.util import log_info, load_icon
+
+from lxml import etree
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.config
 
 # from gremlin.base_classes import TraceableList
 import gremlin.input_item
-from shiboken6 import Shiboken
-import html
-from gremlin.types import KeyboardOutputMode, SyncMode, SendType
+import gremlin.macro
+import gremlin.process
 import gremlin.remote
 import vjoy.vjoy
-import gremlin.process
+from gremlin.input_devices import CallbackActions
+from gremlin.input_types import InputType
+from gremlin.keyboard import Key, sort_keys
 from gremlin.remote import RemoteClientWidget
+from gremlin.types import KeyboardOutputMode, SendType, SyncMode
+from gremlin.ui.key_combination import KeyCombinationWidget
 from gremlin.ui.ui_common import (
-    Buttons,
-    Color,
-    InputListenerWidget,
     QDataRadioButton,
     QDelayWidget,
     QExecuteWidget,
-    QHorizontalLine,
-    QIconPushButton,
     QInfoBox,
     QIntLineEdit,
     QSyncModeWidget,
@@ -62,7 +56,7 @@ from gremlin.ui.ui_common import (
     getVContainer,
     synchronize_grids,
 )
-
+from gremlin.util import log_info, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -84,35 +78,8 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
         if not Shiboken.isValid(self):
             return
 
-        self.key_combination = QtWidgets.QLabel("<b>Current key combination:</b>")
-        self.key_map = {}  # map of key to widgets
-        self.keys = []  # list of keys
-
-        self.display_container_widget, self.display_container_layout = getVContainer()
-
-        self.key_combination_widget, self.key_combination_layout = getHContainer()
-
-        widget = gremlin.ui.virtual_keyboard.QKeyWidget()
-        self._key_height = widget.desiredHeight
-        self.display_container_widget.setMinimumHeight(self._key_height + 4)
-        self.display_container_layout.addWidget(self.key_combination_widget)
-
-        self.listen_multi_widget = Buttons.getListenWidget(label="Listen (multi)", callback=self._record_multi_keys_cb)
-        self.listen_multi_widget.setToolTip(
-            "Listen for multiple inputs.  Click on ok when done.  Clicks on the buttons will not be included in the recorded list."
-        )
-
-        self.listen_widget = Buttons.getListenWidget(callback=self._record_keys_cb)
-        self.listen_widget.setToolTip("Listen for a single input.")
-
-        self.show_keyboard_widget = QIconPushButton("Select...")
-        self.show_keyboard_widget.setIcon(load_icon("mdi.keyboard-settings-outline", qta_color=Color().listenColor()))
-        self.show_keyboard_widget.clicked.connect(self._select_keys_cb)
-        self.show_keyboard_widget.setToolTip("Select keys using the virtual keyboard")
-        self.show_keyboard_widget.setFixedHeight(24)  # match the other buttons
-
-        self.clear_widget = Buttons.getClearWidget(callback=self._clear_keys_cb)
-        self.clear_widget.setToolTip("Clears the current keys")
+        self.key_picker = KeyCombinationWidget(parent=self)
+        self.key_picker.keys_changed.connect(self._set_keys)
 
         self.delay_box = QDelayWidget(self.action_data.delay)
         self.autorepeat_delay_box = QDelayWidget(self.action_data.autorepeat_delay)
@@ -145,10 +112,6 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
         widgets.append(self.container_options_widget)
         synchronize_grids(widgets)
 
-        widgets = [self.clear_widget, self.listen_widget, self.listen_multi_widget, self.show_keyboard_widget]
-
-        self.container_action_widget = getHContainer(widgets, widget_only=True)
-
         self._execute_widget = QExecuteWidget(self.action_data.exec_on_press, self.action_data.exec_on_release)
         self._execute_widget.pressChanged.connect(self._execute_on_press_changed)
         self._execute_widget.releaseChanged.connect(self._execute_on_release_changed)
@@ -171,10 +134,7 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
             left_margin=12,
         )
 
-        self.main_layout.addWidget(self.key_combination)
-        self.main_layout.addWidget(self.display_container_widget)
-        self.main_layout.addWidget(QHorizontalLine())
-        self.main_layout.addWidget(self.container_action_widget)
+        self.main_layout.addWidget(self.key_picker)
         self.main_layout.addWidget(self.container_options_widget)
         self.main_layout.addWidget(self.container_delay_widget)
         self.main_layout.addWidget(wheel_factor_container)
@@ -212,138 +172,12 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
     def _sync_changed(self, mode):
         self.action_data.sync_mode = mode
 
-    def _select_keys_cb(self):
-        """display the keyboard input dialog"""
-        import gremlin.shared_state
-
-        gremlin.shared_state.push_suspend_ui_keyinput()
-        self._keyboard_dialog = InputKeyboardDialog(sequence=self.action_data.keys, parent=self)
-        self._keyboard_dialog.accepted.connect(self._keyboard_dialog_ok_cb)
-        self._keyboard_dialog.closed.connect(self._keyboard_dialog_closed_cb)
-        self._keyboard_dialog.setModal(True)
-        self._keyboard_dialog.showNormal()
-
-    def _keyboard_dialog_closed_cb(self):
-        import gremlin.shared_state
-
-        gremlin.shared_state.pop_suspend_ui_keyinput()
-
-    def _keyboard_dialog_ok_cb(self):
-        """callled when the virtual dialog completes"""
-
-        # grab the new data
-        self.action_data.setKeys(gremlin.keyboard.sort_keys(self._keyboard_dialog.keys))
-        self.action_modified.emit()
-        self._populate_ui()
-        gremlin.shared_state.pop_suspend_ui_keyinput()
-
     def _populate_ui(self):
-        """Populates the UI components."""
+        self.key_picker.set_keys(self.action_data._get_keys())
 
-        gremlin.util.clear_layout(self.key_combination_layout)
-
-        keys = self.action_data._get_keys()
-        self.key_map.clear()
-        self.keys.clear()
-        if keys:
-            key: gremlin.keyboard.Key
-            for key in keys:
-                assert key.name, "Invalid key provided"
-                if key not in self.keys:
-                    self._add_key(key)
-
-        else:
-            self.key_combination_layout.addWidget(QWarningWidget("No input selected. Please select at least one input."))
-            self.key_combination_layout.addStretch()
-
-    def _add_key(self, key):
-        """adds a key (must run on UI thread)"""
-        gremlin.util.assert_ui_thread()
-
-        widget = gremlin.ui.virtual_keyboard.QKeyWidget()
-        widget.key = key
-        icon = gremlin.keyboard.KeyMap.icon(key)
-        name = gremlin.keyboard.KeyMap.get_name(key)
-        tooltip = gremlin.keyboard.KeyMap.get_description(key)
-        if icon:
-            widget.setIcon(icon)
-        if name:
-            widget.setText(name)
-        if tooltip:
-            widget.setToolTip(tooltip)
-        widget.keySize = 2
-        widget.autoSize = True
-        widget.right_clicked.connect(self._handle_key_context)
-        index = len(self.keys)
-        self.key_combination_layout.insertWidget(index, widget)
-        if not self.keys:
-            self.key_combination_layout.addStretch()
-
-        self.key_map[key] = widget  # remember keys created
-        self.keys.append(key)
-
-    def _handle_key_context(self, widget):
-        gremlin.util.InvokeUiMethod(self._handle_key_context_ui, widget)
-
-    def _handle_key_context_ui(self, widget):
-        """handle right click"""
-        from functools import partial
-
-        actionDelete = QtGui.QAction("Delete", self)
-        actionDelete.triggered.connect(partial(self._delete_key, widget))
-        menu = QtWidgets.QMenu(self)
-        menu.addAction(actionDelete)
-        menu.exec_(QtGui.QCursor.pos())
-
-    def _delete_key(self, widget):
-        """called on context menu delete key"""
-        # action: QtGui.QAction = self.sender()
-        # widget : gremlin.ui.virtual_keyboard.QKeyWidget = action.data()
-        key = widget.key
-        self.keys.remove(key)
-        self.action_data.keys.remove(key)
-        self._populate_ui()
-
-    def _update_keys(self, keys):
-        gremlin.util.InvokeUiMethod(self._update_keys_ui, keys)
-
-    def _update_keys_ui(self, key_list: list[Key]):
-        """Updates the storage with a new set of keys.
-
-        :param key_list the keys to use in the key combination
-        """
-
-        self.action_data.setKeys(sort_keys(key_list))
-        gremlin.util.InvokeUiMethod(self._populate_ui)  # reload new keys
-
+    def _set_keys(self, keys):
+        self.action_data.setKeys(keys)
         self.action_modified.emit()
-
-    def _clear_selection(self):
-        """clears all keys"""
-        if self.key_map:
-            gremlin.util.InvokeUiMethod(self._clear_selection_ui)
-
-    def _clear_selection_ui(self):
-        """clears keys (ui thread)"""
-        if self.key_map:
-            self.key_map.clear()
-            self.keys.clear()
-            gremlin.util.clear_layout(self.key_combination_layout)
-            # note: this does not clear the action data so it can be restored
-
-    def _handle_key_input(self, key: gremlin.keyboard.Key | list[gremlin.keyboard.Key]):
-        gremlin.util.InvokeUiMethod(self._handle_key_input_ui, key)
-
-    def _handle_key_input_ui(self, key: gremlin.keyboard.Key | list[gremlin.keyboard.Key]):
-        # handles an input key on the UI thread
-        if not self.keys:
-            gremlin.util.clear_layout(self.key_combination_layout)  # clear the prior message
-
-        key_list = key if hasattr(key, "__iter__") else [key]
-
-        for key in key_list:
-            if key not in self.keys:
-                self._add_key(key)
 
     def _mode_changed(self):
         """output mode changed"""
@@ -403,50 +237,6 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
 
     def _sec_delay(self):
         self.delay_box.setValue(1000)
-
-    def _clear_keys_cb(self):
-        gremlin.util.InvokeUiMethod(self._clear_keys_ui)
-
-    def _clear_keys_ui(self):
-        self.action_data.keys.clear()
-        self._populate_ui()
-
-    def _record_keys_cb(self):
-        gremlin.util.InvokeUiMethod(self._record_keys_ui, False)
-
-    def _record_multi_keys_cb(self):
-        gremlin.util.InvokeUiMethod(self._record_keys_ui, True)
-
-    def _record_keys_ui(self, multi_keys):
-        """Prompts the user to press the desired key combination. - runs on UI thread"""
-        gremlin.shared_state.push_suspend_highlighting()
-        button_press_dialog = InputListenerWidget([InputType.Keyboard, InputType.Mouse], return_kb_event=False, multi_keys=multi_keys)
-
-        button_press_dialog.item_selected.connect(self._update_keys)
-        button_press_dialog.keyInput.connect(self._handle_key_input)
-        button_press_dialog.closed.connect(self._handle_closed)
-
-        self._clear_selection()  # clear current selection
-
-        # Display the dialog centered in the middle of the UI
-        root = self
-        while root.parent():
-            root = root.parent()
-        geom = root.geometry()
-
-        button_press_dialog.setGeometry(int(geom.x() + geom.width() / 2 - 150), int(geom.y() + geom.height() / 2 - 75), 300, 150)
-        button_press_dialog.show()
-
-    def _handle_closed(self, accepted):
-        """occurs when the listen dialog closes, passes the close state"""
-        if accepted:
-            """ accept all the keys """
-            keys = self.keys
-        else:
-            keys = self.action_data.keys
-
-        self._update_keys_ui(keys)
-        gremlin.shared_state.pop_suspend_highlighting()
 
 
 class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
@@ -752,7 +542,13 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
 
         # verbose = True
         is_local, is_remote = self.action_data.sendFlags()
-        is_pressed = event.is_pressed
+        payload = event.extra_data or {}
+        if "overlay_keyboard_target" in payload and not self.action_data.remote_config.isProcess:
+            target = payload["overlay_keyboard_target"]
+            if target == 0:
+                return True
+            self.target_hwnd = target or 0
+        is_pressed = bool(event.is_pressed) != self.action_data.invert_input
         mode = self.action_data.mode
 
         if self.action_data.mode == KeyboardOutputMode.Hold:
@@ -1009,6 +805,7 @@ Can also send mouse buttons, mouse wheel events."""
         self.parent = parent
         self._keys = []
         self.mode = KeyboardOutputMode.Hold  # hold by default
+        self.invert_input = False
         # self._mode = KeyboardOutputMode.Both # pulse by default
         config = gremlin.config.Configuration()
         self._delay = config.last_keyboard_mapper_pulse_value  # delay between make/break in milliseconds
@@ -1207,6 +1004,7 @@ Can also send mouse buttons, mouse wheel events."""
 
         if "exec_on_press" in node.attrib:
             self.exec_on_press = safe_read(node, "exec_on_press", bool, True)
+        self.invert_input = safe_read(node, "invert-input", bool, False)
         if "exec_on_release" in node.attrib:
             self.exec_on_release = safe_read(node, "exec_on_release", bool, False)
 
@@ -1264,6 +1062,8 @@ Can also send mouse buttons, mouse wheel events."""
         node.set("sync-mode", safe_format(self.sync_mode, int))
         node.set("exec_on_press", safe_format(self.exec_on_press, bool))
         node.set("exec_on_release", safe_format(self.exec_on_release, bool))
+        if self.invert_input:
+            node.set("invert-input", "True")
         node.set("wheel-factor", safe_format(self.wheel_factor, int))
 
         return node

@@ -6,5 +6,21 @@
             "file": "C:\\JoystickGremlin-develop\\gremlinEx.py",
             "label": "Flamegraph: profile gremlinex"
         },
+        {
+            "label": "Ruff: Sort Imports (I001) on Current File",
+            "type": "shell",
+            "command": "ruff",
+            "args": [
+                "check",
+                "--select",
+                "I001",
+                "--fix",
+                "${file}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "silent"
+            }
+        }
     ]
 }

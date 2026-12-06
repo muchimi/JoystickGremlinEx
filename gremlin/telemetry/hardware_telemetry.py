@@ -1,28 +1,48 @@
+# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+#
+# Written for Gremlin Ex by Muchimi
+# Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+
 """Publish local hardware readings through the GEX telemetry hub."""
 
-from collections import defaultdict
-from contextlib import closing
 import ctypes
-from ctypes import wintypes
-from http.client import HTTPConnection, HTTPException
-from dataclasses import dataclass
 import json
 import logging
 import math
 import re
 import struct
 import sys
+from collections import defaultdict
+from contextlib import closing
+from ctypes import wintypes
+from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException
 from threading import Event, Thread
 from time import monotonic
 
 import psutil
 
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
+from gremlin.telemetry.presentmon import PresentMonSampler
 
 syslog = logging.getLogger("system")
 _MODULE = "hardware"
 _MODULE_NAME = "Hardware monitoring"
-_DEFAULT_SAMPLE_INTERVAL = 0.5
+_DEFAULT_SAMPLE_INTERVAL = 0.5 # in seconds
 _sample_interval = _DEFAULT_SAMPLE_INTERVAL
 _GIB = 1024**3
 _LHM_PORT = 8085
@@ -45,7 +65,7 @@ _COMMON = {
     "gpu/temperature": ("Highest GPU temperature", "°C", "Highest reported GPU temperature across adapters."),
     "gpu/utilization": ("Highest GPU utilization", "%", "Highest reported usage across adapters."),
     "gpu/power": ("Highest GPU power", "W", "Highest reported power draw from any one adapter."),
-    "gpu/frame-rate": ("Application frame rate", "FPS", "Foreground application FPS from RTSS, or fullscreen FPS from a supported GPU monitor sensor."),
+    "gpu/frame-rate": ("Application frame rate", "FPS", "Foreground application FPS from PresentMon or RTSS, or fullscreen FPS from a supported GPU monitor sensor."),
 }
 
 _SENSOR_UNITS = {
@@ -196,8 +216,8 @@ class _LibreHardwareMonitor:
             return {}
         try:
             with closing(HTTPConnection("127.0.0.1", self._port, timeout=0.5)) as connection:
-                connection.request("GET", "/data.json")
-                response = connection.getresponse()
+                connection.request("GET", "/data.json") # @IgnoreException
+                response = connection.getresponse() # @IgnoreException
                 if response.status == 200:
                     body = response.read(_LHM_RESPONSE_LIMIT + 1)
                     if len(body) <= _LHM_RESPONSE_LIMIT:
@@ -236,7 +256,7 @@ class _WindowsSensors:
                 (str(row.Name), row.UtilizationPercentage)
                 for row in wmi.ExecQuery("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine")
             ]
-        except Exception:
+        except Exception:  # noqa: BLE001
             return {}
         return _windows_gpu_readings(rows, self._adapter_slots)
 
@@ -396,6 +416,7 @@ class HardwareTelemetry:
     def _run(self):
         windows, nvidia = _WindowsSensors(), _NvmlSensors()
         monitor = _LibreHardwareMonitor()
+        presentmon = PresentMonSampler()
         cpu_ready = False
         windows_readings = {}
         windows_at = 0.0
@@ -415,7 +436,9 @@ class HardwareTelemetry:
                 readings.update(windows_readings)
                 readings.update(monitor.sample())
                 readings.update(nvidia.sample())
-                fps = _rtss_fps()
+                fps = presentmon.sample(_foreground_pid())
+                if fps is None:
+                    fps = _rtss_fps()
                 if fps is not None:
                     readings["gpu/frame-rate"] = _Reading(fps, "Application frame rate", "FPS")
                 if self._stop.is_set():
@@ -423,6 +446,7 @@ class HardwareTelemetry:
                 self._publish(readings)
                 self._stop.wait(max(0.0, started_at + _sample_interval - monotonic()))
         finally:
+            presentmon.close()
             windows.close()
             nvidia.close()
 
@@ -489,18 +513,18 @@ def _rtss_fps() -> float | None:
         if fg is not None:
             return fg
         return best
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     finally:
         try:
             if view:
                 kernel32.UnmapViewOfFile(view)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
         try:
             if mapping:
                 kernel32.CloseHandle(mapping)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110
             pass
 
 
@@ -515,5 +539,5 @@ def _foreground_pid() -> int:
         pid = wintypes.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         return int(pid.value)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 0

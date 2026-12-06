@@ -1,3 +1,8 @@
+---
+title: "Virtual Remap for Joystick and Gamepad Mapping"
+description: "Use GremlinEx Virtual Remap to drive a Maestro or vJoy virtual joystick, map HOTAS buttons, merge rudder toe brakes, and apply joystick response curves."
+---
+
 # Virtual Remap User Guide
 
 **Virtual Remap** drives axes, buttons, and hats on a virtual joystick from **vJoy** or **HIDMaestro**, or the corresponding sticks, triggers, buttons, and D-pad on a Maestro XInput gamepad. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.
@@ -6,7 +11,7 @@ The purpose of Virtual Remap is to take an input and when the input is changed (
 
 Older versions called this action **Map to vJoy** or **Vjoy Remap**. The available controls depend on the source input and the mode you select.
 
-This guide applies to GEX m77 and later.
+This guide applies to GEX m77 and later. For a single-axis example, follow [Map a joystick to a GEX device](../quick_start/joystick_to_gex.md). For an existing profile, see [Convert a vJoy profile to GEX devices](../quick_start/migrate_vjoy_to_gex.md).
 
 ## Contents
 
@@ -141,11 +146,15 @@ Use **Absolute** when the virtual axis should follow the source axis position.
 4. Move the source through its full travel.
 5. Enable **Reverse Axis** if the direction is opposite to the one you need.
 
+![Virtual Remap in Axis mode with gex-1 as the destination, its X axis selected, and Absolute enabled](../assets/virtual-remap-absolute.png)
+
 For example, a throttle can drive a virtual throttle axis directly, while a stick axis can drive virtual pitch or roll.
 
 ### Limit the output range
 
-Under **Output Scale**, set **Range Min** and **Range Max** to constrain the output span.
+To change an axis’s active output range with a button, add a second **Virtual Remap** action to that button. Select **Set Axis Range** and target the same virtual axis. Set **Range Min** and **Max** in the row beside the **Half** and other range shortcuts. The button applies that range to subsequent output on the selected axis.
+
+![Set Axis Range on a button targeting the gex-1 X axis, with the active range set to −0.5 through +0.5](../assets/virtual-remap-output-scale.png)
 
 | Range Min | Range Max | Resulting span |
 | --- | --- | --- |
@@ -153,13 +162,19 @@ Under **Output Scale**, set **Range Min** and **Range Max** to constrain the out
 | `-0.5` | `+0.5` | Middle half of full travel |
 | `0.0` | `+1.0` | Upper half of the normalized range |
 
-Use **Reset** to restore the normal full range. Test both endpoints after changing the range.
+Use **Reset** beside the range shortcuts to restore full travel in the editor. To switch back to full travel while the profile runs, map a separate **Set Axis Range** action with limits of −1.0 and +1.0. Test both endpoints after changing the range.
 
 ### Apply an output curve
 
 Select **Output Curve** to edit the action's curve. A curve changes how input movement translates into output movement—for example, to make movement near the center less sensitive.
 
-Use the adjacent remove control to clear the action's output curve. Other curves applied elsewhere in the input configuration can still affect the result. Watch the input/output values rather than assuming this is the only curve in the profile.
+![Virtual Remap with an output curve configured and the adjacent clear control enabled](../assets/virtual-remap-output-curve.png)
+
+For a gentler stick center, select **S-curve → Center → Moderate** under **Bézier presets**, enable **Lock center at zero**, and click **Apply**. Move the source axis to compare **Input** and **Curved**, then close the editor and save the profile.
+
+![Curve Editor with a moderate center S-curve showing input 0.36 and curved output about 0.20](../assets/curve-editor-bezier.png)
+
+Use the adjacent remove control to clear the action’s output curve. Other curves applied elsewhere in the input configuration can still affect the result. Compare the input and output values as you test. [Curve Editor User Guide](../curve_editor_user_guide.md)
 
 ### Relative axis mapping
 
@@ -463,7 +478,7 @@ Keep Full acceleration above Acceleration starts. Output remains within `-1.0` t
 
 ## Merge axes
 
-Use axis merging to combine a primary axis with one or more additional axes.
+Use axis merging to combine a primary axis with one or more additional axes. For example, merge rudder toe brakes into one virtual axis or combine a stick axis with a separate trim input.
 
 1. Select the primary axis and choose the merge-axis mode.
 2. Choose the destination device and axis.
@@ -473,6 +488,8 @@ Use axis merging to combine a primary axis with one or more additional axes.
 6. Test each source separately, then move them together.
 7. Add further merge entries only after the first combination behaves correctly.
 
+![Merge Axis mode targeting the gex-1 X axis and averaging the primary axis with an additional pedal axis](../assets/virtual-remap-merge-axes.png)
+
 Each merge entry uses the running result as **A** and its selected axis as **B**. Entries are processed in order, so changing the sequence can change the result.
 
 | Operation family | Use |
@@ -481,13 +498,16 @@ Each merge entry uses the running result as **A** and its selected axis as **B**
 | Average | Uses `(A + B) / 2`. |
 | Center | Uses `(A - B) / 2`, useful for opposing controls. |
 | Minimum / Maximum | Chooses the lower or higher value. |
-| Multiply | Uses one input to scale the other by multiplication. |
 | Scale variants | Uses B as a scaling control; centered and half variants interpret B differently. |
 | Trim / Trim (centered) | Uses B to adjust the primary axis's response. |
 
 Scaling and range processing also affect the final output. For scale and trim variants, watch the live values while moving B through both ends and center rather than assuming the variant matches your device's rest position.
 
-Use **Reverse Axis** to invert the primary input before merging. Use **Invert Merged Output** to reverse the final combined result.
+For opposing axes such as rudder toe brakes, start with **Center** and move each pedal independently. Use **Invert** on the merge row to reverse that added input, **Reverse Axis** for the primary input, or **Invert Merged Output** for the result.
+
+![Merge Axis with Center selected and the per-input Output Curve and Clear Curve controls under Merge Curve](../assets/virtual-remap-merge-step-curve.png)
+
+Use the row’s **Merge Curve → Output Curve** to shape the added input before that step. Use the top **Output Curve** when the combined response should be shaped as a whole. [Choose which axis to curve](../curve_editor_user_guide.md#choose-which-axis-to-curve)
 
 When axis repeaters are enabled, each merge entry shows a **Step Output** value for its selected source axis. The main **Output** preview reflects the combined result and updates when either the primary axis or an additional merge axis moves. Use both displays to check which input changes the result before testing in the target application.
 

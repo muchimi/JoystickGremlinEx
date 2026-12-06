@@ -163,6 +163,67 @@ class CustomOverlayModuleTests(unittest.TestCase):
         self.assertEqual(scene.live_widget(message, home["id"])["label"], "clicked")
         self.assertEqual(scene.live_widget(link, home["id"])["style"]["web_target_page_id"], destination["id"])
 
+    def test_widget_state_bindings_gate_web_input_and_can_be_replaced_by_scripts(self):
+        from gremlin.ui.obs_overlay.custom_modules import Context
+
+        self.path.write_text(
+            "from gremlin.overlay_api import on_widget_click\n"
+            "@on_widget_click('Action')\n"
+            "def clicked(ctx):\n"
+            "    ctx.page.widget('Action').update(label='clicked')\n",
+            encoding="utf-8",
+        )
+        scene = self.scene
+        scene.set_page_output_mode("websocket")
+        scene.canvas["interactive"] = True
+        scene.add_widgets([new_widget("button", 0, 0)])
+        page = scene.active_page()
+        item = page["widgets"][0]
+        enabled = {"source": "custom", "custom_name": "ready"}
+        visible = {"source": "custom", "custom_name": "hide", "invert": True}
+        scene.apply_widget_update(item["id"], name="Action", enabled_binding=enabled, visibility_binding=visible)
+        restored = OverlayScene()
+        restored.from_dict(scene.to_dict())
+        self.assertEqual(restored.widget_by_id(item["id"])["enabled_binding"], item["enabled_binding"])
+        self.assertEqual(restored.widget_by_id(item["id"])["visibility_binding"], item["visibility_binding"])
+
+        self.runtime.start()
+        ctx = Context(self.runtime, page)
+        action = ctx.page.widget("Action")
+        action.show()
+        ctx.publish("ready", False)
+        ctx.publish("hide", False)
+        self.assertFalse(action.enabled)
+        self.assertTrue(action.visible)
+
+        view = OverlayView(scene, touch_output=True, page_id=page["id"])
+        self.addCleanup(view.detach_from_scene)
+        view.attach_bus()
+        point = QtCore.QPointF(5, 5)
+        self.assertFalse(view._touch.press(1, point))
+        ctx.publish("ready", True)
+        self.assertTrue(action.enabled)
+        view.bus.refresh()
+        self.assertTrue(view._touch.press(1, point))
+        ctx.publish("ready", False)
+        view.bus.refresh()
+        self.assertFalse(view._touch.release(1, point))
+        self.assertNotEqual(self.runtime.widget(page["id"], item["id"])["label"], "clicked")
+
+        ctx.publish("hide", True)
+        self.assertFalse(action.visible)
+        action.update(enabled_binding=None, visibility_binding={"source": "custom", "custom_name": "show"})
+        self.assertTrue(action.enabled)
+        self.assertFalse(action.visible)
+        copy_of_binding = action.visibility_binding
+        copy_of_binding["invert"] = True
+        self.assertFalse(action.visibility_binding["invert"])
+        ctx.publish("show", True)
+        self.assertTrue(view._touch.press(1, point))
+        self.assertTrue(view._touch.release(1, point))
+        self.assertEqual(self.runtime.widget(page["id"], item["id"])["label"], "clicked")
+        self.assertEqual(item["visibility_binding"]["custom_name"], "hide")
+
     def test_web_fader_and_rocker_send_values_to_the_module(self):
         self.path.write_text(
             "from gremlin.overlay_api import on_widget_change\n"

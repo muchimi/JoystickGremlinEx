@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import math
+import operator
 from time import monotonic
 from typing import Any
 
@@ -33,7 +34,12 @@ import gremlin.util
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryHub
 
+from .blink import blink_is_armed
+from .custom_button import iter_button_bindings
+from .gauges import CLOCK_SOURCES, NEEDLE_FRAME_MS, GaugeNeedleMotion, GaugeReading, gauge_values
 from .model import (
+    AXIS_CONDITION_KINDS,
+    WIDGET_STATE_BINDINGS,
     AIRBUS_ROTARY_TYPES,
     BUTTON_WIDGET_TYPES,
     LATCHED_SWITCH_TYPES,
@@ -52,6 +58,7 @@ from .model import (
     led_input_slots,
     led_lamp_slots,
     meter_poll_interval_ms,
+    normalize_axis_threshold,
     normalize_visibility_variable_test,
     overlay_variable_name,
     push_button_indicator,
@@ -63,7 +70,9 @@ from .model import (
 )
 from .qt_guard import alive, on_ui
 from .visibility_logic import (
+    VISIBILITY_JOIN_OPERATIONS,
     VisibilityExprError,
+    combine_boolean_inputs,
     default_join_expression,
     eval_visibility_node,
     normalize_letter,
@@ -319,7 +328,7 @@ def sync_overlay_state_fields(
 
 
 def _iter_widget_references(item: dict[str, Any], *, active_led_only=False):
-    for key in ("binding", "binding_y", "binding_z"):
+    for key in ("binding", "binding_y", "binding_z", *WIDGET_STATE_BINDINGS):
         value = item.get(key)
         if isinstance(value, dict):
             yield value
@@ -346,6 +355,10 @@ def _iter_widget_references(item: dict[str, Any], *, active_led_only=False):
             for needle in gauge.get("needles") or ():
                 if isinstance(needle, dict) and isinstance(needle.get("binding"), dict):
                     yield needle["binding"]
+    if item.get("type") == "custom_button":
+        design = (item.get("style") or {}).get("button_design")
+        if isinstance(design, dict):
+            yield from iter_button_bindings(design)
     led_inputs = item.get("led_inputs") or {}
     slots = led_input_slots(item.get("style") or {}) if active_led_only else led_inputs
     for slot in slots:
@@ -371,21 +384,39 @@ def sync_identity_dict(data: dict[str, Any] | None) -> bool:
     return changed
 
 
+def _condition_input_references(binding):
+    rule = binding.get("condition_rule")
+    if binding.get("source") == "condition" and isinstance(rule, dict):
+        yield from (row for row in rule.get("conditions") or () if isinstance(row, dict))
+
+
+def _binding_references(binding, *, include_disabled):
+    yield binding
+    yield from _condition_input_references(binding)
+    saved = binding.get("disabled_binding")
+    if include_disabled and isinstance(saved, dict):
+        yield saved
+        yield from _condition_input_references(saved)
+
+
 def iter_overlay_references(pages, *, active_led_only=False):
     for page in pages:
         canvas = page.get("canvas") if isinstance(page, dict) else None
         if isinstance(canvas, dict):
             toggle = canvas.get("toggle_binding")
             if isinstance(toggle, dict):
-                yield toggle
+                yield from _binding_references(toggle, include_disabled=not active_led_only)
             runtime = canvas.get("runtime_bindings")
             if isinstance(runtime, dict):
-                yield from (binding for binding in runtime.values() if isinstance(binding, dict))
+                for binding in runtime.values():
+                    if isinstance(binding, dict):
+                        yield from _binding_references(binding, include_disabled=not active_led_only)
         widgets = page.get("widgets") if isinstance(page, dict) else None
         for item in widgets or []:
             if not isinstance(item, dict):
                 continue
-            yield from _iter_widget_references(item, active_led_only=active_led_only)
+            for binding in _iter_widget_references(item, active_led_only=active_led_only):
+                yield from _binding_references(binding, include_disabled=not active_led_only)
 
 
 def sync_scene_identity_refs(scene) -> bool:
@@ -515,45 +546,54 @@ def _proxy_hat_direction(vjoy_id: int, input_id: int) -> tuple[int, int] | None:
 
 
 def read_axis(binding: dict[str, Any], axis_id: int | None, invert: bool = False) -> float:
+    value = _read_axis_sample(binding, axis_id, invert)
+    return value if value is not None else 0.0
+
+
+def _read_axis_sample(binding: dict[str, Any], axis_id: int | None, invert: bool = False) -> float | None:
     source = (binding.get("source") or "physical").casefold()
     if source in VALUE_INPUT_SOURCES:
         value = _message_number(_message_argument(binding))
         low = _message_number(binding.get("signal_min", 0))
         high = _message_number(binding.get("signal_max", 1))
         if value is None or low is None or high is None or not 0 < high - low < math.inf:
-            return 0.0
+            return None
         value = max(low, min(high, value))
         return _invert(2 * ((value - low) / (high - low)) - 1, invert)
     if not axis_id:
-        return 0.0
+        return None
     try:
         if source == "vjoy":
             key, device = _virtual_target(binding)
             if not key:
-                return 0.0
+                return None
             value = None if _virtual_input_only(device) else _proxy_axis_value(key, int(axis_id))
             if value is None:
                 value = gremlin.joystick_handling.get_axis(device, int(axis_id))
         else:
             guid = binding.get("device_guid")
             if not guid:
-                return 0.0
+                return None
             # Physical axes: use the same calibrated + curve path as the event handler.
             value = gremlin.joystick_handling.get_curved_axis(guid, int(axis_id))
             if value is None:
                 value = gremlin.joystick_handling.get_axis(guid, int(axis_id))
         if value is None:
-            return 0.0
+            return None
         return _invert(float(value), invert)
     except RecursionError:
-        return 0.0
+        return None
     except Exception as err:
         _warn_once(f"axis:{source}:{binding.get('device_guid')}:{axis_id}", f"OBS OVERLAY: axis read failed: {err}")
-        return 0.0
+        return None
 
 
 def read_button(binding: dict[str, Any]) -> bool:
     source = (binding.get("source") or "physical").casefold()
+    if source == "condition":
+        from .condition_input import read_condition_input
+
+        return not isinstance(binding.get("disabled_binding"), dict) and read_condition_input(binding)
     if source in VALUE_INPUT_SOURCES:
         return bool(_read_message_button(binding))
     if source == "state":
@@ -712,7 +752,7 @@ def binding_source(binding: dict[str, Any] | None) -> str:
     if not isinstance(binding, dict):
         return "physical"
     source = (binding.get("source") or "physical").casefold()
-    if source in VALUE_INPUT_SOURCES:
+    if source in ("condition", *VALUE_INPUT_SOURCES):
         return source
     kind = (binding.get("input_type") or "").casefold()
     if source == "mode" or kind == "mode":
@@ -730,6 +770,10 @@ def binding_is_configured(binding: dict[str, Any] | None) -> bool:
     if not isinstance(binding, dict):
         return False
     source = (binding.get("source") or "physical").casefold()
+    if source == "condition":
+        from .condition_input import condition_input_configured
+
+        return condition_input_configured(binding)
     if source == "custom":
         return bool(str(binding.get("custom_name") or "").strip())
     if source in VALUE_INPUT_SOURCES:
@@ -754,6 +798,93 @@ def binding_is_configured(binding: dict[str, Any] | None) -> bool:
             pass
         return bool(str(binding.get("device_guid") or "").strip())
     return bool(str(binding.get("device_guid") or "").strip())
+
+
+def binding_is_active_in_editor(binding: dict[str, Any] | None) -> bool:
+    """Whether this assignment should show a green dot in the input editor."""
+    if not binding or isinstance(binding.get("disabled_binding"), dict):
+        return False
+    source = binding.get("source")
+    return source == "fixed" or source in CLOCK_SOURCES or binding_is_configured(binding)
+
+
+def binding_description(binding: dict[str, Any]) -> str:
+    """Return the same source description for the editor and the profile report."""
+    source = binding_source(binding)
+    raw_source = binding.get("source")
+    if raw_source in CLOCK_SOURCES:
+        return CLOCK_SOURCES[raw_source]
+    if raw_source == "fixed":
+        return "Fixed value"
+    if not binding_is_configured(binding):
+        return "Unassigned"
+    if source in ("physical", "vjoy"):
+        device = binding.get("device_name")
+        if not device:
+            device = f"vJoy {binding['vjoy_id']}" if source == "vjoy" and binding.get("vjoy_id") else (
+                "Virtual device" if source == "vjoy" else "Physical device"
+            )
+        kind = str(binding.get("input_type") or "button").title()
+        return f"{device} / {kind} {binding['input_id']}"
+    if source == "keyboard":
+        from gremlin.keyboard import KeyMap
+
+        return " + ".join(KeyMap.get_name(key) or key.name for key in overlay_keys_from_binding(binding)) or "Keyboard/mouse"
+    if source == "condition":
+        rule = binding.get("condition_rule") or {}
+        operation = rule.get("expression") or VISIBILITY_JOIN_OPERATIONS.get(rule.get("join"), "AND")
+        return f"Condition ({operation})"
+    if source == "state":
+        return f"State {binding.get('state_name') or binding.get('state_id')}"
+    if source == "mode":
+        return f"Mode {binding.get('mode_name') or binding.get('mode_id')}"
+    if source == "custom":
+        return f"Custom module / {binding['custom_name']}"
+    label = "OSC" if source == "osc" else source.title()
+    return f"{label} {binding.get(f'{source}_address', '')}".strip()
+
+
+def widget_has_input_bindings(item: dict[str, Any]) -> bool:
+    """Check the widget's input assignments, including its optional state bindings."""
+    if any(binding_is_active_in_editor(item.get(key)) for key in WIDGET_STATE_BINDINGS):
+        return True
+    if visibility_rule_configured(item) or blink_is_armed(item.get("blink")):
+        return True
+
+    kind = item["type"]
+    style = item.get("style") or {}
+    if kind == "custom_gauge":
+        return any(binding_is_active_in_editor(needle["binding"]) for needle in style["gauge"]["needles"])
+    if kind == "custom_button":
+        return any(binding_is_active_in_editor(row["feedback"]) for row in style["button_design"]["positions"].values())
+    if kind == "input_display":
+        return bool(item.get("keys")) and not isinstance(style.get("disabled_input_display_keys"), list)
+    if kind == "led":
+        inputs = item.get("led_inputs") or {}
+        return any(binding_is_active_in_editor(binding) for slot in led_input_slots(style) for binding in inputs.get(slot, ()))
+    if kind in ("axis_graph", "axis_bars"):
+        return any(binding_is_active_in_editor(series) for series in item.get("series", ()))
+    if kind == "sys_stats":
+        for stat in item.get("stats", ()):
+            if stat["stat"] in ("telemetry", "custom") and binding_is_active_in_editor({**stat, "source": stat["stat"]}):
+                return True
+            if stat["stat"] == "manual" and any(binding_is_active_in_editor(stat.get(key)) for key in ("binding", "binding_y", "binding_z")):
+                return True
+        return False
+    if kind in NO_BINDING_WIDGET_TYPES:
+        return False
+    if widget_is_switch(kind):
+        return any(binding_is_active_in_editor(switch_binding(item, position)) for position in switch_positions(item)) or (
+            kind in OUTER_ROTARY_SELECTORS and binding_is_active_in_editor(item.get("binding_y"))
+        )
+    return (
+        binding_is_active_in_editor(item.get("binding"))
+        or (widget_needs_xyz(kind) and binding_is_active_in_editor(item.get("binding_z")))
+        or (
+            (widget_needs_xyz(kind) or widget_needs_xy(kind) or kind in ("segment_display", "stopwatch") or push_button_indicator(item))
+            and binding_is_active_in_editor(item.get("binding_y"))
+        )
+    )
 
 
 def overlay_virtual_key(value):
@@ -811,7 +942,7 @@ def binding_is_writable(binding: dict[str, Any] | None) -> bool:
 def virtual_binding_writable(binding: dict[str, Any] | None) -> bool:
     if not binding_is_configured(binding):
         return False
-    if binding_source(binding) in ("state", "mode", *VALUE_INPUT_SOURCES):
+    if binding_source(binding) in ("state", "mode", "condition", *VALUE_INPUT_SOURCES):
         return False
     key, device = _virtual_target(binding)
     if not key or _virtual_input_only(device):
@@ -836,10 +967,18 @@ def virtual_binding_writable(binding: dict[str, Any] | None) -> bool:
     return True
 
 
+_AXIS_COMPARISONS = {
+    ">": operator.gt, ">=": operator.ge, "<": operator.lt,
+    "<=": operator.le, "==": operator.eq, "!=": operator.ne,
+}
+
+
 def visibility_binding(condition: dict[str, Any] | None) -> dict[str, Any]:
     """Turn a widget visibility condition into a button-style binding for read_button."""
     cond = condition or {}
     kind = str(cond.get("kind") or "mode").casefold()
+    if kind in AXIS_CONDITION_KINDS:
+        return {**cond, "source": kind.removesuffix("_axis"), "input_type": "axis"}
     if kind in VALUE_INPUT_SOURCES:
         return {**cond, "source": kind, "input_type": "button"}
     if kind == "mode":
@@ -917,6 +1056,17 @@ def evaluate_visibility_condition(condition: dict[str, Any] | None) -> bool:
             return needle.casefold() in str(current).casefold()
         return str(current).casefold() == needle.casefold()
     binding = visibility_binding(condition)
+    if kind in AXIS_CONDITION_KINDS:
+        device = _device_for_binding(binding)
+        if device is None or not device.connected or device.disabled:
+            return False
+        axis_id = int(binding["input_id"])
+        axis_map = getattr(device, "axis_id_map", None)
+        if axis_map and axis_id not in axis_map:
+            return False
+        value = _read_axis_sample(binding, axis_id)
+        compare = _AXIS_COMPARISONS.get(str(cond.get("axis_operator")), operator.gt)
+        return value is not None and math.isfinite(value) and compare(value, normalize_axis_threshold(cond.get("axis_threshold")))
     value = _read_message_button(binding) if kind in VALUE_INPUT_SOURCES else read_button(binding)
     if value is None:
         return False
@@ -928,11 +1078,16 @@ def widget_conditions_match(item: dict[str, Any] | None) -> bool:
     """True when the widget's visibility conditions currently pass (or none are set)."""
     if not item:
         return False
-    vis = item.get("visibility") or {}
+    return condition_rule_matches(item.get("visibility"), empty_result=True)
+
+
+def condition_rule_matches(rule, *, empty_result=False):
+    """Evaluate the same expression used for visibility and condition inputs."""
+    vis = rule if isinstance(rule, dict) else {}
     conditions = [c for c in (vis.get("conditions") or []) if isinstance(c, dict)]
     configured = [c for c in conditions if visibility_condition_configured(c)]
     if not configured:
-        return True
+        return empty_result
     env = {}
     for cond in conditions:
         letter = normalize_letter(cond.get("letter"))
@@ -975,6 +1130,8 @@ def visibility_rule_signature(item: dict[str, Any] | None) -> tuple:
         return ()
     vis = item.get("visibility") or {}
     parts = []
+    if binding_is_configured(item.get("visibility_binding")):
+        parts.append(("visibility_binding", widget_visibility_input_active(item)))
     for cond in vis.get("conditions") or []:
         if not isinstance(cond, dict) or not visibility_condition_configured(cond):
             continue
@@ -991,43 +1148,61 @@ def visibility_rule_signature(item: dict[str, Any] | None) -> tuple:
     return tuple(parts)
 
 
+def _optional_binding_active(binding):
+    return not binding_is_configured(binding) or read_toggle_active(binding)
+
+
+def widget_is_enabled(item: dict[str, Any] | None) -> bool:
+    if not item:
+        return False
+    if "_runtime_enabled" in item:
+        return item["_runtime_enabled"]
+    return _optional_binding_active(item.get("enabled_binding"))
+
+
+def widget_visibility_input_active(item: dict[str, Any]) -> bool:
+    return _optional_binding_active(item.get("visibility_binding"))
+
+
 def widget_is_live_visible(item: dict[str, Any] | None, *, ignore_conditions: bool = False) -> bool:
     """True when the widget should appear on the live overlay window."""
     if not item:
         return False
-    if "_module_visible" in item:
-        return item["_module_visible"]
+    scene = None
     if not ignore_conditions:
         try:
             from gremlin.ui.obs_overlay import OverlayManager
 
             scene = OverlayManager().scene
-            if not scene.preview_show_all:
-                forced = scene.active_visibility_override(item)
-                if forced is not None:
-                    return bool(forced)
         except Exception:
             pass
-    if not item.get("visible", True):
-        return False
-    if ignore_conditions:
-        return True
-    try:
-        from gremlin.ui.obs_overlay import OverlayManager
-
-        if OverlayManager().scene.preview_show_all:
-            return True
-    except Exception:
-        pass
-    return widget_conditions_match(item)
+    preview = ignore_conditions or (scene is not None and scene.preview_show_all)
+    input_active = preview or widget_visibility_input_active(item)
+    if "_module_visible" in item:
+        return input_active and item["_module_visible"]
+    if not preview and scene is not None:
+        try:
+            forced = scene.active_visibility_override(item)
+            if forced is not None:
+                return input_active and bool(forced)
+        except Exception:
+            pass
+    return input_active and bool(item.get("visible", True)) and (preview or widget_conditions_match(item))
 
 
 def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
-    if not item or not widget_is_live_visible(item):
+    if not widget_is_enabled(item) or not widget_is_live_visible(item):
         return False
+    if item.get("containers"):
+        from .widget_outputs import has_widget_output
+
+        if has_widget_output(item):
+            return True
     if item.get("_module_value_control"):
         return True
     widget_type = item.get("type")
+    if widget_type == "custom_button":
+        return True
     if widget_type in TAPE_WIDGET_TYPES:
         return False
     if widget_type == "input_display":
@@ -1223,6 +1398,58 @@ def _switch_position_pressed(binding: dict[str, Any] | None) -> bool:
     return bool(pressed)
 
 
+_custom_button_state = {}
+
+
+def _button_state(item):
+    design = item["style"]["button_design"]
+    key = (design["count"], design["default"], design["guard"], design["start_open"])
+    state = _custom_button_state.get(item["id"])
+    if state is None or state["config"] != key:
+        state = {"config": key, "position": design["default"], "feedback": None, "open": design["start_open"]}
+        _custom_button_state[item["id"]] = state
+    return design, state
+
+
+def custom_button_value(item):
+    design, state = _button_state(item)
+    rows = design["positions"]
+    active = [position for position, row in rows.items() if _switch_position_pressed(row["feedback"])]
+    if active:
+        # Prefer an active non-default position when its return contact overlaps.
+        position = next((position for position in active if position != design["default"]), active[0])
+        state["feedback"] = position
+        if not rows[position]["spring"]:
+            state["position"] = position
+    else:
+        previous = state["feedback"]
+        if previous is not None and rows[previous]["spring"]:
+            state["position"] = design["default"]
+        state["feedback"] = None
+        position = state["position"]
+    return position, not design["guard"] or state["open"]
+
+
+def toggle_custom_button_guard(item):
+    _, state = _button_state(item)
+    state["open"] = not state["open"]
+    return custom_button_value(item)
+
+
+def select_custom_button_position(item, position, target_hwnd=None):
+    design, state = _button_state(item)
+    state["position"] = position
+    rows = design["positions"]
+    from .widget_outputs import owns_widget_output, write_widget_button
+
+    # Clear other outputs before asserting the selected output, even when they share a binding.
+    for key in (*(key for key in rows if key != position), position):
+        binding = rows[key]["touch"]
+        if owns_widget_output(item, key) or binding_source(binding) in ("state", "vjoy"):
+            write_widget_button(item, key, binding, key == position, target_hwnd=target_hwnd)
+    return position, not design["guard"] or state["open"]
+
+
 # A latching switch holds its last selected position between input edges.
 _switch_latch: dict[str, str] = {}
 _switch_prev_pressed: dict[str, set[str]] = {}
@@ -1283,15 +1510,12 @@ def write_switch_position(item: dict[str, Any] | None, position: str | None, *, 
     if latchable and position in slots:
         slots = (*(slot for slot in slots if slot != position), position)
     bindings = [(slot, switch_binding(item, slot)) for slot in slots]
+    from .widget_outputs import write_widget_button
+
     wrote = False
     for slot, binding in bindings:
-        if not binding_is_writable(binding):
-            continue
-        invert = bool(binding.get("invert"))
-        active = slot == position
-        if not write_button(binding, (not active) if invert else active, target_hwnd=target_hwnd):
-            continue
-        wrote = True
+        if write_widget_button(item, slot, binding, slot == position, target_hwnd=target_hwnd):
+            wrote = True
     return wrote or (latchable and not any(binding_is_configured(binding) for _, binding in bindings))
 
 
@@ -1400,7 +1624,7 @@ def read_toggle_active(binding: dict[str, Any] | None) -> bool:
     if source in VALUE_INPUT_SOURCES and kind != "axis":
         value = _read_message_button(binding)
         return value is not None and value != invert
-    if source in ("state", "mode") or kind in ("state", "mode"):
+    if source in ("state", "mode", "condition") or kind in ("state", "mode"):
         value = read_button(binding)
     elif kind == "axis":
         value = read_axis(binding, binding.get("input_id"), invert) >= 0.5
@@ -1587,26 +1811,31 @@ def _read_led_input(binding: dict[str, Any]) -> bool | None:
     return active != binding["invert"]
 
 
-def _read_led_inputs(rows: list[dict] | tuple) -> bool | None:
-    available = False
-    for row in rows:
-        active = _read_led_input(row)
-        if active is True:
-            return True
-        available |= active is not None
-    return False if available else None
+def _read_led_inputs(rows: list[dict] | tuple, operation: str = "OR") -> bool | None:
+    samples = [
+        _read_led_input(row) for row in rows
+        if not isinstance(row.get("disabled_binding"), dict) and binding_is_configured(row)
+    ]
+    if not any(value is not None for value in samples):
+        return None
+    return combine_boolean_inputs([bool(value) for value in samples], operation)
 
 
 def _read_led(item: dict[str, Any]) -> tuple[bool, ...]:
     style = item["style"]
     slots = led_lamp_slots(style)
     inputs = item["led_inputs"]
+    operations = style.get("led_input_operations") or {}
+
+    def read(slot):
+        return _read_led_inputs(inputs.get(slot, ()), operations.get(slot, "OR"))
+
     if len(slots) != 2:
-        return tuple(_read_led_inputs(inputs.get(slot, ())) is True for slot in slots)
-    shared = _read_led_inputs(inputs.get("shared", ()))
+        return tuple(read(slot) is True for slot in slots)
+    shared = read("shared")
     on_slot = "left" if style.get("led_reverse") else "right"
     return tuple(
-        _read_led_inputs(inputs[slot]) is True if inputs.get(slot)
+        read(slot) is True if inputs.get(slot)
         else shared is (slot == on_slot) for slot in slots
     )
 
@@ -1666,6 +1895,8 @@ def read_gauge_input(binding: dict[str, Any]) -> float | None:
 def read_widget_value(item: dict[str, Any], *, now=None):
     """Return the live value used by a widget: float, (x,y), bool, or hat tuple."""
     widget_type = item.get("type")
+    if widget_type == "custom_button":
+        return custom_button_value(item)
     if widget_type == "history":
         from .graph_track import HistoryOverlayTracker
 
@@ -1680,8 +1911,6 @@ def read_widget_value(item: dict[str, Any], *, now=None):
                 value = -value
         return HistoryOverlayTracker().sample(item, value, now=now)
     if widget_type == "custom_gauge":
-        from .gauges import gauge_values
-
         return gauge_values(item["style"]["gauge"], read_gauge_input)
     if widget_type == "led":
         return _read_led(item)
@@ -1811,9 +2040,10 @@ def _meter_uses_hardware(item):
     from .sys_stats import uses_hardware_stat
 
     return any(
-        ref.get("source") == "telemetry"
+        (ref.get("source") or ref.get("kind")) == "telemetry"
         and str(ref.get("telemetry_address") or "").casefold().startswith("/hardware/")
-        for ref in _iter_widget_references(item)
+        for binding in _iter_widget_references(item, active_led_only=True)
+        for ref in _binding_references(binding, include_disabled=False)
     ) or any(uses_hardware_stat(entry) for entry in item.get("stats") or ())
 
 
@@ -1836,10 +2066,17 @@ class OverlayValueBus(QtCore.QObject):
         self._poll.setTimerType(QtCore.Qt.TimerType.CoarseTimer)
         self._poll.setInterval(self.POLL_INTERVAL_MS)
         self._poll.timeout.connect(self.refresh)
+        self._gauge_timer = QtCore.QTimer(self)
+        self._gauge_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._gauge_timer.setInterval(NEEDLE_FRAME_MS)
+        self._gauge_timer.timeout.connect(self._animate_gauges)
+        self._moving_gauges: set[str] = set()
         self._cache: dict[str, Any] = {}
         self._meter_polls: dict[str, tuple[int, float]] = {}
+        self._gauge_motion: dict[str, GaugeNeedleMotion] = {}
         self._hardware_poll_ms = METER_POLL_DEFAULT_MS
         self._visible_cache: dict[str, bool] = {}
+        self._enabled_cache: dict[str, bool] = {}
         self._label_cache: dict[str, Any] = {}
         self._locked: set[str] = set()
         self._widget_sources: dict[int, list[dict[str, Any]]] = {}
@@ -1915,6 +2152,9 @@ class OverlayValueBus(QtCore.QObject):
         for widget_id in self._meter_polls:
             self._cache.pop(widget_id, None)
         self._meter_polls.clear()
+        self._gauge_motion.clear()
+        self._moving_gauges.clear()
+        self._gauge_timer.stop()
         self._set_hardware_poll_interval(METER_POLL_DEFAULT_MS)
         self._hook_streamdeck(False)
         self._poll.stop()
@@ -1958,7 +2198,7 @@ class OverlayValueBus(QtCore.QObject):
 
     def _set_hardware_poll_interval(self, interval_ms):
         if self._hardware_poll_ms != interval_ms:
-            from gremlin.hardware_telemetry import set_overlay_poll_interval
+            from gremlin.telemetry.hardware_telemetry import set_overlay_poll_interval
 
             set_overlay_poll_interval(interval_ms)
             self._hardware_poll_ms = interval_ms
@@ -2016,6 +2256,8 @@ class OverlayValueBus(QtCore.QObject):
         remote_ids = set()
         application_ids = set()
         meter_ids = set()
+        gauge_ids = set()
+        moving_gauges = set()
         hardware_interval_ms = METER_POLL_DEFAULT_MS
         now = monotonic()
         for item in self._iter_widgets():
@@ -2063,9 +2305,21 @@ class OverlayValueBus(QtCore.QObject):
             elif push_button_indicator(item):
                 value = push_button_feedback(item, pressed=True)
             else:
-                continue
-            label_fp = _label_variable_fingerprint(item)
+                value = self._cache.get(widget_id)
+            needle_dirty = False
             live = widget_is_live_visible(item)
+            enabled = widget_is_enabled(item)
+            if widget_type == "custom_gauge":
+                gauge_ids.add(widget_id)
+                motion = self._gauge_motion.get(widget_id)
+                if motion is None:
+                    motion = self._gauge_motion[widget_id] = GaugeNeedleMotion()
+                if not live:
+                    motion.step(now)
+                needle_dirty = motion.set_target(item["style"]["gauge"], value, now)
+                if live and motion.moving:
+                    moving_gauges.add(widget_id)
+            label_fp = _label_variable_fingerprint(item)
             blink_dirty = False
             if blink_is_armed(item.get("blink")):
                 blink_dirty = blink_tracker.observe(item, value)
@@ -2073,14 +2327,24 @@ class OverlayValueBus(QtCore.QObject):
                 self._cache.get(widget_id) != value
                 or self._label_cache.get(widget_id) != label_fp
                 or self._visible_cache.get(widget_id) != live
+                or self._enabled_cache.get(widget_id) != enabled
+                or (live and needle_dirty)
                 or blink_dirty
             ):
                 self._cache[widget_id] = value
                 self._label_cache[widget_id] = label_fp
                 self._visible_cache[widget_id] = live
+                self._enabled_cache[widget_id] = enabled
                 changed_ids.append(widget_id)
         for widget_id in self._meter_polls.keys() - meter_ids:
             del self._meter_polls[widget_id]
+        for widget_id in self._gauge_motion.keys() - gauge_ids:
+            del self._gauge_motion[widget_id]
+        self._moving_gauges = moving_gauges
+        if not moving_gauges:
+            self._gauge_timer.stop()
+        elif self._connected and not self._gauge_timer.isActive():
+            self._gauge_timer.start()
         self._set_hardware_poll_interval(hardware_interval_ms)
         MouseOverlayTracker().retain(mouse_ids)
         GraphOverlayTracker().retain(graph_keys)
@@ -2099,6 +2363,23 @@ class OverlayValueBus(QtCore.QObject):
             self._emit_all = False
             self.values_changed.emit([])
         elif changed_ids:
+            self.values_changed.emit(changed_ids)
+
+    def gauges_animating(self, widget_ids):
+        return bool(self._moving_gauges) and not self._moving_gauges.isdisjoint(widget_ids)
+
+    def _animate_gauges(self):
+        now = monotonic()
+        changed_ids = []
+        for widget_id in tuple(self._moving_gauges):
+            motion = self._gauge_motion[widget_id]
+            if motion.step(now):
+                changed_ids.append(widget_id)
+            if not motion.moving:
+                self._moving_gauges.discard(widget_id)
+        if not self._moving_gauges:
+            self._gauge_timer.stop()
+        if changed_ids:
             self.values_changed.emit(changed_ids)
 
     def _persist_manual_counters(self):
@@ -2137,6 +2418,18 @@ class OverlayValueBus(QtCore.QObject):
             value = _quantize_overlay_value(read_widget_value(item))
         self._cache[widget_id] = value
         self._visible_cache[widget_id] = widget_is_live_visible(item)
+        return value
+
+    def paint_value_for(self, item: dict[str, Any]):
+        value = self.value_for(item)
+        if item.get("type") == "custom_gauge":
+            gauge = item["style"]["gauge"]
+            motion = self._gauge_motion.get(item["id"])
+            if (
+                motion is not None and gauge["needle_motion"] == "smooth"
+                and motion.layout == gauge["layout"] and len(motion.positions) == len(gauge["needles"])
+            ):
+                return GaugeReading(value, motion.positions)
         return value
 
     def poke(self, widget_id: str, value, lock: bool = False):

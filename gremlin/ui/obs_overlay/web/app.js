@@ -165,6 +165,9 @@
     };
   }
 
+  const inputClientId = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  let httpInput = Promise.resolve();
+
   function sendInput(event, ev, details) {
     const pt = eventToCanvas(ev);
     const pointerId = ev.pointerId != null ? String(ev.pointerId) : "0";
@@ -175,6 +178,7 @@
       y: pt.y,
       buttons: ev.buttons || 0,
       pointerId,
+      clientId: inputClientId,
       t_client: performance.now(),
       ...details,
     };
@@ -182,11 +186,16 @@
       ws.send(JSON.stringify(payload));
       return pt;
     }
-    fetch(pageEndpoint("/api/input"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: true,
+    const generation = bootGeneration;
+    const url = pageEndpoint("/api/input");
+    httpInput = httpInput.then(async () => {
+      if (generation !== bootGeneration) return;
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      });
     }).catch(() => {});
     return pt;
   }
@@ -472,8 +481,14 @@
 
   async function pollFrameOnce(generation) {
     try {
-      const res = await fetch(pageEndpoint("/frame.jpg?t=" + Date.now()), { cache: "no-store" });
+      const query = new URLSearchParams({ t: Date.now(), client: inputClientId });
+      const res = await fetch(pageEndpoint("/frame.jpg?" + query), { cache: "no-store" });
       if (generation !== pollGeneration) return;
+      const destination = res.headers.get("X-Gex-Switch-Page");
+      if (destination) {
+        await openPage({ id: decodeURIComponent(destination) });
+        return;
+      }
       if (res.status === 204) {
         boot();
         return;
@@ -549,6 +564,10 @@
         if (msg.type === "frame") {
           if (msg.w) canvasW = msg.w;
           if (msg.h) canvasH = msg.h;
+          return;
+        }
+        if (msg.type === "switch_page" && msg.page) {
+          openPage(msg.page).catch(() => {});
           return;
         }
         if (msg.type === "hello" || msg.type === "ready") {

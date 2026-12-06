@@ -36,7 +36,11 @@ import gremlin.ui.ui_common
 import gremlin.ui.virtual_keyboard
 import gremlin.util
 from gremlin.input_types import InputType
-from gremlin.ui.ui_common import Buttons, Color, QDataComboBox, QDataPushButton, QDataRadioButtonGroup, QDelayWidget
+from gremlin.ui.key_combination import KeyCombinationWidget
+from gremlin.ui.ui_common import (
+    Buttons, Color, QDataComboBox, QDataLineEdit, QDataPushButton, QDataRadioButtonGroup, QDelayWidget,
+    QDoubleClickSpinBox, QFloatLineEdit, QWrapableLabel,
+)
 
 
 def button_callback(func, *args, **kwargs):
@@ -102,6 +106,7 @@ from .bindings import (
     populate_overlay_mode_combo,
     populate_overlay_state_combo,
     resolve_overlay_mode,
+    widget_has_input_bindings,
     widget_needs_xy,
     widget_needs_xyz,
 )
@@ -109,6 +114,8 @@ from .mouse_track import normalize_mouse_mode
 from .qt_guard import alive, later, on_ui
 from .segments import MAX_CELLS, MIN_CELLS, segment_count, segment_decimals, segment_min_digits
 from .model import (
+    AXIS_CONDITION_KINDS,
+    AXIS_CONDITION_OPERATORS,
     OUTER_ROTARY_SELECTORS,
     BUTTON_WIDGET_TYPES,
     DEFAULT_GUIDE_COLOR,
@@ -128,7 +135,6 @@ from .model import (
     MESSAGE_INPUT_SOURCES,
     VALUE_INPUT_SOURCES,
     TAPE_WIDGET_TYPES,
-    NO_BINDING_WIDGET_TYPES,
     NO_CORNER_RADIUS_TYPES,
     NO_DEADZONE_WIDGET_TYPES,
     RUNTIME_BINDING_ACTIONS,
@@ -142,13 +148,13 @@ from .model import (
     default_ocr_rule,
     default_stat_entry,
     default_style,
+    WIDGET_STATE_BINDINGS,
     default_toggle_binding,
     default_visibility,
     default_visibility_condition,
     deserialize_overlay_key,
     is_onscreen_mode,
     is_websocket_mode,
-    web_button_target,
     led_input_slots,
     led_is_vertical,
     led_lamp_slots,
@@ -176,6 +182,7 @@ from .model import (
     normalize_stat_series,
     normalize_switch_appearance,
     normalize_toggle_binding,
+    normalize_axis_threshold,
     normalize_visibility,
     normalize_visibility_variable_test,
     normalize_ws_device_preset,
@@ -198,7 +205,7 @@ from .shapes import (
     shape_kind_tooltip,
 )
 from .overlay_window import apply_onscreen_geometry, list_overlay_screens, resolve_overlay_screen
-from .visibility_logic import assign_condition_letters, default_join_expression, effective_visibility_expression
+from .visibility_logic import assign_condition_letters, effective_visibility_expression
 from .visibility_preview import BooleanOperatorsDialog, VisibilityPreviewDialog
 from .palettes import (
     BUILTIN_IDS,
@@ -214,6 +221,7 @@ from .palettes import (
 from .widgets import (
     apply_group_rotation_delta,
     border_is_enabled,
+    canvas_fill_color,
     effective_font_size,
     qcolor,
     resolve_font_shadow,
@@ -224,9 +232,8 @@ from .widgets import (
 )
 from gremlin.ui.ui_common import (
     InputListenerWidget,
-    QHorizontalLine,
+    QDataCheckbox,
     QIconPushButton,
-    QWarningWidget,
     getHContainer,
 )
 
@@ -313,7 +320,10 @@ class ColorButton(QtWidgets.QPushButton):
 
     color_changed = QtCore.Signal(object)
 
-    def __init__(self, value="#ffffff", parent=None, preserve_transparent: bool = False, allow_gradient: bool = True):
+    def __init__(
+        self, value="#ffffff", parent=None, preserve_transparent: bool = False,
+        allow_gradient: bool = True, *, allow_alpha: bool = True,
+    ):
         if parent is None:
             parent = Buttons._default_parent
         super().__init__(parent)
@@ -321,6 +331,7 @@ class ColorButton(QtWidgets.QPushButton):
         self._value = value if value is not None else "#ffffff"
         self._preserve_transparent = bool(preserve_transparent)
         self._allow_gradient = bool(allow_gradient)
+        self._allow_alpha = allow_alpha
         self.setFixedHeight(24)
         self.setCursor(QtCore.Qt.PointingHandCursor)
         self.setStyleSheet("#overlayColorSwatch { border: none; background: transparent; }")
@@ -392,7 +403,7 @@ class ColorButton(QtWidgets.QPushButton):
         dialog = QtWidgets.QColorDialog(initial, parent)
         dialog.setWindowTitle("Select color")
         dialog.setOption(QtWidgets.QColorDialog.DontUseNativeDialog, True)
-        dialog.setOption(QtWidgets.QColorDialog.ShowAlphaChannel, True)
+        dialog.setOption(QtWidgets.QColorDialog.ShowAlphaChannel, self._allow_alpha)
 
         last_gradient = copy.deepcopy(self._value) if is_gradient(self._value) else None
 
@@ -556,174 +567,17 @@ class PaletteSwatch(QtWidgets.QPushButton):
         menu.exec(event.globalPos())
 
 
-class OverlayKeyCombinationWidget(QtWidgets.QWidget):
-    """Map to Keyboard/Mouse Ex combination row: display, Listen, and Select popup."""
+class OverlayKeyCombinationWidget(KeyCombinationWidget):
+    """Use the common picker with the keys stored in an overlay layout."""
 
-    keys_changed = QtCore.Signal(object)
+    overlay_keys_changed = QtCore.Signal(object)
 
     def __init__(self, keys=None, parent=None):
-        super().__init__(parent)
-        self._keys = []
-        self._listen_dialog = None
-        self._keyboard_dialog = None
-        layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QtWidgets.QLabel("<b>Current key combination:</b>"))
-        self._display, self._display_layout = getHContainer()
-        sample = gremlin.ui.virtual_keyboard.QKeyWidget()
-        self._display.setMinimumHeight(int(sample.desiredHeight) + 4)
-        layout.addWidget(self._display)
-        layout.addWidget(QHorizontalLine())
-        listen = Buttons.getListenWidget(callback=button_callback(self._listen, False), no_keyboard=False)
-        listen.setToolTip("Listen for a single keyboard or mouse input.")
-        listen_multi = Buttons.getListenWidget(
-            label="Listen (multi)",
-            callback=button_callback(self._listen, True),
-            no_keyboard=False,
-        )
-        listen_multi.setToolTip("Listen for multiple inputs. Click OK when done.")
-        clear = Buttons.getClearWidget(callback=self._clear)
-        select = QIconPushButton("Select...")
-        select.setIcon(gremlin.util.load_icon("mdi.keyboard-settings-outline", qta_color=Color().listenColor()))
-        select.setToolTip("Select keys using the virtual keyboard")
-        select.setFixedHeight(24)
-        select.clicked.connect(self._select)
-        actions = getHContainer([listen, listen_multi, clear, select], widget_only=True)
-        layout.addWidget(actions)
-        self.set_keys(keys)
+        super().__init__([deserialize_overlay_key(item) for item in keys or ()], parent)
+        self.keys_changed.connect(self._serialize_keys)
 
-    def set_keys(self, keys):
-        parsed = []
-        for item in keys or []:
-            key = deserialize_overlay_key(item)
-            if key is not None and key not in parsed:
-                parsed.append(key)
-        self._keys = parsed
-        self._populate()
-
-    def _populate(self):
-        gremlin.util.clear_layout(self._display_layout)
-        if not self._keys:
-            self._display_layout.addWidget(QWarningWidget("No input selected. Please select at least one input."))
-            self._display_layout.addStretch()
-            return
-        for key in self._keys:
-            widget = gremlin.ui.virtual_keyboard.QKeyWidget()
-            widget.key = key
-            icon = gremlin.keyboard.KeyMap.icon(key)
-            name = gremlin.keyboard.KeyMap.get_name(key)
-            tooltip = gremlin.keyboard.KeyMap.get_description(key)
-            if icon:
-                widget.setIcon(icon)
-            if name:
-                widget.setText(name)
-            if tooltip:
-                widget.setToolTip(tooltip)
-            widget.keySize = 2
-            widget.autoSize = True
-            widget.right_clicked.connect(self._key_menu)
-            self._display_layout.addWidget(widget)
-        self._display_layout.addStretch()
-
-    def _emit(self):
-        self.keys_changed.emit([serialize_overlay_key(key) for key in self._keys])
-
-    def _clear(self):
-        self._keys = []
-        self._populate()
-        self._emit()
-
-    def _apply_keys(self, keys):
-        parsed = []
-        for item in keys or []:
-            key = deserialize_overlay_key(item)
-            if key is not None and key not in parsed:
-                parsed.append(key)
-        try:
-            parsed = gremlin.keyboard.sort_keys(parsed)
-        except Exception:
-            pass
-        self._keys = list(parsed)
-        self._populate()
-        self._emit()
-
-    def _key_menu(self, widget):
-        action = QtGui.QAction("Delete", self)
-        action.triggered.connect(button_callback(self._delete_key, widget))
-        menu = QtWidgets.QMenu(self)
-        menu.addAction(action)
-        menu.exec(QtGui.QCursor.pos())
-
-    def _delete_key(self, widget):
-        key = getattr(widget, "key", None)
-        if key in self._keys:
-            self._keys.remove(key)
-            self._populate()
-            self._emit()
-
-    def _close_listen(self):
-        dialog = self._listen_dialog
-        self._listen_dialog = None
-        if dialog is None:
-            return
-        try:
-            if Shiboken.isValid(dialog):
-                dialog.close()
-        except Exception:
-            pass
-
-    def _listen(self, multi_keys: bool):
-        self._close_listen()
-        gremlin.shared_state.push_suspend_highlighting()
-        listener = InputListenerWidget(
-            [InputType.Keyboard, InputType.Mouse],
-            return_kb_event=False,
-            multi_keys=multi_keys,
-        )
-        listener.item_selected.connect(self._apply_keys)
-        listener.keyInput.connect(self._preview_keys)
-        listener.closed.connect(self._listen_closed)
-        self._listen_dialog = listener
-        listener.show()
-
-    def _preview_keys(self, keys):
-        parsed = []
-        for item in keys or []:
-            key = deserialize_overlay_key(item)
-            if key is not None and key not in parsed:
-                parsed.append(key)
-        self._keys = parsed
-        self._populate()
-
-    def _listen_closed(self, accepted=True):
-        self._close_listen()
-        try:
-            gremlin.shared_state.pop_suspend_highlighting()
-        except Exception:
-            pass
-        if accepted:
-            self._emit()
-        else:
-            self._populate()
-
-    def _select(self):
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-
-        gremlin.shared_state.push_suspend_ui_keyinput()
-        dialog = InputKeyboardDialog(sequence=list(self._keys), parent=self.window())
-        dialog_ref = weakref.ref(dialog)  # avoid dialog -> lambda -> dialog cycle
-        dialog.accepted.connect(lambda: self._apply_keys(dialog_ref().keys) if dialog_ref() else None)
-        dialog.closed.connect(self._select_closed)
-        dialog.setModal(True)
-        self._keyboard_dialog = dialog
-        dialog.showNormal()
-
-    def _select_closed(self):
-        self._keyboard_dialog = None
-        try:
-            gremlin.shared_state.pop_suspend_ui_keyinput()
-        except Exception:
-            pass
+    def _serialize_keys(self, keys):
+        self.overlay_keys_changed.emit([serialize_overlay_key(key) for key in keys])
 
 
 def make_section_toolbar(parent, expand, collapse) -> QtWidgets.QWidget:
@@ -819,6 +673,10 @@ class CollapsibleSection(QtWidgets.QWidget):
     def title(self) -> str:
         return self._title
 
+    def set_title(self, title: str):
+        self._title = title
+        self._toggle.setText(title)
+
     def is_expanded(self) -> bool:
         return bool(self._toggle.isChecked())
 
@@ -844,25 +702,25 @@ def add_message_binding_fields(form, parent, binding, source, save, *, axis=Fals
     prefix = f"{source}_"
     address = str(binding.get(prefix + "address") or "")
     if source == "custom":
-        field = QtWidgets.QLineEdit(str(binding.get("custom_name") or ""), parent)
+        field = QDataLineEdit(str(binding.get("custom_name") or ""), parent=parent)
         field.setToolTip("Name passed to context.publish() in this page's Python module.")
         field.editingFinished.connect(lambda: save(custom_name=field.text().strip()))
         form.addRow("Published value", field)
     elif source == "telemetry":
-        from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+        from gremlin.telemetry.picker import TelemetryCommandPicker
 
         picker = TelemetryCommandPicker(address, parent)
         picker.selection_changed.connect(lambda value: save(**{prefix + "address": value}))
         form.addRow(picker)
     else:
-        field = QtWidgets.QLineEdit(address, parent)
+        field = QDataLineEdit(address, parent=parent)
         field.setPlaceholderText("/panel/control")
         field.setToolTip("Address received on the GremlinEx OSC input port.")
         field.editingFinished.connect(lambda: save(osc_address=field.text().strip()))
         form.addRow("OSC address", field)
 
     if source != "custom":
-        argument = QtWidgets.QSpinBox(parent)
+        argument = QDoubleClickSpinBox()
         argument.setRange(1, 256)
         try:
             argument.setValue(int(binding.get(prefix + "argument") or 1))
@@ -872,18 +730,15 @@ def add_message_binding_fields(form, parent, binding, source, save, *, axis=Fals
         form.addRow("Argument", argument)
     if axis and not native:
         for field, label, default in (("signal_min", "Input minimum", 0), ("signal_max", "Input maximum", 1)):
-            spin = QtWidgets.QDoubleSpinBox(parent)
-            spin.setDecimals(4)
-            spin.setRange(-1e9, 1e9)
-            spin.setKeyboardTracking(False)
             try:
-                spin.setValue(float(binding.get(field, default)))
+                value = float(binding.get(field, default))
             except (TypeError, ValueError, OverflowError):
-                spin.setValue(default)
+                value = default
+            spin = QFloatLineEdit(min_range=-1e9, max_range=1e9, decimals=4, value=value, chars=17, parent=parent)
             spin.valueChanged.connect(lambda value, key=field: save(**{key: value}))
             form.addRow(label, spin)
     elif not axis:
-        match = QtWidgets.QLineEdit(str(binding.get(prefix + "match") or ""), parent)
+        match = QDataLineEdit(str(binding.get(prefix + "match") or ""), parent=parent)
         match.setPlaceholderText("On / true / nonzero")
         match.setToolTip("Enter an exact value, or leave blank to use the received on/off value.")
         match.editingFinished.connect(lambda: save(**{prefix + "match": match.text().strip()}))
@@ -909,7 +764,7 @@ def _enum_radios(options, value, callback, tooltip: str | None = None, parent=No
 class OverlayInspector(QtWidgets.QWidget):
     """Property panel for canvas + selected widget."""
 
-    def __init__(self, scene: OverlayScene, parent=None):
+    def __init__(self, scene: OverlayScene, parent=None, *, show_section_toolbar=True):
         super().__init__(parent)
         self.scene = scene
         self._building = False
@@ -926,7 +781,8 @@ class OverlayInspector(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
-        layout.addWidget(self._make_section_toolbar())
+        if show_section_toolbar:
+            layout.addWidget(self._make_section_toolbar())
         scroll = QtWidgets.QScrollArea(self)
         scroll.setWidgetResizable(True)
         self._host = QtWidgets.QWidget(self)
@@ -1302,6 +1158,9 @@ class OverlayInspector(QtWidgets.QWidget):
             self._form.addWidget(section)
         return section.form()
 
+    def _inspected_widgets(self):
+        return self.scene.selected_widgets()
+
     def rebuild(self):
         if not self._is_alive():
             return
@@ -1341,7 +1200,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self._clear()
             if self._form is None:
                 return
-            items = self.scene.selected_widgets()
+            items = self._inspected_widgets()
             self._edit_ids = [item["id"] for item in items]
             self._multi = len(items) > 1
             if not items:
@@ -1383,7 +1242,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self._building = False
         if not self._is_alive():
             return
-        current_ids = [item["id"] for item in self.scene.selected_widgets()]
+        current_ids = [item["id"] for item in self._inspected_widgets()]
         if self._rebuild_pending or (built_ids is not None and current_ids != built_ids):
             self._rebuild_pending = False
             later(self, self.rebuild)
@@ -1714,14 +1573,14 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow("Device preset", preset)
 
         color_btn = ColorButton(
-            canvas.get("chroma_color") or "#00FF00",
+            canvas_fill_color(canvas).name(),
             parent=self._host,
-            preserve_transparent=True,
             allow_gradient=False,
+            allow_alpha=False,
         )
         color_btn.setFixedWidth(36)
-        color_btn.setToolTip("Background fill streamed to the browser (same paint path as windowed).")
-        color_btn.color_changed.connect(lambda v: self._set_canvas("chroma_color", v))
+        color_btn.setToolTip("Solid background color for this Web panel.")
+        color_btn.color_changed.connect(lambda v: self._set_canvas("web_background_color", v))
         form.addRow("Background color", color_btn)
 
         hint = QtWidgets.QLabel(
@@ -2079,11 +1938,37 @@ class OverlayInspector(QtWidgets.QWidget):
             )
 
         self._build_widget_core(item, widget_type)
+        if not self._multi:
+            from .widget_outputs import widget_output_is_mapped, widget_triggers
+
+            bindings_button = QDataPushButton(
+                "Input Bindings…", parent=self._host,
+                clicked=button_callback(self._edit_widget_bindings, item["id"]),
+            )
+            mapped_icon = gremlin.util.load_icon("mdi.checkbox-blank-circle", qta_color=Color().activeColor())
+
+            def update_bindings_icon():
+                current = self.scene.widget_by_id(item["id"])
+                if alive(bindings_button):
+                    mapped = current is not None and widget_has_input_bindings(current)
+                    bindings_button.setIcon(mapped_icon if mapped else QtGui.QIcon())
+
+            update_bindings_icon()
+            self._live_fields.append(update_bindings_icon)
+            form.addRow(bindings_button)
+            triggers = tuple(widget_triggers(item))
+            if triggers:
+                button = QDataPushButton(
+                    "Output mappings…", parent=self._host,
+                    clicked=button_callback(self._edit_widget_outputs, item["id"]),
+                )
+                if any(widget_output_is_mapped(item, trigger) for trigger in triggers):
+                    button.setIcon(mapped_icon)
+                form.addRow(button)
+        self._build_visibility(item, conditions=self._multi)
         if widget_type == "ocr":
             self._ocr_appearance(self._section("Appearance"), item)
             return
-
-        self._build_visibility(item)
 
         if widget_type == "segment_display":
             self._build_segment_appearance(item)
@@ -2455,45 +2340,80 @@ class OverlayInspector(QtWidgets.QWidget):
         elif widget_type == "image":
             self._image_source(self._section("Image"), item)
         elif widget_type == "custom_gauge" and not self._multi:
+            gauge = self._section("Gauge")
+
+            def gauge_settings():
+                return (self.scene.widget_by_id(item["id"]) or item)["style"]["gauge"]
+
+            smooth = QDataCheckbox(
+                "Smooth needle movement",
+                value=gauge_settings()["needle_motion"] == "smooth",
+                tooltip="Animate all needles between readings. Clear to move instantly.",
+                parent=self._host,
+            )
+            smooth.toggled.connect(lambda checked: self._style(
+                item["id"], gauge={**gauge_settings(), "needle_motion": "smooth" if checked else "instant"},
+            ))
+            self._bind_live(smooth, lambda: gauge_settings()["needle_motion"] == "smooth")
+            gauge.addRow(smooth)
             edit = QDataPushButton(
                 "Edit Gauge…", parent=self._host, clicked=button_callback(self._edit_gauge, item["id"])
             )
-            self._section("Gauge").addRow(edit)
+            gauge.addRow(edit)
+        elif widget_type == "custom_button" and not self._multi:
+            edit = QDataPushButton(
+                "Edit Button…", parent=self._host, clicked=button_callback(self._edit_custom_button, item["id"])
+            )
+            self._section("Button").addRow(edit)
         elif widget_type == "axis_mouse":
             self._mouse_source(self._section("Mouse"), item)
         elif widget_type == "axis_graph":
             self._graph_source(self._section("Graph"), item)
-            if not self._multi:
-                self._build_graph_datasets(item)
         elif widget_type == "history":
             self._history_source(self._section("History"), item)
         elif widget_type == "axis_bars":
             self._bars_source(self._section("Bars"), item)
-            if not self._multi:
-                self._build_graph_datasets(item)
         elif widget_type == "led" and not self._multi:
-            self._build_led_inputs(item)
+            self._build_led_settings(item)
         elif widget_type == "sys_stats":
             self._stats_source(self._section("Stats"), item)
-            if not self._multi:
-                self._build_stat_datasets(item)
         elif widget_type == "input_display":
             self._input_display_source(self._section("Input display"), item)
-            if not self._multi:
-                self._build_input_display_keys(item)
         elif widget_type == "axis_paddle":
             self._paddle_source(self._section("Paddle"), item)
         elif widget_type == "stopwatch":
             self._stopwatch_source(self._section("Stopwatch"), item)
         elif widget_type == "ocr":
             self._ocr_source(self._section("OCR"), item)
-            if not self._multi:
-                self._build_binding(item)
-                self._build_ocr_rules(item)
         elif widget_type == "hat":
             self._hat_source(self._section("Hat"), item)
-        if widget_type != "ocr" and widget_type not in NO_BINDING_WIDGET_TYPES and not self._multi:
-            self._build_binding(item)
+
+    def _edit_widget_bindings(self, widget_id):
+        from .binding_dialog import WidgetBindingsDialog
+
+        item = self.scene.widget_by_id(widget_id)
+        if item is None or gremlin.shared_state.is_running:
+            return
+        dialog = WidgetBindingsDialog(self.scene, item, self.window())
+        dialog.exec()
+        dialog.deleteLater()
+        self.rebuild()
+
+    def _edit_widget_outputs(self, widget_id):
+        from .mapping_dialog import OverlayMappingDialog
+        from .widget_outputs import widget_triggers
+
+        item = self.scene.widget_by_id(widget_id)
+        if item is None or not gremlin.shared_state.current_profile or gremlin.shared_state.is_running:
+            return
+        triggers = tuple(widget_triggers(item))
+        if not triggers:
+            return
+        dialog = OverlayMappingDialog(item, parent=self.window(), triggers=triggers)
+        dialog.exec()
+        self.scene.apply_widget_update(widget_id, containers=dict(item.get("containers") or {}))
+        dialog.deleteLater()
+        self.rebuild()
 
     def _configure_meter_polling(self, widget_id):
         from .model import METER_POLL_MAX_MS, METER_POLL_MIN_MS, meter_poll_interval_ms
@@ -2529,12 +2449,20 @@ class OverlayInspector(QtWidgets.QWidget):
     def _edit_gauge(self, widget_id):
         from .gauge_designer import GaugeDesigner
 
+        self._edit_designed_widget(widget_id, GaugeDesigner, "gauge")
+
+    def _edit_custom_button(self, widget_id):
+        from .button_designer import ButtonDesigner
+
+        self._edit_designed_widget(widget_id, ButtonDesigner, "button_design")
+
+    def _edit_designed_widget(self, widget_id, designer, style_key):
         if gremlin.shared_state.is_running:
             return
         item = self.scene.widget_by_id(widget_id)
         if item is None:
             return
-        dialog = GaugeDesigner(self.scene, item, parent=self.window())
+        dialog = designer(self.scene, item, parent=self.window())
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         if gremlin.shared_state.is_running or self.scene.widget_by_id(widget_id) is not item:
@@ -2545,7 +2473,7 @@ class OverlayInspector(QtWidgets.QWidget):
         self.scene.push_undo()
         self.scene.apply_widget_update(
             widget_id, name=updated["name"], w=updated["w"], h=updated["h"],
-            style={"gauge": updated["style"]["gauge"]},
+            style={style_key: updated["style"][style_key]},
         )
 
     def _build_mixed(self, items: list[dict]):
@@ -2713,7 +2641,10 @@ class OverlayInspector(QtWidgets.QWidget):
         expression = str(vis.get("expression") or "").strip()
         if expression:
             return f"Shown when {expression}."
-        join = " and " if (vis.get("join") or "all") == "all" else " or "
+        operation = vis.get("join") or "all"
+        if operation not in ("all", "any"):
+            return f"Shown when {effective_visibility_expression(vis)}."
+        join = " and " if operation == "all" else " or "
         return f"If {join.join(phrases)} then display."
 
     def _visibility_condition_phrase(self, cond: dict) -> str:
@@ -2755,7 +2686,7 @@ class OverlayInspector(QtWidgets.QWidget):
         except (TypeError, ValueError):
             input_id = 0
         device = str(cond.get("device_name") or "").strip()
-        if kind == "vjoy":
+        if kind in ("vjoy", "vjoy_axis"):
             try:
                 vjoy_id = overlay_virtual_key(cond)
             except (TypeError, ValueError):
@@ -2763,27 +2694,40 @@ class OverlayInspector(QtWidgets.QWidget):
             source = device or (f"Virtual device {vjoy_id}" if isinstance(vjoy_id, int) and vjoy_id else "Virtual")
         else:
             source = device or "physical"
+        if kind in AXIS_CONDITION_KINDS:
+            axis = f"axis {input_id}" if input_id else "axis (not set)"
+            threshold = normalize_axis_threshold(cond.get("axis_threshold"))
+            return f"{source} {axis} {cond.get('axis_operator', '>')} {threshold:g}"
         button = f"button {input_id}" if input_id else "button (not set)"
         return f"{source} {button} is {'pressed' if on else 'released'}"
 
-    def _build_visibility(self, item: dict):
-        vis = self._visibility_for(item)
-        form = self._section("Visibility")
-        vis_box = QtWidgets.QCheckBox(self._host)
-        self._set_bool_widget(
-            vis_box,
-            [bool(w.get("visible", True)) for w in self.scene.selected_widgets()] or [bool(item.get("visible", True))],
-        )
-        vis_box.setToolTip("Master switch. Off hides this widget in the designer and on the live overlay.")
-        vis_box.stateChanged.connect(lambda _s, wid=item["id"], box=vis_box: self._on_bool(box, wid, field="visible"))
-        form.addRow("Visible", vis_box)
+    _condition_preview_title = "Visibility preview"
+    _condition_rule_hint = (
+        "Each condition gets a letter (A, B, C…). The live overlay hides the widget when the "
+        "expression is false. The designer keeps a faded copy so you can still edit it."
+    )
 
-        expr = QtWidgets.QLineEdit(self._host)
+    def _build_visibility(self, item: dict, *, master=True, conditions=True):
+        form = self._input_configuration_section("Visibility conditions") if not master else self._section("Visibility")
+        if master:
+            vis_box = QDataCheckbox(parent=self._host)
+            self._set_bool_widget(
+                vis_box,
+                [bool(w.get("visible", True)) for w in self.scene.selected_widgets()] or [bool(item.get("visible", True))],
+            )
+            vis_box.setToolTip("Master switch. Off hides this widget in the designer and on the live overlay.")
+            vis_box.stateChanged.connect(lambda _s, wid=item["id"], box=vis_box: self._on_bool(box, wid, field="visible"))
+            form.addRow("Visible", vis_box)
+        if not conditions:
+            return
+
+        vis = self._visibility_for(item)
+        expr = QDataLineEdit(parent=self._host)
         expr.setText(str(vis.get("expression") or ""))
         expr.setPlaceholderText("A AND (B OR C)")
         expr.setToolTip(
             "Use letters A, B, C… for the conditions below. Operators: AND, OR, XOR, NAND, NOR, XNOR, NOT, and parentheses. "
-            "Leave empty to require every condition (AND)."
+            "Leave empty to use the configured visibility operation."
         )
         expr.editingFinished.connect(lambda wid=item["id"], box=expr: self._set_visibility(wid, expression=box.text()))
         preview = QDataPushButton(
@@ -2796,6 +2740,7 @@ class OverlayInspector(QtWidgets.QWidget):
         expr_layout.setContentsMargins(0, 0, 0, 0)
         expr_layout.addWidget(expr, 1)
         expr_layout.addWidget(preview)
+        self._build_visibility_operation(form, item, vis, expr)
         form.addRow("Expression", expr_row)
 
         ops = QDataPushButton(
@@ -2809,14 +2754,16 @@ class OverlayInspector(QtWidgets.QWidget):
         hint.setWordWrap(True)
         form.addRow(hint)
         note = QtWidgets.QLabel(
-            "Each condition gets a letter (A, B, C…). The live overlay hides the widget when the expression is false. The designer keeps a faded copy so you can still edit it.",
+            self._condition_rule_hint,
             self._host,
         )
         note.setWordWrap(True)
         form.addRow(note)
 
         for cond in vis.get("conditions") or []:
-            form.addRow(self._visibility_condition_box(item, cond))
+            box = self._visibility_condition_box(item, cond, configuration=form)
+            if box is not None:
+                form.addRow(box)
 
         add_kind = QDataComboBox()
         add_kind.addItem("Mode", "mode")
@@ -2843,7 +2790,10 @@ class OverlayInspector(QtWidgets.QWidget):
         add_layout.addWidget(add_btn)
         form.addRow("Add", add_row)
 
-    def _visibility_condition_box(self, item: dict, cond: dict) -> QtWidgets.QGroupBox:
+    def _build_visibility_operation(self, form, item, visibility, expression):
+        pass
+
+    def _visibility_condition_box(self, item: dict, cond: dict, *, configuration=None) -> QtWidgets.QGroupBox:
         letter = str(cond.get("letter") or "").strip().upper()
         phrase = self._visibility_condition_phrase(cond)
         box = QtWidgets.QGroupBox(f"{letter} — {phrase}" if letter else phrase, self._host)
@@ -2863,6 +2813,9 @@ class OverlayInspector(QtWidgets.QWidget):
             ("telemetry", "Game telemetry"),
             ("osc", "OSC"),
         )
+        if kind in AXIS_CONDITION_KINDS:
+            # Keep older overlay-only conditions editable in existing layouts.
+            kinds += ((kind, "Virtual axis" if kind == "vjoy_axis" else "Physical axis"),)
         for value, label in kinds:
             kind_box.addItem(label, value)
         index = kind_box.findData(kind)
@@ -2880,17 +2833,18 @@ class OverlayInspector(QtWidgets.QWidget):
                 label="Remove",
                 callback=button_callback(self._remove_visibility_condition, item["id"], cond_id),
             )
-            form.addRow("", remove)
+            self._place_input_remove(configuration, form, f"Condition {letter}", remove)
             return box
 
-        when_opts = [("is current", "on"), ("is not current", "off")] if kind == "mode" else [("is on", "on"), ("is off", "off")]
-        when_cur = "off" if str(cond.get("when") or "on").casefold() == "off" else "on"
-        when = _enum_radios(
-            when_opts,
-            when_cur,
-            lambda v, wid=item["id"], cid=cond_id: self._set_visibility_condition(wid, cid, when=str(v or "on")),
-        )
-        form.addRow("When", when)
+        if kind not in AXIS_CONDITION_KINDS:
+            when_opts = [("is current", "on"), ("is not current", "off")] if kind == "mode" else [("is on", "on"), ("is off", "off")]
+            when_cur = "off" if str(cond.get("when") or "on").casefold() == "off" else "on"
+            when = _enum_radios(
+                when_opts,
+                when_cur,
+                lambda v, wid=item["id"], cid=cond_id: self._set_visibility_condition(wid, cid, when=str(v or "on")),
+            )
+            form.addRow("When", when)
 
         if kind == "mode":
             combo = QDataComboBox()
@@ -2912,7 +2866,7 @@ class OverlayInspector(QtWidgets.QWidget):
             form.addRow("State", combo)
         elif kind == "keyboard":
             picker = OverlayKeyCombinationWidget(cond.get("keys") or [])
-            picker.keys_changed.connect(lambda keys, wid=item["id"], cid=cond_id: self._set_visibility_condition(wid, cid, keys=normalize_overlay_keys(keys)))
+            picker.overlay_keys_changed.connect(lambda keys, wid=item["id"], cid=cond_id: self._set_visibility_condition(wid, cid, keys=normalize_overlay_keys(keys)))
             form.addRow(picker)
         elif kind in MESSAGE_INPUT_SOURCES:
             add_message_binding_fields(
@@ -2922,11 +2876,28 @@ class OverlayInspector(QtWidgets.QWidget):
         else:
             self._fill_visibility_input(form, item, cond)
 
+        if kind in AXIS_CONDITION_KINDS:
+            comparison = QDataComboBox()
+            comparison.addItems(AXIS_CONDITION_OPERATORS)
+            comparison.setCurrentText(cond["axis_operator"])
+            threshold = QFloatLineEdit(
+                min_range=-1.0, max_range=1.0, step=0.01, decimals=3,
+                value=cond["axis_threshold"], parent=self._host,
+            )
+            threshold.setToolTip("Compare against the normalized axis value from −1 to +1.")
+            comparison.currentTextChanged.connect(
+                lambda value: self._set_visibility_condition(item["id"], cond_id, axis_operator=value)
+            )
+            threshold.valueChanged.connect(
+                lambda value: self._set_visibility_condition(item["id"], cond_id, axis_threshold=value)
+            )
+            form.addRow("Comparison", getHContainer([comparison, threshold], widget_only=True))
+
         remove = Buttons.getRemoveWidget(
             label="Remove",
             callback=button_callback(self._remove_visibility_condition, item["id"], cond_id),
         )
-        form.addRow("", remove)
+        self._place_input_remove(configuration, form, f"Condition {letter}", remove)
         return box
 
     def _fill_visibility_variable(self, form: QtWidgets.QFormLayout, item: dict, cond: dict):
@@ -2994,7 +2965,7 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow("Match", match_radios)
         value_fields.append(match_radios)
 
-        value_edit = QtWidgets.QLineEdit(self._host)
+        value_edit = QDataLineEdit(parent=self._host)
         value_edit.setText(str(cond.get("variable_value") if cond.get("variable_value") is not None else ""))
         value_edit.setPlaceholderText("Comparison text")
         value_edit.setToolTip("Text to compare against the variable value.")
@@ -3008,12 +2979,14 @@ class OverlayInspector(QtWidgets.QWidget):
     def _fill_visibility_input(self, form: QtWidgets.QFormLayout, item: dict, cond: dict):
         kind = str(cond.get("kind") or "physical").casefold()
         cond_id = str(cond.get("id") or "")
-        src = "vjoy" if kind == "vjoy" else "physical"
+        src = "vjoy" if kind in ("vjoy", "vjoy_axis") else "physical"
+        input_kind = "axis" if kind in AXIS_CONDITION_KINDS else "button"
+        input_type = InputType.JoystickAxis if input_kind == "axis" else InputType.JoystickButton
 
         device_box = QDataComboBox()
         device_box.addItem("(none)", 0 if src == "vjoy" else "")
         if src == "vjoy":
-            for dev in overlay_virtual_devices("button"):
+            for dev in overlay_virtual_devices(input_kind):
                 device_box.addItem(overlay_device_label(dev), gremlin.joystick_handling.virtual_device_key(dev))
             current = overlay_virtual_key(cond)
             selected = 0
@@ -3027,7 +3000,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 selected = device_box.count() - 1
             device_box.setCurrentIndex(selected)
         else:
-            for dev in overlay_physical_devices("button"):
+            for dev in overlay_physical_devices(input_kind):
                 device_box.addItem(overlay_device_label(dev), str(dev.device_guid))
             current = str(cond.get("device_guid") or "")
             selected = 0
@@ -3069,6 +3042,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 device_name=overlay_device_label(dev),
                 device_guid=str(dev.device_guid),
                 vjoy_id=int(getattr(dev, "vjoy_id", 0) or 0) if src == "vjoy" else 0,
+                input_id=0 if input_kind == "axis" else cond["input_id"],
             )
 
         device_box.currentIndexChanged.connect(_device_changed)
@@ -3076,8 +3050,8 @@ class OverlayInspector(QtWidgets.QWidget):
 
         listen = Buttons.getListenWidget(
             label="Listen...",
-            tooltip="Assign from the next matching button press",
-            callback=button_callback(self._listen_visibility, item, cond_id, virtual_only=src == "vjoy"),
+            tooltip=f"Assign from the next {input_kind} event",
+            callback=button_callback(self._listen_visibility, item, cond_id, virtual_only=src == "vjoy", input_type=input_type),
         )
 
         device = None
@@ -3095,7 +3069,7 @@ class OverlayInspector(QtWidgets.QWidget):
 
         id_box = QDataComboBox()
         id_box.addItem("(none)", 0)
-        choices = self._input_choices(device, "button") if device is not None else []
+        choices = self._input_choices(device, input_kind) if device is not None else []
         try:
             current_id = int(cond.get("input_id") or 0)
         except (TypeError, ValueError):
@@ -3105,20 +3079,20 @@ class OverlayInspector(QtWidgets.QWidget):
         found = current_id <= 0
         if found:
             id_box.setCurrentIndex(0)
-        for button_id, label in choices:
-            id_box.addItem(label, button_id)
-            if int(button_id) == current_id and current_id > 0:
+        for input_id, label in choices:
+            id_box.addItem(label, input_id)
+            if int(input_id) == current_id and current_id > 0:
                 id_box.setCurrentIndex(id_box.count() - 1)
                 found = True
         if not found and current_id > 0:
-            id_box.addItem(f"Button {current_id}", current_id)
+            id_box.addItem(f"{input_kind.title()} {current_id}", current_id)
             id_box.setCurrentIndex(id_box.count() - 1)
         id_box.currentIndexChanged.connect(
             lambda _i, wid=item["id"], cid=cond_id, combo=id_box: self._set_visibility_condition(
                 wid, cid, input_id=int(combo.currentData() if combo.currentData() is not None else 0)
             )
         )
-        form.addRow("Button", loopback_output_selector(id_box, device, InputType.JoystickButton))
+        form.addRow(input_kind.title(), loopback_output_selector(id_box, device, input_type))
 
         actions = QtWidgets.QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
@@ -3163,6 +3137,7 @@ class OverlayInspector(QtWidgets.QWidget):
             legend.append((letter, self._visibility_condition_phrase(cond)))
         expression = effective_visibility_expression(vis)
         dialog = VisibilityPreviewDialog(expression, legend, parent=self)
+        dialog.setWindowTitle(self._condition_preview_title)
         dialog.exec()
 
     def _show_boolean_operators(self):
@@ -3180,6 +3155,9 @@ class OverlayInspector(QtWidgets.QWidget):
         for cond in vis.get("conditions") or []:
             if str(cond.get("id") or "") != str(cond_id):
                 continue
+            new_kind = fields.get("kind", cond["kind"])
+            if new_kind != cond["kind"] and (new_kind in AXIS_CONDITION_KINDS or cond["kind"] in AXIS_CONDITION_KINDS):
+                cond.update(device_guid="", device_name="", vjoy_id=0, input_id=0)
             cond.update(fields)
             updated = True
             break
@@ -3199,9 +3177,6 @@ class OverlayInspector(QtWidgets.QWidget):
         vis = self._visibility_for(item)
         vis.setdefault("conditions", []).append(default_visibility_condition(kind))
         vis["conditions"] = assign_condition_letters(vis["conditions"])
-        if not str(vis.get("expression") or "").strip():
-            letters = [str(c.get("letter") or "") for c in vis["conditions"]]
-            vis["expression"] = default_join_expression(letters, "all")
         self._update(widget_id, visibility=vis)
         self.rebuild()
 
@@ -3220,11 +3195,11 @@ class OverlayInspector(QtWidgets.QWidget):
         self._update(widget_id, visibility=vis)
         self.rebuild()
 
-    def _listen_visibility(self, item: dict, cond_id: str, virtual_only: bool = False):
+    def _listen_visibility(self, item: dict, cond_id: str, virtual_only: bool = False, input_type=InputType.JoystickButton):
         def _captured(event):
             if not self._is_alive():
                 return
-            if event.event_type != InputType.JoystickButton:
+            if event.event_type != input_type:
                 return
             device = gremlin.joystick_handling.getDevice(event.device_guid, show_error=False)
             if device is not None and getattr(device, "disabled", False):
@@ -3234,8 +3209,11 @@ class OverlayInspector(QtWidgets.QWidget):
                 return
             if not virtual_only and virtual:
                 return
+            kind = "vjoy" if virtual else "physical"
+            if input_type == InputType.JoystickAxis:
+                kind += "_axis"
             payload = {
-                "kind": "vjoy" if virtual else "physical",
+                "kind": kind,
                 "device_guid": str(event.device_guid),
                 "device_name": overlay_device_label(device) if device else str(event.device_guid),
                 "vjoy_id": int(getattr(device, "vjoy_id", 0) or 0) if virtual else 0,
@@ -3252,7 +3230,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 pass
             self._listen_dialog = None
         listener = InputListenerWidget(
-            [InputType.JoystickButton],
+            [input_type],
             callback=_captured,
             virtual_only=bool(virtual_only),
             parent=self,
@@ -3789,7 +3767,8 @@ class OverlayInspector(QtWidgets.QWidget):
             include_radius = widget_type not in NO_CORNER_RADIUS_TYPES
             self._border_appearance(look, item, include_radius=include_radius)
         self._style_widget_shadow(look, item)
-        self._build_blink(item)
+        if self._multi:
+            self._build_blink(item)
 
     def _lock_position_row(self, form, item: dict):
         lock_box = QtWidgets.QCheckBox(self._host)
@@ -3853,7 +3832,7 @@ class OverlayInspector(QtWidgets.QWidget):
         dependents.append(hint)
 
         def _box(key, title, tooltip):
-            box = QtWidgets.QCheckBox(self._host)
+            box = QDataCheckbox(parent=self._host)
             values = [bool((w.get("blink") or {}).get(key)) for w in self.scene.selected_widgets()] or [bool(blink.get(key))]
             self._set_bool_widget(box, values)
             box.setToolTip(tooltip)
@@ -3900,14 +3879,13 @@ class OverlayInspector(QtWidgets.QWidget):
         )
         form.addRow("Duration mode", mode)
         dependents.append(mode)
-        dur = QtWidgets.QDoubleSpinBox(self._host)
-        dur.setRange(0.1, 30.0)
-        dur.setSingleStep(0.1)
-        dur.setSuffix(" s")
-        dur.setValue(float(blink.get("duration_s") or 1.0))
+        dur = QFloatLineEdit(
+            min_range=0.1, max_range=30.0, step=0.1, decimals=1,
+            value=float(blink.get("duration_s") or 1.0), parent=self._host,
+        )
         dur.setToolTip("How long a temporary blink lasts after Off→On, On→Off, or a matching state change.")
         dur.valueChanged.connect(lambda v, wid=item["id"]: self._set_blink(wid, duration_s=float(v)))
-        form.addRow("Temporary for", dur)
+        form.addRow("Temporary for (s)", dur)
         dependents.append(dur)
 
         def _sync_temporary_enabled(value=None, spin=dur):
@@ -3922,14 +3900,13 @@ class OverlayInspector(QtWidgets.QWidget):
         mode._callback = _on_duration_mode
         _sync_temporary_enabled()
 
-        hz = QtWidgets.QDoubleSpinBox(self._host)
-        hz.setRange(0.2, 12.0)
-        hz.setSingleStep(0.1)
-        hz.setSuffix(" Hz")
-        hz.setValue(float(blink.get("hz") or 2.0))
+        hz = QFloatLineEdit(
+            min_range=0.2, max_range=12.0, step=0.1, decimals=1,
+            value=float(blink.get("hz") or 2.0), parent=self._host,
+        )
         hz.setToolTip("How many times per second the off/on appearance swaps.")
         hz.valueChanged.connect(lambda v, wid=item["id"]: self._set_blink(wid, hz=float(v)))
-        form.addRow("Frequency", hz)
+        form.addRow("Frequency (Hz)", hz)
         dependents.append(hz)
 
         note = None
@@ -4697,7 +4674,7 @@ class OverlayInspector(QtWidgets.QWidget):
             return {"left": "Top", "middle": "Middle", "right": "Bottom"}[slot]
         return slot.title()
 
-    def _build_led_inputs(self, item: dict):
+    def _build_led_settings(self, item: dict):
         form = self._section("LED Status Light")
         slots = led_lamp_slots(item["style"])
         if not item["style"].get("airbus_gear_indicator"):
@@ -4713,7 +4690,10 @@ class OverlayInspector(QtWidgets.QWidget):
             orientation.setCurrentIndex(int(led_is_vertical(item["style"])))
             orientation.currentIndexChanged.connect(lambda _i: self._set_led_orientation(item, orientation.currentData()))
             form.addRow("Orientation", orientation)
+    def _build_led_inputs(self, item: dict):
+        slots = led_lamp_slots(item["style"])
         if len(slots) == 2:
+            form = self._input_configuration_section("Shared input settings")
             self._style_bool(form, item, "led_reverse", "Reverse shared input")
             note = QtWidgets.QLabel(
                 "The shared input selects one lamp. Individual lamp inputs override it for that lamp.", self._host
@@ -4725,21 +4705,28 @@ class OverlayInspector(QtWidgets.QWidget):
             title = "Shared input" if slot == "shared" else (
                 "Lamp" if len(slots) == 1 else f"{self._led_slot_label(item, slot)} lamp"
             )
-            group = self._section(title)
-            for index, binding in enumerate(item["led_inputs"].get(slot, [])):
-                box = QtWidgets.QGroupBox(f"Input {index + 1}", self._host)
-                rows = QtWidgets.QFormLayout(box)
+            group = self._input_configuration_section(title)
+            self._build_led_input_operation(group, item, slot)
+            for index in range(len(item["led_inputs"].get(slot, []))):
                 channel = f"led_inputs.{slot}.{index}"
-                self._build_channel(item, channel, "", force_type="button", show_clear=False, form=rows)
-                invert = QtWidgets.QCheckBox(box)
-                invert.setChecked(binding["invert"])
-                invert.toggled.connect(lambda checked, ch=channel: self._bind(item["id"], ch, invert=checked))
-                rows.addRow("Invert", invert)
-                rows.addRow(Buttons.getDeleteWidget(callback=button_callback(self._remove_led_input, item, slot, index)))
-                group.addRow(box)
+                rows = self._build_channel(item, channel, f"{title} {index + 1}", force_type="button", show_clear=False)
+                delete = Buttons.getDeleteWidget(callback=button_callback(self._remove_led_input, item, slot, index))
+                self._place_input_remove(group, rows, f"{title} {index + 1}", delete)
             group.addRow(
-                Buttons.getAddWidget(label="Add input (OR)", callback=button_callback(self._add_led_input, item, slot))
+                Buttons.getAddWidget(label="Add input", callback=button_callback(self._add_led_input, item, slot))
             )
+
+    def _place_binding_action(self, form, button):
+        form.addRow(button)
+
+    def _input_configuration_section(self, title):
+        return self._section(title)
+
+    def _build_led_input_operation(self, form, item, slot):
+        pass
+
+    def _place_input_remove(self, configuration, form, label, button):
+        form.addRow("", button)
 
     def _set_led_variant(self, item: dict, variant: str):
         old_count = len(led_lamp_slots(item["style"]))
@@ -4812,7 +4799,7 @@ class OverlayInspector(QtWidgets.QWidget):
         return normalize_stat_series(item.get("stats"), (item.get("style") or {}).get("stat") or "time")
 
     def _build_stat_datasets(self, item: dict):
-        form = self._section("Datasets")
+        form = self._input_configuration_section("Datasets")
         hint = QtWidgets.QLabel(
             "Each dataset is one value on this counter. Pick a color per row. Remove all but one if you only need a single reading.", self._host
         )
@@ -4820,14 +4807,16 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow(hint)
         stats = self._stats_for(item)
         for index, entry in enumerate(stats):
-            form.addRow(self._stat_entry_box(item, entry, index))
+            box = self._stat_entry_box(item, entry, index, configuration=form)
+            if box is not None:
+                form.addRow(box)
         add = Buttons.getAddWidget(
             label="Add stat",
             callback=button_callback(self._add_stat_entry, item["id"]),
         )
         form.addRow(add)
 
-    def _stat_entry_box(self, item: dict, entry: dict, index: int) -> QtWidgets.QGroupBox:
+    def _stat_entry_box(self, item: dict, entry: dict, index: int, *, configuration=None) -> QtWidgets.QGroupBox:
         from .sys_stats import STAT_CHOICES, normalize_stat, stat_caption
 
         kind = normalize_stat(entry.get("stat"))
@@ -4863,7 +4852,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 axis=True, native=True,
             )
         if kind == "telemetry":
-            from gremlin.ui.telemetry_picker import TelemetryCommandPicker
+            from gremlin.telemetry.picker import TelemetryCommandPicker
 
             picker = TelemetryCommandPicker(str(entry.get("telemetry_address") or ""), box)
 
@@ -4873,7 +4862,7 @@ class OverlayInspector(QtWidgets.QWidget):
 
             picker.selection_changed.connect(select_command)
             form.addRow(picker)
-            argument = QtWidgets.QSpinBox(box)
+            argument = self._own(QDoubleClickSpinBox())
             argument.setRange(0, 256)
             argument.setSpecialValueText("All")
             argument.setValue(entry.get("telemetry_argument") or 0)
@@ -4889,13 +4878,13 @@ class OverlayInspector(QtWidgets.QWidget):
             except (TypeError, ValueError):
                 persisted = 0
             current = ManualCounterTracker().peek_value(str(item.get("id") or ""), sid, persisted)
-            value = QtWidgets.QSpinBox(self._host)
+            value = self._own(QDoubleClickSpinBox())
             value.setRange(0, 999999)
             value.setValue(max(0, current))
             value.setToolTip("Current counter value. Edits apply immediately and are saved with the profile.")
             value.valueChanged.connect(lambda v, wid=item["id"], ident=sid: self._set_manual_stat_value(wid, ident, int(v)))
             form.addRow("Value", value)
-            step = QtWidgets.QSpinBox(self._host)
+            step = self._own(QDoubleClickSpinBox())
             step.setRange(1, 100)
             step.setValue(int(entry.get("step") or 1))
             step.valueChanged.connect(lambda v, wid=item["id"], ident=sid: self._set_stat_entry(wid, ident, step=int(v)))
@@ -4936,7 +4925,7 @@ class OverlayInspector(QtWidgets.QWidget):
                 label="Remove",
                 callback=button_callback(self._remove_stat_entry, item["id"], sid),
             )
-            form.addRow("", remove)
+            self._place_input_remove(configuration, form, f"Stat {index + 1}", remove)
         return box
 
     def _set_manual_stat_value(self, widget_id: str, stat_id: str, value: int):
@@ -5373,9 +5362,9 @@ class OverlayInspector(QtWidgets.QWidget):
             match_mode = "any"
         region_mode = match_mode == "any"
 
-        texts = QtWidgets.QLineEdit(
+        texts = QDataLineEdit(
             "; ".join(split_ocr_texts(rule.get("texts") if rule.get("texts") is not None else rule.get("text"))),
-            self._host,
+            parent=self._host,
         )
         texts.setPlaceholderText("(not used — OCR region is the handle)" if region_mode else "3,200; 6,400")
         texts.setToolTip(
@@ -5387,7 +5376,7 @@ class OverlayInspector(QtWidgets.QWidget):
         texts.editingFinished.connect(lambda wid=item["id"], rid=rule_id, w=texts: self._update_ocr_rule(wid, rid, texts=w.text()))
         form.addRow("Texts", texts)
 
-        name = QtWidgets.QLineEdit(str(rule.get("name") or rule.get("display_name") or ""), self._host)
+        name = QDataLineEdit(str(rule.get("name") or rule.get("display_name") or ""), parent=self._host)
         name.setPlaceholderText("e.g. Quantainium")
         name.setToolTip("Rule title. For Contain/Exact with Base, also drives the detection label (×count).")
         name.editingFinished.connect(lambda wid=item["id"], rid=rule_id, w=name: self._update_ocr_rule(wid, rid, name=w.text()))
@@ -5401,7 +5390,7 @@ class OverlayInspector(QtWidgets.QWidget):
         )
         form.addRow("Match", match)
 
-        base_spin = QtWidgets.QSpinBox(self._host)
+        base_spin = self._own(QDoubleClickSpinBox())
         base_spin.setRange(0, 100000)
         base_spin.setSpecialValueText("—")
         base_val = normalize_ocr_base(rule.get("base"))
@@ -5634,10 +5623,11 @@ class OverlayInspector(QtWidgets.QWidget):
         self._style_color(form, item, "fill", "Off fill")
         self._style_color(form, item, "fill_on", "On fill")
 
-    def _build_input_display_keys(self, item: dict):
+    def _build_input_display_keys(self, item: dict, form=None):
         from .input_display import PRESET_CHOICES, matching_preset
 
-        form = self._section("Keys")
+        if form is None:
+            form = self._section("Keys")
         hint = QtWidgets.QLabel(
             "Presets match common streaming layouts. Select keys… opens the same virtual keyboard as Map to Keyboard/Mouse Ex. Only selected keys and mouse buttons are drawn.",
             self._host,
@@ -5739,7 +5729,7 @@ class OverlayInspector(QtWidgets.QWidget):
         return normalize_graph_series(item.get("series"))
 
     def _build_graph_datasets(self, item: dict):
-        form = self._section("Datasets")
+        form = self._input_configuration_section("Datasets")
         if item.get("type") == "axis_bars":
             hint = QtWidgets.QLabel(
                 "Each dataset is one physical or virtual axis. Pick Centered (−100 to +100) or 0 to 100% per axis. Bar colors match the graph. Auto range uses negatives only when a centered axis is selected.",
@@ -5751,14 +5741,16 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow(hint)
         series = self._series_for(item)
         for index, entry in enumerate(series):
-            form.addRow(self._graph_series_box(item, entry, index))
+            box = self._graph_series_box(item, entry, index, configuration=form)
+            if box is not None:
+                form.addRow(box)
         add = Buttons.getAddWidget(
             label="Add dataset",
             callback=button_callback(self._add_graph_series, item["id"]),
         )
         form.addRow(add)
 
-    def _graph_series_box(self, item: dict, series: dict, index: int) -> QtWidgets.QGroupBox:
+    def _graph_series_box(self, item: dict, series: dict, index: int, *, binding_actions=None, configuration=None) -> QtWidgets.QGroupBox | None:
         from .graph_track import graph_series_label
 
         box = QtWidgets.QGroupBox(graph_series_label(series), self._host)
@@ -5906,8 +5898,7 @@ class OverlayInspector(QtWidgets.QWidget):
         label.editingFinished.connect(lambda wid=item["id"], sid=series_id, w=label: self._set_graph_series(wid, sid, rebuild=True, label=w.text()))
         form.addRow("Name", label)
 
-        inv = QtWidgets.QCheckBox(self._host)
-        inv.setChecked(bool(series.get("invert")))
+        inv = QDataCheckbox(value=bool(series.get("invert")), parent=self._host)
         inv.toggled.connect(lambda v, wid=item["id"], sid=series_id: self._set_graph_series(wid, sid, invert=bool(v)))
         form.addRow("Invert", inv)
 
@@ -5944,16 +5935,23 @@ class OverlayInspector(QtWidgets.QWidget):
                 input_id=0,
                 telemetry_address="",
                 osc_address="",
+                custom_name="",
+                disabled_binding=None,
             )
         )
         actions = QtWidgets.QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
         if listen is not None:
             actions.addWidget(listen)
-        actions.addWidget(clear)
-        actions.addWidget(remove)
-        actions.addStretch(1)
-        form.addRow("", actions)
+        if binding_actions is None:
+            actions.addWidget(clear)
+            actions.addWidget(remove)
+        else:
+            self._place_binding_action(binding_actions, clear)
+            self._place_input_remove(configuration, form, f"Dataset {index + 1}", remove)
+        if actions.count():
+            actions.addStretch(1)
+            form.addRow("", actions)
         return box
 
     def _set_graph_series(self, widget_id: str, series_id: str, rebuild: bool = False, **fields):
@@ -6961,22 +6959,6 @@ class OverlayInspector(QtWidgets.QWidget):
     def _build_binding(self, item: dict):
         widget_type = item.get("type")
         form = self._section("Arming" if widget_type == "ocr" else "Bindings")
-        if widget_type in BUTTON_WIDGET_TYPES and is_websocket_mode(self.scene.canvas):
-            current = web_button_target(item)
-            targets = QDataComboBox(parent=self._host)
-            targets.addItem("None", "")
-            for page in self.scene.pages:
-                if page["id"] != self.scene.active_page_id and is_websocket_mode(page["canvas"]):
-                    targets.addItem(page["name"], page["id"])
-            if current and targets.findData(current) < 0:
-                targets.addItem("Unavailable page", current)
-            targets.setCurrentIndex(targets.findData(current))
-            targets.currentIndexChanged.connect(
-                lambda _index: self._style(item["id"], web_target_page_id=targets.currentData(), rebuild=True)
-            )
-            form.addRow("Open web page", targets)
-            if current:
-                return
         if widget_type == "segment_display":
             self._build_channel(item, "binding", "Data", force_type="axis", form=form)
             self._build_channel(item, "binding_y", "Power", force_type="button", form=form)
@@ -7055,7 +7037,7 @@ class OverlayInspector(QtWidgets.QWidget):
             arm.currentIndexChanged.connect(_on_arm_mode)
             form.addRow("Arm mode", arm)
 
-            pulses = QtWidgets.QSpinBox(self._host)
+            pulses = self._own(QDoubleClickSpinBox())
             pulses.setRange(1, 100)
             pulses.setValue(normalize_ocr_arm_pulses(style.get("ocr_arm_pulses")))
             pulses.setToolTip("How many detections to run when Multiple (pulses) is selected.")
@@ -7063,7 +7045,7 @@ class OverlayInspector(QtWidgets.QWidget):
             form.addRow("# of pulses", pulses)
             pulse_fields.append(pulses)
 
-            spacing = QtWidgets.QSpinBox(self._host)
+            spacing = self._own(QDoubleClickSpinBox())
             spacing.setRange(50, 10000)
             spacing.setSingleStep(50)
             spacing.setSuffix(" ms")
@@ -7144,7 +7126,7 @@ class OverlayInspector(QtWidgets.QWidget):
             force = "hat"
         elif widget_type in (*TAPE_WIDGET_TYPES, "history") or (widget_type and str(widget_type).startswith("axis")):
             force = "axis"
-        self._build_channel(item, "binding", "", force_type=force, form=form)
+        self._build_channel(item, "binding", "Button feedback" if widget_type in BUTTON_WIDGET_TYPES else "Input", force_type=force, form=form)
 
     def _channel_binding(self, item: dict, channel: str) -> dict:
         if channel.startswith("led_inputs."):
@@ -7178,12 +7160,15 @@ class OverlayInspector(QtWidgets.QWidget):
         show_clear: bool = True,
         show_invert: bool = True,
         form=None,
+        source_options=None,
+        native=False,
+        binding_override=None,
     ):
         if form is None:
             form = self._section(title)
         elif title:
             self._look_heading(form, title)
-        binding = self._channel_binding(item, channel)
+        binding = dict(self._channel_binding(item, channel) if binding_override is None else binding_override)
         sources = ["physical", "vjoy"]
         input_kind = force_type or binding.get("input_type") or "axis"
         is_tape = item.get("type") in TAPE_WIDGET_TYPES and channel == "binding"
@@ -7194,17 +7179,22 @@ class OverlayInspector(QtWidgets.QWidget):
         if not is_tape and (force_type != "axis" or not (widget_needs_xy(item.get("type")) or widget_needs_xyz(item.get("type")))):
             sources.append("state")
         is_led = channel.startswith("led_inputs.")
+        state_binding = channel in WIDGET_STATE_BINDINGS
         if not is_led and not is_tape and (
-            force_type == "button" or item.get("type") in ("button", "stopwatch") or widget_is_switch(item.get("type"))
+            state_binding or force_type == "button" or item.get("type") in ("button", "stopwatch") or widget_is_switch(item.get("type"))
         ):
             sources.append("mode")
             sources.append("keyboard")
-        if input_kind in ("axis", "button", "keyboard") and force_type != "hat":
+        if state_binding or (input_kind in ("axis", "button", "keyboard") and force_type != "hat"):
             sources.extend(MESSAGE_INPUT_SOURCES if page_control else VALUE_INPUT_SOURCES)
+        if state_binding or input_kind in ("button", "keyboard"):
+            sources.append("condition")
         if is_segment_data:
             sources.remove("vjoy")
         if is_selector_feedback:
             sources = list(VALUE_INPUT_SOURCES)
+        if source_options is not None:
+            sources = [value for _, value in source_options]
         current_source = binding.get("source") or "physical"
         if current_source in ("keyboard/mouse", "mouse"):
             current_source = "keyboard"
@@ -7212,14 +7202,22 @@ class OverlayInspector(QtWidgets.QWidget):
             current_source = sources[0]
         labels = {
             "keyboard": "Keyboard/mouse", "vjoy": "Virtual", "telemetry": "Game telemetry",
-            "osc": "OSC", "custom": "Custom module",
+            "osc": "OSC", "custom": "Custom module", "condition": "Condition",
         }
         if is_segment_data:
             labels["physical"] = "Display text"
-        source_opts = [(labels.get(value, value.capitalize()), value) for value in sources]
+        source_opts = source_options or [(labels.get(value, value.capitalize()), value) for value in sources]
 
         def _on_source(v, wid=item["id"], ch=channel, ft=force_type, bind=binding):
             src = str(v or "physical")
+            if state_binding:
+                self.scene.apply_widget_update(wid, **{ch: {
+                    "source": src,
+                    "input_type": "keyboard" if src == "keyboard" else "button",
+                    "invert": bool(bind.get("invert")),
+                }})
+                self.rebuild()
+                return
             self._bind(
                 wid,
                 ch,
@@ -7240,6 +7238,10 @@ class OverlayInspector(QtWidgets.QWidget):
             source.setCurrentIndex(index if index >= 0 else 0)
             source.currentIndexChanged.connect(lambda _i, box=source: _on_source(box.currentData()))
         form.addRow("Source", source)
+        if state_binding or is_led:
+            invert = QDataCheckbox(value=bool(binding.get("invert")), parent=self._host)
+            invert.toggled.connect(lambda value: self._bind(item["id"], channel, invert=value))
+            form.addRow("Invert", invert)
 
         # Use the binding's current source for the rest of this build (radio/combo agree via currentData).
         active_source = current_source
@@ -7250,10 +7252,24 @@ class OverlayInspector(QtWidgets.QWidget):
                 active_source = current_source
 
         if is_segment_data and active_source == "physical":
-            text = QtWidgets.QLineEdit(item.get("label") or "", self._host)
+            text = QDataLineEdit(item.get("label") or "", parent=self._host)
             text.setPlaceholderText("Text, number, or %variable%")
             text.editingFinished.connect(lambda: self._update(item["id"], label=text.text()))
             form.addRow("Text", text)
+            return
+
+        if active_source == "condition":
+            from .binding_dialog import add_condition_input_fields
+
+            if show_invert and not (state_binding or is_led):
+                invert = QDataCheckbox(value=bool(binding.get("invert")), parent=self._host)
+                invert.toggled.connect(lambda value: self._bind(item["id"], channel, invert=value))
+                form.addRow("Invert", invert)
+            add_condition_input_fields(
+                form, self, binding, self.scene,
+                lambda **fields: self._bind(item["id"], channel, rebuild=True, **fields),
+            )
+            self._finish_channel(form, item, channel, extra_hint, show_clear)
             return
 
         if active_source in VALUE_INPUT_SOURCES:
@@ -7261,20 +7277,23 @@ class OverlayInspector(QtWidgets.QWidget):
             add_message_binding_fields(
                 form, self._host, binding, active_source,
                 lambda **fields: self._bind(item["id"], channel, source=active_source, **fields),
-                axis=axis, native=is_tape or is_segment_data or is_selector_feedback or item.get("type") == "history",
+                axis=axis, native=native or is_tape or is_segment_data or is_selector_feedback or item.get("type") == "history",
             )
             if channel == "binding_y" and item.get("type") in STATUS_PUSH_BUTTON_TYPES:
-                transitions = QtWidgets.QLineEdit(str(binding.get("transition_values") or ""), self._host)
+                transitions = QDataLineEdit(str(binding.get("transition_values") or ""), parent=self._host)
                 transitions.setPlaceholderText("e.g. deploying, retracting")
                 transitions.editingFinished.connect(
                     lambda: self._bind(item["id"], channel, transition_values=transitions.text().strip())
                 )
                 form.addRow("Transition values", transitions)
-            if axis and show_invert and not (is_tape or is_segment_data):
-                invert = QtWidgets.QCheckBox(self._host)
-                invert.setChecked(bool(binding.get("invert")))
+            if axis and show_invert and not (state_binding or is_tape or is_segment_data):
+                invert = QDataCheckbox(value=bool(binding.get("invert")), parent=self._host)
                 invert.toggled.connect(lambda value: self._bind(item["id"], channel, invert=value))
                 form.addRow("Invert", invert)
+            self._finish_channel(form, item, channel, extra_hint, show_clear)
+            return
+
+        if source_options is not None and active_source not in ("physical", "vjoy"):
             self._finish_channel(form, item, channel, extra_hint, show_clear)
             return
 
@@ -7296,7 +7315,7 @@ class OverlayInspector(QtWidgets.QWidget):
 
         if active_source == "keyboard":
             picker = OverlayKeyCombinationWidget(binding.get("keys") or [])
-            picker.keys_changed.connect(
+            picker.overlay_keys_changed.connect(
                 lambda keys, wid=item["id"], ch=channel: self._bind(wid, ch, keys=normalize_overlay_keys(keys), input_type="keyboard", source="keyboard")
             )
             form.addRow(picker)
@@ -7457,11 +7476,10 @@ class OverlayInspector(QtWidgets.QWidget):
             )
         )
         output_type = {"axis": InputType.JoystickAxis, "button": InputType.JoystickButton, "hat": InputType.JoystickHat}.get(input_kind)
-        form.addRow(input_kind.capitalize(), loopback_output_selector(id_box, device, output_type))
+        form.addRow("Output" if active_source == "vjoy" else input_kind.capitalize(), loopback_output_selector(id_box, device, output_type))
 
-        if show_invert and input_kind == "axis":
-            inv = QtWidgets.QCheckBox(self._host)
-            inv.setChecked(bool(binding.get("invert")))
+        if show_invert and input_kind == "axis" and not state_binding:
+            inv = QDataCheckbox(value=bool(binding.get("invert")), parent=self._host)
             inv.toggled.connect(lambda v, wid=item["id"], ch=channel: self._bind(wid, ch, invert=v))
             form.addRow("Invert", inv)
 
@@ -7477,7 +7495,7 @@ class OverlayInspector(QtWidgets.QWidget):
         listen_widget=None,
     ):
         if extra_hint:
-            note = QtWidgets.QLabel(extra_hint, self._host)
+            note = QWrapableLabel(extra_hint, self._host)
             note.setWordWrap(True)
             form.addRow(note)
         if listen_widget is None and not show_clear:
@@ -7487,31 +7505,22 @@ class OverlayInspector(QtWidgets.QWidget):
         if listen_widget is not None:
             actions.addWidget(listen_widget)
         if show_clear:
-            clear = Buttons.getClearWidget(
-                callback=button_callback(
-                    lambda wid, ch: self._bind(
-                        wid,
-                        ch,
-                        rebuild=True,
-                        device_guid="",
-                        device_name="",
-                        vjoy_id=0,
-                        input_id=0,
-                        state_name="",
-                        telemetry_address="",
-                        osc_address="",
-                        state_id="",
-                        mode_name="",
-                        mode_id="",
-                        keys=[],
-                    ),
-                    item["id"],
-                    channel,
-                )
-            )
-            actions.addWidget(clear)
+            actions.addWidget(Buttons.getClearWidget(
+                callback=button_callback(self._clear_channel, item["id"], channel),
+            ))
         actions.addStretch(1)
         form.addRow("", actions)
+
+    def _clear_channel(self, widget_id, channel):
+        if channel in WIDGET_STATE_BINDINGS:
+            self.scene.apply_widget_update(widget_id, **{channel: None})
+            self.rebuild()
+            return
+        self._bind(
+            widget_id, channel, rebuild=True, device_guid="", device_name="", vjoy_id=0, input_id=0,
+            state_name="", state_id="", mode_name="", mode_id="", keys=[],
+            condition_rule=None, condition_xml=None, telemetry_address="", osc_address="", custom_name="", disabled_binding=None,
+        )
 
     def _input_choices(self, device, input_kind: str) -> list[tuple[int, str]]:
         if input_kind == "button":
@@ -7662,6 +7671,11 @@ class OverlayInspector(QtWidgets.QWidget):
             if rebuild:
                 self.rebuild()
             return
+        if channel in WIDGET_STATE_BINDINGS:
+            item = self.scene.widget_by_id(widget_id)
+            if item is None:
+                return
+            fields = {**(item.get(channel) or {}), **fields}
         self.scene.apply_widget_update(widget_id, **{channel: fields})
         if rebuild:
             self.rebuild()

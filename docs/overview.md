@@ -1,6 +1,11 @@
+---
+title: "Joystick Remapping, Cockpit Panels, and Telemetry Overview"
+description: "See how GremlinEx maps HOTAS buttons, merges joystick axes, serves browser-based cockpit panels, and uses live simulator telemetry."
+---
+
 # GremlinEx overview
 
-GremlinEx (GEX) turns physical controls and software inputs into virtual joystick, gamepad, keyboard, and mouse outputs for Windows games and simulators. Start with one mapping, such as a joystick button that sends a keyboard shortcut. The same profile can later combine a stick, throttle, and pedals into one virtual joystick or use an interactive Web panel to control a game.
+GremlinEx (GEX) handles Windows joystick and HOTAS remapping for games and simulators. It turns physical controls and software inputs into virtual joystick, gamepad, keyboard, and mouse outputs. Start with one mapping, such as a joystick button that sends a keyboard shortcut. The same profile can later combine a stick, throttle, and pedals into one virtual joystick or use an interactive Web panel to control a game.
 
 Inputs can come from joysticks, gamepads, throttles, pedals, keyboards, mice, Stream Deck keys and dials, or controls on an interactive Web page. A profile can also react to voice commands, named states, game telemetry, and incoming Open Sound Control (OSC) messages.
 
@@ -39,7 +44,7 @@ For your first mapping, pick one input and one result. For example, assign a joy
 | --- | --- |
 | Virtual joystick | Axes, buttons, and hats through GEX Maestro Bridge (HIDMaestro) or vJoy. Use **Virtual Remap** to select the controller and control you want the game to see.  Games will recognize the output as one or more joysticks. |
 | Virtual gamepad | Xbox 360-style XInput controls through GEX Maestro Bridge, including sticks, triggers, buttons, and the D-pad.  Output to gamepads is unified in GEX via the virtual mapper that works with joysticks or gamepads and has the same features.  Games will recognize the output as up to four gamepads. |
-| Keyboard and mouse | Keys, shortcuts, mouse clicks, and wheel events including encoders through **Map to Keyboard/Mouse Ex**. Use **Map to Mouse Ex** for pointer movement.  Use **Map to Virtual** for encoders. The profile can target a named application for keyboard and mouse commands. |
+| Keyboard and mouse | Send keys, shortcuts, clicks, and wheel events with [Map to Keyboard/Mouse Ex](actions/keyboard_ex_user_guide.md). Use [Map to Mouse Ex](actions.md#map-to-mouse-ex) for pointer movement. To adjust a virtual axis with rotary encoder pulses, use [Virtual Remap’s Encoder mode](actions/map_to_vjoy_user_guide.md#encoder-adjust-with-pulses). Keyboard and mouse output can target a named application. |
 | Direct simulator commands | Send Microsoft Flight Simulator events and writable values through SimConnect, or commands exposed by Star Citizen's experimental integration. |
 | Game displays and cockpit panels | Show game data and control status in a desktop HUD, an OBS capture layout, or a Web overlay on a tablet. Drive Stream Deck key feedback or play audio and spoken cues from the same profile. |
 | OSC messages | Send values and feedback to external control surfaces with **Map to OSC Ex**. |
@@ -56,21 +61,29 @@ For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/
 | --- | --- |
 | physical Joystick and gamepads | GEX supports all game controllers compatible with the Microsoft DINPUT (joystick) or XINPUT (gamepad) standard regardless of manufacturer. |
 | OSC messages | GEX can recognize OSC network traffic and trigger on received OSC commands.  For example, this enables GEX and BitFocus Companion to work together and lets GEX use input from any supported BitFocus Companion device. |
- | Voice Commands | GEX has a built-in AI voice recognition model to convert your voice to commands. |
-| Input from interactive web panels | GEX accepts inputs from overlay web panels designed within GEX.  These inputs support button, faders, knobs, custom designed gauges and other surfaces like an X/Y pad. |
+| Voice commands | Use spoken phrases to trigger profile actions through local voice recognition. [Voice Commands User Guide](devices/voice_commands_user_guide.md) |
+| **[Interactive graphical panels](#interactive-graphical-panels)** | Turn a browser on your PC, phone, or tablet into a GEX control surface. Touch or click a control to run a profile mapping, and display live feedback from the game on the same panel. [Try the bundled demo](web_overlay_user_guide.md#loopback-demo-profile) |
 | Input from a master GEX instance on the network | Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network. |
-| Input from telemetry modules | These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft FLight Simulator. |
-| Specialty devices | Specialty intput such as the Octavi IFR1 and Space Mouse are supported.  Headtracking is under research for popular head tracking solutions. |
+| Input from telemetry modules | These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft Flight Simulator. [Game Telemetry User Guide](telemetry_user_guide.md) |
+| Specialty devices | GremlinEx supports the Octavi IFR1, SpaceMouse, Tobii Head Tracking, and Tobii Eye Gaze. [SpaceMouse and Tobii setup](usage.md#spacemouse-and-tobii-inputs) · [Octavi IFR1 output](actions.md#map-to-octavi-ifr1) |
 
 GEX also has advanced filtering of input for devices that are "chatty" or "noisy" with full deadzone and curve support.
+
+#### Interactive graphical panels
+
+Build a touchscreen cockpit panel or flight sim button box in the **Overlay/Web** designer and serve it from GEX’s built-in Web server. Drag in switches, knobs, faders, gauges, and displays, or create your own controls with the **Button Designer** and **Gauge Designer**. A tablet button can run the same mapping as a physical switch. Returning telemetry can move a needle or light an indicator, and the same profile can play a click or speak a warning. [Button Designer User Guide](button_designer_user_guide.md) · [Gauge Designer User Guide](gauge_designer_user_guide.md) · [Add a touch control](web_overlay_user_guide.md#add-and-test-a-touch-control)
+
+The bundled **Overlay Demo** profile is ready to use. Try a Stream Deck–style **Button Panel**, turn an encoder in the **Knob Gallery**, or run the A320 landing gear lamp test. The demos use the built-in Loopback device, so you can try the controls with just GEX and a browser. [Load the demo and wire a panel key to a game input](web_overlay_user_guide.md#loopback-demo-profile)
+
+![The Overlay Demo Button Panel with a grid of touch-operated cockpit keys](assets/loopback-demo-button-panel.png)
 
 ### Transform inputs before they reach the game
 
 | What you want to do | How GremlinEx handles it |
 | --- | --- |
-| Get finer aim or smoother steering | Calibrate the axis, add a deadzone, adjust the response curve, and filter noisy input. |
-| Combine controls from different devices | Merge two toe brakes into one axis, or scale a steering axis with another control. Use **Virtual Remap** for merges and [AFCS](usage.md#afcs-axis-flow-designer) for graphs with several processing steps. |
-| Give a throttle detents | Use **Gated Axis** to split or rescale sections of travel and trigger an output when the throttle crosses a threshold. |
+| Get finer aim or smoother steering | Calibrate the axis, add a deadzone, adjust the response curve, and filter noisy input. [Axis calibration](usage.md#axis-calibration) · [Curve Editor User Guide](curve_editor_user_guide.md) |
+| Combine controls from different devices | Merge two toe brakes into one axis, or scale a steering axis with another control. Use [Virtual Remap](actions/map_to_vjoy_user_guide.md#merge-axes) to merge axes and [AFCS](usage.md#afcs-axis-flow-designer) for graphs with several processing steps. |
+| Give a throttle detents | Use **Gated Axis** to split or rescale sections of travel and trigger an output when the throttle crosses a threshold. [Throttle detent example](actions/gated_axis_user_guide.md#hold-a-virtual-button-above-a-throttle-detent) |
 | Use buttons or a dial as an axis | Step through flap positions with buttons or adjust a trim axis with an encoder. **Virtual Remap** can also use PID control to move smoothly to a target. |
 | Change what a control does in flight | Use a mode or condition to select the mapping. Use hold, toggle, or timed pulses for individual outputs and a sequence when several actions need to run in order. |
 | Apply mathematical transforms |  Define custom curves, use built-in s-curves, logarithmic or cubic, to manipulate inputs and outputs.  Scale one input from another input.  Merge inputs together using computations in real time.  Apply a PID controller to an output.  |
@@ -112,7 +125,7 @@ Start with a built-in instrument such as a dual-tank fuel gauge, altimeter, airs
 ### Additional controls and feedback
 
 - **Stream Deck** adds profile-controlled pages and visual feedback to the Elgato hardware. See the [Stream Deck guide](streamdeck.md).
-- **Voice** turns locally recognized phrases into profile inputs. See [Voice recognition](usage.md#voice-recognition-device).
+- **Voice** turns locally recognized phrases into profile inputs. [Set up and test a voice command](devices/voice_commands_user_guide.md)
 - **Play Sound/TTS** provides audio feedback, from a short confirmation to generated speech. See the [Play Sound User Guide](actions/play_sound_user_guide.md).
 
 ## Install and start

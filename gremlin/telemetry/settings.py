@@ -24,8 +24,15 @@ import gremlin.shared_state
 from gremlin.telemetry import MsfsTelemetryPoint, TelemetryHub
 from gremlin.ui.obs_overlay import mapped_telemetry_addresses
 from gremlin.ui.ui_common import (
-    Buttons, QDataCheckbox, QDataComboBox, QDataLineEdit, QInfoBox, QRememberDialog,
-    QScrollableWidget, clear_layout, getHContainer,
+    Buttons,
+    QDataCheckbox,
+    QDataComboBox,
+    QDataLineEdit,
+    QInfoBox,
+    QRememberDialog,
+    QScrollableWidget,
+    clear_layout,
+    getHContainer,
 )
 
 
@@ -95,6 +102,7 @@ class MsfsTelemetryPointDialog(QRememberDialog):
 
 
 class TelemetrySettingsDialog(QRememberDialog):
+    """ dialog for telemetry settings """
     def __init__(self, profile, parent=None, *, module=None):
         dialog_key = f"TelemetrySettings/{module}" if module else "TelemetrySettings"
         super().__init__(dialog_key, width=600, height=420, parent=parent)

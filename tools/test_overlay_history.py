@@ -86,7 +86,7 @@ class OverlayHistoryTests(unittest.TestCase):
         bus.set_widgets([gauge, counter])
         clock = self.enterContext(patch.object(bindings, "monotonic", return_value=0))
         read = self.enterContext(patch.object(bindings, "read_widget_value", return_value=()))
-        provider = self.enterContext(patch("gremlin.hardware_telemetry.set_overlay_poll_interval"))
+        provider = self.enterContext(patch("gremlin.telemetry.hardware_telemetry.set_overlay_poll_interval"))
         self.assertEqual(meter_poll_interval_ms(gauge), 500)
 
         bus.refresh()

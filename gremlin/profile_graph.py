@@ -2313,7 +2313,6 @@ class ProfileInputItemNode(ProfileBaseNode):
                     overlay_item.parse_xml(child, overlay_item)
             if node.tag in ("input", "overlay"):
                 overlay_item.parse_xml(node, overlay_item)
-            overlay_item.setOverrideInputType(InputType.JoystickButton)
             self.input_id = overlay_item
 
         elif self.input_type == InputType.ModeControl:

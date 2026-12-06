@@ -32,72 +32,80 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
+
+import asyncio
+import collections
+import enum
+import fnmatch
 import json
-from math import isfinite
-
-from PySide6 import QtWidgets, QtCore, QtGui
+import logging
+import os
+import re
+import socket
+import socketserver
+import struct
 import threading
+import time
+import uuid
+from asyncio import BaseEventLoop
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from math import isfinite
+from socket import socket as _socket
+from typing import (
+    Any,
+    Callable,
+    Coroutine,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Tuple,
+    Union,
+    cast,
+    overload,
+)
 
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.singleton_decorator import SingletonDecorator
-from gremlin.telemetry import TelemetryHub
-from gremlin.osc_triggers import (
-    CONDITIONS, GATE_CONDITIONS, OUTPUTS, RANGE_CONDITIONS, TIMED_OUTPUTS,
-    MessageConditionSample, OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState, default_trigger, is_number,
-)
-from gremlin.repeater import PulseWorker
-
 import gremlin.input_devices
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.types import DeviceType, EventSourceType
-from gremlin.input_types import InputType
-from gremlin.input_item import InputItem, InputIdentifier, InputItemWidget, InputItemListView, BaseDeviceTabWidget
-from gremlin.util import read_guid, safe_read, safe_format, list_to_csv, csv_to_list
-import gremlin.base_profile
-import uuid
-import collections
-import re
-import time
-from typing import (
-    overload,
-    List,
-    Any,
-    Tuple,
-    Callable,
-    Optional,
-    Iterator,
-    Union,
-    cast,
-    Coroutine,
-    NamedTuple,
-)
-import asyncio
-from asyncio import BaseEventLoop
-import fnmatch
-import socketserver
-import socket
-from socket import socket as _socket
-import os
-from collections.abc import Iterable
-import struct
-from datetime import datetime, timedelta
-
 import gremlin.ui.ui_common
-from gremlin.ui.telemetry_picker import TelemetryCommandPicker
-from shiboken6 import Shiboken
-from lxml import etree as ElementTree
-
-import enum
 
 # from gremlin.base_classes import AbstractInputItem
 import gremlin.util
-from psygnal import Signal
+from gremlin.input_item import BaseDeviceTabWidget, InputIdentifier, InputItem, InputItemListView, InputItemWidget
+from gremlin.input_types import InputType
+from gremlin.osc_triggers import (
+    CONDITIONS,
+    GATE_CONDITIONS,
+    OUTPUTS,
+    RANGE_CONDITIONS,
+    TIMED_OUTPUTS,
+    MessageConditionSample,
+    OscPulse,
+    OscTrigger,
+    OscTriggerEvent,
+    OscTriggerState,
+    default_trigger,
+    is_number,
+)
+from gremlin.repeater import PulseWorker
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry import TelemetryHub
+from gremlin.telemetry.picker import TelemetryCommandPicker
+from gremlin.types import DeviceType, EventSourceType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
+    ConfirmPushButton,
     DeviceWidgetTracker,
     DynamicDoubleSpinBox,
     Icons,
@@ -116,15 +124,12 @@ from gremlin.ui.ui_common import (
     QIntLineEdit,
     QRememberDialog,
     QShowAtCursorDialog,
+    get_text_width,
     getGridContainer,
     getHContainer,
-    get_text_width,
-    ConfirmPushButton,
     synchronize_grids,
 )
-
-
-
+from gremlin.util import csv_to_list, list_to_csv, read_guid, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -4811,7 +4816,7 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         self._add_input(telemetry=True)
 
     def _show_telemetry_settings(self):
-        from gremlin.ui.telemetry_settings import show_telemetry_settings
+        from gremlin.telemetry.settings import show_telemetry_settings
 
         show_telemetry_settings(self)
 
@@ -4938,6 +4943,7 @@ class InputOscClient(QtCore.QObject):
         self._event_listener.profile_start.connect(self._profile_start)
         self._event_listener.options_changed.connect(self._options_changed)
         self._osc_map = {}  # map of message keys to inputs
+        self._osc_map_lock = threading.Lock()
         self._started = False
         self._state_data = {}  # holds the state data from received messages
         self._autorelease_tracker = {}
@@ -4954,10 +4960,14 @@ class InputOscClient(QtCore.QObject):
         self._event_listener.profile_stopping.connect(self._stop_telemetry_mappings)
         self._event_listener.runtime_mode_changed.connect(self._telemetry_mode_changed)
 
+    def _osc_mapping_snapshot(self):
+        with self._osc_map_lock:
+            return tuple(tuple(items) for items in self._osc_map.values())
+
     def _mapped_inputs(self, address=None, *, telemetry):
         mode = gremlin.shared_state.current_mode
         inputs = []
-        for items in self._osc_map.values():
+        for items in self._osc_mapping_snapshot():
             if not items:
                 continue
             item = next((item for item in items if getattr(item, "profile_mode", None) == mode), items[0])
@@ -5246,12 +5256,13 @@ class InputOscClient(QtCore.QObject):
         for item in self._mapped_inputs(telemetry=False):
             self._clear_trigger_state(item, emit_release=False)
 
-        if self._osc_map:
+        mappings = self._osc_mapping_snapshot()
+        if mappings:
             if verbose:
                 # dump the mappings to the log file
                 syslog.info("OSC: Listening for commands:")
 
-                for items in self._osc_map.values():
+                for items in mappings:
                     for input_item in items:
                         item_mode = "axis" if input_item.is_axis else "momentary"
                         syslog.info(f"\t{input_item.display_name}  key: [{input_item.message_key}] input mode: [{item_mode}]")
@@ -5282,11 +5293,8 @@ class InputOscClient(QtCore.QObject):
                 self._start()
 
             message_key = input_id.message_key
-            if message_key not in self._osc_map.keys():
-                self._osc_map[message_key] = []
-
-            if input_id not in self._osc_map[message_key]:
-                self._osc_map[message_key].append(input_id)
+            with self._osc_map_lock:
+                self._add_osc_mapping(self._osc_map, message_key, input_id)
             verbose = gremlin.config.Configuration().verbose_mode_osc
             if verbose:
                 syslog.info(
@@ -5297,18 +5305,26 @@ class InputOscClient(QtCore.QObject):
         """unregisters an OSC input item"""
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_osc
-        if isinstance(input_item, OscInputItem):
-            message_key = input_item.message_key
-            if message_key in self._osc_map:
-                if input_item in self._osc_map[message_key]:
-                    self._osc_map[message_key].remove(input_item)
-                    state = self._trigger_states.get(message_key)
-                    if state is not None and state.pulses and (
-                        not self._osc_map[message_key] or input_item.profile_mode == gremlin.shared_state.current_mode
-                    ):
-                        self._clear_trigger_state(input_item, emit_release=True)
-                    if verbose:
-                        syslog.info(f"OSC: unregister trigger on: {input_item.display_name} mode: {input_item.mode_string} key: {message_key}")
+        if not isinstance(input_item, OscInputItem):
+            return
+        message_key = input_item.message_key
+        with self._osc_map_lock:
+            items = self._osc_map.get(message_key)
+            if not items or input_item not in items:
+                return
+            items.remove(input_item)
+            last_mapping = not items
+            if last_mapping:
+                del self._osc_map[message_key]
+
+        with self._trigger_lock:
+            state = self._trigger_states.get(message_key)
+            if state is not None and state.pulses and (
+                last_mapping or input_item.profile_mode == gremlin.shared_state.current_mode
+            ):
+                self._clear_trigger_state(input_item, emit_release=True)
+        if verbose:
+            syslog.info(f"OSC: unregister trigger on: {input_item.display_name} mode: {input_item.mode_string} key: {message_key}")
 
     def start(self):
         """starts the client"""
@@ -5325,8 +5341,8 @@ class InputOscClient(QtCore.QObject):
         self._start()
 
     def _start(self):
-        from gremlin.ui.osc_device import OscInterface
         import gremlin.shared_state
+        from gremlin.ui.osc_device import OscInterface
 
         config = gremlin.config.Configuration()
         if not config.startup_osc_enabled:
@@ -5341,17 +5357,27 @@ class InputOscClient(QtCore.QObject):
         self._verbose = gremlin.config.Configuration().verbose_mode_osc
         self._started = True
 
+    @staticmethod
+    def _add_osc_mapping(mapping, message_key, input_id):
+        items = mapping.setdefault(message_key, [])
+        if input_id not in items:
+            items.append(input_id)
+
     def _update_messages(self):
-        """refresh OSC message we're listening to"""
-        self._osc_map = {}  # list of message keys
+        """Replace the registration table once all profile inputs have been collected."""
         profile = gremlin.shared_state.current_profile
-        if profile:
-            for device in profile.devices.values():
-                if device.name and device.name.casefold() == "osc":
-                    for mode in device.modes.values():
-                        if InputType.OpenSoundControl in mode.config:
-                            for input_item in mode.config[InputType.OpenSoundControl].values():
-                                self.registerInput(input_item)
+        with self._osc_map_lock:
+            mappings = {}
+            if profile:
+                for device in tuple(profile.devices.values()):
+                    if not device.name or device.name.casefold() != "osc":
+                        continue
+                    for mode in tuple(device.modes.values()):
+                        for input_item in tuple(mode.config.get(InputType.OpenSoundControl, {}).values()):
+                            input_id = input_item.input_id
+                            if isinstance(input_id, OscInputItem):
+                                self._add_osc_mapping(mappings, input_id.message_key, input_id)
+            self._osc_map = mappings
 
     def stop(self):
         """stops the client"""

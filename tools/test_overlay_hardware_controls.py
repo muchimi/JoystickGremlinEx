@@ -146,6 +146,38 @@ class OverlayHardwareControlTests(unittest.TestCase):
             self.assertEqual(saved["label"], "NAV")
             self.assertEqual(saved["style"]["image_path_on"], item["style"]["image_path_on"])
 
+    def test_missing_button_artwork_shows_a_placeholder_and_logs_each_path_once(self):
+        item = self.scene.add_widget("display_button", 0, 0)
+        item["label"] = ""
+        unconfigured = self.render(item, False)
+        with tempfile.TemporaryDirectory() as folder:
+            artwork = Path(folder) / "artwork"
+            off_path = artwork / "key.png"
+            on_path = artwork / "pressed.svg"
+            item["style"].update(image_path=str(off_path), image_path_on=str(on_path))
+            with self.assertLogs("system", level="WARNING") as logs:
+                placeholder = self.render(item, False)
+                self.assertNotEqual(placeholder, unconfigured)
+                self.assertEqual(self.render(item, False), placeholder)
+                pressed_placeholder = self.render(item, True)
+                self.assertEqual(self.render(item, True), pressed_placeholder)
+            self.assertEqual(len(logs.records), 2)
+            for record, path in zip(logs.records, (off_path, on_path)):
+                self.assertIn("Image file not found", record.getMessage())
+                self.assertIn(str(path), record.getMessage())
+
+            artwork.mkdir()
+            restored = QtGui.QImage(24, 24, QtGui.QImage.Format.Format_ARGB32)
+            restored.fill(QtGui.QColor("#47f9a3"))
+            self.assertTrue(restored.save(str(off_path)))
+            self.assertEqual(self.render(item, False).pixelColor(40, 30).name(), "#47f9a3")
+            on_path.write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
+                '<rect width="24" height="24" fill="#eb79fa"/></svg>',
+                encoding="utf-8",
+            )
+            self.assertEqual(self.render(item, True).pixelColor(40, 30).name(), "#eb79fa")
+
     def test_gps_button_press_and_status_light_are_independent(self):
         item = self.scene.add_widget("gps_button", 0, 0)
         self.assertEqual(item["style"]["fill"], model.GPS_BUTTON_COLOR_PRESETS["Black plastic"])

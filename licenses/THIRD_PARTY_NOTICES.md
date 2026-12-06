@@ -149,4 +149,12 @@ Legacy third-party references currently listed in the project:
 Modern UI Icons, PyQt5, PyWin32, Qt5, ReportLab, vJoy.
 See about/third_party_licenses.html for the existing list.
 
+## Switch sounds
+
+GEX includes a distribution of the UI SFX set by Kenney Vleugels (www.kenney.nl)  
+https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
+
+
+
+
 

@@ -85,7 +85,7 @@ On the master, open the profile's **Profile Settings** tab and find **Remote Con
 ## 7. Verify mapped output
 
 1. Run the profile on the master and a profile on each receiving client.
-2. Use a remote-capable action such as **Map to Keyboard/Mouse Ex** or **Vjoy Remap**. For an initial test, leave **Custom output configuration** off in **Map to Keyboard/Mouse Ex** so it uses the profile routing and default **Any** client target. For an existing mapping with custom output, check its local and remote settings and ensure its target list includes the client.
+2. Use a remote-capable action such as **Map to Keyboard/Mouse Ex** or [Virtual Remap](actions/map_to_vjoy_user_guide.md#local-and-remote-output). For an initial test, leave **Custom output configuration** off in **Map to Keyboard/Mouse Ex** so it uses the profile routing and default **Any** client target. For an existing mapping with custom output, check its local and remote settings and ensure its target list includes the client.
 3. For example, map a spare button to type a letter with **Map to Keyboard/Mouse Ex**. Open a text editor on the client, set the master profile to **Remote** with that client selected, then press the mapped button. Confirm the letter appears on the client. Trigger **Mute all**, then press the mapped button again to confirm that remote output stops.
 
 ## 8. Subsequent client setup

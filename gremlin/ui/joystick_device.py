@@ -17,32 +17,36 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import logging
 from copy import deepcopy
 from typing import Callable
-import logging
 
-from PySide6 import QtWidgets, QtCore
+from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
-
-from dinput import DeviceSummary
-
-import gremlin.config
-import gremlin.ui.ui_common
 import gremlin.base_profile
+import gremlin.config
 import gremlin.curve_handler
 import gremlin.event_handler
+import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.input_types import InputType
 import gremlin.ui
-import gremlin.input_item
-import gremlin.util
 import gremlin.ui.ui_common
-from shiboken6 import Shiboken
-from psygnal import Signal
 import gremlin.util
-from gremlin.util import parse_bool, safe_read, safe_format, parse_guid, write_guid, load_icon
-from gremlin.input_item import InputItem, BaseAbstractCondition, AbstractConditionWidget, AbstractContainer, AbstractAction, AbstractCondition, ConditionHelper
+from dinput import DeviceSummary
+from gremlin.input_item import (
+    AbstractAction,
+    AbstractCondition,
+    AbstractConditionWidget,
+    AbstractContainer,
+    BaseAbstractCondition,
+    ConditionHelper,
+    InputItem,
+)
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -68,14 +72,14 @@ from gremlin.ui.ui_common import (
     QScrollableWidget,
     QUsedPushButton,
     clear_layout,
+    get_text_width,
     getFlowContainer,
     getGridContainer,
     getHContainer,
     getVContainer,
-    get_text_width,
     synchronize_grids,
 )
-
+from gremlin.util import load_icon, parse_bool, parse_guid, safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -266,14 +270,18 @@ class JoystickConditionWidget(AbstractConditionWidget):
     def _device_selected(self):
         """device changed, update input list"""
         device = self.device_selector_widget.currentData()
-        self.condition.device_guid = device.device_guid
+        if device is not None:
+            self.condition.device_guid = device.device_guid
         self._populate_input_selector()
 
     @QtCore.Slot()
     def _input_selected(self):
 
         device: gremlin.joystick_handling.DeviceSummary = self.device_selector_widget.currentData()
-        input_type, input_id = self.input_selector_widget.currentData()
+        selection = self.input_selector_widget.currentData()
+        if device is None or selection is None:
+            return
+        input_type, input_id = selection
         self.condition.device_guid = device.device_guid
         self.condition.input_type = input_type
         self.condition.input_id = input_id
@@ -298,12 +306,17 @@ class JoystickConditionWidget(AbstractConditionWidget):
                     current_index = index
                 index += 1
 
+            if current_index is None and device_guid:
+                self.device_selector_widget.addItem(
+                    self.condition.device_name or str(device_guid), None,
+                )
+                current_index = self.device_selector_widget.count() - 1
             if current_index is not None:
                 self.device_selector_widget.setCurrentIndex(current_index)
 
-        # update condition for the selected device
-        device: gremlin.joystick_handling.DeviceSummary = self.device_selector_widget.currentData()
-        self.condition.device_guid = device.device_guid
+        device = self.device_selector_widget.currentData()
+        if device is not None:
+            self.condition.device_guid = device.device_guid
 
     def _populate_input_selector(self):
 
@@ -313,6 +326,9 @@ class JoystickConditionWidget(AbstractConditionWidget):
 
         with QtCore.QSignalBlocker(self.input_selector_widget):
             self.input_selector_widget.clear()
+            if device is None:
+                clear_layout(self.ui_container_layout)
+                return
 
             index = 0  # index of the entry
             current_index = None  # index of the input to select

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.request import urlopen
 
-from PySide6 import QtWidgets
+from PySide6 import QtGui, QtWidgets
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -16,6 +16,9 @@ if str(ROOT) not in sys.path:
 
 import gremlin.base_profile
 from gremlin.ui.obs_overlay import OverlayManager, websocket_server
+from gremlin.ui.obs_overlay.model import DEFAULT_WEB_BACKGROUND, OverlayScene
+from gremlin.ui.obs_overlay.overlay_window import OverlayView
+from gremlin.ui.obs_overlay.widgets import canvas_fill_color
 
 
 class Scene:
@@ -89,6 +92,40 @@ class OverlayWebDirectoryTests(unittest.TestCase):
     def load_profile(self, *pages):
         self.manager.scene.next_pages = list(pages)
         self.manager._load_current_profile_scene()
+
+    def test_web_page_uses_its_own_solid_background_in_the_jpeg(self):
+        scene = OverlayScene()
+        windowed = scene.active_page()
+        self.assertEqual(canvas_fill_color(windowed["canvas"]).name(), "#00ff00")
+        page = scene.add_page(output_mode="web")
+        expected = QtGui.QColor(DEFAULT_WEB_BACKGROUND)
+        self.assertEqual(canvas_fill_color(page["canvas"]), expected)
+
+        view = OverlayView(scene, page_id=page["id"])
+        self.addCleanup(view.close)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        session._view = view
+        session._running = True
+        for color in (expected, QtGui.QColor("#a34c70")):
+            page["canvas"]["web_background_color"] = color.name()
+            scene.changed.emit()
+            session._on_frame_tick()
+            jpeg = QtGui.QImage.fromData(session.latest_jpeg(), "JPG")
+            self.assertFalse(jpeg.isNull())
+            actual = jpeg.pixelColor(0, 0)
+            for got, wanted in zip(actual.getRgb(), color.getRgb()):
+                self.assertLessEqual(abs(got - wanted), 2)
+
+        scene.set_page_output_mode("windowed")
+        self.assertEqual(canvas_fill_color(page["canvas"]).name(), "#00ff00")
+        scene.set_page_output_mode("web")
+        self.assertEqual(canvas_fill_color(page["canvas"]).name(), "#a34c70")
+
+    def test_legacy_web_color_is_preserved_when_loading_a_profile(self):
+        scene = OverlayScene()
+        scene.from_dict({"canvas": {"background_mode": "web", "chroma_color": "#766242"}, "widgets": []})
+        self.assertEqual(scene.canvas["web_background_color"], "#766242")
+        self.assertEqual(canvas_fill_color(scene.canvas).name(), "#766242")
 
     def test_pages_share_the_configured_port_across_profiles(self):
         old = web_page("old", "Old profile")

@@ -409,6 +409,7 @@ class CodeRunner:
                                 device_guid=device_guid,
                                 mode=mode_name,
                                 identifier=input_item.input_id,
+                                override_input_type=input_item.getOverrideInputType(),
                                 extra_data={"input_item": input_item},
                             )
 

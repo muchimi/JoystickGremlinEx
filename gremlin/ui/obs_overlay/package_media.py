@@ -93,31 +93,59 @@ def _media_references(layout, *, extended=True):
 
 
 def _image_references(pages, *, extended=True):
-    from .gauges import GAUGE_LAYERS
+    from .custom_button import iter_button_artwork
+    from .gauges import iter_gauge_artwork
 
     for page in pages:
-        canvas = page["canvas"]
+        canvas = page.get("canvas") or {}
         for field in ("image_path", "background_image") if extended else ("image_path",):
             if canvas.get(field):
                 yield canvas, field, "image"
-        for widget in page["widgets"]:
+        for widget in page.get("widgets", ()):
             style = widget.get("style") or {}
             for field in ("image_path", "image_path_on", "paddle_image"):
                 if style.get(field):
                     yield style, field, "image"
             if extended and widget.get("type") == "custom_gauge" and isinstance(gauge := style.get("gauge"), dict):
-                for field, _ in GAUGE_LAYERS:
-                    if gauge.get(field):
-                        yield gauge, field, "image"
+                for owner, field in iter_gauge_artwork(gauge):
+                    yield owner, field, "image"
+            if extended and widget.get("type") == "custom_button" and isinstance(button := style.get("button_design"), dict):
+                for owner, field in iter_button_artwork(button):
+                    yield owner, field, "image"
 
 
 def resolve_profile_images(pages, profile_path):
     """Resolve explicitly profile-relative image paths for the renderers."""
     directory = Path(profile_path).resolve().parent
+    resolved = False
     for owner, field, _ in _image_references(pages):
         value = owner[field]
         if isinstance(value, str) and value.startswith("./") and _safe_relative(value[2:]):
             owner[field] = (directory / value[2:]).as_posix()
+            resolved = True
+    return resolved
+
+
+def rebase_backup_artwork(sidecar_path, original_profile):
+    """Keep backup layouts linked to the original profile's artwork."""
+    from .model import OVERLAY_CONFIG_KEY
+
+    path = Path(sidecar_path)
+    data = json.loads(path.read_bytes())
+    layout = data.get(OVERLAY_CONFIG_KEY) if isinstance(data, dict) else None
+    if not isinstance(layout, dict):
+        return
+    pages = layout.get("pages") or [layout]
+    if not resolve_profile_images(pages, original_profile):
+        return
+    output = QtCore.QSaveFile(str(path))
+    content = (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    if (
+        not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+        or output.write(content) != len(content)
+        or not output.commit()
+    ):
+        raise OSError(output.errorString())
 
 
 def relativize_profile_images(pages, profile_path):

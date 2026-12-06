@@ -8,19 +8,25 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
-from uuid import NAMESPACE_URL, uuid5
+from unittest.mock import patch
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from lxml import etree
 from PySide6 import QtWidgets
 
+from gremlin import base_profile, config, joystick_handling, shared_state
 from gremlin.profile import ProfileConverter
+from gremlin.shared_state import loopback_tab_guid
 from gremlin.ui.loopback import AXIS, BUTTON, Loopback
+from gremlin.ui.obs_overlay.bindings import binding_is_configured
 from gremlin.ui.obs_overlay.gauges import example_gauge
 from gremlin.ui.obs_overlay.model import (
     BUTTON_WIDGET_TYPES,
     OVERLAY_CONFIG_KEY,
+    OverlayScene,
     ROTARY_WIDGET_TYPES,
     SCENE_VERSION,
+    SELECTOR_KNOB_TYPES,
     SWITCH_WIDGET_TYPES,
     default_binding,
     default_page,
@@ -31,6 +37,7 @@ from gremlin.ui.obs_overlay.model import (
     web_button_target,
 )
 from gremlin.ui.obs_overlay.overlay_package import read_package
+from gremlin.ui.obs_overlay.overlay_input import overlay_device_guid, restore_overlay_mappings_from_widgets
 from gremlin.ui.obs_overlay.package_media import install_media, relativize_profile_images
 
 
@@ -41,6 +48,7 @@ PACKAGES = (
     "Overlay Module Demo", "Thermometer API Demo", "SC Ex Example", "SC Flight Operations",
 )
 BG, CARD, EDGE, TEXT, MUTED, ACCENT = "#121d26", "#21323e", "#435968", "#ecf3f6", "#b1c9d5", "#f1c381"
+GUARD_OPEN_WARNING = "Warning, button guard is removed"
 
 
 def identity(name):
@@ -52,7 +60,7 @@ def new_page(name, width=1200, height=756):
     page["id"] = identity(name)
     page["canvas"].update(
         width=width, height=height, capture_width=width, capture_height=height,
-        background_mode="websocket", chroma_color=BG, interactive=True, snap_to_grid=False,
+        background_mode="websocket", web_background_color=BG, interactive=True, snap_to_grid=False,
     )
     return page
 
@@ -81,6 +89,13 @@ def link(page, target, label, x, y, w, h):
     return add(page, "button", label, x, y, w, h, label, font_size=16, font_color=TEXT,
                fill="#2b4b60", fill_on="#4c738a", border="#7695a8", border_width=1,
                show_label=True, web_target_page_id=target["id"])
+
+
+def page_mapping(item):
+    xml = (item.get("containers") or {}).get("primary")
+    if xml and etree.fromstring(xml).find(".//map_to_overlay[@overlay-action='switch_page']") is not None:
+        return xml
+    return None
 
 
 def header(page, title, subtitle):
@@ -126,7 +141,7 @@ class DemoControls:
             item["bindings"] = {slot: self.bind(f"{prefix} / {slot}") for slot in item["bindings"]}
             if kind in ROTARY_WIDGET_TYPES and kind in ("fcu_altitude_knob", "efis_baro_knob", "boeing_heading_knob"):
                 item["binding_y"] = self.bind(f"{prefix} / selector", AXIS)
-        elif kind in BUTTON_WIDGET_TYPES and not web_button_target(item):
+        elif kind in BUTTON_WIDGET_TYPES and not (web_button_target(item) or page_mapping(item)):
             item["binding"] = self.bind(prefix)
             if kind == "gps_button":
                 item["binding_y"] = deepcopy(item["binding"])
@@ -146,6 +161,21 @@ class DemoControls:
             start = min(1.0, max(-1.0, fraction * 2 - 1))
             needle.update(input_min=-1, input_max=1, preview=start)
             needle["binding"] = self.bind(f"{page['name']} · {item['name']} / needle {index}", AXIS, start)
+
+    def custom_button(self, page, item):
+        for position, row in item["style"]["button_design"]["positions"].items():
+            if binding_is_configured(row["touch"]):
+                local = self.bind(f"{page['name']} · {item['name']} / {position}")
+                row.update(touch=local, feedback=deepcopy(local))
+
+    def bind_guard_outputs(self, pages):
+        for page in pages:
+            for item in page["widgets"]:
+                if item["type"] == "custom_button":
+                    design = item["style"]["button_design"]
+                    if design["guard"] and not binding_is_configured(design.get("guard_open_output")):
+                        name = f"{page['name']} · {item['name']} / guard open"
+                        design["guard_open_output"] = self.bind(name)
 
 
 def kind_name(kind):
@@ -179,7 +209,7 @@ def counter(item, label, increment=None, decrement=None, reset=None, value=0):
 
 def adapt_package_page(page, controls):
     page["canvas"].update(background_mode="websocket", interactive=True, show_on_profile_start=False,
-                          chroma_color=BG, web_keyboard_window_title="", web_keyboard_window_exe="",
+                          web_background_color=BG, web_keyboard_window_title="", web_keyboard_window_exe="",
                           attach_to_window=False)
     for key in ("runtime_bindings", "toggle_binding", "custom_module_path"):
         page["canvas"].pop(key, None)
@@ -191,12 +221,24 @@ def adapt_package_page(page, controls):
                   "Captain inHg", "Standard pressure"}
         page["widgets"] = [item for item in page["widgets"] if item["name"] not in hidden]
     for item in page["widgets"]:
+        live_fps = name == "Hardware Monitor" and item["name"] in ("Frame Rate Reading", "Frame Rate History")
         for key in ("binding", "binding_y", "binding_z"):
-            item[key] = default_binding()
+            if key != "binding" or not live_fps:
+                item[key] = default_binding()
         item.pop("mapping_xml", None)
+        navigation = page_mapping(item)
+        item["containers"] = {"primary": navigation} if navigation else {}
+        item.pop("legacy_output_pending", None)
         item["visibility"] = default_visibility()
         if item.get("blink"):
             item["blink"].update(enabled=False, binding=default_binding())
+        if live_fps:
+            if item["type"] == "history":
+                # Preserve the numbering slot used by the former history input.
+                retired = item.copy()
+                controls.wire(page, retired)
+                controls.device.remove([(AXIS, retired["binding"]["input_id"])])
+            continue
         controls.wire(page, item)
         kind = item["type"]
         if kind == "custom_gauge":
@@ -212,7 +254,7 @@ def adapt_package_page(page, controls):
         elif kind == "sys_stats":
             original = item.get("stats", [{}])[0]
             sample = {"CPU Usage Reading": 42, "CPU Temperature Reading": 58, "GPU Temperature Reading": 63,
-                      "GPU Usage Reading": 68, "Frame Rate Reading": 72}
+                      "GPU Usage Reading": 68}
             counter(item, original.get("label") or "SAMPLE", value=sample.get(item["name"], 0))
 
     if name == "A320 Gear and Exterior Lights":
@@ -297,25 +339,28 @@ def add_hardware_sample_controls(page, controls):
     y = page["canvas"]["height"]
     width = page["canvas"]["width"]
     page["canvas"].update(height=y + 104, capture_height=y + 104)
+    first_sample = len(page["widgets"])
     panel(page, "Sample inputs", 16, y + 5, width - 32, 94)
+    column_width = (width - 70) // 2
     for index, (label, gauge_name, history_name, start) in enumerate((
         ("CPU utilization", "CPU Usage Gauge", "CPU Usage History", -0.16),
         ("GPU utilization", "GPU Usage Gauge", "GPU Usage History", 0.36),
-        ("Frame rate", None, "Frame Rate History", 0.0),
     )):
-        x = 35 + index * ((width - 70) // 3)
-        text(page, label + " sample", x, y + 10, 305, 25, 14)
+        x = 35 + index * column_width
+        text(page, label + " sample", x, y + 10, column_width - 32, 25, 14)
         axis = controls.bind(f"Hardware Monitor · {label}", AXIS, start)
-        fader = add(page, "axis_fader", label + " sample fader", x, y + 40, 305, 36,
+        fader = add(page, "axis_fader", label + " sample fader", x, y + 40, column_width - 32, 36,
                     orientation="horizontal")
         fader["binding"] = deepcopy(axis)
         history = named(page, history_name)
         history["binding"] = deepcopy(axis)
         history["style"].update(value_min=-1, value_max=1, unit="", poll_interval_ms=250)
-        if gauge_name:
-            named(page, gauge_name)["style"]["gauge"]["needles"][0]["binding"] = deepcopy(axis)
-    next_z = max(item["z"] for item in page["widgets"][:-7]) + 1
-    for index, item in enumerate(page["widgets"][-7:], next_z):
+        named(page, gauge_name)["style"]["gauge"]["needles"][0]["binding"] = deepcopy(axis)
+    # Retire the old FPS sample axis without shifting later demo input IDs.
+    retired = controls.bind("Hardware Monitor · Frame rate", AXIS)
+    controls.device.remove([(AXIS, retired["input_id"])])
+    next_z = max(item["z"] for item in page["widgets"][:first_sample]) + 1
+    for index, item in enumerate(page["widgets"][first_sample:], next_z):
         item["z"] = index
 
 
@@ -426,19 +471,151 @@ def display_gallery(controls):
 
 
 def home_page(pages):
-    home = new_page("Demo Home", height=790)
+    last_row_bottom = 116 + (len(pages) - 1) // 3 * 91 + 68
+    home = new_page("Demo Home", height=max(790, last_row_bottom + 94))
     header(home, "GEX OVERLAY DEMO", "Open a gallery or load a complete sample cockpit. All interactive input stays in Loopback.")
     titles = {"Fenix A320 FCU": "Fenix A320 FCU", "Module Demo": "Module Demo · Loopback",
               "Module Details": "Module Details · Loopback", "Thermometer": "Thermometer · Loopback",
               "Star Citizen Telemetry": "Star Citizen Telemetry · Sample"}
-    for index, page in enumerate(pages):
+    first_module_demo = sorted(pages, key=lambda page: page["name"] != "Module Demo")
+    slots = {page["id"]: index for index, page in enumerate(first_module_demo)}
+    for page in pages:
+        index = slots[page["id"]]
         x, y = 40 + index % 3 * 380, 116 + index // 3 * 91
         link(home, page, titles.get(page["name"], page["name"]), x, y, 360, 68)
-    text(home, "SAMPLE VALUES  ·  NO GAME OR PHYSICAL CONTROLLER REQUIRED", 49, 716, 1102, 38, 15, ACCENT)
+    text(home, "SAMPLE VALUES  ·  NO GAME OR PHYSICAL CONTROLLER REQUIRED",
+         49, home["canvas"]["height"] - 74, 1102, 38, 15, ACCENT)
     return home
 
 
-def write_profile(controls):
+def widget_sounds(item):
+    kind = item["type"]
+    if kind in BUTTON_WIDGET_TYPES and not (web_button_target(item) or page_mapping(item)):
+        press = {"display_button": "click2.wav", "push_button": "click1.wav",
+                 "gps_button": "click1.wav"}.get(kind, "click3.wav")
+        yield item.get("binding", {}), press, "click5.wav"
+    elif kind in SWITCH_WIDGET_TYPES:
+        knob = kind in (*ROTARY_WIDGET_TYPES, *SELECTOR_KNOB_TYPES)
+        for slot, binding in item.get("bindings", {}).items():
+            if knob and slot in ("push", "pull"):
+                yield binding, "click1.wav", "click5.wav"
+            else:
+                yield binding, "rollover2.wav" if knob else "switch12.wav", None
+    elif kind == "custom_button":
+        design = item["style"]["button_design"]
+        if design["guard"]:
+            yield design.get("guard_open_output") or {}, GUARD_OPEN_WARNING, None
+        positions = design["positions"]
+        returned = binding_is_configured(positions[design["default"]]["touch"])
+        for position, row in positions.items():
+            press = "click1.wav" if design["count"] == 1 else "switch14.wav"
+            if position == design["default"] and design["count"] == 1:
+                press = "click4.wav"
+            release = "click4.wav" if row["spring"] and not returned else None
+            yield row["touch"], press, release
+
+
+def wire_demo_audio(root, pages):
+    guid = UUID(str(loopback_tab_guid)).hex
+    controls = {int(button.get("id")): button.get("guid") for button in root.findall("./loopback/button")}
+    sounds = {}
+    for page in pages:
+        for item in page["widgets"]:
+            for binding, press, release in widget_sounds(item):
+                index = binding.get("input_id")
+                if (
+                    index in controls
+                    and binding.get("source") == "vjoy"
+                    and binding.get("input_type") == "button"
+                    and str(binding.get("device_guid", "")).replace("-", "").strip("{}").casefold() == guid
+                ):
+                    sounds.setdefault(index, (release, press) if binding.get("invert") else (press, release))
+
+    devices = root.find("devices")
+    device = next((node for node in devices.findall("device") if node.get("type") == "loopback"), None)
+    if device is None:
+        device = etree.SubElement(devices, "device", name="Loopback", label="Loopback", type="loopback",
+                                  virtual="True", guid=identity("audio-device"), **{"device-guid": guid})
+    mode = device.find("./mode[@name='Default']")
+    if mode is None:
+        mode = etree.SubElement(device, "mode", name="Default")
+    inputs = {int(node.get("id")): node for node in mode.findall("button")}
+    for index, clips in sorted(sounds.items()):
+        button = inputs.get(index)
+        if button is None:
+            button = etree.SubElement(mode, "button", id=str(index), **{"input-guid": controls[index]})
+        prefix = f"audio:{controls[index]}"
+        container_id = UUID(identity(prefix)).hex
+        old = next((node for node in button.findall("container")
+                    if node.get("container_id", "").replace("-", "").casefold() == container_id), None)
+        if old is not None:
+            button.remove(old)
+        container = etree.SubElement(button, "container", type="basic", container_id=container_id,
+                                     priority="5", collapsed="True")
+        actions = etree.SubElement(container, "action-set", guid=identity(f"{prefix}:set"))
+        for edge, clip in zip(("press", "release"), clips):
+            if clip is not None:
+                speech = clip == GUARD_OPEN_WARNING
+                media = {"mode": "etts", "text": clip} if speech else {"mode": "audio", "file": f"sounds/{clip}"}
+                etree.SubElement(actions, "play-sound", action_id=identity(f"{prefix}:{edge}"),
+                                 volume="65" if speech else "45", blocking="False",
+                                 exec_on_press=str(edge == "press"), exec_on_release=str(edge == "release"),
+                                 **{"playback-default": "True", "trim-all": "False"}, **media)
+    return len(sounds)
+
+
+def compile_outputs(layout, loopback=None):
+    """Use the application's migration to compile demo controls without hardware."""
+    scene = OverlayScene(bind_events=False)
+    with (
+        patch.object(config.Configuration(), "_startup_loopback_enabled", True),
+        patch.object(joystick_handling, "_joystick_initialized", True),
+        patch.object(shared_state, "current_profile", None),
+    ):
+        joystick_handling.registerSpecialDevices()
+        profile = base_profile.Profile()
+        if loopback is not None:
+            profile.loopback = loopback
+        shared_state.current_profile = profile
+        scene.from_dict(layout)
+        _, pending = restore_overlay_mappings_from_widgets(scene, profile=profile, migrate=True)
+        if pending and loopback is not None:
+            raise RuntimeError("A standalone demo output could not be mapped to Loopback.")
+        device = profile.getDeviceNode(overlay_device_guid())
+        return scene.pages, device.to_xml() if device is not None else None
+
+
+def update_layout_outputs(layout, mapped_pages):
+    """Merge the migrated outputs while keeping the artwork and input bindings."""
+    layout["version"] = SCENE_VERSION
+    for page, mapped_page in zip(layout["pages"], mapped_pages, strict=True):
+        assert page["id"] == mapped_page["id"]
+        for item, mapped in zip(page["widgets"], mapped_page["widgets"], strict=True):
+            assert item["id"] == mapped["id"]
+            for key in ("containers", "legacy_output_pending", "mapping_xml"):
+                if mapped.get(key):
+                    item[key] = mapped[key]
+                else:
+                    item.pop(key, None)
+            for key in ("web_target_page_id", "disabled_web_target_page_id"):
+                if key not in mapped["style"]:
+                    item.get("style", {}).pop(key, None)
+
+
+def move_counter_audio(root, layout, device):
+    """Show two containers on Count + while keeping its original sound."""
+    gallery = next(page for page in layout["pages"] if page["name"] == "Display Gallery")
+    counter = named(gallery, "Count +")
+    loopback_id = counter["binding"]["input_id"]
+    button = root.find(f"./devices/device[@type='loopback']/mode/button[@id='{loopback_id}']")
+    trigger = device.find(f".//overlay[@widget-id='{counter['id']}']")
+    trigger.append(button.xpath("container[action-set/play-sound]")[0])
+    fragment = deepcopy(trigger)
+    fragment.tag = "action_containers"
+    counter["containers"]["primary"] = etree.tostring(fragment, encoding="unicode")
+
+
+def write_profile(controls, pages, home):
     node = etree.Element("profile", version=str(ProfileConverter.current_version), guid=identity("profile"),
                          start_mode="Default", default_mode="Default", restore_last="False",
                          force_numlock="False", force_numlock_on="False")
@@ -446,6 +623,12 @@ def write_profile(controls):
     for tag in ("devices", "settings", "plugins"):
         etree.SubElement(node, tag)
     node.append(controls.device.to_xml())
+    wire_demo_audio(node, pages)
+    layout = {"active_page_id": home["id"], "pages": [home, *pages]}
+    mapped_pages, device = compile_outputs(layout, controls.device)
+    update_layout_outputs(layout, mapped_pages)
+    move_counter_audio(node, layout, device)
+    node.find("devices").append(device)
     path = DESTINATION / "Overlay Demo.xml"
     etree.ElementTree(node).write(str(path), encoding="utf-8", xml_declaration=True, pretty_print=True)
     return path
@@ -468,6 +651,15 @@ def compact_widget(item):
     return result
 
 
+def demo_package_pages(name, controls):
+    layout, assets = read_package(EXAMPLES / f"{name}.gexoverlay")
+    if assets:
+        install_media(layout, assets, DESTINATION / "artwork")
+    for page in layout["pages"]:
+        adapt_package_page(page, controls)
+    return layout["pages"]
+
+
 def main():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -475,25 +667,30 @@ def main():
     controls = DemoControls()
     pages = [switch_gallery(controls), knob_gallery(controls), display_gallery(controls)]
     for name in PACKAGES:
-        layout, assets = read_package(EXAMPLES / f"{name}.gexoverlay")
-        if assets:
-            install_media(layout, assets, DESTINATION / "artwork")
-        for page in layout["pages"]:
-            adapt_package_page(page, controls)
-            pages.append(page)
+        pages.extend(demo_package_pages(name, controls))
+    # Allocate new demo inputs after the existing controls so their IDs stay stable.
+    for page in pages:
+        for item in page["widgets"]:
+            if item["type"] == "custom_button":
+                controls.custom_button(page, item)
+    pages.extend(demo_package_pages("Button Panel", controls))
+    controls.bind_guard_outputs(pages)
     home = home_page(pages)
     for page in pages:
         footer(page, home)
     home["canvas"]["show_on_profile_start"] = True
-    profile = write_profile(controls)
+    profile = write_profile(controls, pages, home)
     relativize_profile_images(pages, profile)
     for page in (home, *pages):
         page["widgets"] = [compact_widget(item) for item in page["widgets"]]
     layout = {"version": SCENE_VERSION, "active_page_id": home["id"], "pages": [home, *pages]}
     profile.with_suffix(".json").write_text(
-        json.dumps({OVERLAY_CONFIG_KEY: layout}, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+        json.dumps({OVERLAY_CONFIG_KEY: layout}, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
-    print(f"Wrote {profile.name} with {len(layout['pages'])} pages and {len(controls.assigned)} Loopback inputs.")
+    control_count = sum(len(rows) for rows in controls.device.controls.values())
+    print(f"Wrote {profile.name} with {len(layout['pages'])} pages and {control_count} Loopback inputs.")
     return app
 
 

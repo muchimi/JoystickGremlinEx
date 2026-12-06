@@ -28,7 +28,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import DecodeError
 
-from .telemetry import (
+from . import (
     ANNUNCIATOR, DEPLOYMENT, MASTER_MODE, ON_OFF, _ADDITIONAL_POWER_STATES,
     _STATES, _inputs_by_state, _make_inputs, _on_off, TelemetryInput,
 )

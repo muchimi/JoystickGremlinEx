@@ -119,7 +119,7 @@ Keep dependencies flowing from source states to expressions to outputs. Avoid se
 3. Configure the actions for the desired press and release events.
 4. Start the profile and change the state through its physical input or the input viewer.
 
-On corresponds to a button press; Off corresponds to a release. For example, a normal [Map to vJoy](../actions/map_to_vjoy_user_guide.md) button mapping can stay pressed while the state is On. A [Play Sound/TTS](../actions/play_sound_user_guide.md) action configured for press only can announce the transition to On.
+On corresponds to a button press; Off corresponds to a release. For example, a normal [Virtual Remap](../actions/map_to_vjoy_user_guide.md#map-buttons) button mapping can stay pressed while the state is On. A [Play Sound/TTS](../actions/play_sound_user_guide.md) action configured for press only can announce the transition to On.
 
 Setting an ordinary state to a value it already has normally does not create another transition. Use Pulse when you need an On/Off event rather than a stored On value.
 
@@ -188,6 +188,8 @@ Use ordinary states as group members. Expression states derive their values from
 
 ## Set the startup values
 
+For the profile’s startup mode and actions that run on activation, see [Profile Startup and States](../profile_startup_user_guide.md).
+
 Choose each ordinary state's Default State in its editor. On profile start, ordinary states initialize from their defaults and expression states are evaluated from their dependencies.
 
 For a physical switch that may already be on when you start the profile, configure its Map to State action with **Hold** and **State on profile start: Input**. This synchronizes the state with the switch position. See [Startup and stop settings](../actions/map_to_state_user_guide.md#startup-and-stop-settings) for the action's synchronization choices.
@@ -241,7 +243,7 @@ Follow the [Map to State worked example](../actions/map_to_state_user_guide.md#t
 
 1. Create `panel_power` and `safety_open`, and map their switches with Hold and startup Input synchronization.
 2. Create `panel_ready` with `panel_power and safety_open`.
-3. Add a Basic container to a separate command button, then add a normal Hold-style Map to vJoy action targeting an unused virtual button, such as button 5.
+3. Add a Basic container to a separate command button, then add a normal Hold-style **Virtual Remap** action targeting an unused virtual button, such as button 5.
 4. Open that action's condition controls and add a **State condition**.
 5. Select **panel_ready**, choose **Pressed**, and enable **Apply condition on press only** to let the output's release pass through.
 6. Save and start the profile. Test the command button with both switches Off, each switch On separately, and both switches On.

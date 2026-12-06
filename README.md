@@ -2,9 +2,16 @@
 # GremlinEx
 
 
-GremlinEx (GEX) is a universal controller integrator: it allows you to take input from multiple hardware devices from different manufacturers connected to a local machine, or a remote machine, such as joysticks and HID controllers, OSC (Open Sound Control), MIDI, Keyboard and mouse inputs and map them to virtual outputs like VJOY, or keyboard or mouse output, convert text to speech and play sounds.  It can send output to a game or another process, and even translate gamepad input to joystick output and vice versa, all in real time.
+GremlinEx (GEX) is a Windows joystick and HOTAS remapper for flight simulators, Star Citizen, and other games. Map a joystick, throttle, pedals, or gamepad to a virtual controller, keyboard shortcuts, or mouse actions. Build an interactive cockpit panel for a phone or tablet and use live game telemetry to drive gauges, indicators, or audio cues.
 
-The feature set is available [in the documentation here](https://muchimi.github.io/JoystickGremlinEx/overview/#key-features-what-is-gremlinex).
+GEX also combines inputs across devices and computers. It accepts OSC (Open Sound Control), MIDI, keyboard, and mouse input alongside hardware controllers and sends output to games or other applications.
+
+See the [feature overview](https://muchimi.github.io/JoystickGremlinEx/overview/#key-features-what-is-gremlinex), or follow a quick start.
+
+- [Map a joystick or HOTAS to a virtual joystick](https://muchimi.github.io/JoystickGremlinEx/quick_start/joystick_to_gex/)
+- [Migrate a vJoy profile to a Maestro virtual joystick](https://muchimi.github.io/JoystickGremlinEx/quick_start/migrate_vjoy_to_gex/)
+- [Open a flight sim button panel on a phone or tablet](https://muchimi.github.io/JoystickGremlinEx/quick_start/web_panel_lan/)
+- [Use MSFS SimConnect and Star Citizen telemetry](https://muchimi.github.io/JoystickGremlinEx/telemetry_user_guide/)
 
 The **Gauge Designer** builds custom dials and sliding-bar gauges for desktop overlays and Web panels. Start with a built-in instrument, add your own artwork, and bind each needle independently. [Gauge Designer User Guide](docs/gauge_designer_user_guide.md) · [Overlay Designer](docs/obs_overlay.md) · [Overlay Widget Showcase](docs/overlay_widget_showcase.md) · [Overlay/Web Backing Module API](docs/overlay_module_api.md)
 
@@ -58,6 +65,25 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 
 # Change log
+
+### (m77T120)
+- New: API (gated axis, overlay): Gated axis and overlay can now use multiple containers and all container types.  For existing overlays, existing bindings will convert automatically to containers/actions based on what they were mapping to.  For example, a button mapping will use a virtual remap action, and a keyboard/mouse output will use the map to keyboard/ex action.  The API change carries to the execution engine build process to handle multiple containers, and has been a desired feature for some time (on my end).
+- New: UI (Overlays): Further polish pass on the UI. For widgets, UI breaks out configuration dialogs for input bindings (if the widget supports it), or output mappings (if the widget supports it).  This declutters the UI and prevents a massive scrolling list on some widgets with complicated bindings/mappings.
+- New: API (Overlays):  Widget input bindings now support a condition as one of the input bindings. Boolean operations as supported for multiple input types.  All GEX conditions are supported.
+- Change: Profile bump to version 18 (for overlay data persistence conversions)
+- Change: UI (gated axis, overlay): Output Mappings gain a similar look and feel.
+- Change: Map to Overlay action: the map to overlay action gains the ability to switch pages, and control visibility and widget enabled state.  Note the enabled and visible state are visual states, not GEX states or values.  These properties determine if a widget can be interacted with in the overlay, or if is visible or not.
+- Fix: UI (overlay): do not immediately start a drag (move) operation when initially selecting a widget as it was exceedingly easy to move a widget while selecting it.
+
+
+
+### (m77T119)
+- New: API (telemetry): added PresentMon as a source of FPS data - PresentMon is used by Intel, Nvidia and AMD to track GPU type data including FPS and is already installed on the system in most cases via the installation of drivers or tools by these vendors.    The sensor list works with Vulkan or DirectX which is helpful for the GEX hardware telemetry that pulls FPS data.
+- New: Sounds. GEX now includes a default set of open source sounds for button clicks and audio effects.  These are [showcased in the standalone web panel demo](https://muchimi.github.io/JoystickGremlinEx/web_overlay_user_guide/) can be wired up to a panel button via the Map to Sound to "hear" a button click in different styles. [The sounds](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) are courtesy of Kenney Vleugels (www.kenney.nl).
+
+- Change: Demo: demo panel showcase polish and additional examples.
+- Fix: API: handling of missing assets when painting overlay widgets.
+- Fix: API: logic for smoothing gauges reworked to eliminate some jumping around when inbound data changes rapidly.
 
 ### (m77T118)
 - New: UI (Overlay/Web): Polish pass on overlay/web UI rework, updated overlay/web widgets and updated documentation.

@@ -106,7 +106,8 @@ SERVICES.event_handler = NS(Event=Event, AxisValues=AxisValues)
 NSPACE["OscDeviceTabWidget"] = NS(device_guid="osc")
 load_class("gremlin/repeater.py", "PulseWorker", {"__init__", "start", "stop", "_invoke_callback", "_run"}, NSPACE, qobject=False)
 Client = load_class("gremlin/ui/osc_device.py", "InputOscClient", {
-    "_handle_osc_message_received", "_mapped_inputs", "_telemetry_message", "_telemetry_cleared",
+    "_handle_osc_message_received", "_mapped_inputs", "_osc_mapping_snapshot", "_telemetry_message", "_telemetry_cleared",
+    "_add_osc_mapping", "registerInput",
     "_record_condition_message",
     "_clear_trigger_state", "_process_triggers", "_emit_trigger_event", "_telemetry_mode_changed", "_expire_telemetry_inputs",
     "_autorelease_callback", "_process_trigger_sample", "_update_trigger_pulse", "_trigger_pulse_phase", "_release_trigger_pulse",
@@ -164,6 +165,7 @@ class OscInputTests(unittest.TestCase):
         self.client = Client()
         self.client._event_listener = self.bus
         self.client._osc_map = {}
+        self.client._osc_map_lock = threading.Lock()
         self.client._state_data = {}
         self.client._verbose = False
         self.client._started = True
@@ -206,6 +208,22 @@ class OscInputTests(unittest.TestCase):
         item.message_key = item.trigger_key(address, source_index, item.mode, telemetry, rules, *limits)
         self.client._osc_map.setdefault(item.message_key, []).append(item)
         return item
+
+    def test_telemetry_lookup_uses_snapshot_when_a_mapping_is_registered(self):
+        address = "/test-flight/snapshot"
+        first = self.add_trigger_input(address)
+        new = self.add_trigger_input(address, source_index=1)
+        del self.client._osc_map[new.message_key]
+        original_command = TelemetryHub.command
+
+        def command(hub, name):
+            self.client.registerInput(NS(input_id=new))
+            return original_command(hub, name)
+
+        with patch.object(TelemetryHub, "command", command):
+            self.assertEqual(self.client._mapped_inputs(address, telemetry=True), [first])
+
+        self.assertEqual(self.client._mapped_inputs(address, telemetry=True), [first, new])
 
     def test_unregistered_game_command_does_not_dispatch(self):
         item = self.add_trigger_input("/test-flight/unregistered", registered=False)

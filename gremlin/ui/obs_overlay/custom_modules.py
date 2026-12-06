@@ -53,10 +53,48 @@ class Widget:
         self._page_id = page_id
 
     def update(self, *, style=None, **fields):
-        """Change the live widget's label, visibility, geometry, or style."""
-        if set(fields) - {"label", "visible", "x", "y", "w", "h", "rotation"}:
-            raise ValueError("Supported properties are label, visible, x, y, w, h, rotation, and style.")
+        """Change the live widget's properties or replace either state binding."""
+        from .model import WIDGET_STATE_BINDINGS, normalize_toggle_binding
+
+        if set(fields) - {"label", "visible", "x", "y", "w", "h", "rotation", *WIDGET_STATE_BINDINGS}:
+            raise ValueError("Supported properties are label, visible, x, y, w, h, rotation, style, "
+                             "enabled_binding, and visibility_binding.")
+        for key in WIDGET_STATE_BINDINGS:
+            if key in fields:
+                if fields[key] is not None and not isinstance(fields[key], dict):
+                    raise TypeError(f"{key} must be a dictionary or None.")
+                fields[key] = normalize_toggle_binding(fields[key])
         self._runtime.update_widget(self._page_id, self.id, fields, style or {})
+
+    @property
+    def enabled_binding(self):
+        """Return a copy of the live enabled binding."""
+        return self._state_binding("enabled_binding")
+
+    @property
+    def visibility_binding(self):
+        """Return a copy of the live visibility binding."""
+        return self._state_binding("visibility_binding")
+
+    def _state_binding(self, key):
+        from .model import normalize_toggle_binding
+
+        item = self._runtime.widget(self._page_id, self.id)
+        binding = dict(item.get(key) or {})
+        binding.pop("_overlay_module_values", None)
+        return copy.deepcopy(normalize_toggle_binding(binding))
+
+    @property
+    def enabled(self):
+        from .bindings import widget_is_enabled
+
+        return widget_is_enabled(self._runtime.widget(self._page_id, self.id))
+
+    @property
+    def visible(self):
+        from .bindings import widget_is_live_visible
+
+        return widget_is_live_visible(self._runtime.widget(self._page_id, self.id))
 
     def show(self):
         self.update(visible=True)

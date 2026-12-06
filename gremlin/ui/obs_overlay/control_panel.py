@@ -798,7 +798,8 @@ class OverlayControlPanel(QtWidgets.QWidget):
     def _widget_is_shown(self, widget_id: str) -> bool:
         from .bindings import widget_is_live_visible
 
-        return widget_is_live_visible(self.scene.widget_by_id(widget_id))
+        page_id = self._current_page_id()
+        return widget_is_live_visible(self.scene.live_widget(self.scene.widget_by_id(widget_id, page_id), page_id))
 
     def _target_is_shown(self, data) -> bool:
         if not data:
@@ -818,8 +819,9 @@ class OverlayControlPanel(QtWidgets.QWidget):
             return "Hide the live page" if shown else "Show the live page"
         ids = self._target_ids(kind, data[1]) if data else []
         override = False
+        page_id = self._current_page_id()
         for wid in ids:
-            item = self.scene.widget_by_id(wid)
+            item = self.scene.live_widget(self.scene.widget_by_id(wid, page_id), page_id)
             if item is not None and self.scene.active_visibility_override(item) is not None:
                 override = True
                 break
@@ -865,7 +867,7 @@ class OverlayControlPanel(QtWidgets.QWidget):
             return
         ids = self._target_ids(kind, tid)
         if ids:
-            self.scene.set_runtime_visibility(ids, not shown)
+            self.scene.set_runtime_visibility(ids, not shown, page_id=self._current_page_id())
         self._refresh_eye_icons()
 
     def _sync_target_visible_checkbox(self):
@@ -983,9 +985,10 @@ class OverlayControlPanel(QtWidgets.QWidget):
     def _on_target_visible(self, on: bool):
         if self._building:
             return
-        ids = self.scene.control_target_widget_ids(page_id=self._current_page_id())
+        page_id = self._current_page_id()
+        ids = self.scene.control_target_widget_ids(page_id=page_id)
         if ids:
-            self.scene.set_runtime_visibility(ids, bool(on))
+            self.scene.set_runtime_visibility(ids, bool(on), page_id=page_id)
         self._refresh_eye_icons()
 
     def _reset_layout(self):

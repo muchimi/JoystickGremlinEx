@@ -52,7 +52,7 @@ When GEX runs, it will scan specific folders for plugins and make them available
 There are three plugin types supported:
 
 - Container plugin - a plugin that contains actions.  GEX comes with a set of delivered container plugins.
-- Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, map to vjoy, etc...   GEX comes with a set of delivered actions.
+- Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or [Virtual Remap](actions/map_to_vjoy_user_guide.md).   GEX comes with a set of delivered actions.
 - User plugins - a plugin that is neither a container or an action, but allows easy programmatic extension of GEX using decorations to easily hook inputs and modes.
 
 ## When to use a user plugin

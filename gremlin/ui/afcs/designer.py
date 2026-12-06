@@ -1492,7 +1492,7 @@ class AfcsDesignerWidget(QtWidgets.QWidget):
         view_layout.setContentsMargins(0, 0, 0, 0)
         view_layout.setSpacing(8)
         view_layout.addWidget(QtWidgets.QLabel("Nodes"))
-        self._node_palette_view = _palette_view_mode()
+        self._node_palette_view = "list" if _palette_view_mode() == "list" else "wrap"
         view_toggle = QDataRadioButtonGroup(
             [
                 ("List", "list", "One button per row."),

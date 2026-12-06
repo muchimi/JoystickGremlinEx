@@ -66,6 +66,8 @@ class ReportNodeType(enum.Enum):
     GateDataGate = (7,)
     GateDataRange = (8,)
     GateDataCondition = (9,)  # gate or range condition container
+    Overlay = 10
+    OverlayPage = 11
 
 
 class ReportOptions:
@@ -392,6 +394,8 @@ class ReportEngine:
         rows = None
 
         match node.node_type:
+            case ReportNodeType.Overlay | ReportNodeType.OverlayPage:
+                return "none", f"<{node.data.to_html()}>"
             case ReportNodeType.Device:
                 # device node
                 device: dinput.DeviceSummary = node.data
@@ -437,7 +441,8 @@ class ReportEngine:
                 input_item: gremlin.input_item.InputItem = node.data
 
                 table = ReportTable(cellpadding=4)
-                table.addField("Input", str(input_item.input_id))
+                identifier = getattr(input_item.input_id, "widget_id", input_item.input_id)
+                table.addField("Input", html.escape(str(identifier)))
                 table.addField("Name", html.escape(input_item.display_name))
 
                 if input_item.input_description:
@@ -618,6 +623,15 @@ class ReportEngine:
                                     mode_node.parent = device_node
                                 self.generate_input_item(input_item, mode_node)
 
+        from gremlin.ui.obs_overlay.reporting import overlay_report_tables
+
+        overview, page_tables = overlay_report_tables(profile)
+        overlay_node = ReportNode(ReportNodeType.Overlay, overview)
+        overlay_node.parent = root
+        for table in page_tables:
+            page_node = ReportNode(ReportNodeType.OverlayPage, table)
+            page_node.parent = overlay_node
+
         cluster_entries = {}  # clusters keyed by cluster index
         node_entries = {}  # nodes keyed by cluster index
         edge_entries = {}  # edges keyed by cluster index
@@ -632,8 +646,8 @@ class ReportEngine:
                 fillcolor = None
                 shape = "box"
                 match node.node_type:
-                    case ReportNodeType.Device:
-                        fillcolor = "#7DC082"
+                    case ReportNodeType.Device | ReportNodeType.Overlay:
+                        fillcolor = "#7DB6C0" if node.node_type == ReportNodeType.Overlay else "#7DC082"
 
                         # device starts a new cluster
                         cluster = f"""
@@ -656,6 +670,9 @@ class ReportEngine:
                     case ReportNodeType.Mode:
                         fillcolor = "#B07DC0"
 
+                        shape, label = self._get_shape_label(node)
+                    case ReportNodeType.OverlayPage:
+                        fillcolor = "#DCE9EC"
                         shape, label = self._get_shape_label(node)
 
                     case ReportNodeType.InputItem:

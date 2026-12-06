@@ -23,6 +23,8 @@ To use the bundled cockpit panel with this profile, follow the [Star Citizen Web
 
 ## Choose the right input
 
+For OSC triggers, conditions, and Counter bindings, see [Use game telemetry](../telemetry_user_guide.md).
+
 Use **Search telemetry inputs** to search by label or telemetry address. Use **Filter Inputs…** to choose which rows the tab displays. Hiding a row keeps its mappings active.
 
 After switching or updating game builds, stop the profile and open **Configure…** on the Star Citizen tab. Use the folder button to select a build folder such as LIVE or PTU, or select the parent folder and choose a build from the list. GEX remembers the selected folder. Click **Refresh Telemetry Inputs** to read the embedded schema from `Bin64\StarCitizen.exe` and update the button list. You can refresh with the game closed.

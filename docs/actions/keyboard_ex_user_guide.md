@@ -40,7 +40,7 @@ Have a profile containing the source input and know the key or mouse command exp
 
 The action supports **joystick buttons and hats**. For a hat, configure a virtual-button activation condition for the direction you want to use.
 
-To trigger a key when an axis crosses a position or enters a range, use a [Gated Axis](gated_axis_user_guide.md).
+To trigger a key when an axis crosses a position or enters a range, use [Gated Axis](gated_axis_user_guide.md#send-different-shortcuts-across-a-detent).
 
 For your first test:
 
@@ -58,6 +58,8 @@ The action sorts its keys for pressing and releases them in reverse order. Recor
 GEX sends modifiers before the other selected keys so the receiving application can recognize the shortcut.
 
 ## Create your first mapping
+
+If you want a physical key or chord to trigger the action, start with [Capture and map a keyboard input](../quick_start/capture_keyboard.md).
 
 1. Select the profile mode and source joystick button.
 2. Add **Map to Keyboard/Mouse Ex** to its action container.

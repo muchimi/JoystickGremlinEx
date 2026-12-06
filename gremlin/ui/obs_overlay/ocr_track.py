@@ -418,7 +418,7 @@ class OcrOverlayTracker:
         widget_id = str(item.get("id") or "")
         if not widget_id:
             return False
-        from .bindings import binding_is_configured, read_toggle_active
+        from .bindings import binding_is_configured, read_toggle_active, widget_is_enabled
 
         style = item.get("style") or {}
         arm_mode = normalize_ocr_arm_mode(style.get("ocr_arm_mode"))
@@ -467,8 +467,8 @@ class OcrOverlayTracker:
                     slot["interval_ms"] = max(100, min(5000, int(style.get("ocr_interval_ms") or 400)))
                 except TypeError, ValueError:
                     slot["interval_ms"] = 400
-            # Designer Show overlay / deactivated profile: never arm or scan.
-            if not running:
+            # A disabled widget cannot arm or continue a live scan.
+            if not running or not widget_is_enabled(item):
                 if slot.get("armed"):
                     self._cancel_session(slot.get("session"))
                 slot["armed"] = False

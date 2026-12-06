@@ -1,14 +1,17 @@
-# Gated Axis — User Guide
+---
+title: "Throttle Detent Mapping with Gated Axis"
+description: "Map throttle detents, split joystick axis ranges, and trigger keyboard shortcuts or virtual buttons as an axis crosses a gate."
+---
+
+# Gated Axis User Guide for Throttle Detent Mapping { #gated-axis-user-guide }
 
 **Gated Axis** divides an axis into boundaries called **gates** and the **ranges** between them. Each gate or range can contain its own action containers. Use it to send commands when a throttle crosses a detent, hold a button while a lever is in a zone, or remap part of an axis to a different output span.
 
-Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as Map to vJoy or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself.
-
-This guide is based on the supplied action and the available supporting gate-handler implementation. Shared action/container controls may differ between builds.
+Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as [Virtual Remap](map_to_vjoy_user_guide.md) or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the [Mapping Guide](../mapping.md#general-approach-to-mapping).
 
 ## Contents
 
-- [Gated Axis — User Guide](#gated-axis-user-guide)
+- [Gated Axis User Guide for Throttle Detent Mapping](#gated-axis-user-guide)
   - [Contents](#contents)
   - [Before you start](#before-you-start)
   - [Understand gates and ranges](#understand-gates-and-ranges)
@@ -16,6 +19,7 @@ This guide is based on the supplied action and the available supporting gate-han
     - [Normalized values and direction](#normalized-values-and-direction)
     - [A range condition and an output mode are different](#a-range-condition-and-an-output-mode-are-different)
   - [Create your first mapping](#create-your-first-mapping)
+  - [Manage containers on a condition tab](#manage-containers-on-a-condition-tab)
   - [Add and position gates](#add-and-position-gates)
     - [Add a gate at the physical control position](#add-a-gate-at-the-physical-control-position)
     - [Add a gate at a chosen slider position](#add-a-gate-at-a-chosen-slider-position)
@@ -111,13 +115,26 @@ This example sends a command when an axis crosses a detent in the increasing dir
 4. Select **Add** to create a gate at the live marker position.
 5. Double-click that gate's handle, or right-click it and select **Configure...**.
 6. In the gate configuration dialog, select **Condition: Cross (inc)**.
-7. Add a container and the required output action inside that tab.
+7. On that tab, select **Map to Keyboard/Mouse Ex** in the **Actions** picker and click **+**. Adding an action from this picker creates a **Basic** container for it.
 8. Configure the nested action's output. For example, use **Pulse Single** in **Map to Keyboard/Mouse Ex** to send a short command.
 9. Close the configuration dialog and save the profile.
 10. Move across the gate in both directions while observing the event display.
 11. Start the profile and confirm that the target application receives the intended command.
 
 The increasing condition should respond when the axis crosses from below the gate to above it. Moving back uses the decreasing direction, which can have a different mapping.
+
+## Manage containers on a condition tab
+
+Each gate or range condition has its own mapping editor. A green dot on a tab indicates that it has a mapping. In profile format V18, a tab can hold several containers, just like a device input.
+
+1. Open the gate or range configuration and select the condition tab you want to edit.
+2. To add another container, choose a type in the **Container** picker and click the **+** next to it. Add actions inside that container. Use the **Actions** picker at the top of the tab to create a **Basic** container automatically.
+3. To remove one container, click **Delete Mapping** on its header and confirm. Use **Delete container(s)** beside the **Container** picker to clear the mappings on the selected tab.
+4. To copy one container, click **Copy** on its header. To copy all containers on that tab, use **Copy container(s)** beside the **Container** picker. Open a compatible target tab and use **Paste container(s)** in its **Container** row. You can also copy between a condition tab, a device input, and an [overlay output trigger](../obs_overlay.md#output-mappings). Check the pasted action destinations and conditions.
+
+Crossing tabs, **Enter Range**, **Exit Range**, and **Range Hold** expose button mappings. **In Range** and **Outside of Range** expose axis mappings. Paste into a tab that supports the container and actions you copied.
+
+For example, put the keyboard shortcut and a **Play Sound/TTS** cue in separate containers on **Cross (inc)**. The same crossing triggers both. You can replace or remove the cue without changing the shortcut.
 
 ## Add and position gates
 
@@ -153,7 +170,7 @@ Use the actual range rows shown by the editor to confirm the resulting layout.
 
 ### Place gates with a curve
 
-Select **Gates from Curve...**, choose the total number of gates, and open **Edit Source Curve...** to draw a curve or load a preset. Gated Axis samples evenly spaced inputs from -1 to +1 and places the gates at the resulting outputs. The source curve is saved with the action. Reopen the same dialog to edit it and apply new positions.
+Select **Gates from Curve...**, choose the total number of gates, and open **Edit Source Curve...** to draw a curve or load a preset. Gated Axis samples evenly spaced inputs from -1 to +1 and places the gates at the resulting outputs. The source curve is saved with the action. Reopen the same dialog to edit it and apply new positions. [Curve Editor User Guide](../curve_editor_user_guide.md#edit-points-and-handles)
 
 ### Convert a gate to a deadzone
 
@@ -216,7 +233,7 @@ Set a **Range Description**, then choose the relevant condition tab.
 
 Use this tab when the nested action needs an axis value. Its **Output Mode** controls whether that value is unchanged, scaled, fixed, rebased, or filtered.
 
-Add an axis-capable action, such as Map to vJoy configured for an axis destination. Set the destination inside that nested action; defining the range alone does not choose an output device.
+Add an axis-capable action, such as **Virtual Remap** configured for an axis destination. Set the destination inside that nested action; defining the range alone does not choose an output device.
 
 In Range responds to incoming value changes. It is not a periodic timer that repeatedly runs a command while the axis is stationary.
 
@@ -244,7 +261,7 @@ This condition supplies the natural release when the axis leaves. It does not ne
 
 This condition can process many input updates while the axis remains outside the interval. It is not equivalent to “fire once when exiting.” Use Exit Range for a one-shot exit command.
 
-In the reviewed handler, Outside of Range events carry a released/false button state, and the editor exposes a button-type mapping on this tab. Check the nested action's execution settings; a press-only mapping may not react. Use Range Hold for the common “on inside, off outside” requirement.
+**Outside of Range** exposes an axis mapping and runs while the value is outside the interval. Use **Range Hold** for a single button press on entry and release on exit.
 
 ## Choose a range output mode
 
@@ -367,7 +384,7 @@ The action participates in profile-mode handling. If behavior changes after a mo
 1. Add an interior gate at `0.80`.
 2. Open the upper range, `0.80` to `1.00`.
 3. Select **Condition: Range Hold**.
-4. Add Map to vJoy with a normal button-hold mapping to the required destination button.
+4. Add **Virtual Remap** with a normal button-hold mapping to the required destination button.
 5. Save, start the profile, and move across the detent in both directions.
 
 Expected result: the virtual button is on while the throttle is in the upper zone and off after it leaves. Verify the exact boundary and startup position on your device.
@@ -387,7 +404,7 @@ Use the condition-tab names and the direction of the live axis value when testin
 1. Create gates at `-1.0`, `0.0`, and `1.0`.
 2. Open the upper range's **In Range** tab.
 3. Select **Rebased to [-1,1]**.
-4. Add Map to vJoy in Absolute axis mode and choose the destination axis.
+4. Add **Virtual Remap** in Absolute axis mode and choose the destination axis.
 5. Move from just above `0.0` to `1.0` and verify full virtual travel.
 
 Normal output on that interval would use only `0.0` to `1.0`; rebasing expands the interval to the full normalized span. Configure the lower range separately. If it is filtered, the destination may retain its last value while the source is there.
@@ -397,7 +414,7 @@ Normal output on that interval would use only `0.0` to `1.0`; rebasing expands t
 1. Add gates to divide the travel into the desired zones.
 2. On each range's **In Range** tab, select **Output Fixed Value**.
 3. Enter a different output value for each zone, such as `-1.0`, `0.0`, and `+1.0` for three zones.
-4. Add a Map to vJoy axis action in each zone, all targeting the intended axis.
+4. Add a **Virtual Remap** axis action in each zone, all targeting the intended axis.
 5. Check each zone and start the profile with the lever in different positions.
 
 Expected result: the virtual axis receives the configured preset for the occupied zone. Use descriptions to keep the zones recognizable after editing.

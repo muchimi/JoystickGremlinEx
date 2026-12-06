@@ -38,11 +38,11 @@ import gremlin.shared_state
 import gremlin.util
 
 from .blink import default_blink, normalize_blink
-from .visibility_logic import assign_condition_letters
+from .visibility_logic import VISIBILITY_JOIN_OPERATIONS, assign_condition_letters
 
 syslog = logging.getLogger("system")
 
-SCENE_VERSION = 3
+SCENE_VERSION = 4
 OVERLAY_WINDOW_TITLE = "GEX Overlay"
 
 # Nine screen/canvas anchors + cycle order used by runtime control.
@@ -216,6 +216,7 @@ THUMBWHEEL_TYPES = ("thumbwheel", "boeing_vs_wheel")
 
 WIDGET_TYPES = (
     "custom_gauge",
+    "custom_button",
     "axis_bar",
     "axis_radio",
     "axis_fader",
@@ -389,7 +390,7 @@ AIRCRAFT_CONTROL_PRESETS = {
 }
 
 PALETTE_GROUPS = (
-    ("Buttons", ("button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
+    ("Buttons", ("custom_button", "button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
                  "selector_knob", "hat", "switch_4way", "switch_2way", "switch_3way")),
     ("Encoders", ("axis_encoder", "rotary_knob", "dual_shaft_knob", "thumbwheel")),
     ("Aircraft", tuple(AIRCRAFT_CONTROL_PRESETS)),
@@ -405,6 +406,7 @@ PALETTE_GROUPS = (
 
 DEFAULT_SIZES = {
     "custom_gauge": (220, 220),
+    "custom_button": (84, 84),
     "speed_tape": (100, 250),
     "altitude_tape": (100, 250),
     "heading_tape": (300, 84),
@@ -1425,6 +1427,10 @@ def default_style(widget_type: str) -> dict[str, Any]:
         from .gauges import default_gauge
 
         style["gauge"] = default_gauge()
+    if widget_type == "custom_button":
+        from .custom_button import default_custom_button
+
+        style["button_design"] = default_custom_button()
     if widget_type in METER_POLL_WIDGET_TYPES:
         style["poll_interval_ms"] = METER_POLL_DEFAULT_MS
     return style
@@ -1548,6 +1554,7 @@ SINGLE_AXIS_TYPES = (
 SERIES_WIDGET_TYPES = ("axis_graph", "axis_bars")
 NO_BINDING_WIDGET_TYPES = (
     "custom_gauge",
+    "custom_button",
     "cockpit_panel",
     "led",
     "label",
@@ -1923,6 +1930,8 @@ def normalize_graph_series(raw) -> list[dict[str, Any]]:
         entry.update({key: item[key] for key in entry.keys() if key in item})
         entry.update({key: item[key] for key in MESSAGE_INPUT_FIELDS if key in item})
         entry["custom_name"] = str(item.get("custom_name") or "").strip()
+        if isinstance(item.get("disabled_binding"), dict):
+            entry["disabled_binding"] = item["disabled_binding"]
         source = normalize_overlay_device_source(entry.get("source"), entry.get("device_guid"))
         entry["source"] = source if source in ("physical", "vjoy", *VALUE_INPUT_SOURCES) else "physical"
         entry["device_guid"] = str(entry.get("device_guid") or "")
@@ -2110,6 +2119,9 @@ def bars_value_range(item: dict[str, Any] | None) -> tuple[float, float]:
     return lo, hi
 
 
+WIDGET_STATE_BINDINGS = ("enabled_binding", "visibility_binding")
+
+
 def default_toggle_binding() -> dict[str, Any]:
     binding = default_binding()
     binding["input_type"] = "button"
@@ -2135,6 +2147,8 @@ def normalize_toggle_binding(raw) -> dict[str, Any]:
         binding["input_id"] = 0
     binding["invert"] = bool(binding.get("invert"))
     binding["keys"] = normalize_overlay_keys(binding.get("keys"))
+    if source == "condition":
+        binding["condition_rule"] = normalize_visibility(binding.get("condition_rule"))
     return binding
 
 
@@ -2152,7 +2166,7 @@ def normalize_led_inputs(raw) -> dict[str, list[dict[str, Any]]]:
                 continue
             binding = normalize_toggle_binding(row)
             source = binding.get("source")
-            binding["source"] = source if source in ("physical", "vjoy", "state", *VALUE_INPUT_SOURCES) else "physical"
+            binding["source"] = source if source in ("physical", "vjoy", "state", "condition", *VALUE_INPUT_SOURCES) else "physical"
             binding["input_type"] = "button"
             if source == "telemetry":
                 binding["telemetry_address"] = str(row.get("telemetry_address") or "").strip()
@@ -2257,7 +2271,9 @@ def _clamp_rect_delta(x: float, y: float, w: float, h: float, dx: float, dy: flo
     return int(round(nx - x)), int(round(ny - y))
 
 
-VISIBILITY_KINDS = ("mode", "state", "physical", "vjoy", "keyboard", "variable", *MESSAGE_INPUT_SOURCES)
+AXIS_CONDITION_KINDS = ("physical_axis", "vjoy_axis")
+AXIS_CONDITION_OPERATORS = (">", ">=", "<", "<=", "==", "!=")
+VISIBILITY_KINDS = ("mode", "state", "physical", "vjoy", "keyboard", "variable", *AXIS_CONDITION_KINDS, *MESSAGE_INPUT_SOURCES)
 
 
 def default_visibility() -> dict[str, Any]:
@@ -2289,11 +2305,20 @@ def normalize_visibility_variable_test(value) -> str:
     return "not_empty"
 
 
+def normalize_axis_threshold(value) -> float:
+    try:
+        threshold = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0.5
+    return max(-1.0, min(1.0, threshold)) if math.isfinite(threshold) else 0.5
+
+
 def default_visibility_condition(kind: str = "mode") -> dict[str, Any]:
-    return {
+    kind = normalize_visibility_kind(kind)
+    condition = {
         "id": _new_id(),
         "letter": "",
-        "kind": normalize_visibility_kind(kind),
+        "kind": kind,
         "when": "on",
         "mode_name": "",
         "mode_id": "",
@@ -2309,6 +2334,9 @@ def default_visibility_condition(kind: str = "mode") -> dict[str, Any]:
         "variable_test": "not_empty",
         "variable_value": "",
     }
+    if kind in AXIS_CONDITION_KINDS:
+        condition.update(axis_operator=">", axis_threshold=0.5)
+    return condition
 
 
 def normalize_visibility(raw) -> dict[str, Any]:
@@ -2316,7 +2344,7 @@ def normalize_visibility(raw) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return vis
     join = str(raw.get("join") or "all").casefold()
-    vis["join"] = "any" if join == "any" else "all"
+    vis["join"] = join if join in VISIBILITY_JOIN_OPERATIONS else "all"
     vis["expression"] = str(raw.get("expression") or "")
     seen: set[str] = set()
     conditions: list[dict[str, Any]] = []
@@ -2326,7 +2354,15 @@ def normalize_visibility(raw) -> dict[str, Any]:
         item = default_visibility_condition(cond.get("kind"))
         item.update({key: cond[key] for key in item.keys() if key in cond})
         item.update({key: cond[key] for key in MESSAGE_INPUT_FIELDS if key in cond})
-        item["kind"] = normalize_visibility_kind(normalize_overlay_device_source(item.get("kind"), item.get("device_guid")))
+        kind = item["kind"]
+        if kind in AXIS_CONDITION_KINDS:
+            source = normalize_overlay_device_source(kind.removesuffix("_axis"), item.get("device_guid"))
+            item["kind"] = f"{source}_axis"
+            if item["axis_operator"] not in AXIS_CONDITION_OPERATORS:
+                item["axis_operator"] = ">"
+            item["axis_threshold"] = normalize_axis_threshold(item["axis_threshold"])
+        else:
+            item["kind"] = normalize_visibility_kind(normalize_overlay_device_source(kind, item.get("device_guid")))
         item["when"] = "off" if str(item.get("when") or "on").casefold() == "off" else "on"
         item["letter"] = str(item.get("letter") or "")
         item["mode_name"] = str(item.get("mode_name") or "")
@@ -2365,6 +2401,9 @@ def normalize_visibility(raw) -> dict[str, Any]:
         conditions.append(item)
     vis["conditions"] = assign_condition_letters(conditions)
     return vis
+
+
+DEFAULT_WEB_BACKGROUND = "#121d26"
 
 
 def default_canvas() -> dict[str, Any]:
@@ -2828,6 +2867,7 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         "visible": True,
         "locked": False,
         "visibility": default_visibility(),
+        **{key: default_toggle_binding() for key in WIDGET_STATE_BINDINGS},
         "group": "",
         "style": default_style(widget_type),
         "blink": default_blink(),
@@ -2835,6 +2875,7 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         "binding_y": default_binding(),
         "binding_z": default_binding(),
         "bindings": {},
+        "containers": {},
         "points": [],
         "series": [],
         "keys": [],
@@ -2950,7 +2991,7 @@ class OverlayScene(QtCore.QObject):
     control_highlight_changed = Signal()
     mouse_reposition_changed = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, bind_events=True):
         super().__init__(parent)
         self.custom_modules = None
         self.pages: list[dict[str, Any]] = []
@@ -2974,6 +3015,7 @@ class OverlayScene(QtCore.QObject):
         # Runtime eye override: widget id -> (forced visible, rule-input signature).
         # Not saved. Dropped when that rule's button, state, mode, or variable changes.
         self._visibility_overrides: dict[Any, tuple[bool, tuple]] = {}
+        self._enabled_overrides: dict[str, bool] = {}
         # Persist: open Overlay control panel automatically when the profile starts.
         self.show_control_panel_on_profile_start = False
         self._widget_clipboard: list[dict[str, Any]] = []
@@ -2996,13 +3038,13 @@ class OverlayScene(QtCore.QObject):
         self._geometry_timer.setInterval(16)
         self._geometry_timer.timeout.connect(self._flush_geometry)
         self._reset_default_pages(emit=False)
-        self._bind_identity_hooks()
         self._ensure_control_target()
 
-        # Overlay layout is persisted only when the GEX profile is saved
-        # (see persist_for_profile). Do not auto-write the sidecar on edits.
-        el = gremlin.event_handler.EventListener()
-        el.update_sidecar.connect(self._handle_save_sidecar)
+        if bind_events:
+            self._bind_identity_hooks()
+            # Overlay layout is persisted on profile save.
+            el = gremlin.event_handler.EventListener()
+            el.update_sidecar.connect(self._handle_save_sidecar)
 
     def _handle_save_sidecar(self):
         """Sidecar flush is profile-save only — keep overlay edits in memory."""
@@ -3054,6 +3096,7 @@ class OverlayScene(QtCore.QObject):
         return changed
 
     def _reset_default_pages(self, emit: bool = True):
+        self.clear_enabled_overrides()
         page = default_page("Overlay")
         self.pages = [page]
         self.variables = []
@@ -3091,6 +3134,9 @@ class OverlayScene(QtCore.QObject):
         if isinstance(raw, dict):
             canvas.update(raw)
         canvas["background_mode"] = normalize_background_mode(canvas.get("background_mode"))
+        if is_websocket_mode(canvas) and not canvas.get("web_background_color"):
+            legacy_color = raw.get("chroma_color") if isinstance(raw, dict) else None
+            canvas["web_background_color"] = legacy_color or DEFAULT_WEB_BACKGROUND
         canvas["custom_module_path"] = str(canvas.get("custom_module_path") or "").strip()
         canvas["toggle_binding"] = normalize_toggle_binding(canvas.get("toggle_binding"))
         canvas["runtime_bindings"] = normalize_runtime_bindings(canvas.get("runtime_bindings"))
@@ -3213,6 +3259,8 @@ class OverlayScene(QtCore.QObject):
         canvas = page["canvas"]
         was_onscreen = is_onscreen_mode(canvas)
         canvas["background_mode"] = mode
+        if mode == "websocket":
+            canvas.setdefault("web_background_color", DEFAULT_WEB_BACKGROUND)
         if mode == "onscreen":
             from .overlay_window import apply_onscreen_geometry
 
@@ -3247,13 +3295,17 @@ class OverlayScene(QtCore.QObject):
         page["name"] = self._unique_page_name(f"{src.get('name') or 'Page'} copy")
         page["window_x"] = None
         page["window_y"] = None
+        from .widget_outputs import attach_copied_outputs, remap_widget_outputs
+
         group_map: dict[str, str] = {}
         for item in page.get("widgets") or []:
             item["id"] = _new_id()
+            remap_widget_outputs(item, {"page": {src["id"]: page["id"]}})
             old_group = str(item.get("group") or "").strip()
             if old_group:
                 item["group"] = self._map_group_id(old_group, group_map)
         self.pages.append(page)
+        attach_copied_outputs(self, page["widgets"])
         self._dirty = True
         if activate:
             self.set_active_page(page["id"], emit=True)
@@ -3269,6 +3321,10 @@ class OverlayScene(QtCore.QObject):
             return False
         index = self.pages.index(page)
         self.push_undo()
+        from .widget_outputs import remove_widget_outputs
+
+        for item in page["widgets"]:
+            remove_widget_outputs(item)
         self.pages = [item for item in self.pages if item is not page]
         neighbor = self.pages[min(index, len(self.pages) - 1)]
         self.active_page_id = neighbor["id"]
@@ -3448,6 +3504,7 @@ class OverlayScene(QtCore.QObject):
 
     def from_dict(self, data: dict[str, Any] | None):
         data = data or {}
+        self.clear_enabled_overrides()
         pages = self._layout_pages(data)
         seen: set[str] = set()
         for page in pages:
@@ -3648,6 +3705,7 @@ class OverlayScene(QtCore.QObject):
                     "binding_y",
                     "binding_z",
                     "bindings",
+                    *WIDGET_STATE_BINDINGS,
                     "points",
                     "visibility",
                     "series",
@@ -3664,9 +3722,19 @@ class OverlayScene(QtCore.QObject):
             from .gauges import normalize_gauge
 
             style["gauge"] = normalize_gauge(style.get("gauge"))
+        if widget_type == "custom_button":
+            from .custom_button import normalize_custom_button
+
+            style["button_design"] = normalize_custom_button(style.get("button_design"))
         item["style"] = style
         if widget_type == "led":
             item["led_inputs"] = normalize_led_inputs(raw.get("led_inputs"))
+        item["containers"] = {
+            key: xml for key, xml in (raw.get("containers") or {}).items()
+            if isinstance(key, str) and isinstance(xml, str)
+        } if isinstance(raw.get("containers"), dict) else {}
+        if isinstance(raw.get("legacy_output_pending"), list):
+            item["legacy_output_pending"] = [key for key in raw["legacy_output_pending"] if isinstance(key, str)]
         if widget_type in BUTTON_WIDGET_TYPES and isinstance(raw.get("mapping_xml"), str):
             item["mapping_xml"] = raw["mapping_xml"]
         item["visibility"] = normalize_visibility(raw.get("visibility"))
@@ -3708,6 +3776,8 @@ class OverlayScene(QtCore.QObject):
             apply_ocr_style_fields(style)
         else:
             item["ocr_rules"] = []
+        for key in WIDGET_STATE_BINDINGS:
+            item[key] = normalize_toggle_binding(raw.get(key))
         item["binding"], item["binding_y"] = self._normalize_bindings(widget_type, raw)
         item["binding_z"] = default_binding()
         raw_z = raw.get("binding_z")
@@ -3811,7 +3881,10 @@ class OverlayScene(QtCore.QObject):
         return json.dumps(self.to_dict(), sort_keys=True)
 
     def restore_snapshot(self, blob: str):
+        from .widget_outputs import reconcile_widget_outputs
+
         self.from_dict(json.loads(blob))
+        reconcile_widget_outputs(self)
         self._dirty = True
 
     def push_undo(self):
@@ -3920,16 +3993,20 @@ class OverlayScene(QtCore.QObject):
 
     def live_widget(self, item, page_id=None):
         if self.custom_modules is not None and self.custom_modules.active:
-            return self.custom_modules.project(item, page_id or self.active_page_id)
+            item = self.custom_modules.project(item, page_id or self.active_page_id)
+        if item is not None and item["id"] in self._enabled_overrides:
+            return {**item, "_runtime_enabled": self._enabled_overrides[item["id"]]}
         return item
 
     def live_widgets(self, items, page_id=None):
-        if self.custom_modules is None or not self.custom_modules.active:
+        if not self._enabled_overrides and (self.custom_modules is None or not self.custom_modules.active):
             return items
         page_id = page_id or self.active_page_id
-        return [self.custom_modules.project(item, page_id) for item in items]
+        return [self.live_widget(item, page_id) for item in items]
 
     def add_widget(self, widget_type: str, x: int = 40, y: int = 40, push_undo: bool = True) -> dict[str, Any]:
+        from .widget_outputs import attach_copied_outputs
+
         if push_undo:
             self.push_undo()
         item = new_widget(widget_type, x, y)
@@ -3942,6 +4019,7 @@ class OverlayScene(QtCore.QObject):
             item["x"] = int(round(item["x"] / grid) * grid)
             item["y"] = int(round(item["y"] / grid) * grid)
         self.widgets.append(item)
+        attach_copied_outputs(self, [item])
         self.selected_ids = [item["id"]]
         self._dirty = True
         self._emit()
@@ -3965,7 +4043,7 @@ class OverlayScene(QtCore.QObject):
         self._suspend += 1
         try:
             for item in selected:
-                self._convert_widget(item, widget_type)
+                self._change_widget_trigger_type(item, widget_type)
         finally:
             self._suspend = max(0, self._suspend - 1)
             self._dirty = True
@@ -3984,13 +4062,20 @@ class OverlayScene(QtCore.QObject):
         self._suspend += 1
         try:
             for item in targets:
-                self._convert_widget(item, widget_type)
+                self._change_widget_trigger_type(item, widget_type)
         finally:
             self._suspend = max(0, self._suspend - 1)
             self._dirty = True
             self._emit()
             self.selection_changed.emit()
         return True
+
+    def _change_widget_trigger_type(self, item, widget_type):
+        from .widget_outputs import update_widget_triggers, widget_triggers
+
+        previous = {trigger.key: trigger.input_type for trigger in widget_triggers(item)}
+        self._convert_widget(item, widget_type)
+        update_widget_triggers(item, previous)
 
     def _convert_widget(self, item: dict[str, Any], widget_type: str):
         old_type = item.get("type") or "button"
@@ -4122,6 +4207,8 @@ class OverlayScene(QtCore.QObject):
             item["binding"]["input_type"] = "hat"
 
     def add_widgets(self, items: list[dict[str, Any]], push_undo: bool = True):
+        from .widget_outputs import attach_copied_outputs, remap_widget_outputs
+
         if push_undo:
             self.push_undo()
         ids = []
@@ -4129,10 +4216,12 @@ class OverlayScene(QtCore.QObject):
         for raw in items:
             item = self._normalize_widget(raw)
             item["id"] = _new_id()
+            remap_widget_outputs(item)
             z += 1
             item["z"] = z
             self.widgets.append(item)
             ids.append(item["id"])
+        attach_copied_outputs(self, (self.widget_by_id(widget_id) for widget_id in ids))
         self.selected_ids = ids
         self._dirty = True
         self._emit()
@@ -4142,7 +4231,12 @@ class OverlayScene(QtCore.QObject):
         if not self.selected_ids:
             return
         self.push_undo()
+        from .widget_outputs import remove_widget_outputs
+
         ids = set(self.selected_ids)
+        for item in self.widgets:
+            if item["id"] in ids:
+                remove_widget_outputs(item)
         self._set_active_widgets([w for w in self.widgets if w["id"] not in ids])
         self.selected_ids = []
         self._dirty = True
@@ -4153,6 +4247,10 @@ class OverlayScene(QtCore.QObject):
         if not self.widgets:
             return
         self.push_undo()
+        from .widget_outputs import remove_widget_outputs
+
+        for item in self.widgets:
+            remove_widget_outputs(item)
         self._set_active_widgets([])
         self.selected_ids = []
         self._dirty = True
@@ -4160,6 +4258,8 @@ class OverlayScene(QtCore.QObject):
         self.selection_changed.emit()
 
     def duplicate_selected(self):
+        from .widget_outputs import attach_copied_outputs, remap_widget_outputs
+
         if not self.selected_ids:
             return
         self.push_undo()
@@ -4172,6 +4272,7 @@ class OverlayScene(QtCore.QObject):
                 continue
             item = copy.deepcopy(src)
             item["id"] = _new_id()
+            remap_widget_outputs(item)
             item["x"] = int(item["x"]) + grid * 2
             item["y"] = int(item["y"]) + grid * 2
             item["z"] = max((w.get("z", 0) for w in self.widgets), default=0) + 1
@@ -4180,6 +4281,7 @@ class OverlayScene(QtCore.QObject):
                 item["group"] = self._map_group_id(old_group, group_map)
             self.widgets.append(item)
             copies.append(item["id"])
+        attach_copied_outputs(self, (self.widget_by_id(widget_id) for widget_id in copies))
         self.selected_ids = copies
         self._dirty = True
         self._emit()
@@ -4200,6 +4302,8 @@ class OverlayScene(QtCore.QObject):
 
     def paste_clipboard(self) -> bool:
         """Paste widgets from the scene widget clipboard (Ctrl+V)."""
+        from .widget_outputs import attach_copied_outputs, remap_widget_outputs
+
         clip = list(getattr(self, "_widget_clipboard", None) or [])
         if not clip:
             return False
@@ -4211,6 +4315,7 @@ class OverlayScene(QtCore.QObject):
         for index, src in enumerate(clip):
             item = copy.deepcopy(src)
             item["id"] = _new_id()
+            remap_widget_outputs(item)
             item["x"] = int(item.get("x") or 0) + grid * 2
             item["y"] = int(item.get("y") or 0) + grid * 2
             item["z"] = base_z + 1 + index
@@ -4219,6 +4324,7 @@ class OverlayScene(QtCore.QObject):
                 item["group"] = self._map_group_id(old_group, group_map)
             self.widgets.append(item)
             copies.append(item["id"])
+        attach_copied_outputs(self, (self.widget_by_id(widget_id) for widget_id in copies))
         self.selected_ids = copies
         self._dirty = True
         self._emit()
@@ -4709,7 +4815,21 @@ class OverlayScene(QtCore.QObject):
             item = self.widget_by_id(wid)
             self._visibility_overrides.pop(item.get("id") if item else wid, None)
 
-    def set_runtime_visibility(self, widget_ids: list[str], visible: bool) -> bool:
+    def set_runtime_enabled(self, widget_ids, enabled):
+        changed = False
+        for wid in widget_ids:
+            if self.widget_by_id(wid) is not None and self._enabled_overrides.get(wid) != enabled:
+                self._enabled_overrides[wid] = enabled
+                changed = True
+        if changed:
+            from .bindings import OverlayValueBus
+
+            OverlayValueBus().refresh()
+
+    def clear_enabled_overrides(self):
+        self._enabled_overrides.clear()
+
+    def set_runtime_visibility(self, widget_ids: list[str], visible: bool, *, page_id: str | None = None) -> bool:
         """Show or hide widgets on the live overlay only.
 
         Does not change the editor Visible flag and does not mark the profile dirty.
@@ -4717,16 +4837,20 @@ class OverlayScene(QtCore.QObject):
         rule's button, state, mode, or variable changes. With no rule, it holds
         until toggled again or the profile stops.
         """
-        from .bindings import visibility_rule_signature, widget_conditions_match
+        from .bindings import visibility_rule_signature, widget_conditions_match, widget_visibility_input_active
 
         desired = bool(visible)
         changed = False
         for wid in widget_ids:
-            item = self.widget_by_id(wid)
+            item = self.live_widget(self.widget_by_id(wid, page_id), page_id)
             if not item:
                 continue
             key = item.get("id")
-            natural = bool(item.get("visible", True)) and widget_conditions_match(item)
+            natural = (
+                bool(item.get("visible", True))
+                and widget_visibility_input_active(item)
+                and widget_conditions_match(item)
+            )
             if desired == natural:
                 if self._visibility_overrides.pop(key, None) is not None:
                     changed = True
@@ -5160,6 +5284,12 @@ class OverlayScene(QtCore.QObject):
         item = self.widget_by_id(widget_id)
         if not item:
             return
+        previous = None
+        style_fields = fields.get("style") or {}
+        if "keys" in fields or {"button_design", "selector_labels"} & style_fields.keys():
+            from .widget_outputs import update_widget_triggers, widget_triggers
+
+            previous = {trigger.key: trigger.input_type for trigger in widget_triggers(item)}
         for key, value in fields.items():
             if key == "style":
                 item["style"].update(value)
@@ -5167,6 +5297,10 @@ class OverlayScene(QtCore.QObject):
                     from .gauges import normalize_gauge
 
                     item["style"]["gauge"] = normalize_gauge(value["gauge"])
+                if item.get("type") == "custom_button" and "button_design" in value:
+                    from .custom_button import normalize_custom_button
+
+                    item["style"]["button_design"] = normalize_custom_button(value["button_design"])
                 if item.get("type") == "selector_knob" and "selector_labels" in value:
                     item["bindings"] = normalize_switch_bindings(item, item["bindings"])
                 if item.get("type") in ("switch_4way", "switch_2way") and "switch_appearance" in (value or {}):
@@ -5174,6 +5308,10 @@ class OverlayScene(QtCore.QObject):
                 _refresh_font_scale_base(item, value)
             elif key in ("binding", "binding_y", "binding_z"):
                 item.setdefault(key, default_binding()).update(value)
+            elif key in WIDGET_STATE_BINDINGS:
+                item[key] = normalize_toggle_binding(value)
+                if key == "visibility_binding":
+                    self._visibility_overrides.pop(widget_id, None)
             elif key == "bindings" and isinstance(value, dict):
                 current = dict(item.get("bindings") or {})
                 for position, fields in value.items():
@@ -5226,6 +5364,8 @@ class OverlayScene(QtCore.QObject):
                     item["crop"] = {"l": left, "t": top, "r": right, "b": bottom}
             else:
                 item[key] = value
+        if previous is not None:
+            update_widget_triggers(item, previous)
         self._dirty = True
         self._emit()
 
@@ -5286,19 +5426,8 @@ class OverlayScene(QtCore.QObject):
             syslog.warning(f"OBS OVERLAY: profile overlay read failed: {err}")
             return None
 
-    def load_for_profile(self, profile=None) -> bool:
-        profile = profile or gremlin.shared_state.current_profile
-        self._undo.clear()
-        self._redo.clear()
-        self.selected_ids = []
-        try:
-            from .sys_stats import ManualCounterTracker
-
-            ManualCounterTracker().clear()
-        except Exception:
-            pass
-        path = profile_xml_path(profile)
-        json_path = profile_json_path(profile)
+    def read_profile_layout(self, profile):
+        """Read the effective sidecar layout without editing it."""
         data = None
         if profile is not None:
             try:
@@ -5325,11 +5454,23 @@ class OverlayScene(QtCore.QObject):
                 if legacy_ts > data_ts + 0.01:
                     syslog.info(f"OBS OVERLAY: adopting newer layout from .overlay.json (sidecar {legacy_ts:g} > profile {data_ts:g})")
                     data = legacy
-                    if profile is not None:
-                        try:
-                            profile._setConfig(OVERLAY_CONFIG_KEY, copy.deepcopy(data))
-                        except Exception:
-                            pass
+        return data
+
+    def load_for_profile(self, profile=None) -> bool:
+        profile = profile or gremlin.shared_state.current_profile
+        self._undo.clear()
+        self._redo.clear()
+        self.selected_ids = []
+        try:
+            from .sys_stats import ManualCounterTracker
+
+            ManualCounterTracker().clear()
+        except Exception:
+            pass
+        path = profile_xml_path(profile)
+        json_path = profile_json_path(profile)
+        loaded_layout = getattr(profile, "overlay_layout_at_load", None)
+        data = loaded_layout if loaded_layout is not None else self.read_profile_layout(profile)
         if isinstance(data, dict) and (data.get("pages") or data.get("widgets") or data.get("canvas")):
             self._profile_key = path
             self._path = json_path
@@ -5339,13 +5480,14 @@ class OverlayScene(QtCore.QObject):
 
                 resolve_profile_images(self.pages, path)
             self.sync_identity_refs(emit=False)
+            self._dirty = False
             try:
                 from .overlay_input import restore_overlay_mappings_from_widgets
 
-                restore_overlay_mappings_from_widgets(self)
+                if loaded_layout is None and profile is not None:
+                    restore_overlay_mappings_from_widgets(self, profile=profile, prefer_native=True)
             except Exception as err:
-                syslog.warning(f"OBS OVERLAY: restore OCR/button mappings failed: {err}")
-            self._dirty = False
+                syslog.warning(f"OBS OVERLAY: restore mappings failed: {err}")
             self._undo.clear()
             self._redo.clear()
             return True
@@ -5374,6 +5516,7 @@ class OverlayScene(QtCore.QObject):
 
     def _append_layout(self, data: dict):
         from .overlay_input import remap_overlay_mapping, restore_overlay_mappings_from_widgets
+        from .widget_outputs import legacy_output_layout, remap_widget_outputs
 
         pages = self._layout_pages(data)
         if not pages:
@@ -5435,12 +5578,16 @@ class OverlayScene(QtCore.QObject):
                 target_page = web_button_target(widget)
                 if target_page in page_remap:
                     widget["style"]["web_target_page_id"] = page_remap[target_page]
+                saved_target = widget["style"].get("disabled_web_target_page_id")
+                if isinstance(saved_target, str) and saved_target in page_remap:
+                    widget["style"]["disabled_web_target_page_id"] = page_remap[saved_target]
                 for condition in widget["visibility"]["conditions"]:
                     if condition["variable_id"] in variable_remap:
                         condition["variable_id"] = variable_remap[condition["variable_id"]]
                 widget_id = widget["id"]
                 renamed = widget_id in renamed_widgets
                 if remap_actions or renamed:
+                    remap_widget_outputs(widget, remaps, renamed=renamed)
                     remap_overlay_mapping(widget, remaps, input_id=widget_id if renamed else None)
                     for rule in widget["ocr_rules"]:
                         input_id = ocr_rule_input_id(widget_id, rule["id"]) if renamed else None
@@ -5456,17 +5603,18 @@ class OverlayScene(QtCore.QObject):
         self.set_active_page(active_import or pages[0]["id"], emit=False)
         self._ensure_control_target()
         self.sync_identity_refs(emit=False)
-        restore_overlay_mappings_from_widgets(self, pages=pages)
+        restore_overlay_mappings_from_widgets(self, pages=pages, migrate=legacy_output_layout(data), retry=True)
 
     def import_layout(self, data: dict, *, replace: bool = True):
         from .overlay_input import remove_overlay_input, restore_overlay_mappings_from_widgets
+        from .widget_outputs import legacy_output_layout, trigger_id, widget_triggers
 
         def mapped_ids(pages):
             for page in pages:
                 for widget in page["widgets"]:
-                    if widget["type"] in BUTTON_WIDGET_TYPES and widget.get("id"):
-                        yield widget["id"]
-                    elif widget["type"] == "ocr":
+                    for trigger in widget_triggers(widget):
+                        yield trigger_id(widget, trigger.key)
+                    if widget["type"] == "ocr":
                         for rule in widget["ocr_rules"]:
                             yield ocr_rule_input_id(widget["id"], rule["id"])
 
@@ -5479,7 +5627,7 @@ class OverlayScene(QtCore.QObject):
             self.sync_identity_refs(emit=False)
             for input_id in previous.difference(mapped_ids(self.pages)):
                 remove_overlay_input(input_id)
-            restore_overlay_mappings_from_widgets(self)
+            restore_overlay_mappings_from_widgets(self, migrate=legacy_output_layout(data), retry=True)
         else:
             self._append_layout(data)
         self._dirty = True
@@ -5527,7 +5675,8 @@ class OverlayScene(QtCore.QObject):
         ok = False
         if use_set_config:
             try:
-                profile._setConfig(OVERLAY_CONFIG_KEY, copy.deepcopy(data))
+                if profile._setConfig(OVERLAY_CONFIG_KEY, copy.deepcopy(data)) is False:
+                    return False
                 ok = True
             except Exception as err:
                 syslog.warning(f"OBS OVERLAY: profile _setConfig failed, falling back to file merge: {err}")
@@ -5638,8 +5787,8 @@ class OverlayScene(QtCore.QObject):
             folder = os.path.dirname(config_path)
             if folder and not os.path.isdir(folder):
                 os.makedirs(folder, exist_ok=True)
-            with open(config_path, "w", encoding="utf-8") as handle:
-                json.dump(merged, handle, indent=4, sort_keys=True)
+            if not gremlin.util.write_profile_json(config_path, merged):
+                return False
             self._dirty = False
             return True
         except Exception as err:

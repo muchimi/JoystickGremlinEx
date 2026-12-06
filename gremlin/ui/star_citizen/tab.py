@@ -36,7 +36,7 @@ from gremlin.ui.ui_common import (
 
 from . import DEVICE_NAME, get_device, update_button_summary
 from .installation import choose_build_file
-from .telemetry import BUTTONS, available_buttons
+from gremlin.telemetry.star_citizen import BUTTONS, available_buttons
 
 syslog = logging.getLogger("system")
 _TELEMETRY_EXECUTABLE = Path("Bin64", "StarCitizen.exe")
@@ -74,7 +74,7 @@ class _SchemaRefresh(QtCore.QObject):
 
     def run(self, path):
         try:
-            from .schema import build_catalog, read_executable
+            from gremlin.telemetry.star_citizen.schema import build_catalog, read_executable
 
             schema = read_executable(path)
             catalog = build_catalog(schema)

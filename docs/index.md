@@ -1,12 +1,21 @@
-# Introduction
+---
+title: "GremlinEx (GEX) - Windows Joystick and HOTAS-HOSAS Remapper"
+description: "Remap a joystick, HOTAS, HOSAS or pedals on Windows. Build touchscreen cockpit panels and show live telemetry from Microsoft Flight Simulator and Star Citizen.  Use voice recognition to trigger commands.  Send joystick data to other instances on the network."
+---
+
+# GremlinEx (GEX): Windows Joystick and HOTAS Remapping { #introduction }
 
 (this documentation is a work in progress as new features and updates are made for the m77 version currently in testing).
 
 ## What is GremlinEx (GEX)?
 
-GremlinEx also known as GEX is a universal game/simpit controller integrator: it allows you to take input from various hardware or network devices, process or combine that input, and send the computed output to a simulator, game or application.
+GremlinEx (GEX) is a Windows joystick, keyboard and mouse remapper for flight simulators, Star Citizen, and other games. Combine a stick, throttle, and pedals into a virtual joystick, or map a HOTAS button to a keyboard shortcut or a macro. Build touchscreen cockpit panels you design that run in a phone or tablet browser and show live game telemetry.  Use voice recognition to trigger commands.  Send joystick, gamepad output to other clients on the network.  Convert gamepads to joysticks and joysticks to gamepads.  Use conditions, state machines, modes.  Write your own custom modules.  Optimized for low latency and high performance.
 
-A summary of [features can be found here](overview.md#key-features-what-is-gremlinex).
+See the [feature overview](overview.md#key-features-what-is-gremlinex) or start with one of the [quick starts](usage.md#quick-starts).
+
+### Where to get it
+
+The project is on gitHub and the current stable test versions are located here [m77 release branch](https://github.com/muchimi/JoystickGremlinEx/releases/tag/m77_series).
 
 ### Audience
 
@@ -54,7 +63,7 @@ GEX is optimized for low latency at profile runtime.  The algorithms and data st
 - Windows 11 x64
 - GEX includes all necessary dependencies except for optional components like vJoy and VIGEM.
 - Python 3.14 and any redistributable libraries are included in the base package and do not need to be installed. Some optional modules may download automatically if not installed from their respective open source projects.
-- 1Gb of disk space and 16Gb memory.
+- The unpacked application takes about 1.4 GB of disk space. Allow additional space for downloaded [voice recognition models](devices/voice_commands_user_guide.md#set-up-your-microphone-and-push-to-talk) and optional components. 16 GB of RAM.
 - A multi-core processor is highly recommended with four or more cores as GEX is heavily threaded.
 
 ### Supported protocols
@@ -166,7 +175,7 @@ GremlinEx started as a fork of the excellent Joystick Gremlin by Lionel Ott year
 
 Fast forward to today: GremlinEx (GEX) at this point is not Joystick Gremlin **nor a new version of Joystick Gremlin**.  Very little remains from the original fork except for the concept.  GEX has been re-architected, redesigned, and is well over 90% new / replacement code.  The code that remains is mostly for compatibility with older profiles.  GEX offers a new UI experience, while keeping with the spirit of the original.
 
-Efforts were made to retain the ability to load older profiles, provided the containers and actions still exist and can be converted.  However in many cases, the new features suplant these older constructs and remapping needs to occur to leverage GEX's features.  For example, you would not use merge axis or separate curve actions anymore, you'd find all of this directly baked in the [map to vjoy action](actions/map_to_vjoy_user_guide.md).  You would not use axis to buttons, you'd use the new [gated axis action](actions/gated_axis_user_guide.md).
+Efforts were made to retain the ability to load older profiles, provided the containers and actions still exist and can be converted.  However in many cases, the new features suplant these older constructs and remapping needs to occur to leverage GEX's features.  For example, you would not use merge axis or separate curve actions anymore, you'd find all of this directly baked in the [Virtual Remap action](actions/map_to_vjoy_user_guide.md).  You would not use axis to buttons, you'd use the new [gated axis action](actions/gated_axis_user_guide.md).
 
 Available reworked and new [containers are listed here](containers.md#containers) and available mapping [actions are found here](actions.md#actions).
 

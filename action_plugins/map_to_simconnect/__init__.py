@@ -2057,7 +2057,7 @@ class SimconnectOptionsUi(QRememberDialog):
         SimConnectSituationsDialog(self._manager, self).exec()
 
     def _show_telemetry_settings(self):
-        from gremlin.ui.telemetry_settings import show_telemetry_settings
+        from gremlin.telemetry.settings import show_telemetry_settings
 
         show_telemetry_settings(self, module="msfs")
 

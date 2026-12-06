@@ -373,7 +373,7 @@ class ProfileDeviceNode:
 
         # skip writing if the device has no inputs defined
         persistable = DeviceType.isPersistable(self.device_type)
-        hasinputs = self.hasInputItems()
+        hasinputs = self.hasInputItems(has_mappings=self.device_type == DeviceType.Overlay)
         if verbose:
             syslog.info(
                 f"device xml: generating XML for device id [{self.id}] name [{self.name}] persistable: [{persistable}] has inputs: [{hasinputs}] skipping: [{not (hasinputs and persistable)}]"
@@ -1126,25 +1126,31 @@ class Settings:
             version_node.set("version", "1")
             root_filter_node.append(version_node)
             node.append(root_filter_node)
-            for device_guid in self.input_visible_map:
+            device_filters = {}
+            for device_guid, input_types in self.input_visible_map.copy().items():
                 device = gremlin.joystick_handling.getDevice(device_guid)
-                if device:
-                    device_id = device.device_id
-                    device_node = etree.Element("device")
-                    device_node.set("device", device_id)
-                    device_node.set("name", device.name)
-                    root_filter_node.append(device_node)
+                if device is None:
+                    continue
+                device_id = device.device_id
+                _, filters = device_filters.setdefault(device_id, (device.name, {}))
+                for input_type, inputs in input_types.copy().items():
+                    merged = filters.setdefault(input_type, {})
+                    if device_guid == device_id:
+                        merged.update(inputs)
+                    else:
+                        # Aliases can supply missing inputs. Explicit settings for the resolved device take precedence.
+                        for input_id, visible in inputs.copy().items():
+                            merged.setdefault(input_id, visible)
 
-                    for input_type in self.input_visible_map[device_guid]:
-                        for input_id in self.input_visible_map[device_guid][input_type]:
-                            visible = self.input_visible_map[device_id][input_type][input_id]
-                            # only save non filtered inputs (they are usually less than the filtered ones)
-                            if visible:
-                                filter_node = etree.Element("filter")
-                                filter_node.set("type", InputType.to_string(input_type))
-                                filter_node.set("id", safe_format(input_id, int))
-                                filter_node.set("visible", safe_format(visible, bool))
-                                device_node.append(filter_node)
+            for device_id, (name, input_types) in device_filters.items():
+                device_node = etree.SubElement(root_filter_node, "device", device=device_id, name=name)
+                for input_type, inputs in input_types.items():
+                    for input_id, visible in inputs.items():
+                        if visible:
+                            etree.SubElement(
+                                device_node, "filter", type=InputType.to_string(input_type),
+                                id=safe_format(input_id, int), visible=safe_format(visible, bool),
+                            )
 
         return node
 
@@ -2631,6 +2637,9 @@ class Profile:
         self._simconnect_modes = {}  # map of simconnect startup modes to aicraft - the key is the SimconnectAicraftDefinition key which is unique per aicraft that can be loaded by MSFS
         self._substitution_map = {}  # map of device GUID to any new device GUID for the load process
         self._profile_graph = gremlin.profile_graph.ProfileGraph()
+        self.native_overlay_outputs = True
+        self.overlay_layout_at_load = None
+        self.overlay_output_migration_pending = False
         self._loaded = False
         self.state = gremlin.ui.state_device.StateData()
         self.state.clear()
@@ -4556,9 +4565,10 @@ class Profile:
 
         tree = gremlin.profile.parse_profile_xml(fname, from_memory=fname_is_xml)
         root = tree.getroot()
+        profile_converter = gremlin.profile.ProfileConverter()
+        source_version = profile_converter.current_version if fname_is_xml else profile_converter._determine_version(root)
         if not fname_is_xml:
-            profile_converter = gremlin.profile.ProfileConverter()
-            if not profile_converter.is_current(fname, root=root):
+            if source_version < profile_converter.current_version:
                 syslog.warning("Outdated profile, converting")
                 tree = profile_converter.convert_profile(fname, tree=tree)
                 root = tree.getroot()
@@ -4620,6 +4630,12 @@ class Profile:
                 self.voice.from_xml(node)
                 break
 
+        self.overlay_layout_at_load = None
+        self.overlay_output_migration_pending = (
+            source_version < profile_converter.overlay_output_version
+            or read_bool(root, profile_converter.overlay_migration_attribute, False)
+        )
+
         # removed devices
         self._removed_devices.clear()
 
@@ -4657,6 +4673,11 @@ class Profile:
             elif device_guid == gremlin.ui.mode_device.ModeDeviceTabWidget.device_guid:
                 device_node = self.getDeviceNode(device_guid)
                 assert device_node is not None, "mode control device should already exist in profile"
+            elif device_guid == gremlin.shared_state.overlay_tab_guid:
+                from gremlin.ui.obs_overlay.overlay_input import ensure_overlay_device
+
+                ensure_overlay_device()
+                device_node = self.getDeviceNode(device_guid, autocreate=True)
             else:
                 device_node = self.getDeviceNode(device_guid, autocreate=True)
             if device_node is None:
@@ -4856,6 +4877,11 @@ class Profile:
             for mode in self.get_modes():
                 self.loopback.prepare_mode(self, mode)
 
+        if not fname_is_xml:
+            from gremlin.ui.obs_overlay.widget_outputs import load_profile_widget_outputs
+
+            profile_was_updated = load_profile_widget_outputs(self) or profile_was_updated
+
         if verbose:
             self.dumpModeTree()
             if config.verbose_mode_ui:
@@ -4884,7 +4910,10 @@ class Profile:
 
         # Generate XML document
         root = etree.Element("profile")
-        root.set("version", str(gremlin.profile.ProfileConverter.current_version))
+        converter = gremlin.profile.ProfileConverter
+        root.set("version", str(converter.current_version))
+        if getattr(self, "overlay_output_migration_pending", False):
+            root.set(converter.overlay_migration_attribute, "True")
         root.set("start_mode", self.get_start_mode())
         root.set("default_mode", self.get_default_start_mode())
         root.set("restore_last", str(self._restore_last_mode))
@@ -5314,6 +5343,10 @@ class Profile:
                         if os.path.exists(json_source):
                             try:
                                 shutil.copyfile(json_source, json_target)
+                                if ext == "json":
+                                    from gremlin.ui.obs_overlay.package_media import rebase_backup_artwork
+
+                                    rebase_backup_artwork(json_target, use_name)
                             except Exception as e:  # noqa: BLE001
                                 syslog.error(f"BACKUP: Failed to copy companion file {ext}: {e}")
 
@@ -5435,41 +5468,36 @@ class Profile:
 
         return data
 
-    def _writeConfig(self, data: dict):
+    def _writeConfig(self, data: dict) -> bool:
 
         assert isinstance(data, dict), "Profile config data must be a dictionary"
         if not data:
             # nothing to write
-            return
+            return False
 
-        self._writeConfig_ui(data)
+        return self._writeConfig_ui(data)
 
-    def _writeConfig_ui(self, data: dict):
+    def _writeConfig_ui(self, data: dict) -> bool:
         gremlin.util.assert_ui_thread()
 
         fname = self._profile_config_fname
-
-        if fname:
-            try:
-                with open(fname, "w", encoding="utf-8") as hdl:
-                    encoder = json.JSONEncoder(sort_keys=True, indent=4)
-                    hdl.write(encoder.encode(data))
-                    hdl.flush()
-            except Exception:  # noqa: BLE001, S110
-                pass
+        if not fname or not gremlin.util.write_profile_json(fname, data):
+            return False
 
         self._read_config_data = data
         self._config_data_read = True
+        return True
 
-    def _setConfig(self, key, value):
+    def _setConfig(self, key, value) -> bool:
         """sets a configuration value and saves to the profile config file"""
         # Always merge against on-disk JSON. A stale in-memory cache previously
         # wiped unrelated keys (e.g. streamdeck_pages) when overlay/last_input saved.
         data = self._readConfig(force=True)
         if not isinstance(data, dict):
             data = {}
-        data[key] = value
-        self._writeConfig(data)
+        updated = {**data, key: value}
+        if not self._writeConfig(updated):
+            return False
         # Configuration.reload_profile() also caches this sidecar. Keep its copy of
         # module-owned keys in sync so a later Configuration.save_profile() cannot
         # push a pre-edit obs_overlay blob back over what we just wrote.
@@ -5482,6 +5510,7 @@ class Profile:
                 cfg._profile_data[key] = copy.deepcopy(value)
         except Exception:  # noqa: BLE001, S110
             pass
+        return True
 
     @property
     def saveConfigEnabled(self) -> bool:
@@ -6271,6 +6300,7 @@ class ProfileModeNode:
         InputType.OctaviIfr1,
         InputType.StreamDeck,
         InputType.StarCitizen,
+        InputType.OverlayButton,
     ]
 
     def __init__(self, name: str | None = None, system: bool | None = None, parent: ProfileDeviceNode = None):
@@ -6314,7 +6344,7 @@ class ProfileModeNode:
         for input_type in self._config:
             if self._config[input_type]:
                 if has_mappings:
-                    for input_item in self._config[input_type]:
+                    for input_item in self._config[input_type].values():
                         if input_item and len(input_item.containers) > 0:
                             return True
                 else:
@@ -6481,6 +6511,10 @@ class ProfileModeNode:
                     case InputType.StreamDeck:
                         item = StreamDeckInputItem(self)
                         item.setOverrideInputType(InputType.JoystickButton)
+                    case InputType.OverlayButton:
+                        from gremlin.ui.obs_overlay.overlay_input import OverlayInputItem
+
+                        item = OverlayInputItem(self, device_guid)
                     case InputType.JoystickAxis | InputType.JoystickButton | InputType.JoystickHat | InputType.StarCitizen:
                         item = InputItem(mode_node=self, input_type=input_type, device_guid=device_guid)
                     case InputType.ModeControl:
@@ -6595,7 +6629,7 @@ class ProfileModeNode:
                             do_include = True
                     case DeviceType.OctaviIFR1:
                         do_include = depth > 1
-                    case DeviceType.ModeControl:
+                    case DeviceType.ModeControl | DeviceType.Overlay:
                         do_include = depth > 1
                     case _:
                         # other nodes = ok

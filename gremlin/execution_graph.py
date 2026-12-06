@@ -1522,10 +1522,10 @@ class ExecutionContext:
             container_node.mode = mode_name
             container_node.description = f"Container type: [{container.__class__.__name__}] ID: [{container.id}]"
             input_item = container.input_item
-            callback_key = input_item.callbackKey()
-            if callback_key not in self._container_map:
-                self._container_map[callback_key] = []
-            self._container_map[callback_key].append(container_node)
+            # Gated-axis containers run under their gate or range, even if
+            # their sub-input shares the same key as a device input.
+            if parent_group.parent.nodeType == ExecutionGraphNodeType.InputItem:
+                self._container_map.setdefault(input_item.callbackKey(), []).append(container_node)
 
             # container functor - this is what calls the process_events() method on container functors
             functor = self._get_container_functor(container, container_node)

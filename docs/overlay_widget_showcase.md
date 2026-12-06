@@ -2,7 +2,7 @@
 
 Open the **Overlay/Web** tab, select a page under **Windowed**, **On-screen**, or **Web**, and browse the **Widgets** palette. The galleries use the same previews as GEX.
 
-Select a widget to see its input options. Depending on the widget, choose its **Bindings**, configure **Datasets**, or bind each needle in the Gauge Designer. Enable **Interactive** on the page to use browser or touchscreen controls. A control can write to a supported binding such as a Loopback button or virtual axis, open another Web page, or call a Python module handler. [Overlay Designer guide](obs_overlay.md) · [Web Overlay User Guide](web_overlay_user_guide.md)
+Select a widget to see its input options. Open **Input Bindings…** to configure feedback, datasets, or gauge needles. Enable **Interactive** on the page to use browser or touchscreen controls. Use **Output mappings…** to add actions that write to Loopback or a virtual device, or open another Web page. A page’s backing module can also handle widget events. [Overlay Designer guide](obs_overlay.md) · [Web Overlay User Guide](web_overlay_user_guide.md)
 
 ## Buttons and encoders
 

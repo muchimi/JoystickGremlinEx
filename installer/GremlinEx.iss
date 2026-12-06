@@ -68,11 +68,12 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples,\_internal\sounds"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
 ; Stage the complete set for both installers, including when Online installs an older release.
+Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs

@@ -54,9 +54,11 @@ source.body = [node for node in source.body if getattr(node, "name", None) in {
 }]
 
 
-class IconLabel(QtWidgets.QWidget):
-    def __init__(self, *args, parent=None, **kwargs):
-        super().__init__(parent)
+class DataButton(QtWidgets.QPushButton):
+    def __init__(self, *, text, parent=None, clicked=None, **kwargs):
+        super().__init__(text, parent)
+        if clicked:
+            self.clicked.connect(clicked)
 
 
 class Events:
@@ -67,7 +69,7 @@ class Events:
 
 
 namespace = dict(np=np, QtCore=QtCore, QtWidgets=QtWidgets, Shiboken=Shiboken, gremlin=SERVICES,
-                 InputType=InputType, VjoyAction=VjoyAction, QIconLabel=IconLabel,
+                 InputType=InputType, DeviceType=DeviceType, VjoyAction=VjoyAction, QDataPushButton=DataButton,
                  syslog=logging.getLogger("selector-checks"))
 exec(compile(ast.fix_missing_locations(ast.Module(body=[*ast.parse("from __future__ import annotations").body,
     source, *definitions("gremlin/ui/ui_common.py", {"QFailoverWidget"})], type_ignores=[])),
@@ -88,11 +90,11 @@ class OutputSelectorTests(unittest.TestCase):
             dev for dev in self.devices if not connected_only or dev.connected
         ])
         SERVICES.config = NS(Configuration=lambda: self.config)
-        SERVICES.joystick_handling = NS(virtual_devices=self.query, virtual_device_key=lambda dev: dev.device_guid,
+        SERVICES.joystick_handling = NS(virtual_output_devices=self.query, virtual_device_key=lambda dev: dev.device_guid,
                                         get_output_target=Mock(return_value=None))
         self.events = Events()
         SERVICES.event_handler = NS(EventListener=lambda: self.events)
-        SERVICES.util = NS(InvokeUiMethod=invoke)
+        SERVICES.util = NS(InvokeUiMethod=invoke, load_icon=Mock())
         self.ui = Selector()
         self.ui.action_data = NS(virtual_device=None, action_mode=VjoyAction.VJoyAxis,
                                  vjoy_input_id=2, virtual_id=-1, grid_visible=True,

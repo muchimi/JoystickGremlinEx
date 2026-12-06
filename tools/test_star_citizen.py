@@ -12,8 +12,9 @@ from google.protobuf import descriptor_pb2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gremlin.input_types import InputType
-from gremlin.ui.star_citizen import protocol, telemetry
-from gremlin.ui.star_citizen.schema import build_catalog, read_executable
+from gremlin.telemetry import star_citizen as telemetry
+from gremlin.telemetry.star_citizen import protocol
+from gremlin.telemetry.star_citizen.schema import build_catalog, read_executable
 
 
 def make_game_schema(*, lights=True, boost=False, idle=False):
@@ -461,7 +462,7 @@ class StarCitizenInputTests(unittest.TestCase):
             self.assertEqual(axis_action.get_input_id(), 6)
 
     def test_refresh_game_actions_emits_dropdown_update_for_same_connection(self):
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
         with patch.object(telemetry, "telemetry_enabled", return_value=False):
             client = StarCitizenClient.klass()
@@ -588,9 +589,9 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_telemetry_pulse_reaches_a_registered_button_callback(self):
         from gremlin import shared_state
         from gremlin.event_handler import Event, EventHandler
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         handler = EventHandler()
@@ -616,9 +617,9 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_held_inputs_emit_only_edges_and_report_their_pressed_state(self):
         from gremlin import joystick_handling, shared_state
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         gear, engines = (telemetry.HELD_INPUTS[key].button for key in ("gear", "engines"))
@@ -647,11 +648,11 @@ class StarCitizenInputTests(unittest.TestCase):
         from gremlin import shared_state
         from gremlin.config import Configuration
         from gremlin.types import VerboseMode
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
         from gremlin.ui.ui_common import QButtonStateWidget
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         held = telemetry.HELD_INPUTS["gear"].button
@@ -710,10 +711,10 @@ class StarCitizenInputTests(unittest.TestCase):
         from gremlin import util
         from gremlin.config import Configuration
         from gremlin.types import VerboseMode
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         config = Configuration()
@@ -738,9 +739,9 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_telemetry_highlights_one_visible_input_only_when_enabled(self):
         from gremlin import shared_state
         from gremlin.config import Configuration
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
 
@@ -782,12 +783,12 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_verbose_telemetry_logs_state_changes_without_repeating_frames(self):
         from gremlin.config import Configuration
         from gremlin.types import VerboseMode
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
         config = Configuration()
         for verbose in (True, False):
             with self.subTest(verbose=verbose):
-                with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+                with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
                     service = StarCitizenClient.klass()
                 self.addCleanup(service.close)
 
@@ -807,7 +808,7 @@ class StarCitizenInputTests(unittest.TestCase):
                     patch("grpc.insecure_channel", return_value=channel),
                     patch.object(telemetry, "_wait_for_channel", return_value=True),
                     patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
-                    patch("gremlin.ui.star_citizen.telemetry.syslog.info") as log,
+                    patch("gremlin.telemetry.star_citizen.syslog.info") as log,
                 ):
                     service._read_telemetry()
 
@@ -958,9 +959,9 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_telemetry_stream_releases_held_inputs_on_disconnect(self):
         from gremlin import shared_state
-        from gremlin.ui.star_citizen.telemetry import StarCitizenClient
+        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.ui.star_citizen.telemetry.telemetry_enabled", return_value=False):
+        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
 

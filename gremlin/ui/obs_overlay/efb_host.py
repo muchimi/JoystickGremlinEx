@@ -1123,7 +1123,7 @@ def sync_efb_surfaces(view) -> None:
             surface.hide()
         return
 
-    from .bindings import widget_is_live_visible
+    from .bindings import widget_is_enabled, widget_is_live_visible
     from .widgets import widget_rect
 
     page_id = getattr(view, "_page_id", None)
@@ -1134,6 +1134,8 @@ def sync_efb_surfaces(view) -> None:
     except Exception:
         items = []
     for item in items:
+        if not interactive:
+            item = view.scene.live_widget(item, page_id)
         if str(item.get("type") or "") != "efb":
             continue
         if interactive:
@@ -1161,6 +1163,7 @@ def sync_efb_surfaces(view) -> None:
         if interactive and local.width() > _DESIGNER_INSET * 3 and local.height() > _DESIGNER_INSET * 3:
             local = local.adjusted(_DESIGNER_INSET, _DESIGNER_INSET, -_DESIGNER_INSET, -_DESIGNER_INSET)
         surface.apply_item(item)
+        surface.setEnabled(interactive or widget_is_enabled(item))
         surface.place(local, floating, owner)
 
     timer = getattr(view, "_efb_timer", None)

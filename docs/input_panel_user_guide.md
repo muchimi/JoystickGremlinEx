@@ -1,0 +1,37 @@
+# Input Panel, Filters, and Pagination User Guide
+
+The input panel lists the controls for the current device and edit mode. Select a row to edit its containers and actions in the mapping area. Use search and visibility filters to find a control, then use pagination to keep large lists manageable.
+
+The same container controls appear in [Gated Axis condition tabs](actions/gated_axis_user_guide.md#manage-containers-on-a-condition-tab) and [overlay output mappings](obs_overlay.md#output-mappings). Copy from the container header and paste into a destination that supports the same input type and actions.
+
+## Find and select an input
+
+1. Select the device tab you want to edit, such as a physical joystick, **Keyboard/Mouse**, **Loopback**, or **State**. Check the edit mode before making changes.
+2. Operate the hardware and watch the device’s input list or repeater highlight. Where input highlighting is enabled, GEX can select the corresponding row. Click a row to select it manually.
+3. If a tab offers a search field, enter part of the input label or address. Clear the search to return to the full visible list. Device tabs offer different search fields and filters. For example, the Star Citizen tab searches telemetry labels or addresses.
+4. Use **Jump to input…** beneath the list to type a name or description and select a match across the visible pages. The editor switches to that page and selects the row. This search jumps to a row without changing the list’s visibility filter.
+5. Select the row and make changes in its action panel. Use [Input Viewer](usage.md#build-and-test-mappings) to check input activity when you cannot identify a control in the editor.
+
+![Dark-mode Loopback input panel showing named inputs, the action area, and page controls](assets/input-panel-pagination-dark.png)
+
+## Hide or restore joystick inputs
+
+Click the funnel icon (**Input Filter Options**) on the joystick tab to show **Input Filter Configuration**. Toggle individual controls, or use a shortcut to change which rows are visible.
+
+| Shortcut | What it shows |
+| --- | --- |
+| **Mapped (current mode)** | Controls with mappings in the selected edit mode. |
+| **Mapped (all)** | Controls with mappings across profile modes. |
+| **Show All** | Every input for that device. Use this when looking for an unmapped control. |
+| **Hide All** | Hides the rows so you can turn on only the ones you want. |
+| **Default** and **Revert** | Restore the default filter or return to the settings you started editing. |
+
+Use **Show** or **Hide** for axes, buttons, or hats when those controls exist on the device. On supported shortcuts, **Ctrl-click** applies the filter across devices and **Shift-click** keeps existing visible inputs while adding matches. The dialog marks mapped controls with a green dot. Use **Save as Default** if you want to reuse a device filter as its default. Click **OK** to keep your selections. Filtering changes which rows are displayed and keeps their mappings active.
+
+![Dark-mode Input Filter Configuration showing individual joystick buttons and Mapped, Show All, and Hide All shortcuts](assets/input-filter-device-dark.png)
+
+## Move through pages
+
+Choose **8**, **16**, **32**, or **64** beside the page controls beneath an input list to set the number of inputs per page. Use the **First**, **Previous**, **Next**, and **Last** buttons to move through the filtered list. GEX displays navigation arrows when the list spans more than one page. **Off** shows all visible rows on one page and can make a large input list slower to render.
+
+When an input seems missing, clear any search, choose **Show All** in the device filter, and check the edit mode and other pages. If an entire device tab is missing, check the device’s visibility or module setup. [Configure a profile](usage.md#set-up-an-m77-profile) · [Star Citizen input filters](devices/star_citizen_user_guide.md#choose-the-right-input)
