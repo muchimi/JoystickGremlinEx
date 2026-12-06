@@ -57,6 +57,7 @@ added_files = [
     ("examples/*.gexoverlay", "examples"),
     ("examples/*.py", "examples"),
     ("examples/Overlay Demo Profile", "examples/Overlay Demo Profile"),
+    ("examples/Star Citizen Panel", "examples/Star Citizen Panel"),
     ("icons","icons"),
     ("gremlin/ui/streamdeck_icon_library", "gremlin/ui/streamdeck_icon_library"),
     ("gremlin/ui/obs_overlay/web", "gremlin/ui/obs_overlay/web"),

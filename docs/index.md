@@ -11,7 +11,7 @@ description: "Remap a joystick, HOTAS, HOSAS or pedals on Windows. Build touchsc
 
 GremlinEx (GEX) is a Windows joystick, keyboard and mouse remapper for flight simulators, Star Citizen, and other games. Combine a stick, throttle, and pedals into a virtual joystick, or map a HOTAS button to a keyboard shortcut or a macro. Build touchscreen cockpit panels you design that run in a phone or tablet browser and show live game telemetry.  Use voice recognition to trigger commands.  Send joystick, gamepad output to other clients on the network.  Convert gamepads to joysticks and joysticks to gamepads.  Use conditions, state machines, modes.  Write your own custom modules.  Optimized for low latency and high performance.
 
-See the [feature overview](overview.md#key-features-what-is-gremlinex) or start with one of the [quick starts](usage.md#quick-starts).
+See the [feature overview](overview.md#key-features-what-is-gremlinex).
 
 ### Where to get it
 
@@ -56,6 +56,10 @@ GEX is optimized for low latency at profile runtime.  The algorithms and data st
 - When used with Bitfocus Companion, lets you incorporate non tradditional control surfaces with buttons and faders into your simpit, including touch-screen (via OSC)
 - The new web overlay lets you use a networked phone or tablet to design and send control inputs to GEX that can then send it to your game/simulator.
 - The plugin architecture lets you use simulator APIs for two way communication.  GEX includes MSFS support built-in.
+
+### Getting started
+
+Choose a [Quick Start guide](quick_start/index.md) to map a controller or keyboard, record a macro, or set up a Web panel.
 
 
 ### Requirements

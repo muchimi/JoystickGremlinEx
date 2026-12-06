@@ -52,7 +52,6 @@ UsePreviousTasks=no
 UninstallDisplayName={#AppName} {#AppVersion}
 [Tasks]
 Name: "overlayweb"; Description: "Enable Overlay and Web services (allow HTTP on the Private network)"; GroupDescription: "GremlinEx features:"
-Name: "demopanels"; Description: "Install examples in your GremlinEx profile folder"; GroupDescription: "GremlinEx features:"
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
 Name: "maestrobridge"; Description: "{code:MaestroBridgeDescription}"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: ShowMaestroBridge
 Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simulator"; GroupDescription: "Optional simulator add-ons:"; Flags: unchecked; Check: ShowMsfsWasm
@@ -77,6 +76,8 @@ Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion r
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs
+Source: "..\examples\Star Citizen Panel\*.xml"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
+Source: "..\examples\Star Citizen Panel\*.json"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
 [Run]
 ; Use the shell so Windows can display any required elevation/security prompt.
 ; Show the main window on this launch even if the user normally starts in the tray.
@@ -90,6 +91,7 @@ Filename: "{#DocumentationUrl}"; Description: "Open GremlinEx documentation"; Fl
 #ifdef BundledBuild
 Name: "{autoprograms}\GremlinEx"; Filename: "{app}\gremlinEx.exe"
 Name: "{autoprograms}\GremlinEx Documentation"; Filename: "{#DocumentationUrl}"
+Name: "{autoprograms}\GremlinEx Examples"; Filename: "{win}\explorer.exe"; Parameters: """{app}\_internal\examples"""
 [UninstallDelete]
 Type: files; Name: "{app}\.gremlinex-installed-version"
 [Code]
@@ -123,6 +125,7 @@ end;
 #else
 Name: "{autoprograms}\GremlinEx"; Filename: "{app}\gremlinEx.exe"; Check: IsManaged
 Name: "{autoprograms}\GremlinEx Documentation"; Filename: "{#DocumentationUrl}"; Check: IsManaged
+Name: "{autoprograms}\GremlinEx Examples"; Filename: "{win}\explorer.exe"; Parameters: """{app}\_internal\examples"""; Check: IsManaged
 [Code]
 var
   ReleasePage, FfmpegPage: TWizardPage;

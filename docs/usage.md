@@ -4,12 +4,7 @@ Use this guide to build and test an m77 profile that drives a virtual joystick o
 
 ## Quick starts
 
-- [Map a physical joystick to a GEX Maestro device](quick_start/joystick_to_gex.md)
-- [Convert an existing vJoy profile with Remap Profile Device](quick_start/migrate_vjoy_to_gex.md)
-- [Capture and map a keyboard input](quick_start/capture_keyboard.md)
-- [Send a keyboard command and optional spoken feedback from a Web panel](quick_start/web_panel_keyboard_tts.md)
-- [Open a Web panel on a phone or tablet](quick_start/web_panel_lan.md)
-- [Record and edit a macro](quick_start/macros.md)
+Browse the [Quick Start guides](quick_start/index.md) for step-by-step examples.
 
 ## Set up an m77 profile
 

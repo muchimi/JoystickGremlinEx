@@ -10,7 +10,7 @@ Use your phone or tablet as a touchscreen button box for a flight simulator or S
 ## Create or load a Web page
 
 1. Start GEX and open a profile. Enable **Overlay** under **Options → Modules** if the **Overlay/Web** tab is missing.
-2. To try an existing panel, [load the bundled Overlay Demo profile](../web_overlay_user_guide.md#loopback-demo-profile). To create a page, open **Overlay/Web**, select the vertical **Web** tab, and click **New Page**. Name it and add at least one widget so you can identify it in the browser.
+2. To try an existing panel, [find the examples folder](../web_overlay_user_guide.md#find-the-examples-folder) and [load the bundled Overlay Demo profile](../web_overlay_user_guide.md#loopback-demo-profile). To create a page, open **Overlay/Web**, select the vertical **Web** tab, and click **New Page**. Name it and add at least one widget so you can identify it in the browser.
 3. To send input from the page, enable **Interactive** and assign the control a writable binding. A display-only page can stay non-interactive. Save the profile. [Connect a Web button to a keyboard action](web_panel_keyboard_tts.md)
 
 ![Overlay/Web editor showing the Web tab, the selected page, the LAN URL, the copy button, and Open in browser](../assets/quick-start-web-panel.png)

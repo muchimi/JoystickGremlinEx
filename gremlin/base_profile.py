@@ -6654,10 +6654,9 @@ class ProfileModeNode:
         :param input_type the type of the input
         :param input_id the index of the input
         """
-        registry = ProfileRegistry()
-        input_id_key = registry.getInputIdKey(input_id)
-        if input_id_key in self._config[input_type]:
-            del self._config[input_type][input_id_key]
+        inputs = self._config.get(input_type)
+        if inputs is not None:
+            inputs.pop(self.registry.getInputIdKey(input_id), None)
 
     def set_data(self, input_type, input_id, data):
         """Sets the data of an InputItem.
@@ -6667,8 +6666,7 @@ class ProfileModeNode:
         :param data the data of the InputItem
         """
         assert input_type in self._config
-        registry = ProfileRegistry()
-        input_id_key = registry.getInputIdKey(input_id)
+        input_id_key = self.registry.getInputIdKey(input_id)
         self._config[input_type][input_id_key] = data
 
     def get_data(self, input_type, input_id):
@@ -6682,9 +6680,8 @@ class ProfileModeNode:
         :param input_id the id of the InputItem
         :return True if data exists, False otherwise
         """
-        registry = ProfileRegistry()
-        input_id_key = registry.getInputIdKey(input_id)
-        return input_id_key in self._config[input_type]
+        input_id_key = self.registry.getInputIdKey(input_id)
+        return input_id_key in self._config.get(input_type, {})
 
     def all_input_items(self):
         for input_type in self._config.values():

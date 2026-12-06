@@ -2,13 +2,13 @@
 
 Use the **Star Citizen** device tab to turn in-game telemetry into GremlinEx (GEX) button inputs. For example, play a sound when your landing gear finishes deploying or mirror the ship lights on a control panel. If the game advertises triggerable actions, **Map to Star Citizen** sends commands back to the game.
 
-The integration is experimental. The available telemetry fields and commands depend on the game build and the vehicle. GEX connects directly to Star Citizen’s local gRPC server at `127.0.0.1:2942`.
+The integration is experimental. The available telemetry fields and commands depend on the game build and the vehicle. By default, GEX connects to Star Citizen’s local gRPC server at `127.0.0.1:2942`.
 
 ## Enable telemetry on Windows
 
 1. Exit Star Citizen, close the RSI Launcher completely, including its system tray icon, and exit GEX.
 2. Search Windows for **Edit environment variables for your account**. Under **User variables**, click **New** and set the variable name to `GRPC_CLIENT_SERVER_ENABLED` and the value to `true`. If the variable already exists, edit it. [Windows environment variables](https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables)
-3. Set the `GRPC_CLIENT_SERVER_ADDRESS` to `127.0.0.1:12942` (if the default port is not suitable because it is in use).  You can change the port to a different available number.  GEX does not scan for available ports.
+3. If you configured Star Citizen to listen on a custom port, set `GRPC_CLIENT_SERVER_PORT` to that number in GEX’s environment. GEX connects to `127.0.0.1` on that port. If the port variable is missing or invalid, GEX checks `GRPC_CLIENT_SERVER_ADDRESS` for a loopback address. Use a host alone, such as `localhost`, to use port `2942`, or include a port, such as `127.0.0.1:12942`. If neither setting is usable, GEX uses `127.0.0.1:2942`.
 4. Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the **Star Citizen** tab.  This is important as both the launcher and the game client must read the environment variables to enable telemetry.
 5. If the tab is missing, check **Options → Modules → Star Citizen**, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit `GEX_STAR_CITIZEN_ENABLED=false` environment variable disables it. Remove that override or set it to `true` before starting GEX.
 6. Check the status at the top of the tab. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.
@@ -17,7 +17,7 @@ The integration is experimental. The available telemetry fields and commands dep
 
 The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.
 
-If Windows reserves port 2942 and the game's log reports a gRPC startup failure, set `GRPC_CLIENT_SERVER_ADDRESS` to a free loopback address such as `127.0.0.1:12942`. GEX reads the same address. Fully exit the RSI Launcher and Star Citizen, then launch the game again. Restart GEX if it already has a different address in its process environment.
+If Windows reserves port 2942 and the game’s log reports a gRPC startup failure, configure the game to use a free loopback port and set the matching port in GEX. Fully exit the RSI Launcher, Star Citizen, and GEX before restarting them so they pick up your changes.
 
 To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../web_overlay_user_guide.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
 

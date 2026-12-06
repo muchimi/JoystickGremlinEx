@@ -68,22 +68,22 @@ default HTTP port (9100 on a fresh configuration). If needed, it adds an inbound
 TCP rule for the installed GremlinEx executable from the local subnet on Private
 networks. Clear the task to disable both settings and skip the firewall check.
 
-Managed setup checks **Install examples in your GremlinEx profile folder** by
-default. It copies all demo panels, their Python backing files, and the complete
-**Overlay Demo Profile** with its JSON and artwork into the profile folder’s
-`examples` subfolder. The default location is
-`%USERPROFILE%\Joystick Gremlin Ex\examples`. Setup creates missing folders and
-uses the version-specific profile folder when enabled.
+Both managed installers copy the bundled examples into the Windows user’s
+GremlinEx profile folder during interactive and silent setup. Setup creates the
+profile folder and its `examples` subfolder as needed. The default location is
+`%USERPROFILE%\Joystick Gremlin Ex\examples`. Setup uses the version-specific
+profile folder when enabled.
 
 If an existing example differs from the bundled version, Setup keeps the
 existing files and installs a complete set under `examples\Bundled examples`
 or a numbered variant. If the copy fails, Setup reports it and the bundled
 examples remain available under `_internal\examples` in the installation folder.
-That same location is available when the option is cleared and in the portable
-ZIP. Open `Overlay Demo Profile\Overlay Demo.xml` to use the standalone profile.
+The **GremlinEx Examples** shortcut in Windows Start opens the bundled folder.
+In the extracted portable ZIP, open `_internal\examples` beside `gremlinEx.exe`. Open
+`Overlay Demo Profile\Overlay Demo.xml` to use the standalone profile.
 
 Silent setup leaves optional dependencies and simulator add-ons unchecked. Select
-them explicitly with `/TASKS="overlayweb,demopanels,hidhide,maestrobridge,msfswasm"`.
-Selected child installers then also run silently. Omit `overlayweb` or `demopanels`
-from an explicit task list to disable the corresponding feature.
+them explicitly with `/TASKS="overlayweb,hidhide,maestrobridge,msfswasm"`.
+Selected child installers then also run silently. Omit `overlayweb` from an
+explicit task list to disable Overlay and Web services.
 The online installer's **Extract portable copy** button only extracts files (and the existing optional FFmpeg download); it skips optional installers, including the WASM module.

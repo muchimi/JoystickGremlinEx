@@ -564,18 +564,8 @@ def remove_overlay_input(widget_id: str, mode: str | None = None, *, profile=Non
     modes = [mode] if mode else _profile_mode_names(profile)
     for name in modes:
         item = find_overlay_input_in_mode(widget_id, name, profile=profile)
-        if item is None:
-            continue
-        try:
-            profile.registry.removeInputItem(item)
-        except Exception:
-            pass
-        try:
-            mode_object = item.parent
-            if mode_object is not None:
-                mode_object.delete_data(InputType.OverlayButton, item)
-        except Exception:
-            pass
+        if item is not None and item.parent is not None:
+            item.parent.delete_data(InputType.OverlayButton, item.input_id)
 
 
 def copy_overlay_mappings(source_widget_id: str, dest_widget_id: str, dest_title: str = ""):

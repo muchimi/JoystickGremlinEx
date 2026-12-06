@@ -37,9 +37,13 @@ from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
 
-ADDRESS = "127.0.0.1:2942"
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 2942
+ADDRESS = f"{DEFAULT_HOST}:{DEFAULT_PORT}"
 ENVIRONMENT_FLAG = "GRPC_CLIENT_SERVER_ENABLED"
 ADDRESS_ENVIRONMENT = "GRPC_CLIENT_SERVER_ADDRESS"
+PORT_ENVIRONMENT = "GRPC_CLIENT_SERVER_PORT"
+
 syslog = logging.getLogger("system")
 
 
@@ -64,15 +68,33 @@ def telemetry_enabled():
     return str(value).strip().casefold() in {"true", "1", "yes", "on"}
 
 
+def _parse_port(value):
+    text = str(value).strip()
+    if len(text) <= 5 and text.isascii() and text.isdecimal():
+        port = int(text)
+        if 1 <= port <= 65535:
+            return port
+    return None
+
+
 def telemetry_address():
-    value = _game_environment(ADDRESS_ENVIRONMENT)
-    if not value:
-        return ADDRESS
-    host, _, port = value.strip().casefold().rpartition(":")
-    if host in ("127.0.0.1", "localhost", "[::1]") and len(port) <= 5 and port.isascii() and port.isdecimal():
-        number = int(port)
-        if 1 <= number <= 65535:
-            return f"{host}:{number}"
+    port = _parse_port(_game_environment(PORT_ENVIRONMENT))
+    if port is not None:
+        return f"{DEFAULT_HOST}:{port}"
+
+    address = _game_environment(ADDRESS_ENVIRONMENT)
+    if isinstance(address, str):
+        address = address.strip().casefold()
+        if address == "::1":
+            address = "[::1]"
+        loopback_hosts = (DEFAULT_HOST, "localhost", "[::1]")
+        if address in loopback_hosts:
+            return f"{address}:{DEFAULT_PORT}"
+        host, _, port_text = address.rpartition(":")
+        if host in loopback_hosts:
+            port = _parse_port(port_text)
+            if port is not None:
+                return f"{host}:{port}"
     return ADDRESS
 
 

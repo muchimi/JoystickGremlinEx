@@ -2274,6 +2274,19 @@ class GremlinUi(QRememberMainWindow):
         path = gremlin.shared_state.data_path
         webbrowser.open(path)
 
+    def open_examples_folder(self):
+        """Open the profile examples or bundled examples in Explorer."""
+        path = os.path.join(gremlin.shared_state.data_path, "examples")
+        if not os.path.isdir(path):
+            path = os.path.join(gremlin.util.get_root_folder(), "examples")
+        if not os.path.isdir(path):
+            MessageBoxWarning("The GremlinEx examples folder could not be found.")
+            return
+        try:
+            gremlin.util.open_folder(path)
+        except OSError as error:
+            MessageBoxWarning(f"Could not open the examples folder in File Explorer.\n\n{error}")
+
     # +---------------------------------------------------------------
     # | Create UI elements
     # +---------------------------------------------------------------
@@ -2295,6 +2308,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionExit.triggered.connect(self._force_close)
         # Actions
         self.ui.actionCreate1to1Mapping.triggered.connect(self._create_1to1_mapping)
+        self.ui.actionOpenExamplesFolder.triggered.connect(self.open_examples_folder)
         # self.ui.actionMergeAxis.triggered.connect(self.merge_axis)
         # self.ui.actionSwapDevices.triggered.connect(self.swap_devices)
 

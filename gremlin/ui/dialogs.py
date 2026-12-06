@@ -733,6 +733,12 @@ class OverlayWebSettingsWidget(QtWidgets.QWidget):
         from gremlin.ui.obs_overlay.websocket_server import lan_ipv4_addresses
 
         self._config = config
+
+        self._overlay_enabled = QDataCheckbox(
+            "Enable overlay",
+            tooltip="Enable or disable the GEX overlay feature",
+            callback=self._handle_overlay_enabled_changed,
+        )
         self._services = QDataCheckbox("Enable web services")
         self._design_mode = QDataCheckbox(
             "Keep web server running in design mode",
@@ -769,14 +775,18 @@ class OverlayWebSettingsWidget(QtWidgets.QWidget):
         copy_button = Buttons.getCopyWidget("Copy URL to clipboard", callback=self._copy_url)
         copy_button.setAccessibleName("Copy URL")
 
-        form = QtWidgets.QFormLayout()
-        form.addRow("Web server port", getHContainer([self._port, find_port, self._firewall, "||"], widget_only=True))
-        form.addRow("Host IP", self._host)
-        form.addRow("LAN URL", getHContainer([self._url, copy_button, "||"], widget_only=True))
+        self._form = QtWidgets.QFormLayout()
+        self._form.addRow("Web server port", getHContainer([self._port, find_port, self._firewall, "||"], widget_only=True))
+        self._form.addRow("Host IP", self._host)
+        self._form.addRow("LAN URL", getHContainer([self._url, copy_button, "||"], widget_only=True))
         layout = QtWidgets.QVBoxLayout(self)
+
+        layout.addWidget(self._overlay_enabled)
         layout.addWidget(self._services)
-        layout.addLayout(form)
+        layout.addLayout(self._form)
         layout.addWidget(self._design_mode)
+
+        layout.addWidget(QWarningWidget("Changes to this page require a GEX restart to take effect."))
         layout.addStretch()
 
         self._services.toggled.connect(self._on_changed)
@@ -787,10 +797,12 @@ class OverlayWebSettingsWidget(QtWidgets.QWidget):
 
     def load(self):
         with (
+            QtCore.QSignalBlocker(self._overlay_enabled),
             QtCore.QSignalBlocker(self._services),
             QtCore.QSignalBlocker(self._design_mode),
             QtCore.QSignalBlocker(self._port),
         ):
+            self._overlay_enabled.setChecked(self._config.overlay_enabled)
             self._services.setChecked(self._config.overlay_web_services_enabled)
             self._design_mode.setChecked(self._config.overlay_web_server_in_design_mode)
             self._port.setValue(self._config.overlay_web_port)
@@ -810,14 +822,22 @@ class OverlayWebSettingsWidget(QtWidgets.QWidget):
         if enabled and not self._config.overlay_web_services_enabled:
             self._config.overlay_web_services_enabled = True
 
+    def _handle_overlay_enabled_changed(self, checked):
+        self._config.overlay_enabled = checked
+        self._refresh_controls()
+        self.changed.emit()
+
     def _on_changed(self):
         self._refresh_controls()
         self.changed.emit()
 
     def _refresh_controls(self):
-        enabled = self._services.isChecked()
+        enabled = self._config.overlay_enabled
+        self._services.setEnabled(enabled)
+        enabled = enabled and self._config.overlay_web_services_enabled
         self._design_mode.setEnabled(enabled)
         self._firewall.setEnabled(enabled)
+        self._form.setEnabled(enabled)
         self._refresh_url()
 
     def _refresh_url(self):
@@ -946,6 +966,7 @@ class OptionsDialog(BaseDialogUi):
         self._create_verbose_page()
         self._create_osc_page()
         self._create_streamdeck_page()
+        # Keep the settings accessible even when the main Overlay/Web editor is disabled.
         self._create_overlay_page()
         self._create_vigem_page()
         self._create_simconnect_page()
@@ -2842,11 +2863,11 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
     def _create_overlay_page(self):
         settings = OverlayWebSettingsWidget(self.config)
         settings.changed.connect(settings.save)
-        tab = QScrollableWidget(settings)
-        self.tab_container.addTab(tab, "Overlay/Web")
+        self._overlay_options_tab = QScrollableWidget(settings)
+        self.tab_container.addTab(self._overlay_options_tab, "Overlay/Web")
 
         def refresh_on_open(index):
-            if self.tab_container.widget(index) is tab:
+            if self.tab_container.widget(index) is self._overlay_options_tab:
                 settings.load()
 
         self.tab_container.currentChanged.connect(refresh_on_open)
@@ -3010,6 +3031,13 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
             else:
                 widget = checkbox
 
+            if data == "overlay":
+                self._overlay_module_checkbox = checkbox
+                settings_button = QDataPushButton(
+                    "Overlay/Web settings…",
+                    clicked=lambda: self.tab_container.setCurrentWidget(self._overlay_options_tab),
+                )
+                widget = getHContainer([widget, settings_button, "||"], widget_only=True)
             widgets.append(widget)
 
         port_widget = QIntLineEdit(
@@ -3035,6 +3063,13 @@ Enabled modules may not show until the device filter is updated.
         content_widget = QScrollableWidget(page_widget)
 
         self.tab_container.addTab(content_widget, "Modules")
+
+        def refresh_on_open(index):
+            if self.tab_container.widget(index) is content_widget:
+                with QtCore.QSignalBlocker(self._overlay_module_checkbox):
+                    self._overlay_module_checkbox.setChecked(self.config.overlay_enabled)
+
+        self.tab_container.currentChanged.connect(refresh_on_open)
 
     def _handle_module_enabled_changed(self, widget, checked):
         """handle module activation/deactivation

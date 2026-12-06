@@ -66,6 +66,13 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T121)
+- Updated documentation and new step by step [Star Citizen demo panel setup guide](https://muchimi.github.io/JoystickGremlinEx/quick_start/star_citizen_panel/)  
+- New: Actions menu has a new entry to locate the examples folder.
+- Fix: Possible exception when unloading a profile.
+
+
+
 ### (m77T120)
 - New: API (gated axis, overlay): Gated axis and overlay can now use multiple containers and all container types.  For existing overlays, existing bindings will convert automatically to containers/actions based on what they were mapping to.  For example, a button mapping will use a virtual remap action, and a keyboard/mouse output will use the map to keyboard/ex action.  The API change carries to the execution engine build process to handle multiple containers, and has been a desired feature for some time (on my end).
 - New: UI (Overlays): Further polish pass on the UI. For widgets, UI breaks out configuration dialogs for input bindings (if the widget supports it), or output mappings (if the widget supports it).  This declutters the UI and prevents a massive scrolling list on some widgets with complicated bindings/mappings.

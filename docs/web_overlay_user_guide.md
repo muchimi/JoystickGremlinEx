@@ -11,9 +11,17 @@ Turn a phone, tablet, or another computer into an interactive cockpit panel, a f
 
 The standalone **Overlay Demo** profile brings together a button panel, control galleries, and sample cockpits. You can try it on the Windows PC running GEX or from a browser elsewhere on your local network. The controls use GEX’s built-in **Loopback** device, so the demo works without a game, physical controller, or virtual joystick driver.  The demo showcases how to wire audio cues to the interactions - all files are included.
 
+### Find the examples folder { #find-the-examples-folder }
+
+Choose **Actions → Open Examples Folder…** in GEX. This opens the profile copy in File Explorer if it exists, or the bundled copy otherwise.
+
+- **Profile copy.** Setup creates the profile folder if needed and copies the examples into it. In GEX, choose **Actions → Open GremlinEx Folder…** and open `examples`. The default path is `%USERPROFILE%\Joystick Gremlin Ex\examples`. If Setup found edited examples, check for **Bundled examples** or a numbered **Bundled examples** folder inside `examples`.
+- **Installed copy.** Search Windows Start for **GremlinEx Examples**. If your installer predates that shortcut, open the folder containing `gremlinEx.exe` and browse to `_internal\examples`.
+- **Portable ZIP.** Open `_internal\examples` in the extracted folder containing `gremlinEx.exe`. If your build has neither copy, get the files from the repository. [GremlinEx examples](https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples)
+
 ### Load the profile and open Demo Home
 
-1. Find **Overlay Demo Profile** in the `examples` subfolder of your GremlinEx profile folder if you selected **Install examples** in Setup. The installed and portable distributions also include it under `_internal\examples`. Keep **Overlay Demo.xml**, **Overlay Demo.json**, and the **artwork** folder together. [Overlay Demo Profile folder](https://github.com/muchimi/JoystickGremlinEx/tree/develop/examples/Overlay%20Demo%20Profile)
+1. Open **Overlay Demo Profile** from the [examples folder](#find-the-examples-folder). If you plan to edit the bundled copy, first copy the entire folder to a writable location. Keep **Overlay Demo.xml**, **Overlay Demo.json**, and the **artwork** folder together.
 2. In GEX, choose **File → Load Profile** and open **Overlay Demo.xml**. In **Options → Modules**, make sure **Overlay** and **Loopback** are enabled. In **Options → Overlay/Web**, turn on **Enable web services**.
 3. Activate the profile. Open **Overlay/Web**, select **Demo Home** under **Web**, and click **Open in browser** beside **LAN URL**.
 
@@ -49,6 +57,8 @@ The **Lights** key already sends press and release events to a named **Loopback*
 
 The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the **master PC** runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.
 
+For a ready-to-load test profile, find **Star Citizen Panel** in the [examples folder](#find-the-examples-folder). Keep `star_citizen_panel.xml` and `star_citizen_panel.json` together and open the XML using **File → Load Profile**. Both demo packages are already loaded. The profile uses the LIVE build’s stock keyboard and mouse bindings, with unassigned controls and virtual-axis faders left unbound. Activate the profile, open **Star Citizen Flight Operations** on a phone or tablet, and keep the game in the foreground for mouse-based controls.
+
 ### 1. Enable the modules on the master PC
 
 1. In **Options → Modules**, enable **Overlay** and **Star Citizen**. In **Options → Overlay/Web**, turn on **Enable web services**.
@@ -60,7 +70,7 @@ The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight r
 ### 2. Import the demo into your existing profile
 
 1. Open your Star Citizen profile and deactivate it. Import adds pages to the existing layout by default. To swap out the entire layout, select **Replace existing pages** in the import dialog.
-2. Open **Overlay/Web** and click the yellow **Import Overlay/Web** folder icon next to **New Page**. Select **SC Ex Example.gexoverlay**. If you selected **Install examples** in Setup, look in your GremlinEx profile folder’s `examples` subfolder. In the portable ZIP, look in `_internal\examples`.
+2. Open **Overlay/Web** and click the yellow **Import Overlay/Web** folder icon next to **New Page**. Select **SC Ex Example.gexoverlay** from the [examples folder](#find-the-examples-folder).
 3. Review and confirm the import. The demo's indicators use game telemetry and its buttons use keyboard shortcuts, so the supplied package has no physical devices or named states to match. Select the **Star Citizen Telemetry** page and save the profile.
 
 ![Overlay/Web page list with Web selected. Callouts mark New Page, Import, Export, and Delete.](assets/overlay-editor-page-controls.png)
@@ -101,7 +111,7 @@ All Web pages share the configured HTTP port. If you change **Web server port**,
 
 ## Star Citizen Flight Operations demo
 
-[Download SC Flight Operations.gexoverlay](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay), find it in your GremlinEx profile folder’s `examples` subfolder if you selected **Install examples** in Setup, or look in `_internal\examples` in the portable ZIP. Import it from the **Overlay/Web** tab with the profile stopped. Leave **Replace existing pages** unchecked to add it to your current layout. Open **Star Citizen Flight Operations** with **Open in browser** or use its **LAN URL** on a tablet. The panel is already interactive and targets `StarCitizen.exe`.
+Import **SC Flight Operations.gexoverlay** from the [examples folder](#find-the-examples-folder) using the **Overlay/Web** tab with the profile stopped. Leave **Replace existing pages** unchecked to add it to your current layout. Open **Star Citizen Flight Operations** with **Open in browser** or use its **LAN URL** on a tablet. The panel is already interactive and targets `StarCitizen.exe`. [Download SC Flight Operations.gexoverlay](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay)
 
 ![Flight Operations panel showing example Star Citizen telemetry](assets/sc_flight_operations.png)
 

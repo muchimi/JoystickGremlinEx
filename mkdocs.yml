@@ -33,12 +33,14 @@ nav:
   - Home: index.md
   - Overview: overview.md
   - Quick Start:
+      - Quick Start: quick_start/index.md
       - Map a joystick to a GEX device: quick_start/joystick_to_gex.md
       - Convert a vJoy profile to GEX devices: quick_start/migrate_vjoy_to_gex.md
       - Capture and map a keyboard input: quick_start/capture_keyboard.md
+      - Record and edit a macro: quick_start/macros.md
       - Send a keyboard command from a Web panel: quick_start/web_panel_keyboard_tts.md
       - Open a Web panel on a phone or tablet: quick_start/web_panel_lan.md
-      - Record and edit a macro: quick_start/macros.md
+      - Set up the Star Citizen demo panel: quick_start/star_citizen_panel.md
   - Usage:
       - Usage Guide: usage.md
       - Profile Startup and States: profile_startup_user_guide.md

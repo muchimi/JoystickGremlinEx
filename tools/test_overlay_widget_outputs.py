@@ -186,6 +186,32 @@ class OverlayWidgetOutputTests(unittest.TestCase):
         self.scene.remove_selected()
         self.assertIsNone(find_overlay_input(label["id"]))
 
+    def test_profile_load_removes_stale_overlay_input_and_keeps_valid_mapping(self):
+        from action_plugins.map_to_keyboard_ex import MapToKeyboardEx
+        from container_plugins.basic import BasicContainer
+
+        removed = self.scene.add_widget("button")
+        kept = self.scene.add_widget("button")
+        for widget in (removed, kept):
+            item = find_overlay_input(widget["id"])
+            container = BasicContainer(item)
+            action = MapToKeyboardEx(container)
+            action.setKeys([key_from_name("a")])
+            container.add_action(action)
+            item.containers.addContainer(container)
+
+        layout = self.scene.to_dict()
+        layout["pages"][0]["widgets"] = [kept]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "stale.xml"
+            path.write_bytes(self.profile.to_xml())
+            path.with_suffix(".json").write_text(json.dumps({"obs_overlay": layout}), encoding="utf-8")
+            self.profile.from_xml(str(path))
+
+        self.assertIsNone(find_overlay_input(removed["id"]))
+        surviving = find_overlay_input(kept["id"])
+        self.assertEqual(len(surviving.containers), 1)
+
     def test_output_button_opens_container_editor_for_single_and_multiple_triggers(self):
         from action_plugins.map_to_keyboard_ex import MapToKeyboardEx
         from container_plugins.basic import BasicContainer

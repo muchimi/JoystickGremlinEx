@@ -143,6 +143,27 @@ class StarCitizenSchemaTests(unittest.TestCase):
 
 
 class StarCitizenTelemetryTests(unittest.TestCase):
+    def test_custom_port_takes_precedence_over_loopback_address(self):
+        settings = {telemetry.PORT_ENVIRONMENT: " 12942 ", telemetry.ADDRESS_ENVIRONMENT: "[::1]:2943"}
+        with patch.object(telemetry, "_game_environment", side_effect=settings.get) as lookup:
+            self.assertEqual(telemetry.telemetry_address(), "127.0.0.1:12942")
+        lookup.assert_called_once_with(telemetry.PORT_ENVIRONMENT)
+
+    def test_address_without_port_uses_default_port_on_requested_host(self):
+        for address, host in (("127.0.0.1", "127.0.0.1"), (" LOCALHOST ", "localhost"), ("[::1]", "[::1]"), ("::1", "[::1]")):
+            with self.subTest(address=address):
+                settings = {telemetry.ADDRESS_ENVIRONMENT: address}
+                with patch.object(telemetry, "_game_environment", side_effect=settings.get):
+                    self.assertEqual(telemetry.telemetry_address(), f"{host}:2942")
+
+    def test_missing_or_invalid_port_falls_back_to_address_then_default(self):
+        for port in (None, "", "0", "65536", "²", "not a port"):
+            for address, expected in (("[::1]:2943", "[::1]:2943"), ("192.0.2.1:2943", "127.0.0.1:2942")):
+                with self.subTest(port=port, address=address):
+                    settings = {telemetry.PORT_ENVIRONMENT: port, telemetry.ADDRESS_ENVIRONMENT: address}
+                    with patch.object(telemetry, "_game_environment", side_effect=settings.get):
+                        self.assertEqual(telemetry.telemetry_address(), expected)
+
     def make_vehicle(self, gear=1):
         frame = protocol.TelemetryFrame()
         state = frame.vehicle.state
@@ -923,7 +944,8 @@ class StarCitizenInputTests(unittest.TestCase):
             executor = cleanup.enter_context(ThreadPoolExecutor(max_workers=2))
             cleanup.enter_context(patch.dict(os.environ, {
                 telemetry.ENVIRONMENT_FLAG: "true",
-                telemetry.ADDRESS_ENVIRONMENT: address,
+                telemetry.PORT_ENVIRONMENT: str(port),
+                telemetry.ADDRESS_ENVIRONMENT: f"localhost:{port}",
             }))
             cleanup.enter_context(patch.object(telemetry.StarCitizenClient, "instance", None))
             client = telemetry.get_client()

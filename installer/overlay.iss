@@ -3,8 +3,6 @@ var
   Params, Failure: String;
   ExitCode: Integer;
 begin
-  if not WizardIsTaskSelected('demopanels') then exit;
-
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{app}\overlay-settings.ps1') + '" -Program "' +
     ExpandConstant('{app}\gremlinEx.exe') + '" -InstallExamples';
