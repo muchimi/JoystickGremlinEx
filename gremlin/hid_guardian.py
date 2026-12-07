@@ -20,8 +20,8 @@
 import re
 import winreg
 
-from gremlin.error import HidGuardianError
 import gremlin.util
+from gremlin.error import HidGuardianError
 
 
 def _open_key(sub_key, access=winreg.KEY_READ):

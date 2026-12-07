@@ -18,19 +18,21 @@
 """Hardware-free startup checks: python tools/test_virtual_output_startup.py."""
 
 import ast
-from contextlib import nullcontext
 import importlib.util
 import logging
-from pathlib import Path
 import socket
 import sys
 import threading
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
-from shiboken6 import Shiboken
 
-from test_maestro_startup import Maestro, NAMESPACE as MAESTRO_NAMESPACE
+from shiboken6 import Shiboken
+from test_maestro_startup import NAMESPACE as MAESTRO_NAMESPACE
+from test_maestro_startup import Maestro
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

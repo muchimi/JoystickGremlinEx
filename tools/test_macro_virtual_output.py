@@ -24,19 +24,19 @@ import ast
 import collections
 import logging
 import os
-from pathlib import Path
 import sys
 import traceback
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
 from lxml import etree as ElementTree
-from PySide6 import QtCore, QtGui, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, UTIL, flush_deletes, invoke
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +44,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from gremlin.input_types import InputType
 from gremlin.types import DeviceType
-
 
 syslog = logging.getLogger("macro-output-checks")
 QWidget, QSize = QtWidgets.QWidget, QtCore.QSize

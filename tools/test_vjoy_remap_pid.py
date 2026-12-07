@@ -33,18 +33,18 @@ import threading
 import time
 import traceback
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace as NS
-from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.pid import PIDAxisTransition  # noqa: E402
-from gremlin import execution_guard  # noqa: E402
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.types import VjoyAction, SyncMode, ButtonOutputMode  # noqa: E402
+from gremlin import execution_guard
+from gremlin.input_types import InputType
+from gremlin.pid import PIDAxisTransition
+from gremlin.types import ButtonOutputMode, SyncMode, VjoyAction
 
 
 class ActionDataFixture:
@@ -57,21 +57,23 @@ class ActionDataFixture:
 
 
 # Load real methods without starting the application's device and UI services.
-source = ROOT / 'action_plugins/map_to_vjoy/__init__.py'
+source = ROOT / "action_plugins/map_to_vjoy/__init__.py"
 module = ast.parse(source.read_bytes())
-classes = [n for n in module.body if isinstance(n, ast.ClassDef) and n.name in ('StepMode', 'EncoderMode', 'VJoyRemapFunctor')]
-classes[-1].bases = [ast.Name(id='object', ctx=ast.Load())]
-action_class = next(n for n in module.body if isinstance(n, ast.ClassDef) and n.name == 'VjoyRemap')
-action_methods = {'isInputPrimary', 'isInputLatched', 'stepped_device_guid', 'latched_keys', 'setKeys'}
+classes = [n for n in module.body if isinstance(n, ast.ClassDef) and n.name in ("StepMode", "EncoderMode", "VJoyRemapFunctor")]
+classes[-1].bases = [ast.Name(id="object", ctx=ast.Load())]
+action_class = next(n for n in module.body if isinstance(n, ast.ClassDef) and n.name == "VjoyRemap")
+action_methods = {"isInputPrimary", "isInputLatched", "stepped_device_guid", "latched_keys", "setKeys"}
 action_fixture = ast.ClassDef(
-    name='CheckActionData', bases=[ast.Name(id='ActionDataFixture', ctx=ast.Load())],
-    keywords=[], decorator_list=[],
+    name="CheckActionData",
+    bases=[ast.Name(id="ActionDataFixture", ctx=ast.Load())],
+    keywords=[],
+    decorator_list=[],
     body=[n for n in action_class.body if isinstance(n, ast.FunctionDef) and n.name in action_methods],
 )
-encoder = next(n for n in ast.parse((ROOT / 'gremlin/repeater.py').read_bytes()).body if isinstance(n, ast.ClassDef) and n.name == 'AcceleratedEncoder')
+encoder = next(n for n in ast.parse((ROOT / "gremlin/repeater.py").read_bytes()).body if isinstance(n, ast.ClassDef) and n.name == "AcceleratedEncoder")
 device, axis = NS(data={}), NS(value=0.0)
 output_device = NS(axis=lambda _: axis)
-output_target = NS(device=device, kind='vjoy', out_id=1, remote_id=1)
+output_target = NS(device=device, kind="vjoy", out_id=1, remote_id=1)
 remote_control = NS(paired=False)
 joystick_handling = NS(
     is_vjoy_connected=lambda _: True,
@@ -80,20 +82,55 @@ joystick_handling = NS(
     get_output_target=lambda key: output_target if key == 1 else None,
     get_output_device=lambda key: output_device if key == 1 else None,
 )
-gremlin = NS(pid=NS(PIDAxisTransition=PIDAxisTransition), util=NS(clamp=lambda value, low=-1.0, high=1.0: max(low, min(high, value))), joystick_handling=joystick_handling, remote=NS(remote_control=remote_control), config=NS(Configuration=lambda: NS(verbose_mode_outputs=False, verbose_mode_vjoy=False)), keyboard=NS(sort_keys=lambda keys: keys), shared_state=NS(keyboard_tab_guid='keyboard'))
-namespace = dict(enum=enum, threading=threading, time=time, math=math, gremlin=gremlin, joystick_handling=joystick_handling, remote_control=remote_control, InputType=InputType, VjoyAction=VjoyAction, SyncMode=SyncMode, ButtonOutputMode=ButtonOutputMode, syslog=logging.getLogger('pid-check'), VJoyRemapWidget=NS(input_type_buttons=[InputType.JoystickButton, InputType.Keyboard, InputType.KeyboardLatched]))
-namespace['ActionDataFixture'] = ActionDataFixture
+gremlin = NS(
+    pid=NS(PIDAxisTransition=PIDAxisTransition),
+    util=NS(clamp=lambda value, low=-1.0, high=1.0: max(low, min(high, value))),
+    joystick_handling=joystick_handling,
+    remote=NS(remote_control=remote_control),
+    config=NS(Configuration=lambda: NS(verbose_mode_outputs=False, verbose_mode_vjoy=False)),
+    keyboard=NS(sort_keys=lambda keys: keys),
+    shared_state=NS(keyboard_tab_guid="keyboard"),
+)
+namespace = dict(
+    enum=enum,
+    threading=threading,
+    time=time,
+    math=math,
+    gremlin=gremlin,
+    joystick_handling=joystick_handling,
+    remote_control=remote_control,
+    InputType=InputType,
+    VjoyAction=VjoyAction,
+    SyncMode=SyncMode,
+    ButtonOutputMode=ButtonOutputMode,
+    syslog=logging.getLogger("pid-check"),
+    VJoyRemapWidget=NS(input_type_buttons=[InputType.JoystickButton, InputType.Keyboard, InputType.KeyboardLatched]),
+)
+namespace["ActionDataFixture"] = ActionDataFixture
 pid_constants = [
-    node for node in module.body if isinstance(node, ast.Assign)
-    and any(isinstance(target, ast.Name) and target.id == "_PID_MIN_DURATION" for target in node.targets)
+    node
+    for node in module.body
+    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "_PID_MIN_DURATION" for target in node.targets)
 ]
-code = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0), *pid_constants, encoder, *classes, action_fixture], type_ignores=[])
-exec(compile(ast.fix_missing_locations(code), str(source), 'exec'), namespace)
-Functor, StepMode = namespace['VJoyRemapFunctor'], namespace['StepMode']
-CheckActionData = namespace['CheckActionData']
+code = ast.Module(
+    body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *pid_constants, encoder, *classes, action_fixture],
+    type_ignores=[],
+)
+exec(compile(ast.fix_missing_locations(code), str(source), "exec"), namespace)
+Functor, StepMode = namespace["VJoyRemapFunctor"], namespace["StepMode"]
+CheckActionData = namespace["CheckActionData"]
+
 
 def event(primary=True, pressed=True, force_remote=False, identifier=None, device_guid=None):
-    return NS(device_guid=device_guid or ('primary' if primary else 'secondary'), identifier=(1 if primary else 2) if identifier is None else identifier, is_pressed=pressed, force_remote=force_remote, is_axis=False, getInputType=lambda: InputType.JoystickButton)
+    return NS(
+        device_guid=device_guid or ("primary" if primary else "secondary"),
+        identifier=(1 if primary else 2) if identifier is None else identifier,
+        is_pressed=pressed,
+        force_remote=force_remote,
+        is_axis=False,
+        getInputType=lambda: InputType.JoystickButton,
+    )
+
 
 class PIDChecks(unittest.TestCase):
     def make_functor(self, mode=None, acceleration=False):
@@ -104,10 +141,44 @@ class PIDChecks(unittest.TestCase):
         f.lock = threading.Lock()
         f.verbose = f.verbose_extra = False
         f.vjoy_id = f.vjoy_input_id = 1
-        f.hardware_device_guid, f.hardware_input_id = 'primary', 1
+        f.hardware_device_guid, f.hardware_input_id = "primary", 1
         f.action_mode = VjoyAction.VJoySetAxisStepped
         f.input_item, f.device = NS(identifier=1), device
-        f.action_data = CheckActionData(input_item=f.input_item, step_mode=mode or StepMode.PID, _stepped_latched=True, latched_input_type=InputType.JoystickButton, stepped_device_guid='secondary', stepped_input_type=InputType.JoystickButton, stepped_input_id=2, stepped_hat_direction=(0, 1), target_step_direction=1, exec_on_press=True, exec_on_release=False, pid_step=0.1, pid_response_time=0.05, pid_acceleration=acceleration, pid_accel_multiplier=4.0, pid_accel_start_hz=2.0, pid_accel_full_hz=12.0, pid_accel_curve=2.0, pid_accel_timeout=0.75, axis_start_value=0.0, axis_last_value=0.0, curve_data=None, target_step_auto=False, target_step_start_index=2, target_step_list=[-1.0, -0.5, 0.0, 0.5, 1.0], sync_mode=SyncMode.Default, sendFlags=lambda: (True, False), remote_config=NS(getClientList=lambda: [0]), vjoy_id=1, vjoy_input_id=1, hardware_device_guid='primary', hardware_input_id=1, hardware_raw_input_type=InputType.JoystickButton)
+        f.action_data = CheckActionData(
+            input_item=f.input_item,
+            step_mode=mode or StepMode.PID,
+            _stepped_latched=True,
+            latched_input_type=InputType.JoystickButton,
+            stepped_device_guid="secondary",
+            stepped_input_type=InputType.JoystickButton,
+            stepped_input_id=2,
+            stepped_hat_direction=(0, 1),
+            target_step_direction=1,
+            exec_on_press=True,
+            exec_on_release=False,
+            pid_step=0.1,
+            pid_response_time=0.05,
+            pid_acceleration=acceleration,
+            pid_accel_multiplier=4.0,
+            pid_accel_start_hz=2.0,
+            pid_accel_full_hz=12.0,
+            pid_accel_curve=2.0,
+            pid_accel_timeout=0.75,
+            axis_start_value=0.0,
+            axis_last_value=0.0,
+            curve_data=None,
+            target_step_auto=False,
+            target_step_start_index=2,
+            target_step_list=[-1.0, -0.5, 0.0, 0.5, 1.0],
+            sync_mode=SyncMode.Default,
+            sendFlags=lambda: (True, False),
+            remote_config=NS(getClientList=lambda: [0]),
+            vjoy_id=1,
+            vjoy_input_id=1,
+            hardware_device_guid="primary",
+            hardware_input_id=1,
+            hardware_raw_input_type=InputType.JoystickButton,
+        )
         f.action_data.pid_gains = PIDAxisTransition.DEFAULT_GAINS
         f._pid_axis_condition = threading.Condition()
         f._pid_axis = f._pid_axis_thread = f._pid_accelerator = None
@@ -117,9 +188,11 @@ class PIDChecks(unittest.TestCase):
         f.outputs, f.completed = [], threading.Event()
         f.functor_complete = NS(emit=f.completed.set)
         f._get_axis = lambda *args: axis.value
+
         def output(vid, axis_id, value, **kwargs):
             axis.value = value
-            f.outputs.append((value, kwargs.get('force_remote', False)))
+            f.outputs.append((value, kwargs.get("force_remote", False)))
+
         f._set_axis = output
         self.addCleanup(f._stop_pid_axis)
         return f
@@ -238,7 +311,7 @@ class PIDChecks(unittest.TestCase):
 
         def cube(position):
             curve_inputs.append(position)
-            return position ** 3
+            return position**3
 
         f.action_data.curve_data = NS(curve_value=cube)
         f.profile_start()
@@ -246,7 +319,7 @@ class PIDChecks(unittest.TestCase):
             f.process_event(button, NS(current=button.is_pressed, raw=button.is_pressed))
 
         self.assertEqual(curve_inputs, [0.25, 0.5, 0.8, 0.5])
-        self.assertEqual(f.outputs, [(position ** 3, False) for position in curve_inputs])
+        self.assertEqual(f.outputs, [(position**3, False) for position in curve_inputs])
         self.assertEqual(f.action_data.axis_last_value, 0.5)
         self.assertEqual(device.data[f.getSteppedIndexDataKey()], 4)
 
@@ -301,7 +374,7 @@ class PIDChecks(unittest.TestCase):
     def test_unrelated_inputs_and_stop_are_ignored(self):
         f = self.make_functor()
         f._start_pid_axis(0.0)
-        for e in (event(identifier=3), event(device_guid='unrelated'), event(primary=False, identifier=3)):
+        for e in (event(identifier=3), event(device_guid="unrelated"), event(primary=False, identifier=3)):
             f._process_pid_axis_event(e)
             self.assertEqual(f._pid_axis.target, 0.0)
         f._stop_pid_axis()
@@ -364,7 +437,6 @@ class PIDChecks(unittest.TestCase):
             f._pid_set_target(target)
             self.assertEqual(f._pid_axis.target, max(-1.0, min(1.0, target)))
 
-
     def test_direction_change_during_motion_uses_new_target(self):
         for mode in (StepMode.PID, StepMode.SteppedPID):
             with self.subTest(mode=mode):
@@ -384,7 +456,6 @@ class PIDChecks(unittest.TestCase):
                 self.assertIs(f._pid_axis_thread, worker)
                 self.assertFalse(f._pid_axis_stopping)
                 f._stop_pid_axis()
-
 
     def test_stepped_pid_selects_from_target_when_cached_index_is_stale(self):
         f = self.make_functor(StepMode.SteppedPID)
@@ -417,7 +488,6 @@ class PIDChecks(unittest.TestCase):
         f.process_event(event(), NS(current=True, raw=True))
         self.assertEqual(f._pid_axis.target, 0.85)
 
-
     def test_repeated_presses_advance_target_without_any_pid_motion(self):
         f = self.make_functor(StepMode.SteppedPID)
         f.action_data.target_step_list = [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -447,18 +517,22 @@ class PIDChecks(unittest.TestCase):
         original_next = f._first_step_index
         barrier = threading.Barrier(2)
         errors = []
+
         def next_step(value, direction):
             try:
                 barrier.wait(timeout=0.2)
             except threading.BrokenBarrierError:
                 pass
             return original_next(value, direction)
+
         f._first_step_index = next_step
+
         def press():
             try:
                 f.process_event(event(), NS(current=True, raw=True))
             except BaseException as error:
                 errors.append(error)
+
         threads = [threading.Thread(target=press) for _ in range(2)]
         for thread in threads:
             thread.start()
@@ -472,6 +546,7 @@ class PIDChecks(unittest.TestCase):
 
 # Exercise the actual keyboard registration and dispatch methods as well as the functor.
 
+
 class CheckKey:
     state = {}
 
@@ -479,11 +554,14 @@ class CheckKey:
         self.scan_code, self.is_extended = scan_code, False
         self.modifiers = list(modifiers)
         self.name, self.is_mouse = str(scan_code), False
+
     @property
     def key_tuple(self):
         return self.scan_code, self.is_extended
+
     def index_tuple(self):
         return self.key_tuple
+
     def getKeys(self):
         return [self, *self.modifiers]
 
@@ -501,7 +579,9 @@ class CheckKey:
     def latched(self):
         return all(self.state.get(key.key_tuple, False) for key in self.getKeys())
 
+
 gremlin.keyboard.Key = CheckKey
+
 
 class CheckKeyboardInput:
     def __init__(self, primary, secondary):
@@ -509,8 +589,9 @@ class CheckKeyboardInput:
         self.identifier = primary.key_tuple
         self.enabled = True
         self.extra_data = {}
-        self.display_name = 'Shift+F21 with latched Shift+F20'
+        self.display_name = "Shift+F21 with latched Shift+F20"
         self.chords = [primary, secondary]
+
     def getLatchedInputIds(self):
         return self.chords
 
@@ -518,20 +599,23 @@ class CheckKeyboardInput:
     def latched(self):
         return self.key.latched
 
+
 class CheckKeyboardEvent:
     def __init__(self, identifier, pressed=True, data=None, extra_data=None, **kwargs):
         self.identifier, self.is_pressed = identifier, pressed
         self.data, self.extra_data = data, extra_data
-        self.event_type, self.device_guid = InputType.Keyboard, 'keyboard'
-        self.mode, self.is_axis, self.force_remote = 'Default', False, False
+        self.event_type, self.device_guid = InputType.Keyboard, "keyboard"
+        self.mode, self.is_axis, self.force_remote = "Default", False, False
         if data is not None:
             CheckKey.state.update(data)
+
     @property
     def callbackKey(self):
         key = self.identifier.index_tuple() if isinstance(self.identifier, CheckKey) else self.identifier
-        return 'keyboard', InputType.KeyboardLatched, key, 0
+        return "keyboard", InputType.KeyboardLatched, key, 0
+
     def getInputType(self):
-        return (self.extra_data or {}).get('override_input_type', self.event_type)
+        return (self.extra_data or {}).get("override_input_type", self.event_type)
 
 
 class FixtureChecks(unittest.TestCase):
@@ -549,11 +633,11 @@ class FixtureChecks(unittest.TestCase):
         self.assertFalse(self.action.isInputLatched(event(primary=False)))
 
     def test_secondary_guid_property_tracks_configuration_changes(self):
-        self.action.stepped_device_guid = 'another-device'
-        self.assertEqual(self.action._stepped_device_guid, 'another-device')
-        self.assertEqual(self.action._stepped_device_id, 'another-device')
+        self.action.stepped_device_guid = "another-device"
+        self.assertEqual(self.action._stepped_device_guid, "another-device")
+        self.assertEqual(self.action._stepped_device_id, "another-device")
         self.assertFalse(self.action.isInputLatched(event(primary=False)))
-        self.assertTrue(self.action.isInputLatched(event(primary=False, device_guid='another-device')))
+        self.assertTrue(self.action.isInputLatched(event(primary=False, device_guid="another-device")))
 
     def test_hat_fixture_matches_direction_and_input(self):
         self.action.stepped_input_type = InputType.JoystickHat
@@ -574,7 +658,7 @@ class FixtureChecks(unittest.TestCase):
         self.action.hardware_input_id = CheckKeyboardInput(primary, secondary)
         self.action.setKeys([shift, secondary])
         self.assertEqual(self.action.latched_keys, [secondary])
-        self.assertEqual(self.action.stepped_device_guid, 'keyboard')
+        self.assertEqual(self.action.stepped_device_guid, "keyboard")
         CheckKeyboardEvent(primary.key_tuple, data={primary.key_tuple: True, shift.key_tuple: True})
         self.assertTrue(self.action.isInputPrimary(None))
         self.assertFalse(self.action.isInputLatched(None))
@@ -584,23 +668,56 @@ class FixtureChecks(unittest.TestCase):
         self.assertTrue(self.action.isInputLatched(None))
 
 
-handler_tree = ast.parse((ROOT / 'gremlin/event_handler.py').read_bytes())
-handler_class = next(n for n in handler_tree.body if isinstance(n, ast.ClassDef) and n.name == 'EventHandler')
-latched_class = next(n for n in handler_tree.body if isinstance(n, ast.ClassDef) and n.name == 'LatchedCallbackData')
-wanted = {'addCallback', 'execute_event', '_execute_event', '_trigger_callbacks', '_trigger_functor_callbacks', '_execute_callbacks', '_matching_latched_callbacks'}
+handler_tree = ast.parse((ROOT / "gremlin/event_handler.py").read_bytes())
+handler_class = next(n for n in handler_tree.body if isinstance(n, ast.ClassDef) and n.name == "EventHandler")
+latched_class = next(n for n in handler_tree.body if isinstance(n, ast.ClassDef) and n.name == "LatchedCallbackData")
+wanted = {
+    "addCallback",
+    "execute_event",
+    "_execute_event",
+    "_trigger_callbacks",
+    "_trigger_functor_callbacks",
+    "_execute_callbacks",
+    "_matching_latched_callbacks",
+}
 methods = [copy.deepcopy(n) for n in handler_class.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+
+
 class NoAppImports(ast.NodeTransformer):
     def visit_Import(self, node):
-        return ast.Pass() if all(a.name.startswith('gremlin') for a in node.names) else node
+        return ast.Pass() if all(a.name.startswith("gremlin") for a in node.names) else node
+
+
 methods = [NoAppImports().visit(n) for n in methods]
-handler_definition = ast.ClassDef(name='CheckHandler', bases=[], keywords=[], body=methods, decorator_list=[])
+handler_definition = ast.ClassDef(name="CheckHandler", bases=[], keywords=[], body=methods, decorator_list=[])
 handler_config = NS(verbose_mode_inputs=False, verbose_mode_exec=False, verbose_mode_extra=False, startup_voice_enabled=False)
-handler_gremlin = NS(config=NS(Configuration=lambda: handler_config), keyboard=NS(Key=CheckKey, KeyMap=NS(reverse_translate=lambda key: key)), ui=NS(keyboard_device=NS(KeyboardInputItem=CheckKeyboardInput)), joystick_handling=NS(getValidJoystickDevicesMap=lambda: {}), shared_state=NS(), types=NS(MouseButton=type('MouseButton', (), {})), event_handler=NS(EventListener=lambda: NS(get_key_state=lambda key: False)))
-handler_namespace = dict(gremlin=handler_gremlin, execution_guard=execution_guard, dinput=NS(GUID=str), Event=CheckKeyboardEvent, InputType=InputType, Callable=Callable, syslog=logging.getLogger('keyboard-check'), traceback=traceback)
-handler_namespace['EventListener'] = handler_gremlin.event_handler.EventListener
-handler_code = ast.Module(body=[ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0), copy.deepcopy(latched_class), handler_definition], type_ignores=[])
-exec(compile(ast.fix_missing_locations(handler_code), 'gremlin/event_handler.py', 'exec'), handler_namespace)
-CheckHandler = handler_namespace['CheckHandler']
+handler_gremlin = NS(
+    config=NS(Configuration=lambda: handler_config),
+    keyboard=NS(Key=CheckKey, KeyMap=NS(reverse_translate=lambda key: key)),
+    ui=NS(keyboard_device=NS(KeyboardInputItem=CheckKeyboardInput)),
+    joystick_handling=NS(getValidJoystickDevicesMap=lambda: {}),
+    shared_state=NS(),
+    types=NS(MouseButton=type("MouseButton", (), {})),
+    event_handler=NS(EventListener=lambda: NS(get_key_state=lambda key: False)),
+)
+handler_namespace = dict(
+    gremlin=handler_gremlin,
+    execution_guard=execution_guard,
+    dinput=NS(GUID=str),
+    Event=CheckKeyboardEvent,
+    InputType=InputType,
+    Callable=Callable,
+    syslog=logging.getLogger("keyboard-check"),
+    traceback=traceback,
+)
+handler_namespace["EventListener"] = handler_gremlin.event_handler.EventListener
+handler_code = ast.Module(
+    body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), copy.deepcopy(latched_class), handler_definition],
+    type_ignores=[],
+)
+exec(compile(ast.fix_missing_locations(handler_code), "gremlin/event_handler.py", "exec"), handler_namespace)
+CheckHandler = handler_namespace["CheckHandler"]
+
 
 class LatchedRoutingChecks(unittest.TestCase):
     def setup_mapping(self):
@@ -609,14 +726,14 @@ class LatchedRoutingChecks(unittest.TestCase):
         shift = CheckKey(42)
         primary, secondary = CheckKey(108, [shift]), CheckKey(107, [shift])
         item = CheckKeyboardInput(primary, secondary)
-        f.hardware_device_guid, f.hardware_input_id, f.input_item = 'keyboard', item, item
+        f.hardware_device_guid, f.hardware_input_id, f.input_item = "keyboard", item, item
         f.action_data.input_item = item
-        f.action_data.hardware_device_guid = 'keyboard'
+        f.action_data.hardware_device_guid = "keyboard"
         f.action_data.hardware_input_id = item
         f.action_data.hardware_raw_input_type = InputType.KeyboardLatched
         f.action_data.latched_input_type = InputType.KeyboardLatched
         f.action_data.setKeys([shift, secondary])
-        f.action_data.stepped_device_guid = 'keyboard'
+        f.action_data.stepped_device_guid = "keyboard"
         f.action_data.stepped_input_type = InputType.KeyboardLatched
         f.action_data.stepped_input_id = secondary
         f._start_pid_axis(0.0)
@@ -626,40 +743,42 @@ class LatchedRoutingChecks(unittest.TestCase):
         h.latched_callbacks, h.latched_input_map = {}, {}
         h._keyboard_callback_map = {}
         h._install_plugins = lambda cb: cb
-        h._mode_lookup_chain = lambda e: ('Default',)
+        h._mode_lookup_chain = lambda e: ("Default",)
         h._matching_input_item = lambda mode, e: h.latched_input_map.get(e.device_guid, {}).get(mode, {}).get(e.callbackKey, [])
+
         def callback(e):
             return f.process_event(e, NS(current=e.is_pressed, raw=e.is_pressed), e.extra_data)
 
-        h.addCallback('keyboard', 'Default', CheckKeyboardEvent(item), callback, extra_data={'input_item': item})
-        h.addCallback('keyboard', 'Default', CheckKeyboardEvent(secondary), callback, extra_data={'input_item': item, 'latched': True, 'action_data': f.action_data})
+        h.addCallback("keyboard", "Default", CheckKeyboardEvent(item), callback, extra_data={"input_item": item})
+        h.addCallback(
+            "keyboard", "Default", CheckKeyboardEvent(secondary), callback, extra_data={"input_item": item, "latched": True, "action_data": f.action_data}
+        )
         return f, h, primary, secondary, shift
-
 
     def test_down_button_on_another_device_runs_alongside_its_own_mapping(self):
         f, h, up, down, shift = self.setup_mapping()
-        f.hardware_device_guid, f.hardware_input_id = 'primary', 1
+        f.hardware_device_guid, f.hardware_input_id = "primary", 1
         f.input_item = f.action_data.input_item = NS(identifier=1)
-        f.action_data.hardware_device_guid, f.action_data.hardware_input_id = 'primary', 1
+        f.action_data.hardware_device_guid, f.action_data.hardware_input_id = "primary", 1
         f.action_data.hardware_raw_input_type = InputType.JoystickButton
         f.action_data.latched_input_type = InputType.JoystickButton
-        f.action_data.stepped_device_guid = 'secondary'
+        f.action_data.stepped_device_guid = "secondary"
         f.action_data.stepped_input_type = InputType.JoystickButton
         f.action_data.stepped_input_id = 2
         e = event(primary=False)
-        e.event_type, e.extra_data, e.value, e.mode = InputType.JoystickButton, None, True, 'Default'
+        e.event_type, e.extra_data, e.value, e.mode = InputType.JoystickButton, None, True, "Default"
         native_calls = []
         h._matching_callbacks = lambda e, item: [lambda e: native_calls.append(e)]
         h._matching_functors = lambda e: [f]
         handler_gremlin.actions = NS(Value=lambda value: NS(current=value, raw=value))
         with f._pid_axis_condition:
-            h._execute_event(e, NS(enabled=True, display_name='Secondary device button'))
+            h._execute_event(e, NS(enabled=True, display_name="Secondary device button"))
             self.assertEqual(native_calls, [e])
             self.assertEqual(f._pid_axis.target, -0.5)
 
     def test_reverse_shortcut_has_its_own_registration(self):
         f, h, up, down, shift = self.setup_mapping()
-        callbacks = h.latched_callbacks['keyboard']['Default']
+        callbacks = h.latched_callbacks["keyboard"]["Default"]
         self.assertEqual(len(callbacks[CheckKeyboardEvent(up).callbackKey][f.input_item]), 1)
         self.assertEqual(len(callbacks[CheckKeyboardEvent(down).callbackKey][f.input_item]), 1)
 
@@ -683,5 +802,6 @@ class LatchedRoutingChecks(unittest.TestCase):
             h.execute_event(CheckKeyboardEvent(shift.key_tuple, data={shift.key_tuple: True, down.key_tuple: True}))
             self.assertEqual(f._pid_axis.target, -0.5)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main(verbosity=2)

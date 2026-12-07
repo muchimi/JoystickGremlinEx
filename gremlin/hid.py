@@ -18,10 +18,11 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import ctypes
+import logging
 import os
 from pathlib import Path
-import logging
-import ctypes
 
 syslog = logging.getLogger("system")
 

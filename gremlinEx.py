@@ -27,8 +27,6 @@ Main entry point and UI of GremlinEx (GEX)
 from __future__ import annotations  # deprecated with python 3.14+
 
 import ctypes
-
-# ruff: disable[F401]
 import encodings
 import faulthandler
 import logging
@@ -42,9 +40,11 @@ import trace
 import traceback
 import uuid
 import webbrowser
-from collections.abc import Iterator
+from collections.abc import (
+    Callable,
+    Iterator,
+)
 from threading import Lock
-from typing import Callable  # noqa: UP035
 
 # Remote-video helper process: take this path before UI / gremlinEx circular imports.
 if __name__ == "__main__" and "--remote-video-worker" in sys.argv:
@@ -195,6 +195,10 @@ class GremlinUi(QRememberMainWindow):
         self.ui = Ui_Gremlin()
         # self.addWidget(QtWidgets.QLabel("TOP"))
         self.ui.build(self)  # build the main window
+        # Keep the browser shortcut available while the editing tools are locked.
+        self._runtime_tools_menu = QtWidgets.QMenu(self.ui.menuTools.title(), self)
+        self._runtime_tools_menu.addAction(self._actionOpenWebIndex)
+        self.ui.menubar.insertMenu(self.ui.menuTools.menuAction(), self._runtime_tools_menu).setVisible(False)
         # self.addWidget(QtWidgets.QLabel("BOTTOM"))
 
         self._is_active = False  # status bar active flag
@@ -268,6 +272,7 @@ class GremlinUi(QRememberMainWindow):
         gremlin.shared_state.application_version = gremlin.version.APPLICATION_VERSION
 
         self.config = gremlin.config.Configuration()
+        self._refresh_web_index_menu()
         self.config.changed.connect(self._config_filter_changed_cb)
 
         # last input from last run to restore
@@ -538,7 +543,7 @@ class GremlinUi(QRememberMainWindow):
             from gremlin.remote_video import RemoteVideoPublisher
 
             RemoteVideoPublisher().stop()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _update_start_tab(self):
@@ -1111,7 +1116,7 @@ class GremlinUi(QRememberMainWindow):
 
         try:
             _, restore_input_type, restore_input_id = self.config.get_last_input(device_guid)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"TabSelectedWorker: get_last_input failed: {err}\n{traceback.format_exc()}")
             restore_input_type = None
             restore_input_id = None
@@ -1161,6 +1166,7 @@ class GremlinUi(QRememberMainWindow):
         self._actionMaestro.setToolTip("Configure HID Maestro virtual controllers")
         self._actionMaestro.setEnabled(config.maestro_enabled)
 
+        self._actionOpenWebIndex = menuTools.addAction("Open Web Page Index…", self._open_web_index)
         menuTools.addSeparator()
 
         self._actionRemapProfileDevices = QtGui.QAction(Icons.deviceMappingIcon(), "Remap Profile Device...", self, triggered=self._remap_profile_devices_cb)
@@ -1179,6 +1185,24 @@ class GremlinUi(QRememberMainWindow):
         action = QtGui.QAction("Remote Clients…", self, triggered=self._show_remote_clients)
         action.setIcon(QtGui.QIcon("fa6s.network-wired"))
         menuTools.addAction(action)
+
+    def _refresh_web_index_menu(self):
+        web_enabled = self.config.startup_overlay_enabled and self.config.overlay_web_services_enabled
+        self._actionOpenWebIndex.setVisible(web_enabled)
+        runtime_menu = web_enabled and gremlin.shared_state.is_running and not self.ui.menuTools.isEnabled()
+        self.ui.menuTools.menuAction().setVisible(not runtime_menu)
+        self._runtime_tools_menu.menuAction().setVisible(runtime_menu)
+
+    def _open_web_index(self):
+        if not (self.config.startup_overlay_enabled and self.config.overlay_web_services_enabled):
+            return
+        from gremlin.ui.obs_overlay import OverlayManager
+
+        url = OverlayManager().web_index_url()
+        if not url:
+            MessageBoxWarning("Web Server", "Could not start the Web server.", parent=self)
+        elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
+            MessageBoxWarning("Web Server", "Could not open the default browser.", parent=self)
 
     def _show_profile_statistics(self):
         profile = gremlin.shared_state.current_profile
@@ -1526,7 +1550,7 @@ class GremlinUi(QRememberMainWindow):
             try:
                 if self.ui.tray_icon:
                     self.ui_tray_icon = None
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             QtCore.QCoreApplication.quit()
 
@@ -1741,6 +1765,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui.tab_bar_widget.setEnabled(enabled)
         self.ui.device_page_widget.setEnabled(enabled)
         self.ui.menuTools.setEnabled(enabled)
+        self._refresh_web_index_menu()
         self.ui.actionNewProfile.setEnabled(enabled)
         self.ui.actionSaveProfile.setEnabled(enabled)
         self.ui.actionSaveProfileAs.setEnabled(enabled)
@@ -1952,7 +1977,7 @@ class GremlinUi(QRememberMainWindow):
 
                 el.profile_deactivated.emit()  # stopped
 
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"Activate: error: {err}\n{traceback.format_exc()}")
 
         finally:
@@ -2043,7 +2068,7 @@ class GremlinUi(QRememberMainWindow):
 
             visible = toggle_overlay_control_panel()
             self.ui.actionOverlayControl.setChecked(bool(visible) or overlay_control_panel_is_open())
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.warning(f"OBS OVERLAY: toolbar control panel toggle failed: {err}")
             self.ui.actionOverlayControl.setChecked(False)
 
@@ -2234,7 +2259,7 @@ class GremlinUi(QRememberMainWindow):
                             and not os.path.isfile(new_file)
                         ):
                             shutil.copyfile(old_file, new_file)  # overwrite if necessary
-                    except Exception as err:  # noqa: BLE001
+                    except Exception as err:
                         syslog.warning(f"SAVE AS: could not copy file {old_file} to {new_file}: {err}")
 
             self.profile.setProfileFile(fname)
@@ -3996,7 +4021,7 @@ class GremlinUi(QRememberMainWindow):
                                         )
                                     if add_tab_if_missing(device, TabDeviceType.Overlay):
                                         index += 1
-                                except Exception as err:  # noqa: BLE001
+                                except Exception as err:
                                     syslog.error(f"DEVICE TABS: Overlay tab failed: {err}")
                                     syslog.error(traceback.format_exc())
 
@@ -4023,7 +4048,7 @@ class GremlinUi(QRememberMainWindow):
                                         )
                                     if add_tab_if_missing(device, TabDeviceType.Afcs):
                                         index += 1
-                                except Exception as err:  # noqa: BLE001
+                                except Exception as err:
                                     syslog.error(f"DEVICE TABS: AFCS tab failed: {err}")
                                     syslog.error(traceback.format_exc())
 
@@ -4087,7 +4112,7 @@ class GremlinUi(QRememberMainWindow):
 
             gremlin.shared_state.is_tab_loading = False
 
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"DEVICE TABS: (step 1) failed: {err}")
             tb_msg = traceback.format_exc()
             syslog.error(tb_msg)
@@ -4370,7 +4395,7 @@ class GremlinUi(QRememberMainWindow):
 
     def _select_last_input(
         self,
-        extra_data: dict = None,
+        extra_data: dict | None = None,
     ):
 
         # if there is a last input - select that input as well
@@ -4482,7 +4507,7 @@ class GremlinUi(QRememberMainWindow):
         force_update=False,
         force_switch=False,
         tab_changed=False,
-        extra_data: dict = None,
+        extra_data: dict | None = None,
     ):
         if gremlin.shared_state.is_input_selection_suspended:
             if extra_data and extra_data.get("completion_callback"):
@@ -4521,6 +4546,7 @@ class GremlinUi(QRememberMainWindow):
 
     def _config_options_changed(self):
         self._update_highlight_toolbar_enabled()
+        gremlin.util.InvokeUiMethod(self._refresh_web_index_menu)
 
         # update other tracked configuration options
         self._button_highlighting_enabled = self.config.highlight_input_buttons  # true if highlighting on buttons
@@ -4535,7 +4561,7 @@ class GremlinUi(QRememberMainWindow):
         force_update: bool = False,
         force_switch=False,
         tab_changed=False,
-        extra_data: dict = None,
+        extra_data: dict | None = None,
     ):
         args = (
             device_guid,
@@ -4583,10 +4609,9 @@ class GremlinUi(QRememberMainWindow):
 
         import gremlin.config
         import gremlin.event_handler
-
-        import gremlin.util
-        import gremlin.shared_state
         import gremlin.joystick_handling
+        import gremlin.shared_state
+        import gremlin.util
 
         completion_callback = None
         reveal_input = bool(extra_data and extra_data.get("reveal_input"))
@@ -4596,7 +4621,6 @@ class GremlinUi(QRememberMainWindow):
             if "completion_callback" in extra_data:
                 completion_callback = extra_data["completion_callback"]
                 assert isinstance(completion_callback, Callable), "invalid completion callback"
-            pass
 
         try:
             device_guid = None
@@ -5359,7 +5383,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionOverlayControl.setIcon(overlay_icon)
         try:
             self.ui.actionOverlayControl.setVisible(bool(self.config.startup_overlay_enabled))
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
         # Toolbar actions
@@ -5737,7 +5761,7 @@ class GremlinUi(QRememberMainWindow):
             self.status_bar_is_active_widget.setText(f"<b>Status:</b> {text_running}")
             self._update_mode_status_bar_ui()
 
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             log_sys_error(f"Unable to update status bar event: {event}")
             syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -6187,7 +6211,7 @@ class GremlinUi(QRememberMainWindow):
                     # save a copy using new setup if any
                     try:
                         new_profile.to_xml(self._comparative_file)
-                    except Exception as cmp_err: # noqa: BLE001
+                    except Exception as cmp_err:
                         # Non-fatal: comparative snapshot must not abort profile load / freeze UI
                         syslog.error(f"Profile: comparative XML export failed (ignored): {cmp_err}")
                         syslog.error(traceback.format_exc())
@@ -6236,7 +6260,7 @@ class GremlinUi(QRememberMainWindow):
                     syslog.error(f"{err}\n{traceback.format_exc()}")
                     self._profile_load_stack.clear()
 
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error("Profile load error (generic):")
                     syslog.error(traceback.format_exc())
                     # Must not call QMessageBox.exec from the worker thread (freezes UI).
@@ -6251,7 +6275,7 @@ class GremlinUi(QRememberMainWindow):
                         self.new_profile()
                         new_profile = gremlin.shared_state.current_profile
                         self.profile = new_profile
-                    except Exception as fallback_err:  # noqa: BLE001
+                    except Exception as fallback_err:
                         syslog.error(f"Profile: empty fallback failed: {fallback_err}")
                         return False
 
@@ -6364,7 +6388,7 @@ class GremlinUi(QRememberMainWindow):
                 ["cmd", "/c", f"timeout /t 5 /nobreak >nul & taskkill /F /PID {pid}"],
                 creationflags=subprocess.CREATE_NO_WINDOW,
             )
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:
             syslog.error(f"{ansiFail()} to force close process {pid}: {ex}")
 
     def _get_device_profile(self, device):
@@ -6468,7 +6492,7 @@ class GremlinUi(QRememberMainWindow):
 
             try:
                 self.profile.to_xml(tmp_path)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.warning(f"Failed to write profile to temporary XML file: {e}")
                 return False
 
@@ -6485,7 +6509,7 @@ class GremlinUi(QRememberMainWindow):
             try:
                 if os.path.isfile(tmp_path):
                     os.remove(tmp_path)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.warning(f"Failed to remove temporary XML file: {e}")
 
             return is_changed
@@ -6779,7 +6803,7 @@ class GremlinUi(QRememberMainWindow):
         """
         self.status_bar_repeater_widget.setText(f"<b>Repeater: </b> {text}")
 
-    def _update_window_title(self, title: str | None= None):
+    def _update_window_title(self, title: str | None = None):
         gremlin.util.InvokeUiMethod(self._update_window_title_ui, title)
 
     def _update_window_title_ui(self, title: str | None = None):
@@ -6897,11 +6921,11 @@ if __name__ == "__main__":
     # The overlay page is drawn in the widget. This has to be set before QApplication exists.
     try:
         QtCore.QCoreApplication.setAttribute(QtCore.Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
-    except Exception:  # noqa: BLE001, S110
+    except Exception:
         pass
     try:
-        import PySide6.QtWebEngineWidgets  # noqa: F401
-    except Exception:  # noqa: BLE001, S110
+        import PySide6.QtWebEngineWidgets
+    except Exception:
         pass
 
     # command line parser - setup configuration based on command line arguments

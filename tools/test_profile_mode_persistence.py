@@ -5,16 +5,15 @@ import html
 import logging
 import os
 import re
+import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import Mock
 
 import anytree
 from lxml import etree
-
 
 ROOT = Path(__file__).resolve().parents[1]
 shared_state = SimpleNamespace(master_mode="Master", current_profile=None, translateMode=lambda mode: mode)

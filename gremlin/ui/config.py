@@ -34,7 +34,7 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from typing import Any, Dict, Optional  # noqa: UP035
+from typing import Any, Dict, Optional
 
 from PySide6 import QtCore, QtQml
 

@@ -35,17 +35,14 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import threading
-from typing import List, Optional
 
+from psygnal import Signal
 from PySide6 import QtCore, QtQml
 from PySide6.QtCore import Property
 
-
-from gremlin import event_handler, input_devices, keyboard, shared_state, windows_event_hook
-
-from gremlin.input_types import InputType
 import gremlin.keyboard
-from psygnal import Signal
+from gremlin import event_handler, input_devices, keyboard, shared_state, windows_event_hook
+from gremlin.input_types import InputType
 
 QML_IMPORT_NAME = "Gremlin.Util"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -65,7 +62,7 @@ class InputListenerModel(QtCore.QObject):
     # Signal emitted when multiple inputs are accepted or ignored
     multipleInputsChanged = Signal(bool)
 
-    def __init__(self, parent: Optional[QtCore.QObject] = None):
+    def __init__(self, parent: QtCore.QObject | None = None):
         super().__init__(parent)
 
         # List of InputTypes that will be listened to
@@ -79,16 +76,16 @@ class InputListenerModel(QtCore.QObject):
         # Flag indicating whether the listener is active or not
         self._is_enabled = False
 
-    def _get_event_types(self) -> List[str]:
+    def _get_event_types(self) -> list[str]:
         return [InputType.to_string(v) for v in self._event_types]
 
-    def _set_event_types(self, event_types: List[str]) -> None:
+    def _set_event_types(self, event_types: list[str]) -> None:
         types = sorted([InputType.to_enum(v) for v in event_types], key=lambda v: InputType.to_string(v))
         if types != self._event_types:
             self._event_types = types
             self.eventTypesChanged.emit()
 
-    def _get_current_inputs(self) -> List[str]:
+    def _get_current_inputs(self) -> list[str]:
         return self._inputs
 
     def _get_is_enabled(self) -> bool:

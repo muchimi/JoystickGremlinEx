@@ -22,12 +22,14 @@ VGamepad API (Windows)  adapted from Yann Boutellier's vgamepad libary and Nefar
 
 """
 
-from . import vigem_commons as vcom
-from . import vigem_client as vcli
-from ctypes import CFUNCTYPE, c_void_p, c_ubyte
-from abc import ABC, abstractmethod
-from inspect import signature  # Check if user defined callback function is legal
 import logging
+from abc import ABC, abstractmethod
+from ctypes import CFUNCTYPE, c_ubyte, c_void_p
+from inspect import signature  # Check if user defined callback function is legal
+
+from . import vigem_client as vcli
+from . import vigem_commons as vcom
+
 syslog = logging.getLogger("system")
 
 def check_err(err):
@@ -51,7 +53,6 @@ def dummy_callback(client, target, large_motor, small_motor, led_number, user_da
     :param led_number: integer in [0, 255] representing the state of the LED ring
     :param user_data: placeholder, do not use
     """
-    pass
 
 
 class VBus:
@@ -141,7 +142,6 @@ class VGamepad(ABC):
         """
         :return: the pointer to an allocated ViGEm device (e.g. vcli.vigem_target_x360_alloc())
         """
-        pass
 
 
 class VX360Gamepad(VGamepad):
@@ -513,7 +513,6 @@ class VDS4Gamepad(VGamepad):
         :param: a DS4_REPORT_EX
         """
         #check_err(vcli.vigem_target_ds4_update_ex_ptr(self._busp, self._devicep, ctypes.byref(extended_report)))
-        pass
 
     def register_notification(self, callback_function):
         """

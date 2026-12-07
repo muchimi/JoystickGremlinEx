@@ -19,33 +19,29 @@
 # MaptoMouseEx - enhanced version of MapToMouse
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import logging
 import math
-from lxml import etree as ElementTree
 
-from PySide6 import QtCore, QtWidgets
-
-import gremlin.base_profile
-from gremlin.input_types import InputType
-from gremlin.types import MouseButton, MouseAction, MouseClickMode
-from gremlin.util import read_bool, safe_read, safe_format, rad2deg
-
-import gremlin.ui.ui_common
-import gremlin.input_item
-import gremlin.sendinput
-import gremlin.config
 import win32api
 import win32gui
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.base_profile
+import gremlin.config
+import gremlin.curve_handler
+import gremlin.input_item
 import gremlin.process
 import gremlin.remote
-
-import gremlin.curve_handler
+import gremlin.sendinput
 import gremlin.types
-
-
+import gremlin.ui.ui_common
 import gremlin.util
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.remote import RemoteClientWidget
+from gremlin.types import MouseAction, MouseButton, MouseClickMode
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -62,6 +58,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import rad2deg, read_bool, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -814,7 +811,6 @@ class MapToMouseExFunctor(gremlin.base_profile.AbstractFunctor):
 
     def profile_stop(self):
         """occurs on profile stop"""
-        pass
 
     def getCurveActions(self):
         """finds curve action siblings to this remap action"""
@@ -1128,7 +1124,7 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
     functor = MapToMouseExFunctor
     widget = MapToMouseExWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

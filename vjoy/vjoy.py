@@ -28,14 +28,14 @@ from functools import cache
 from typing import ClassVar
 
 import gremlin.spline
-from gremlin.axis_bump import output_lock
 import gremlin.types
 import gremlin.util
+import vjoy
+from gremlin.axis_bump import output_lock
 from gremlin.error import VJoyError
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import EventSourceType
-import vjoy
 from vjoy.vjoy_interface import VJoyInterface, VJoyState
 
 syslog = logging.getLogger("system")

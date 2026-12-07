@@ -34,23 +34,23 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import typing
-from typing import List, Optional, TYPE_CHECKING
 import uuid
+from typing import TYPE_CHECKING
 
+from psygnal import Signal
 from PySide6 import QtCore
 from PySide6.QtCore import Property, Slot
 
+import gremlin.event_handler
 from gremlin import error, plugin_manager, profile, tree, util
+from gremlin.input_types import InputType
 from gremlin.profile import ActionTree, RootAction
-
 from gremlin.tree import TreeNode
 from gremlin.types import AxisButtonDirection, HatDirection
-from gremlin.input_types import InputType
-from psygnal import Signal
-import gremlin.event_handler
 
 if TYPE_CHECKING:
     from gremlin.base_classes import AbstractActionModel
+
 
 class InputItemModel(QtCore.QObject):
     """QML model class representing a LibraryItem instance."""
@@ -97,17 +97,16 @@ class InputItemModel(QtCore.QObject):
         self.bindingsChanged.emit()
 
 
-
 class InputItemBindingListModel(QtCore.QAbstractListModel):
     """List model of all InputItemBinding instances of a single input item."""
 
     # This fake single role and the roleName function are needed to have the
     # modelData property available in the QML delegate
-    roles = {
-        QtCore.Qt.UserRole + 1: QtCore.QByteArray("fake".encode()),
+    roles: typing.ClassVar[dict[int, QtCore.QByteArray]] = {
+        QtCore.Qt.UserRole + 1: QtCore.QByteArray(b"fake"),
     }
 
-    def __init__(self, items: List[profile.InputItemBinding], parent=None):
+    def __init__(self, items: list[profile.InputItemBinding], parent=None):
         super().__init__(parent)
 
         self._action_configurations = items
@@ -118,9 +117,8 @@ class InputItemBindingListModel(QtCore.QAbstractListModel):
     def data(self, index: QtCore.QModelIndex, role: int = ...) -> typing.Any:
         return InputItemBindingModel(self._action_configurations[index.row()], parent=self)
 
-    def roleNames(self) -> typing.Dict:
+    def roleNames(self) -> dict:
         return InputItemBindingListModel.roles
-
 
 
 class VirtualButtonModel(QtCore.QObject):
@@ -132,7 +130,7 @@ class VirtualButtonModel(QtCore.QObject):
     hatDirectionChanged = Signal()
     enabledChanged = Signal()
 
-    def __init__(self, virtual_button: profile.AbstractVirtualButton, parent: Optional[QtCore.QObject] = None):
+    def __init__(self, virtual_button: profile.AbstractVirtualButton, parent: QtCore.QObject | None = None):
         """Creates a new instance.
 
         Args:
@@ -245,12 +243,13 @@ class VirtualButtonModel(QtCore.QObject):
         notify=hatDirectionChanged,
     )
 
+
 class HatDirectionModel(QtCore.QObject):
     """QML model representing the directions of a hat."""
 
     directionsChanged = Signal()
 
-    def __init__(self, directions: List[HatDirection], parent: Optional[QtCore.QObject] = None):
+    def __init__(self, directions: list[HatDirection], parent: QtCore.QObject | None = None):
         super().__init__(parent)
 
         self.directions = directions
@@ -317,7 +316,6 @@ class HatDirectionModel(QtCore.QObject):
         fset=lambda cls, x: HatDirectionModel._set_hat_state(cls, HatDirection.NorthWest, x),
         notify=directionsChanged,
     )
-
 
 
 class ActionNodeModel(QtCore.QObject):
@@ -510,16 +508,17 @@ class ActionNodeModel(QtCore.QObject):
         Returns:
             The TreeNode corresponding to the given uuid
         """
+
         def find_id(node) -> bool:
             nonlocal uuid
             return node.value is not None and node.value.id == uuid
-        #predicate = lambda x: True if x.value and x.value.id == uuid else False
+
+        # predicate = lambda x: True if x.value and x.value.id == uuid else False
         nodes = self._action_tree.root.nodes_matching(find_id)
 
         if len(nodes) != 1:
             raise error.GremlinError(f"Unable to retrieve node with id {uuid}")
         return nodes[0]
-
 
 
 class InputItemBindingModel(QtCore.QObject):
@@ -544,7 +543,7 @@ class InputItemBindingModel(QtCore.QObject):
         return ActionNodeModel(self._action_tree.root, self._input_item_binding.behavior, self._action_tree, parent=self)
 
     @Property(type=list, notify=rootActionChanged)
-    def topLevelNodes(self) -> List[ActionNodeModel]:
+    def topLevelNodes(self) -> list[ActionNodeModel]:
         nodes = []
         for node in self._action_tree.root.children:
             node.value.setParent(self)
@@ -588,10 +587,13 @@ class InputItemBindingModel(QtCore.QObject):
                     self._input_item_binding.virtual_button = profile.VirtualAxisButton()
                     self._virtual_button_model = VirtualButtonModel(self._input_item_binding.virtual_button)
 
-            elif input_type == InputType.JoystickHat and behavior == InputType.JoystickButton:
-                if not isinstance(self._input_item_binding.virtual_button, profile.VirtualHatButton):
-                    self._input_item_binding.virtual_button = profile.VirtualHatButton()
-                    self._virtual_button_model = VirtualButtonModel(self._input_item_binding.virtual_button)
+            elif (
+                input_type == InputType.JoystickHat
+                and behavior == InputType.JoystickButton
+                and not isinstance(self._input_item_binding.virtual_button, profile.VirtualHatButton)
+            ):
+                self._input_item_binding.virtual_button = profile.VirtualHatButton()
+                self._virtual_button_model = VirtualButtonModel(self._input_item_binding.virtual_button)
 
             # Update input type of all actions
             # node_list = self._action_tree.root.nodes_matching(lambda x: True)

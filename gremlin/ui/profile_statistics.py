@@ -29,7 +29,16 @@ from PySide6 import QtCore, QtGui, QtWidgets
 import gremlin.shared_state
 import gremlin.util
 from gremlin.profile_statistics import COUNTING_NOTE, collect_profile_statistics
-from gremlin.ui.ui_common import BaseDialogUi, Color, QDataCheckbox, QDataPushButton, QDataTab, QOperationDialog, QWrapableLabel, getHContainer
+from gremlin.ui.ui_common import (
+    BaseDialogUi,
+    Color,
+    QDataCheckbox,
+    QDataPushButton,
+    QDataTab,
+    QOperationDialog,
+    QWrapableLabel,
+    getHContainer,
+)
 
 
 def _report_page_size():

@@ -25,11 +25,11 @@ from __future__ import annotations
 import logging
 import threading
 
-from gremlin.singleton_decorator import SingletonDecorator
+import hid
 
 # Ensure hidapi.dll is loaded before importing hid (same as gremlin.hid)
-import gremlin.hid  # noqa: F401
-import hid
+import gremlin.hid
+from gremlin.singleton_decorator import SingletonDecorator
 
 syslog = logging.getLogger("system")
 

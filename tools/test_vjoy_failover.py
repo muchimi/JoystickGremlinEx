@@ -18,11 +18,11 @@
 """Hardware-free profile failover checks: python tools/test_vjoy_failover.py."""
 
 import ast
-from pathlib import Path
 import re
 import sys
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -30,7 +30,6 @@ from lxml import etree
 from PySide6 import QtCore, QtTest, QtWidgets
 from shiboken6 import Shiboken
 from test_qt_marshalling import flush_deletes
-
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

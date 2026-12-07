@@ -83,6 +83,7 @@ def _apply_containers_xml(item, xml_bytes) -> None:
         if not xml_bytes:
             return
         from lxml import etree
+
         from gremlin.plugin_manager import ContainerPlugins
 
         plugin_manager = ContainerPlugins()
@@ -2003,8 +2004,8 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         return super().eventFilter(obj, event)
 
     def _inputs_on_edit_page(self):
-        from gremlin.ui.streamdeck_device import StreamDeckInputItem
         from gremlin.input_types import InputType
+        from gremlin.ui.streamdeck_device import StreamDeckInputItem
 
         result = []
         try:

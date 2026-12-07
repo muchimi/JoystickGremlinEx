@@ -22,22 +22,20 @@ Exercises the production receiver and editor highlight handler without rendering
 """
 
 import ast
-from collections import OrderedDict
 import copy
 import enum
-import logging
 import json
-from pathlib import Path
+import logging
 import threading
 import time
-from types import SimpleNamespace as NS
 import unittest
+from collections import OrderedDict
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore
-
 from test_qt_marshalling import APP, flush_deletes
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,16 +67,22 @@ def load_function(path, name, namespace):
 
 
 import sys
+
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from gremlin.input_types import InputType
 from gremlin.osc_triggers import (
-    MessageConditionSample, OscPulse, OscTrigger, OscTriggerEvent, OscTriggerState,
-    default_trigger, is_number, message_condition_matches,
+    MessageConditionSample,
+    OscPulse,
+    OscTrigger,
+    OscTriggerEvent,
+    OscTriggerState,
+    default_trigger,
+    is_number,
+    message_condition_matches,
 )
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
 from gremlin.types import EventSourceType
-
 
 CONFIG = NS(verbose_mode_osc=False, highlight_enabled=True, highlight_input_buttons=True,
             highlight_input_axis=True, highlight_autoswitch=False,

@@ -17,18 +17,20 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
+import logging
+from typing import ClassVar
+
+from shiboken6 import Shiboken
+
 import gremlin
 import gremlin.config
-from gremlin.input_types import InputType
-
-import gremlin.ui.ui_common
 import gremlin.types
-from gremlin.types import ContainerViewTypes, Interactions
+import gremlin.ui.ui_common
 from gremlin.base_profile import AbstractFunctor
-from gremlin.input_item import AbstractContainer, AbstractAction, AbstractContainerWidget, InputItem, ActionSelector
-from shiboken6 import Shiboken
+from gremlin.input_item import AbstractAction, AbstractContainer, AbstractContainerWidget, ActionSelector, InputItem
+from gremlin.input_types import InputType
+from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.worker import WorkManager, WorkTask
-import logging
 
 syslog = logging.getLogger("system")
 
@@ -54,7 +56,6 @@ class BasicContainerWidget(AbstractContainerWidget):
         :param widget the action widget on which an action was invoked
         :param action the type of action being invoked
         """
-        pass
 
     def _get_window_title(self):
         """Returns the title to use for this container.
@@ -92,19 +93,12 @@ class BasicContainer(AbstractContainer):
     tag = "basic"
     hint = """This is a simple container that contains an action."""
 
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
-    interaction_types = []
+    interaction_types: ClassVar[list[Interactions]] = []
 
     functor = BasicContainerFunctor
     widget = BasicContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

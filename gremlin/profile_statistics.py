@@ -16,7 +16,6 @@ from gremlin.ui.joystick_device import BaseJoystickCondition
 from gremlin.ui.keyboard_device import BaseKeyboardCondition
 from gremlin.ui.state_device import BaseStateCondition
 
-
 VIRTUAL_TYPES = (DeviceType.VJoy, DeviceType.Maestro)
 INTERNAL_TYPES = (DeviceType.ModeControl, DeviceType.Settings, DeviceType.Plugins)
 KEYBOARD_TYPES = (InputType.Keyboard, InputType.KeyboardLatched)

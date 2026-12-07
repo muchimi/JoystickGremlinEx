@@ -17,23 +17,21 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import logging
+from typing import ClassVar
 
 from lxml import etree as ElementTree
-
-from PySide6 import QtWidgets, QtCore
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
+import gremlin.base_profile
 import gremlin.config
-import gremlin.ui.ui_common
 import gremlin.input_item
+import gremlin.ui.ui_common
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
-from gremlin.types import ContainerViewTypes, Interactions
-
-from gremlin.util import safe_format, safe_read
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-from shiboken6 import Shiboken
-import gremlin.base_profile
+from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     QDelayWidget,
     QFrameBox,
@@ -41,6 +39,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -54,7 +53,7 @@ class ButtonContainerWidget(AbstractContainerWidget):
 
     """
 
-    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: "ButtonContainer", parent=None):  # noqa: F821
+    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: "ButtonContainer", parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -320,15 +319,15 @@ and another action on trigger release in a single container."""
     functor = ButtonContainerFunctor
     widget = ButtonContainerWidget
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         Interactions.Edit,
     ]
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

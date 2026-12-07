@@ -31,29 +31,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-import logging
 import functools
+import logging
 import threading
+import time
+from collections.abc import Callable
 
 # from concurrent.futures import ThreadPoolExecutor, Future
 from threading import Thread
-import time
-from typing import Callable
-
-from PySide6 import QtCore, QtGui, QtWidgets
-from PySide6.QtCore import QThread, QObject, Slot, QRunnable, QThreadPool
 
 import win32con
 import win32gui
+from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtCore import QObject, QRunnable, QThread, QThreadPool, Slot
 
-from gremlin.singleton_decorator import SingletonDecorator
-from gremlin.util import InvokeUiMethod
 import gremlin.config
 import gremlin.util
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.util import InvokeUiMethod
+
 # import gremlin.event_handler
 # import gremlin.shared_state
 
 syslog = logging.getLogger("system")
+
 
 class WorkerSignals(QObject):
     progress = QtCore.Signal(int)
@@ -73,6 +74,7 @@ class _CursorReleaseEvent(QtCore.QEvent):
 
 def with_wait_cursor(method):
     """Keep the wait cursor through a GUI update and its deferred Qt events."""
+
     @functools.wraps(method)
     def wrapped(*args, **kwargs):
         manager = WorkManager()
@@ -81,6 +83,7 @@ def with_wait_cursor(method):
             return method(*args, **kwargs)
         finally:
             manager.popCursor()
+
     return wrapped
 
 
@@ -110,14 +113,13 @@ class WorkManager(QObject):
         self._monitor: QThread = None  # monitoring thread
         self._threadpool = QThreadPool.globalInstance()
 
-
     def submit(
         self,
-        callback: Callable = None,
-        complete_callback: Callable = None,
-        args = None,
+        callback: Callable | None = None,
+        complete_callback: Callable | None = None,
+        args=None,
     ):
-        """ submits a task to the worker queue and displays an hourglass while it's running
+        """submits a task to the worker queue and displays an hourglass while it's running
         :param immediate: if true, sets the cursor immediately instead of waiting for a short delay (provided it's not displayed already) - if false, the cursor pops up 1 second after
         :param callback: optional, the function to call while the cursor is displayed - this function should take in (*args, **kwargs) as parameters
         :param complete_callback: optional, the function to call when the work is completed - this function should take in (*args, **kwargs) as parameters
@@ -129,7 +131,6 @@ class WorkManager(QObject):
         # route on UI thread as the wait cursor is involved and won't display correctly unless on UI thread
         gremlin.util.InvokeUiMethod(self._submit_ui, (callback, complete_callback, args))
 
-
     def _submit_ui(self, args):
         """executes work and displays an hourglass cursor while doing it
 
@@ -139,19 +140,14 @@ class WorkManager(QObject):
 
         callback, complete_callback, args = args
 
-
         self.pushCursor()  # each submitted task owns one cursor hold
 
         if callback is not None:
             # start a worker thread to run the work
             assert isinstance(callback, Callable), "invalid callback"
-            assert (
-                isinstance(complete_callback, Callable)
-                if complete_callback is not None
-                else True
-            ), "completed callback must be a callable"
+            assert isinstance(complete_callback, Callable) if complete_callback is not None else True, "completed callback must be a callable"
 
-            worker = WorkTask(callback, args = args)
+            worker = WorkTask(callback, args=args)
             worker.setCompletedCallback(complete_callback)
             worker.signals.finished.connect(self._handle_worker_finish)
             verbose = gremlin.config.Configuration().verbose_mode_ui_level(3)
@@ -161,14 +157,12 @@ class WorkManager(QObject):
         else:
             self.popCursor()
 
-
     def _handle_worker_finish(self):
         self.popCursor()
 
         verbose = gremlin.config.Configuration().verbose_mode_ui_level(3)
         if verbose:
             syslog.info("worker finished")
-
 
     def pushCursor(self, immediate=True):
         """displays an hourglass cursor"""
@@ -196,9 +190,7 @@ class WorkManager(QObject):
                 for task in self._completed_callback_map:
                     if not task.is_alive() and task.native_id:
                         syslog.info(f"task completed: [{task.name}]")
-                        completed_callback, args, kwargs = self._completed_callback_map[
-                            task
-                        ]
+                        completed_callback, args, kwargs = self._completed_callback_map[task]
                         del self._completed_callback_map[task]
                         if completed_callback:
                             # call the completion callback
@@ -265,7 +257,8 @@ class WorkManager(QObject):
         # Low-priority events yield to that work; a second turn also allows
         # requests posted by the first batch to reach Qt before restoring.
         QtCore.QCoreApplication.postEvent(
-            self, _CursorReleaseEvent(generation, turns, self._cursor_activity),
+            self,
+            _CursorReleaseEvent(generation, turns, self._cursor_activity),
             QtCore.Qt.EventPriority.LowEventPriority.value,
         )
 
@@ -351,11 +344,8 @@ class WorkManager(QObject):
         return self._cursor_push > 0
 
 
-
-
 class WorkTask(QRunnable):
-
-    def __init__(self, callback: Callable, args = None):
+    def __init__(self, callback: Callable, args=None):
         super().__init__()
         self.signals = WorkerSignals()
         self._callback = callback
@@ -363,18 +353,16 @@ class WorkTask(QRunnable):
         self._completed_callback = None
         self._name = f"Worker: {self._callback.__name__}"
 
-    def setCompletedCallback(self, callback : Callable):
+    def setCompletedCallback(self, callback: Callable):
         self._completed_callback = callback
 
     def setName(self, value: str):
         self._name = value
 
-
-
-
     @Slot()
     def run(self):
         import gremlin.config
+
         verbose = gremlin.config.Configuration().verbose_mode_ui_level(3)
         QThread.currentThread().setObjectName(self._name)
         if verbose:
@@ -389,4 +377,3 @@ class WorkTask(QRunnable):
                 syslog.info(f"work task [{self._name}] finished")
         finally:
             self.signals.finished.emit()
-

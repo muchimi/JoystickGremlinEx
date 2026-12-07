@@ -16,8 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 import logging
-from ctypes.wintypes import *
 from ctypes import *
+from ctypes.wintypes import *
 
 syslog = logging.getLogger(__name__)
 

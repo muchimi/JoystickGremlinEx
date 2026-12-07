@@ -27,6 +27,7 @@ exclude = [
     "node_modules",
     "site-packages",
     "venv",
+    "*.md",
 ]
 
 
@@ -35,3 +36,8 @@ indent-width = 4
 
 # Assume Python 3.14
 target-version = "py314"
+
+
+[tool.ruff.lint]
+# ignore blind except (BLE001) try-except-pass combos (S110), try-except-continue combos (S112)
+ignore = ["BLE001", "S110","S112"]

@@ -21,21 +21,19 @@ Run: python tools/test_mapping_templates.py
 """
 
 import copy
-from pathlib import Path
 import tempfile
 import threading
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
-
-from lxml import etree
-from PySide6 import QtWidgets
-from shiboken6 import Shiboken
 
 import test_copy_paste as cp
 import test_gated_axis as gated
 import test_ui_refresh as ui
-
+from lxml import etree
+from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 # Reuse the hardware-free fixtures, loading the actual template entry points.
 FixtureInputItem = cp.InputItem

@@ -1,5 +1,5 @@
 {
-    "last_device_guid": "2d3a59044c1a49aaa6fdd7a1007c3b85",
+    "last_device_guid": "c8f3a91e2d474b6c9e157a6d4c2b8f01",
     "last_input": {
         "2d3a59044c1a49aaa6fdd7a1007c3b85": [
             16,
@@ -11,13 +11,17 @@
         ],
         "c8d925a058e311f08002444553540000": [
             2,
+            1
+        ],
+        "c8f3a91e2d474b6c9e157a6d4c2b8f01": [
+            null,
             null
         ]
     },
-    "last_input_device_guid": "2d3a59044c1a49aaa6fdd7a1007c3b85",
-    "last_input_id": 1,
+    "last_input_device_guid": "c8f3a91e2d474b6c9e157a6d4c2b8f01",
+    "last_input_id": null,
     "last_input_mode": "Default",
-    "last_input_type": "star-citizen",
+    "last_input_type": "none",
     "obs_overlay": {
         "active_page_id": "dacbab3d-13c9-49e0-ba3c-4a9f8a5e9623",
         "pages": [

@@ -4,15 +4,15 @@ from unittest.mock import MagicMock, patch
 
 from PySide6 import QtCore, QtTest, QtWidgets
 
-from gremlin.ui.obs_overlay import bindings
-from gremlin.ui.obs_overlay.binding_dialog import WidgetBindingsDialog, _BindingPanel
-from gremlin.ui.obs_overlay.inspector import OverlayInspector
 from gremlin.input_item import ConditionView
 from gremlin.input_types import InputType
 from gremlin.ui.joystick_device import BaseJoystickCondition
-from gremlin.util import parse_guid
+from gremlin.ui.obs_overlay import bindings
+from gremlin.ui.obs_overlay.binding_dialog import WidgetBindingsDialog, _BindingPanel
+from gremlin.ui.obs_overlay.inspector import OverlayInspector
 from gremlin.ui.obs_overlay.model import OverlayScene, led_input_slots
 from gremlin.ui.ui_common import Color, QDataCheckbox, QDataComboBox, QDataPushButton, QRememberDialog
+from gremlin.util import parse_guid
 
 
 class OverlayInputBindingDialogTests(unittest.TestCase):

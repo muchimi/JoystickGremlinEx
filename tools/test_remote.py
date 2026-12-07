@@ -53,11 +53,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.types import DeviceType, GamePadOutput, MouseButton, VjoyAction  # noqa: E402
-from gremlin.axis_bump import output_lock  # noqa: E402
-from gremlin.error import VJoyError  # noqa: E402
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.network import REMOTE_CONTROL_MULTICAST_GROUP  # noqa: E402
+from gremlin.axis_bump import output_lock
+from gremlin.error import VJoyError
+from gremlin.input_types import InputType
+from gremlin.network import REMOTE_CONTROL_MULTICAST_GROUP
+from gremlin.types import DeviceType, GamePadOutput, MouseButton, VjoyAction
 
 
 def load_remote(source=None):

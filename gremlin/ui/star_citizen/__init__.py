@@ -28,10 +28,15 @@ The server is only active when the player is in the PU, not at the menu
 
 import gremlin.shared_state
 from dinput import DeviceSummary
-from gremlin.types import DeviceCategory, DeviceType
-
-from gremlin.telemetry.star_citizen import BUTTONS, StarCitizenClient, available_buttons, is_button_pressed, telemetry_enabled
+from gremlin.telemetry.star_citizen import (
+    BUTTONS,
+    StarCitizenClient,
+    available_buttons,
+    is_button_pressed,
+    telemetry_enabled,
+)
 from gremlin.telemetry.star_citizen import get_client as get_device
+from gremlin.types import DeviceCategory, DeviceType
 
 DEVICE_NAME = "Star Citizen"
 

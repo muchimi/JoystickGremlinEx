@@ -19,27 +19,24 @@
 # MaptoState - maps to a state
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
-from lxml import etree as ElementTree
 
+import logging
+import threading
+from typing import ClassVar
+
+from lxml import etree as ElementTree
 from PySide6 import QtCore
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.ui.ui_common
+import gremlin.util
+from dinput import DeviceSummary
 from gremlin.input_types import InputType
 from gremlin.types import HatDirection
-from gremlin.util import safe_read, safe_format
-import gremlin.ui.ui_common
-import gremlin.input_item
-import threading
-
-import gremlin.joystick_handling
-from shiboken6 import Shiboken
-from dinput import DeviceSummary
-import gremlin.util
-
-
-import gremlin.ui.ui_common
 from gremlin.ui.ui_common import (
     Buttons,
     InputListenerWidget,
@@ -54,6 +51,7 @@ from gremlin.ui.ui_common import (
     QWarningWidget,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -383,7 +381,7 @@ class MapToTrigger(gremlin.input_item.AbstractAction):
     tag = "trigger"
     hint = """Triggers a joystick event"""
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickAxis,
         InputType.JoystickButton,
         InputType.JoystickHat,
@@ -398,7 +396,7 @@ class MapToTrigger(gremlin.input_item.AbstractAction):
     def requires_virtual_button(self):
         return False
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
 

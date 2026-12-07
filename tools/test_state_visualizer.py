@@ -23,24 +23,23 @@ Run: python tools/test_state_visualizer.py
 import _collections_abc
 import ast
 import collections
-from enum import Enum, auto
 import inspect
-from itertools import islice
 import json
 import logging
 import os
 import tempfile
+import unittest
+import uuid
+from collections.abc import Callable
+from enum import Enum, auto
+from itertools import islice
 from pathlib import Path
 from types import SimpleNamespace as NS
-from typing import Callable
-import unittest
 from unittest.mock import Mock, patch
-import uuid
 
-from PySide6 import QtCore, QtGui, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, definitions, flush_deletes, invoke
 
 
@@ -163,8 +162,7 @@ CONFIG = Config()
 BUS = NS(all_inputs_deleted=Mock(), input_deleted=Mock())
 SERVICES = NS(
     config=NS(Configuration=lambda: CONFIG, STATE_VISUALIZER_PAGE_SIZES=(8, 16, 32, 64)),
-    shared_state=NS(current_profile=Profile(), master_mode="Master", is_running=False,
-                    ui=NS(getRegisteredWidget=Mock(return_value=None))),
+    shared_state=NS(current_profile=Profile(), master_mode="Master", is_running=False, ui=NS(getRegisteredWidget=Mock(return_value=None))),
     base_profile=NS(Profile=Profile),
     joystick_handling=NS(getDevice=lambda guid: NS(name="States", device_type=DeviceType.State)),
     event_handler=NS(EventListener=lambda: BUS),
@@ -172,22 +170,57 @@ SERVICES = NS(
     ui=NS(ui_common=NS(Color=Colors)),
     input_item=NS(InputItem=State),
 )
-NAMESPACE = {name: getattr(QtWidgets, name) for name in (
-    "QWidget", "QVBoxLayout", "QHBoxLayout", "QLineEdit", "QComboBox", "QPushButton",
-    "QMenu", "QScrollArea", "QFrame", "QLabel", "QMessageBox", "QInputDialog",
-)}
+NAMESPACE = {
+    name: getattr(QtWidgets, name)
+    for name in (
+        "QWidget",
+        "QVBoxLayout",
+        "QHBoxLayout",
+        "QLineEdit",
+        "QComboBox",
+        "QPushButton",
+        "QMenu",
+        "QScrollArea",
+        "QFrame",
+        "QLabel",
+        "QMessageBox",
+        "QInputDialog",
+    )
+}
 NAMESPACE.update(
-    QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, Qt=QtCore.Qt, Shiboken=Shiboken,
-    Callable=Callable, Signal=Signal, collections=collections, _collections_abc=_collections_abc,
-    inspect=inspect, islice=islice, uuid=uuid, os=os, json=json, Path=Path, gremlin=SERVICES,
-    InputType=InputType, DeviceType=DeviceType, InputItem=State,
-    StateDeviceTabWidget=NS(device_guid="state-device"), StateData=lambda: STORE,
-    StateCategory=type("StateCategory", (), {}), Color=Colors,
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    Qt=QtCore.Qt,
+    Shiboken=Shiboken,
+    Callable=Callable,
+    Signal=Signal,
+    collections=collections,
+    _collections_abc=_collections_abc,
+    inspect=inspect,
+    islice=islice,
+    uuid=uuid,
+    os=os,
+    json=json,
+    Path=Path,
+    gremlin=SERVICES,
+    InputType=InputType,
+    DeviceType=DeviceType,
+    InputItem=State,
+    StateDeviceTabWidget=NS(device_guid="state-device"),
+    StateData=lambda: STORE,
+    StateCategory=type("StateCategory", (), {}),
+    Color=Colors,
     Icons=NS(**{name: QtGui.QIcon for name in ("arrowFirst", "arrowPrevious", "arrowNext", "arrowLast")}, warningIcon=lambda *args: QtGui.QIcon()),
-    QDataCheckbox=QtWidgets.QCheckBox, QDataPushButton=DataButton, QIconPushButton=icon_button, QUsedPushButton=UsedButton,
-    QFlowLayout=QtWidgets.QHBoxLayout, QHorizontalLine=QtWidgets.QFrame,
+    QDataCheckbox=QtWidgets.QCheckBox,
+    QDataPushButton=DataButton,
+    QIconPushButton=icon_button,
+    QUsedPushButton=UsedButton,
+    QFlowLayout=QtWidgets.QHBoxLayout,
+    QHorizontalLine=QtWidgets.QFrame,
     QWarningWidget=lambda text, icon=None: QtWidgets.QLabel(text),
-    getHContainer=container, syslog=logging.getLogger("state-viewer-checks"),
+    getHContainer=container,
+    syslog=logging.getLogger("state-viewer-checks"),
 )
 
 
@@ -204,15 +237,30 @@ def load(path, names):
 
 load("gremlin/util.py", {"TriggerDict"})
 load("gremlin/base_classes.py", {"AbstractModel", "AbstractCallbackModel"})
-load("gremlin/input_item.py", {
-    "InputItemListModel", "AdvancedInputItemListModel", "FilterChip", "FilterControlWidget",
-    "AbstractView", "AbstractPaginatedView", "PaginationWidget",
-})
+load(
+    "gremlin/input_item.py",
+    {
+        "InputItemListModel",
+        "AdvancedInputItemListModel",
+        "FilterChip",
+        "FilterControlWidget",
+        "AbstractView",
+        "AbstractPaginatedView",
+        "PaginationWidget",
+    },
+)
 SERVICES.input_item.AdvancedInputItemListModel = NAMESPACE["AdvancedInputItemListModel"]
 load("gremlin/ui/ui_common.py", {"QDataRadioButton"})
-load("gremlin/ui/state_device.py", {
-    "StateInputItemModel", "StateFilterCountWidget", "StateFilterWidget", "StateRepeaterButton", "StateVisualizerWidget",
-})
+load(
+    "gremlin/ui/state_device.py",
+    {
+        "StateInputItemModel",
+        "StateFilterCountWidget",
+        "StateFilterWidget",
+        "StateRepeaterButton",
+        "StateVisualizerWidget",
+    },
+)
 SERVICES.ui.state_device = NS(StateData=lambda: STORE)
 
 
@@ -420,9 +468,17 @@ class StateVisualizerTests(unittest.TestCase):
             profile = Path(folder, "profile.xml")
             profile.touch()
             preset = {"search": "panel", "category": "Panel", "attributes": ["Ready", "Live"]}
-            Path(folder, "profile.filters.json").write_text(json.dumps({
-                "version": 2, "selected": "Panel", "presets": {"Panel": preset},
-            }), encoding="utf-8")
+            Path(folder, "profile.filters.json").write_text(
+                json.dumps(
+                    {
+                        "version": 2,
+                        "selected": "Panel",
+                        "presets": {"Panel": preset},
+                    }
+                ),
+                encoding="utf-8",
+            )
+
             def swapext(path, ext, suffix):
                 return str(Path(path).with_suffix(suffix + ext))
 

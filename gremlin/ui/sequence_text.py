@@ -18,8 +18,8 @@
 """Import and export Sequence Container definitions in the mapping editor."""
 
 import logging
-from pathlib import Path
 import re
+from pathlib import Path
 
 from PySide6 import QtCore, QtWidgets
 
@@ -28,7 +28,6 @@ from gremlin.device_remap import guid_key
 from gremlin.plugin_manager import ActionPlugins
 from gremlin.sequence_text import SequenceText
 from gremlin.types import DeviceType
-
 
 _ALIASES = {
     "ctrl": "leftcontrol", "leftctrl": "leftcontrol", "rightctrl": "rightcontrol",

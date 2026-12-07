@@ -18,68 +18,54 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-
+import concurrent.futures
 import gc
-import hashlib
-import os
-import html
-import sys
-import re
-import string
-from typing import Callable, Union
-import warnings
 import json
-from pathlib import Path
-
-
-import comtypes
-from lxml import etree
-from PySide6 import QtCore, QtMultimedia, QtWidgets
-
-import gremlin.util
-from gremlin.util import hashString, safe_format, safe_read, TimedRandomInt, hashString, InvokeUiMethod
-from collections import deque
-import queue
-import sounddevice as sd
-from gremlin.sound import Sound, PlaybackOptions
-import numpy as np
-from faster_whisper import WhisperModel
-from faster_whisper.utils import download_model
-
-
-from PySide6.QtMultimedia import QAudioInput, QMediaDevices, QAudioOutput
-import threading
 import logging
 import os
-import numpy as np
+import queue
+import string
+import threading
 import time
-import concurrent.futures
+import warnings
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+
+import comtypes
+import numpy as np
+import sounddevice as sd
+from faster_whisper import WhisperModel
+from faster_whisper.utils import download_model
+from PySide6 import QtCore, QtWidgets
+from PySide6.QtMultimedia import QAudioInput, QMediaDevices
+
+import gremlin.util
+from gremlin.sound import PlaybackOptions, Sound
+from gremlin.util import InvokeUiMethod
 
 try:
-    from rapidfuzz import process, fuzz
+    from rapidfuzz import fuzz, process
 except ImportError:
     process = None
     fuzz = None
+# avoid the avalanche of warnings from pycaw
+from ctypes import POINTER, cast
+
+from comtypes import GUID
 from psygnal import Signal
 
-import sounddevice as sd
-from comtypes import CoInitialize, CoUninitialize, GUID
-from ctypes import cast, POINTER
-from comtypes import CLSCTX_ALL
-
-# avoid the avalanche of warnings from pycaw
-import warnings
-
 warnings.filterwarnings("ignore", category=UserWarning, module="pycaw")
-from pycaw.pycaw import DEVICE_STATE, AudioUtilities, IAudioEndpointVolume, EDataFlow, IMMEndpoint, IMMDeviceEnumerator  # noqa: E402
-from pycaw.constants import CLSID_MMDeviceEnumerator  # noqa: E402
+from pycaw.constants import CLSID_MMDeviceEnumerator
+from pycaw.pycaw import DEVICE_STATE, AudioUtilities, EDataFlow, IAudioEndpointVolume, IMMDeviceEnumerator
+
 from gremlin.ui.ui_common import (
     Color,
 )
 
 
 class PROPERTYKEY(comtypes.Structure):
-    _fields_ = [("fmtid", GUID), ("pid", comtypes.wintypes.DWORD)]
+    _fields_ = [("fmtid", GUID), ("pid", comtypes.wintypes.DWORD)]  # noqa: RUF012
 
 
 PKEY_Device_FriendlyName = PROPERTYKEY(GUID("{a45c254e-df1c-4efd-8020-67d146a850e0}"), 14)
@@ -190,7 +176,7 @@ class CommandTree:
         for i in range(n):
             current = self.root
             best_match = None
-            words_consumed = 0
+            # words_consumed = 0
 
             # 2. Try to match a sequence starting from index 'i'
             for j in range(i, n):
@@ -201,7 +187,7 @@ class CommandTree:
                     # If this node completes a command, remember it (greedy matching)
                     if self.COMMAND_END in current:
                         best_match = current[self.COMMAND_END]
-                        words_consumed = (j - i) + 1
+                        # words_consumed = (j - i) + 1
                 else:
                     # Path broke in the tree, stop looking down this specific branch
                     break
@@ -600,7 +586,7 @@ class SpeechRecognizer:
         sample_rate=16000,
         device="cpu",
         compute_type="int8",
-        callback: Callable = None,
+        callback: Callable | None = None,
     ):
         self.sample_rate = sample_rate
         self.callback = callback
@@ -779,7 +765,7 @@ class SpeechRecognizer:
         if self.verbose:
             syslog.info("Starting transcribe")
         try:
-            segments, info = self.model.transcribe(
+            segments, _info = self.model.transcribe(
                 audio,
                 language="en",
                 vad_filter=True,
@@ -977,7 +963,7 @@ class CommandMatcher:
         filler_penalty=2,
         swap_penalty=10,
         max_extra_words=5,
-        callback: Callable[[VoiceCommand], None] = None,
+        callback: Callable[[VoiceCommand], None] | None = None,
     ):
         """
         Initializes the CommandMatcher with the given commands and matching parameters.
@@ -1124,11 +1110,11 @@ class CommandMatcher:
             commands = command
 
         if commands:
-            for command in commands:
-                if isinstance(command, VoiceCommand):
-                    key = command.key
+            for item in commands:
+                if isinstance(item, VoiceCommand):
+                    key = item.key
                 else:
-                    key = VoiceCommand(command).key
+                    key = VoiceCommand(item).key
                 if key in self._command_map:
                     vc = self._command_map[key]
                     vc.removeCallback(self._handle_command_trigger)
@@ -1351,14 +1337,13 @@ class CommandMatcher:
                         continue
 
                     window = words[start:end]
-                    if self._prefix_equal_ignoring_fillers(window, target):
-                        if nonfiller_seen > best_partial_len:
-                            best_partial_len = nonfiller_seen
-                            best_partial = (command, start)
-                            if verbose:
-                                syslog.info(
-                                    f"\tpartial exact match: [{command.phrase}] start [{start}] words [{nonfiller_seen}/{target_nonfiller_len}]"
-                                )
+                    if self._prefix_equal_ignoring_fillers(window, target) and nonfiller_seen > best_partial_len:
+                        best_partial_len = nonfiller_seen
+                        best_partial = (command, start)
+                        if verbose:
+                            syslog.info(
+                                f"\tpartial exact match: [{command.phrase}] start [{start}] words [{nonfiller_seen}/{target_nonfiller_len}]"
+                            )
 
         if best_partial is not None:
             return best_partial
@@ -1610,7 +1595,7 @@ class Voice:
 
     def __init__(
         self,
-        commands: list = None,
+        commands: list | None = None,
         fuzzy_match=True,
         fuzzy_threshold=89,
     ):
@@ -2040,7 +2025,7 @@ class Voice:
 
                 self.audioMonitor.emit(info)
 
-    def getVolume(self, target_name: str = None) -> float:
+    def getVolume(self, target_name: str | None = None) -> float:
         if gremlin.util.is_ui_thread():
             return self._get_volume_ui(target_name=target_name)
 
@@ -2058,7 +2043,7 @@ class Voice:
 
         return value
 
-    def _get_qmedia_device(self, target_name: str = None):
+    def _get_qmedia_device(self, target_name: str | None = None):
         """gets the QMediaDevice for the given device, use None for the default device"""
         gremlin.util.assert_ui_thread()
 
@@ -2084,7 +2069,7 @@ class Voice:
             return default_device.description()
         return ""
 
-    def _get_volume_ui(self, target_name: str = None, callback: Callable = None) -> float:
+    def _get_volume_ui(self, target_name: str | None = None, callback: Callable | None = None) -> float:
         """gets the system volume 0 to 100 for the input device
 
         :param target_name: The name of the target input device (microphone). If None, the default microphone is used.
@@ -2107,7 +2092,7 @@ class Voice:
             callback(percent_volume)
         return percent_volume
 
-    def setVolume(self, percent: float, target_name: str = None):
+    def setVolume(self, percent: float, target_name: str | None = None):
         """sets the input device volume level"""
         gremlin.util.InvokeUiMethod(
             self._set_volume_ui, percent, target_name
@@ -2180,7 +2165,7 @@ class Voice:
                 gc.collect(0)
                 comtypes.CoUninitialize()
 
-    def _set_volume_ui(self, percent: float, target_name: str = None):
+    def _set_volume_ui(self, percent: float, target_name: str | None = None):
         """sets the input device volume level
 
         :param percent: The desired volume level as a percentage (0 to 100) (clamped if out of range)

@@ -1,4 +1,5 @@
 # Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+
 #
 # Written for Gremlin Ex by Muchimi
 # Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
@@ -17,6 +18,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 """action that manages the remote control profile state at runtime"""
+
+from typing import ClassVar
 
 from lxml import etree
 from PySide6 import QtCore
@@ -175,7 +178,7 @@ class RemoteClientAction(gremlin.input_item.AbstractAction):
     tag = "remote-client"
     hint = "Choose active remote clients and set the profile's local and remote output routing."
     default_button_activation = (True, True)
-    input_types = [InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched]  # noqa: RUF012
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched]
     functor = RemoteClientFunctor
     widget = RemoteClientWidget
 

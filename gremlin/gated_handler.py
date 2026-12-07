@@ -17,40 +17,34 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-from lxml import etree as ElementTree
-from PySide6 import QtWidgets, QtCore, QtGui  # QtWebEngineWidgets
 
-
-from gremlin.input_types import InputType
-
-import gremlin.shared_state
-
-import gremlin.input_item
-from gremlin.input_item import InputItem
-
-
-import gremlin.util
-from gremlin.util import safe_format, safe_read, get_guid, load_icon
-# from gremlin.types import i
-
-from enum import Enum, auto
-import gremlin.singleton_decorator
-import gremlin.util
-from itertools import pairwise
-import gremlin.actions
-from shiboken6 import Shiboken
-from psygnal import Signal
-
-import gremlin.ui.ui_common
-import gremlin.joystick_handling
-import gremlin.base_profile
-import gremlin.config
-import gremlin.event_handler
-import threading
-import time
 import html
 import logging
 import math
+import threading
+import time
+
+# from gremlin.types import i
+from enum import Enum, auto
+from itertools import pairwise
+
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets  # QtWebEngineWidgets
+from shiboken6 import Shiboken
+
+import gremlin.actions
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.shared_state
+import gremlin.singleton_decorator
+import gremlin.ui.ui_common
+import gremlin.util
+from gremlin.input_item import InputItem
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Color,
     Icons,
@@ -68,6 +62,7 @@ from gremlin.ui.ui_common import (
     QRememberDialog,
     getHContainer,
 )
+from gremlin.util import get_guid, load_icon, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 MAX_UNDO = 20  # number of steps on the UNDO stack
@@ -477,7 +472,7 @@ class GateInfo:
         self._used = value
 
     @staticmethod
-    def copy_from(other: GateInfo):  # noqa: F821
+    def copy_from(other: GateInfo):
         gi = GateInfo(
             value=other.value,
             condition=other.condition,
@@ -744,7 +739,7 @@ class RangeInfo:
                 return True
         return False
 
-    def copy_from(self, other: RangeInfo, copy_gates=True):  # noqa: F821
+    def copy_from(self, other: RangeInfo, copy_gates=True):
         """copies data from another range object"""
 
         self._condition = other._condition
@@ -1123,7 +1118,7 @@ class TriggerTracking:
     def triggers(self) -> list:
         return self._triggers
 
-    def registerTrigger(self, owner, trigger: TriggerData):  # noqa: F821
+    def registerTrigger(self, owner, trigger: TriggerData):
         """registers/overrides prior trigger"""
         if owner not in self._tracking_map:
             self._tracking_map[owner] = {}
@@ -1644,13 +1639,13 @@ class GateData:
 
         # note: hook to joystick event maintained until shutdown or profile unload
 
-    def _fire_trigger_callbacks_ui(self, trigger: TriggerData):  # noqa: F821
+    def _fire_trigger_callbacks_ui(self, trigger: TriggerData):
         """fires the trigger callbacks"""
         gremlin.util.assert_ui_thread()
         for callback in self._trigger_callbacks:
             callback(trigger)
 
-    def _fire_trigger_callbacks(self, trigger: TriggerData):  # noqa: F821
+    def _fire_trigger_callbacks(self, trigger: TriggerData):
         """fires the trigger callbackes"""
         gremlin.util.InvokeUiMethod(self._fire_trigger_callbacks_ui, trigger)  # trigger on the UI thread
 
@@ -4308,11 +4303,11 @@ class GatedAxisGateCondition(gremlin.actions.AbstractCondition):
     def condition_type(self) -> GateConditionType:
         return self._condition_type
 
-    def __call__(self, event, value, extra_data: dict = None):
+    def __call__(self, event, value, extra_data: dict | None = None):
         # default call
         return self.process_event(event, value, extra_data)
 
-    def process_event(self, event, value, extra_data: dict = None):
+    def process_event(self, event, value, extra_data: dict | None = None):
         verbose = gremlin.config.Configuration().verbose_mode_gate
 
         if not extra_data:
@@ -4360,11 +4355,11 @@ class GatedAxisRangeCondition(gremlin.actions.AbstractCondition):
     def condition_type(self) -> GateConditionType:
         return self._condition_type
 
-    def __call__(self, event, value, extra_data: dict = None):
+    def __call__(self, event, value, extra_data: dict | None = None):
         # default call
         return self.process_event(event, value, extra_data)
 
-    def process_event(self, event, value, extra_data: dict = None):
+    def process_event(self, event, value, extra_data: dict | None = None):
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_gate and (config.verbose_mode_condition or config.verbose_mode_extra)
 
@@ -4675,7 +4670,7 @@ class GateConditionEditorDialog(QRememberDialog):
         if gremlin.util.compare_guid(self._action_data, device_id) and input_id == self._action_data.input_id:
             self.slider.setMarkerValue(value)
 
-    def _update_axis_widget(self, value: float = None):
+    def _update_axis_widget(self, value: float | None = None):
         """updates the axis output repeater with the value
 
         :param value: the floating point input value, if None uses the cached value

@@ -19,10 +19,11 @@
 
 import ast
 import logging
-from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]

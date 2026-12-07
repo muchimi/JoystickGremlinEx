@@ -6,7 +6,6 @@ The demo controls generate their own values. Hardware telemetry is optional.
 
 from gremlin.overlay_api import on_input, on_start, on_telemetry, on_widget_click
 
-
 # Each time the profile starts, GEX loads a fresh module instance for this page.
 PRESETS = (
     ("Cruise", 100, 34, "#64e0cb"),

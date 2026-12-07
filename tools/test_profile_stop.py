@@ -1,12 +1,12 @@
 """Headless regressions for deferred actions across profile restart."""
 
 import os
-from pathlib import Path
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -16,18 +16,23 @@ from PySide6.QtWidgets import QApplication
 
 import gremlin.base_classes
 import gremlin.base_profile
-from gremlin import joystick_handling, shared_state
-from gremlin.event_handler import EventHandler, EventListener
-from gremlin.execution_graph import AbstractExecutionGraph, ExecutionContext, ExecutionGraphContainerNode, ExecutionGraphNodeType, ExecutionGraphRootNode
-from gremlin.input_types import InputType
-from gremlin.macro import Macro, MacroManager, MacroState, PauseAction
-from gremlin.runtime_timers import RuntimeTimers
-from gremlin.types import SyncMode
-
 from action_plugins.map_to_state import MapToStateFunctor
 from container_plugins.double_tap import DoubleTapContainerFunctor
 from container_plugins.tempo import TempoContainerFunctor
 from container_plugins.tempoEx import TempoExContainerFunctor
+from gremlin import joystick_handling, shared_state
+from gremlin.event_handler import EventHandler, EventListener
+from gremlin.execution_graph import (
+    AbstractExecutionGraph,
+    ExecutionContext,
+    ExecutionGraphContainerNode,
+    ExecutionGraphNodeType,
+    ExecutionGraphRootNode,
+)
+from gremlin.input_types import InputType
+from gremlin.macro import Macro, MacroManager, MacroState, PauseAction
+from gremlin.runtime_timers import RuntimeTimers
+from gremlin.types import SyncMode
 
 
 class PendingTimer:

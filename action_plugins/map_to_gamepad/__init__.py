@@ -16,36 +16,37 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+"""legacy gamepad mapping plugin for VIGEM
 
+This is deprecated due to the addition of the bridge service that lets GEX
+use virtual remap to output directly to an XINPUT gamepad.
+
+"""
 
 import logging
-from lxml import etree as ElementTree
 
+from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
-
-from gremlin.util import safe_read
-import gremlin.ui.ui_common
-import gremlin.input_item
 import gremlin.gamepad_handling
-from gremlin.types import GamePadOutput
-from gremlin.input_devices import CallbackActions
+import gremlin.input_item
 import gremlin.remote
-
+import gremlin.ui.ui_common
+import gremlin.util
 
 # import vigem.vigem_gamepad as vg
 import vigem.vigem_commons as vc
-
-
-import gremlin.util
-from shiboken6 import Shiboken
+from gremlin.input_devices import CallbackActions
+from gremlin.input_types import InputType
+from gremlin.types import GamePadOutput
 from gremlin.ui.ui_common import (
     QDataComboBox,
 )
+from gremlin.util import safe_read
 
 syslog = logging.getLogger("system")
 
@@ -276,6 +277,7 @@ class MapToGamepadFunctor(gremlin.base_profile.AbstractFunctor):
                             syslog.info(f"VjoyRemap: autorelease enabled for {event!s}")
                         event_release = event.clone()
                         event_release.is_pressed = False
+
                         def callback():
                             self.process_event(event_release, value)
 
@@ -306,24 +308,18 @@ class MapToGamepad(gremlin.input_item.AbstractAction):
     or a hat.
     """
 
-    name = "Map to GamePad"
+    name = "(legacy) Map to GamePad"
     tag = "map-to-gamepad"
     hint = "Sends game controller data."
 
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
 
     functor = MapToGamepadFunctor
     widget = MapToGamepadWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

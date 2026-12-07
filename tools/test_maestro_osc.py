@@ -29,7 +29,6 @@ import inspect
 import json
 import logging
 import os
-from pathlib import Path
 import socket
 import struct
 import subprocess
@@ -37,21 +36,31 @@ import sys
 import tempfile
 import threading
 import time
-from types import ModuleType, SimpleNamespace as NS
 import unittest
 import uuid
-from typing import Callable
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 from shiboken6 import Shiboken
-from test_qt_marshalling import APP, pump_until, flush_deletes
-
+from test_qt_marshalling import APP, flush_deletes, pump_until
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = NS(maestro_enabled=True, maestro_device_count=0, maestro_device_map=None, maestro_osc_host="127.0.0.1",
-            maestro_osc_port=8010, maestro_osc_reply_host="127.0.0.1", maestro_osc_reply_port=8011,
-            verbose_mode_maestro=False, virtual_output_failover=False, verbose_mode_outputs=False)
+CONFIG = NS(
+    maestro_enabled=True,
+    maestro_device_count=0,
+    maestro_device_map=None,
+    maestro_osc_host="127.0.0.1",
+    maestro_osc_port=8010,
+    maestro_osc_reply_host="127.0.0.1",
+    maestro_osc_reply_port=8011,
+    verbose_mode_maestro=False,
+    virtual_output_failover=False,
+    verbose_mode_outputs=False,
+)
 CONFIG.getWindowSize = CONFIG.getWindowLocation = lambda *args: None
 CONFIG.setWindowSize = CONFIG.setWindowLocation = CONFIG.save = Mock()
 CONFIG.dropdown_use_mouse_wheel = False
@@ -60,9 +69,9 @@ GREMLIN.__path__ = [str(ROOT / "gremlin")]
 GREMLIN.config = ModuleType("gremlin.config")
 GREMLIN.config.Configuration = lambda: CONFIG
 GREMLIN.event_handler = ModuleType("gremlin.event_handler")
-GREMLIN.event_handler.EventListener = Mock(return_value=NS(
-    shutdown=Mock(), pushDeviceChangeSuppression=Mock(), popDeviceChangeSuppression=Mock(),
-    deferDeviceChanges=Mock(return_value=False)))
+GREMLIN.event_handler.EventListener = Mock(
+    return_value=NS(shutdown=Mock(), pushDeviceChangeSuppression=Mock(), popDeviceChangeSuppression=Mock(), deferDeviceChanges=Mock(return_value=False))
+)
 GREMLIN.event_handler.JoystickState = lambda: NS(outputIgnored=lambda guid: False)
 GREMLIN.remote = ModuleType("gremlin.remote")
 GREMLIN.joystick_handling = ModuleType("gremlin.joystick_handling")
@@ -106,22 +115,51 @@ GREMLIN.util.clear_layout = clear_layout
 GREMLIN.ui = ModuleType("gremlin.ui")
 GREMLIN.ui.ui_common = ModuleType("gremlin.ui.ui_common")
 common_namespace = GREMLIN.ui.ui_common.__dict__
-common_namespace.update(dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, Qt=QtCore.Qt,
-                             QWidget=QtWidgets.QWidget, QSize=QtCore.QSize, QIcon=QtGui.QIcon,
-                             Callable=Callable, inspect=inspect, Shiboken=Shiboken, gremlin=GREMLIN,
-                             syslog=logging.getLogger("system"), Buttons=NS(_default_parent=None),
-                             Color=lambda: NS(cssButton=lambda: ""),
-                             get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text)))
-source_definitions("gremlin/ui/ui_common.py", {
-    "IntValidator", "QIntLineEdit", "QDataLabel", "QDataCheckbox", "QComboBox", "QDataComboBox",
-    "QDataPushButton", "QDataLineEdit", "QDataIPLineEdit", "QRememberDialog", "QGroupBoxV",
-    "QScrollableWidget", "getHContainer", "getVContainer",
-}, common_namespace)
+common_namespace.update(
+    dict(
+        QtCore=QtCore,
+        QtGui=QtGui,
+        QtWidgets=QtWidgets,
+        Qt=QtCore.Qt,
+        QWidget=QtWidgets.QWidget,
+        QSize=QtCore.QSize,
+        QIcon=QtGui.QIcon,
+        Callable=Callable,
+        inspect=inspect,
+        Shiboken=Shiboken,
+        gremlin=GREMLIN,
+        syslog=logging.getLogger("system"),
+        Buttons=NS(_default_parent=None),
+        Color=lambda: NS(cssButton=lambda: ""),
+        get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text),
+    )
+)
+source_definitions(
+    "gremlin/ui/ui_common.py",
+    {
+        "IntValidator",
+        "QIntLineEdit",
+        "QDataLabel",
+        "QDataCheckbox",
+        "QComboBox",
+        "QDataComboBox",
+        "QDataPushButton",
+        "QDataLineEdit",
+        "QDataIPLineEdit",
+        "QRememberDialog",
+        "QGroupBoxV",
+        "QScrollableWidget",
+        "getHContainer",
+        "getVContainer",
+    },
+    common_namespace,
+)
 
 
 class WarningFixture(QtWidgets.QLabel):
     def __init__(self, autohide=False):
         super().__init__()
+
     def setText(self, value):
         super().setText(value)
         self.setVisible(bool(value))
@@ -142,19 +180,23 @@ class TestGUID(uuid.UUID):
 
 
 DINPUT.GUID = TestGUID
-for key, value in dict(GEX_ID_STRING="GEX", GEX_MAX_DEVICES=256, GEX_PID_BASE=0x1000,
-                       GEX_PRODUCT_STRING="GEX Custom Device").items():
+for key, value in dict(GEX_ID_STRING="GEX", GEX_MAX_DEVICES=256, GEX_PID_BASE=0x1000, GEX_PRODUCT_STRING="GEX Custom Device").items():
     setattr(DINPUT, key, value)
 DINPUT.DILL = NS(getDevices=Mock(return_value=[]))
-MODULES = {"gremlin": GREMLIN, "gremlin.config": GREMLIN.config,
-           "gremlin.event_handler": GREMLIN.event_handler,
-           "gremlin.joystick_handling": GREMLIN.joystick_handling, "dinput": DINPUT,
-           "gremlin.util": GREMLIN.util, "gremlin.types": GREMLIN.types,
-           "gremlin.ui": GREMLIN.ui, "gremlin.ui.ui_common": GREMLIN.ui.ui_common,
-           "gremlin.remote": GREMLIN.remote}
+MODULES = {
+    "gremlin": GREMLIN,
+    "gremlin.config": GREMLIN.config,
+    "gremlin.event_handler": GREMLIN.event_handler,
+    "gremlin.joystick_handling": GREMLIN.joystick_handling,
+    "dinput": DINPUT,
+    "gremlin.util": GREMLIN.util,
+    "gremlin.types": GREMLIN.types,
+    "gremlin.ui": GREMLIN.ui,
+    "gremlin.ui.ui_common": GREMLIN.ui.ui_common,
+    "gremlin.remote": GREMLIN.remote,
+}
 with patch.dict(sys.modules, MODULES):
-    device_namespace = dict(gremlin=GREMLIN, GUID=TestGUID, DeviceType=GREMLIN.types.DeviceType,
-                            DeviceCategory=GREMLIN.types.DeviceCategory, DILL=DINPUT.DILL)
+    device_namespace = dict(gremlin=GREMLIN, GUID=TestGUID, DeviceType=GREMLIN.types.DeviceType, DeviceCategory=GREMLIN.types.DeviceCategory, DILL=DINPUT.DILL)
     source_definitions("dinput/__init__.py", {"DeviceSummary"}, device_namespace)
     DINPUT.DeviceSummary = device_namespace["DeviceSummary"]
 SPEC = importlib.util.spec_from_file_location("maestro_osc_checks", ROOT / "gremlin/maestro.py")
@@ -167,9 +209,11 @@ GREMLIN.maestro = MAESTRO
 
 def packet(address, *values):
     """Independent fixture encoder for service replies."""
+
     def string(value):
         result = value.encode() + b"\0"
         return result + b"\0" * (-len(result) % 4)
+
     tags, data = ",", b""
     for value in values:
         if isinstance(value, str):
@@ -192,8 +236,7 @@ class Endpoint:
         self.rx.bind(("127.0.0.1", 0))
         self.rx.settimeout(0.05)
         self.tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.client = MAESTRO.MaestroOscClient(port=self.rx.getsockname()[1], reply_port=0,
-                                              timeout=0.08, attempts=3)
+        self.client = MAESTRO.MaestroOscClient(port=self.rx.getsockname()[1], reply_port=0, timeout=0.08, attempts=3)
         self.reply_to = self.client._rx.getsockname()
         self.received = []
         self.handler = handler
@@ -232,13 +275,13 @@ class TransportTests(unittest.TestCase):
     def test_osc_encoding_matches_wire_format(self):
         expected = b"/maestro_ping\0\0\0,i\0\0\x00\x00\x00\x2a"
         self.assertEqual(MAESTRO._encode_message("/maestro_ping", [42]), expected)
-        self.assertEqual(MAESTRO._decode_message(packet("/maestro_axis/gex-1/X", 0.75)),
-                         ("/maestro_axis/gex-1/X", [0.75]))
+        self.assertEqual(MAESTRO._decode_message(packet("/maestro_axis/gex-1/X", 0.75)), ("/maestro_axis/gex-1/X", [0.75]))
 
     def test_retry_keeps_request_id_packet_and_source_socket(self):
         def reply(endpoint, address, values):
             if len(endpoint.received) == 2:
                 endpoint.send("/maestro_pong", values[0], "MaestroOscService", 1)
+
         endpoint = self.endpoint(reply)
         result = endpoint.client.request("/maestro_ping")
         self.assertEqual(list(result.args), ["MaestroOscService", 1])
@@ -254,8 +297,15 @@ class TransportTests(unittest.TestCase):
         loads.assert_not_called()
 
     def test_json_replies_still_decode_payloads(self):
-        for address in ("/maestro_create", "/maestro_create_custom", "/maestro_create_gamepad",
-                        "/maestro_activate", "/maestro_rename", "/maestro_capabilities", "/maestro_state"):
+        for address in (
+            "/maestro_create",
+            "/maestro_create_custom",
+            "/maestro_create_gamepad",
+            "/maestro_activate",
+            "/maestro_rename",
+            "/maestro_capabilities",
+            "/maestro_state",
+        ):
             with self.subTest(address=address):
                 result = MAESTRO.MaestroResult.from_reply(address, [42, '{"id":"gex-1"}'])
                 self.assertEqual(result.data, {"id": "gex-1"})
@@ -267,6 +317,7 @@ class TransportTests(unittest.TestCase):
             endpoint.send("/maestro_device", request_id, 1, '{"id":"second"}')
             if len(endpoint.received) > 1:
                 endpoint.send("/maestro_device", request_id, 0, '{"id":"first"}')
+
         endpoint = self.endpoint(reply)
         self.assertEqual(endpoint.client.list("/maestro_devices"), [{"id": "first"}, {"id": "second"}])
         self.assertEqual(endpoint.received[0], endpoint.received[1])
@@ -278,6 +329,7 @@ class TransportTests(unittest.TestCase):
             endpoint.send("/maestro_done", request_id, address, 101 if count else 0, offset, count)
             for index in reversed(range(offset, offset + count)):
                 endpoint.send("/maestro_device", request_id, index, json.dumps({"index": index}))
+
         endpoint = self.endpoint(reply)
         self.assertEqual(endpoint.client.list("/maestro_devices"), [{"index": i} for i in range(101)])
         self.assertEqual(endpoint.client.list("/maestro_definitions"), [])
@@ -295,12 +347,14 @@ class TransportTests(unittest.TestCase):
             endpoint.send("/maestro_button/gex-1/1", values[0])
             endpoint.send("/maestro_pong", values[0] - 1, "Wrong request", 1)
             endpoint.send("/maestro_pong", values[0], "MaestroOscService", 1)
+
         endpoint = self.endpoint(reply)
         self.assertEqual(list(endpoint.client.request("/maestro_ping").args), ["MaestroOscService", 1])
 
     def test_create_gamepad_management_reply(self):
         def reply(endpoint, address, values):
             endpoint.send("/maestro_created", values[0], '{"id":"gamepad","name":"gamepad"}')
+
         endpoint = self.endpoint(reply)
         self.assertEqual(
             endpoint.client.request("/maestro_create_gamepad", "gamepad", 3, True).data,
@@ -314,6 +368,7 @@ class TransportTests(unittest.TestCase):
         def reply(endpoint, address, values):
             endpoint.tx.sendto(b"bad OSC", endpoint.reply_to)
             endpoint.send("/maestro_pong", values[0], "MaestroOscService", 1)
+
         endpoint = self.endpoint(reply)
         with self.assertLogs("system", logging.WARNING):
             self.assertEqual(endpoint.client.request("/maestro_ping").args[1], 1)
@@ -374,8 +429,7 @@ class LocalhostProbeTests(unittest.TestCase):
         self.assertIsNone(self.client._version)
 
     def test_unsuccessful_temporary_probe_closes_its_transport(self):
-        for result in (False, NS(args=("UnexpectedService", 1)),
-                       NS(args=("UnexpectedService", 1, "0.1.3")), NS(args=("MaestroOscService", 2, "0.1.3"))):
+        for result in (False, NS(args=("UnexpectedService", 1)), NS(args=("UnexpectedService", 1, "0.1.3")), NS(args=("MaestroOscService", 2, "0.1.3"))):
             with self.subTest(result=result):
                 self.client.close.reset_mock()
                 self.client.request.return_value = result
@@ -399,11 +453,9 @@ class LocalhostProbeTests(unittest.TestCase):
         self.client.close.assert_not_called()
 
     def test_probe_uses_configured_command_and_reply_ports(self):
-        with (patch.object(CONFIG, "maestro_osc_port", 9123),
-              patch.object(CONFIG, "maestro_osc_reply_port", 9124)):
+        with patch.object(CONFIG, "maestro_osc_port", 9123), patch.object(CONFIG, "maestro_osc_reply_port", 9124):
             self.assertTrue(self.maestro._check_localhost_connect())
-        self.create_client.assert_called_once_with("127.0.0.1", port=9123,
-                                                  reply_host="127.0.0.1", reply_port=9124)
+        self.create_client.assert_called_once_with("127.0.0.1", port=9123, reply_host="127.0.0.1", reply_port=9124)
 
     def test_real_reply_port_can_be_rebound_for_discovery_after_probe(self):
         # Open the real transport without sending traffic or using port 8011.
@@ -421,9 +473,11 @@ class LocalhostProbeTests(unittest.TestCase):
     def test_scan_uses_the_configured_reply_port(self):
         network = ModuleType("gremlin.network")
         network.scan_local_network = Mock(return_value=[])
-        with (patch.dict(sys.modules, {**MODULES, "gremlin.network": network}),
-              patch.object(GREMLIN, "network", network, create=True),
-              patch.object(CONFIG, "maestro_osc_reply_port", 9124)):
+        with (
+            patch.dict(sys.modules, {**MODULES, "gremlin.network": network}),
+            patch.object(GREMLIN, "network", network, create=True),
+            patch.object(CONFIG, "maestro_osc_reply_port", 9124),
+        ):
             self.assertIsNone(self.maestro.scan("0.0.0.0/0", 8010))
         network.scan_local_network.assert_called_once_with(8010, 100, reply_port=9124)
 
@@ -446,9 +500,16 @@ class OutputTests(unittest.TestCase):
         self.controller(0, 8, 128, 4)
 
     def controller(self, index, axes, buttons, hats):
-        controller = MAESTRO.MaestroController(index, f"gex-{index + 1}", f"GEX Custom Device {index}",
-                                               axes, buttons, hats, NS(VendorId=0xFEED, ProductId=0x8010),
-                                               *self.maestro.client.destination)
+        controller = MAESTRO.MaestroController(
+            index,
+            f"gex-{index + 1}",
+            f"GEX Custom Device {index}",
+            axes,
+            buttons,
+            hats,
+            NS(VendorId=0xFEED, ProductId=0x8010),
+            *self.maestro.client.destination,
+        )
         self.maestro._controller_map[index] = controller
         self.maestro._buffer_map[index] = self.maestro._neutral_buffer(controller)
         return controller
@@ -458,8 +519,7 @@ class OutputTests(unittest.TestCase):
             for value, expected in ((-1, 0.0), (0, 0.5), (1, 1.0), (2, 1.0)):
                 self.maestro.setAxis(0, axis, value)
                 self.maestro.client.write.assert_called_with(f"/maestro_axis/gex-1/{MAESTRO.AXIS_NAMES[axis - 1]}", expected)
-                self.assertEqual(struct.unpack_from("<h", self.maestro.getBuffer(0), 16 + (axis - 1) * 2)[0],
-                                 {-1: -32767, 0: 0, 1: 32767, 2: 32767}[value])
+                self.assertEqual(struct.unpack_from("<h", self.maestro.getBuffer(0), 16 + (axis - 1) * 2)[0], {-1: -32767, 0: 0, 1: 32767, 2: 32767}[value])
         for value in (float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 self.maestro.setAxis(0, 1, value)
@@ -487,9 +547,14 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(self.maestro.getBuffer(1), bytearray([0, 1, 1, 128, 0]))
 
     def test_invalid_indices_and_unknown_devices_do_not_send(self):
-        for method, index, value in ((self.maestro.setAxis, 0, 0), (self.maestro.setAxis, 9, 0),
-                                     (self.maestro.setButton, 0, True), (self.maestro.setButton, 129, True),
-                                     (self.maestro.setHat, 0, (0, 0)), (self.maestro.setHat, 5, (0, 0))):
+        for method, index, value in (
+            (self.maestro.setAxis, 0, 0),
+            (self.maestro.setAxis, 9, 0),
+            (self.maestro.setButton, 0, True),
+            (self.maestro.setButton, 129, True),
+            (self.maestro.setHat, 0, (0, 0)),
+            (self.maestro.setHat, 5, (0, 0)),
+        ):
             with self.assertRaises(ValueError):
                 method(0, index, value)
             method(15, index, value)
@@ -497,9 +562,19 @@ class OutputTests(unittest.TestCase):
 
     def test_device_matching_disambiguates_shared_pid_and_rejects_duplicates(self):
         self.controller(1, 8, 128, 4)
-        devices = [NS(name=f"GEX Custom Device {i}", vendor_id=0xFEED, product_id=0x8010,
-                      axis_count=8, button_count=128, hat_count=4,
-                      device_guid=TestGUID(uuid.uuid4()), data={}) for i in (0, 1)]
+        devices = [
+            NS(
+                name=f"GEX Custom Device {i}",
+                vendor_id=0xFEED,
+                product_id=0x8010,
+                axis_count=8,
+                button_count=128,
+                hat_count=4,
+                device_guid=TestGUID(uuid.uuid4()),
+                data={},
+            )
+            for i in (0, 1)
+        ]
         with patch.object(DINPUT.DILL, "getDevices", return_value=list(reversed(devices))):
             self.maestro.syncDinput()
             self.assertIs(self.maestro.getDevice(0x1001), devices[1])
@@ -552,10 +627,14 @@ class OutputTests(unittest.TestCase):
         summary = GREMLIN.joystick_handling.set_maestro_devices.call_args.args[0][0]
         # Even an accidentally assigned vJoy ID must not change this backend.
         summary.vjoy_id = 1
-        namespace = dict(DeviceType=GREMLIN.types.DeviceType, dinput=DINPUT, gremlin=GREMLIN,
-                         get_device=lambda guid: summary if guid == summary.device_guid else None,
-                         VJoyProxy=Mock(side_effect=AssertionError("Wrong vJoy backend")),
-                         syslog=logging.getLogger("system"))
+        namespace = dict(
+            DeviceType=GREMLIN.types.DeviceType,
+            dinput=DINPUT,
+            gremlin=GREMLIN,
+            get_device=lambda guid: summary if guid == summary.device_guid else None,
+            VJoyProxy=Mock(side_effect=AssertionError("Wrong vJoy backend")),
+            syslog=logging.getLogger("system"),
+        )
         source_definitions("gremlin/joystick_handling.py", {"get_axis", "get_button", "get_hat"}, namespace)
         with patch.object(GREMLIN.util, "scale_to_range", lambda value, **kwargs: value / 32767, create=True):
             self.maestro.setAxis(0, 8, -0.75)
@@ -573,10 +652,14 @@ class OutputTests(unittest.TestCase):
     def test_joystick_write_helpers_use_the_maestro_output_api(self):
         self.maestro.populateDeviceList()
         summary = GREMLIN.joystick_handling.set_maestro_devices.call_args.args[0][0]
-        namespace = dict(DeviceType=GREMLIN.types.DeviceType, dinput=DINPUT, gremlin=GREMLIN,
-                         getDevice=lambda guid: summary,
-                         get_output_target=lambda guid: NS(device=summary, kind="maestro",
-                             maestro=MAESTRO.MaestroOutputDevice(0, self.maestro)), syslog=logging.getLogger("system"))
+        namespace = dict(
+            DeviceType=GREMLIN.types.DeviceType,
+            dinput=DINPUT,
+            gremlin=GREMLIN,
+            getDevice=lambda guid: summary,
+            get_output_target=lambda guid: NS(device=summary, kind="maestro", maestro=MAESTRO.MaestroOutputDevice(0, self.maestro)),
+            syslog=logging.getLogger("system"),
+        )
         source_definitions("gremlin/joystick_handling.py", {"set_axis", "set_button", "set_hat"}, namespace)
         with patch.object(MAESTRO.Maestro, "instance", self.maestro):
             namespace["set_axis"](summary.device_guid, 8, 0.5)
@@ -612,25 +695,21 @@ class OutputTests(unittest.TestCase):
     def test_create_uses_first_free_index_and_does_not_require_admin(self):
         self.controller(2, 8, 128, 4)
         info = dict(id="gex-2", name="gex-2")
-        self.maestro.client.request.return_value = MAESTRO.MaestroResult(
-            True, "/maestro_create_custom", data=info)
+        self.maestro.client.request.return_value = MAESTRO.MaestroResult(True, "/maestro_create_custom", data=info)
         controller = NS(id="gex-2", index=1)
-        with (patch.object(self.maestro, "_cache_controller", return_value=controller) as cache,
-              patch.object(self.maestro, "refreshDevices") as refresh):
+        with patch.object(self.maestro, "_cache_controller", return_value=controller) as cache, patch.object(self.maestro, "refreshDevices") as refresh:
             self.assertIs(self.maestro.createJoystickController(), controller)
         self.maestro.client.request.assert_called_once_with(
-            "/maestro_create_custom", "gex-2", "gex-2", 128, 8, 4,
-            MAESTRO.GEX_VENDOR_ID, MAESTRO.gex_product_id("gex-2"), True)
+            "/maestro_create_custom", "gex-2", "gex-2", 128, 8, 4, MAESTRO.GEX_VENDOR_ID, MAESTRO.gex_product_id("gex-2"), True
+        )
         cache.assert_called_once_with(info, {"kind": "custom", "axes": 8, "buttons": 128, "hats": 4}, 1)
         refresh.assert_called_once_with(reload=False)
 
     def test_create_gamepad_uses_first_free_index(self):
         info = {"id": "gex-gp-2", "name": "gex-gp-2"}
-        self.maestro.client.request.return_value = MAESTRO.MaestroResult(
-            True, "/maestro_create_gamepad", data=info)
+        self.maestro.client.request.return_value = MAESTRO.MaestroResult(True, "/maestro_create_gamepad", data=info)
         controller = NS(id="gex-gp-2", index=1)
-        with (patch.object(self.maestro, "_cache_controller", return_value=controller) as cache,
-              patch.object(self.maestro, "refreshDevices") as refresh):
+        with patch.object(self.maestro, "_cache_controller", return_value=controller) as cache, patch.object(self.maestro, "refreshDevices") as refresh:
             self.assertIs(self.maestro.createGamepadController("gex-gp-2"), controller)
         self.maestro.client.request.assert_called_once_with("/maestro_create_gamepad", "gex-gp-2", "gex-gp-2", True)
         cache.assert_called_once_with(info, {"kind": "gamepad"}, 1)
@@ -664,20 +743,53 @@ class RegistryTests(unittest.TestCase):
         self.modules = patch.dict(sys.modules, MODULES)
         self.modules.start()
         self.addCleanup(self.modules.stop)
-        self.registry = dict(DeviceType=GREMLIN.types.DeviceType, threading=threading, dinput=DINPUT,
-                             _device_registry_lock=threading.RLock(), _output_targets={},
-                             gremlin=GREMLIN, _maestro_failover_map={}, _raw_vjoy_target_map={},
-                             _native_vjoy_devices={})
-        for key in ("_all_devices_map", "_joystick_device_guid_map", "_maestro_service_devices", "_maestro_replaced_devices",
-                    "_maestro_devices_map", "_vjoy_devices_map", "_all_vjoy_devices_map", "_disconnected_devices_map",
-                    "_all_virtual_devices_map"):
+        self.registry = dict(
+            DeviceType=GREMLIN.types.DeviceType,
+            threading=threading,
+            dinput=DINPUT,
+            _device_registry_lock=threading.RLock(),
+            _output_targets={},
+            gremlin=GREMLIN,
+            _maestro_failover_map={},
+            _raw_vjoy_target_map={},
+            _native_vjoy_devices={},
+        )
+        for key in (
+            "_all_devices_map",
+            "_joystick_device_guid_map",
+            "_maestro_service_devices",
+            "_maestro_replaced_devices",
+            "_maestro_devices_map",
+            "_vjoy_devices_map",
+            "_all_vjoy_devices_map",
+            "_disconnected_devices_map",
+            "_all_virtual_devices_map",
+        ):
             self.registry[key] = {}
         self.registry["_maestro_excluded_native_guids"] = set()
-        source_definitions("gremlin/joystick_handling.py", {
-            "_replace_device_registry", "_log_output_map",
-            "OutputTarget", "updateFailoverMap", "set_maestro_devices", "_is_cached_maestro_device", "_maestro_output_summary", "_apply_maestro_service_devices", "_maestro_failover_id", "_update_joystick_device_maps", "_update_virtual_map",
-            "maestro_device_map", "all_maestro_devices", "virtual_devices", "vjoy_devices", "get_native_vjoy_devices", "maestro_devices",
-        }, self.registry)
+        source_definitions(
+            "gremlin/joystick_handling.py",
+            {
+                "_replace_device_registry",
+                "_log_output_map",
+                "OutputTarget",
+                "updateFailoverMap",
+                "set_maestro_devices",
+                "_is_cached_maestro_device",
+                "_maestro_output_summary",
+                "_apply_maestro_service_devices",
+                "_maestro_failover_id",
+                "_update_joystick_device_maps",
+                "_update_virtual_map",
+                "maestro_device_map",
+                "all_maestro_devices",
+                "virtual_devices",
+                "vjoy_devices",
+                "get_native_vjoy_devices",
+                "maestro_devices",
+            },
+            self.registry,
+        )
 
     def summary(self, device_id, name="Maestro target", kind=None):
         device = DINPUT.DeviceSummary()
@@ -729,25 +841,39 @@ class RemapRoutingTests(unittest.TestCase):
     controller = OutputTests.controller
 
     def load_functor(self):
-        names = {"_is_maestro_target", "_output_key", "_target_device", "_is_output_connected", "_output_device", "_send_flags",
-                 "_set_axis", "_get_axis", "_register_button_release"}
+        names = {
+            "_is_maestro_target",
+            "_output_key",
+            "_target_device",
+            "_is_output_connected",
+            "_output_device",
+            "_send_flags",
+            "_set_axis",
+            "_get_axis",
+            "_register_button_release",
+        }
         tree = ast.parse((ROOT / "action_plugins/map_to_vjoy/__init__.py").read_bytes())
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VJoyRemapFunctor")
         cls.body = [n for n in cls.body if getattr(n, "name", None) in names]
         cls.bases = []
-        namespace = dict(joystick_handling=GREMLIN.joystick_handling, DeviceType=GREMLIN.types.DeviceType,
-                         syslog=logging.getLogger("system"), input_devices=NS(CallbackActions=Mock()))
+        namespace = dict(
+            joystick_handling=GREMLIN.joystick_handling,
+            DeviceType=GREMLIN.types.DeviceType,
+            syslog=logging.getLogger("system"),
+            input_devices=NS(CallbackActions=Mock()),
+        )
         code = ast.Module(body=[cls], type_ignores=[])
         exec(compile(ast.fix_missing_locations(code), "remap-routing-checks", "exec"), namespace)
         functor = namespace["VJoyRemapFunctor"]()
-        functor.action_data = NS(virtual_device=NS(device_type=GREMLIN.types.DeviceType.Maestro, device_guid="maestro", connected=True),
-                                 sendFlags=Mock(return_value=(False, True)))
-        routing = dict(VJoyProxy=lambda: GREMLIN.joystick_handling.VJoyProxy(),
-                       parse_virtual_device_key=lambda key: key)
+        functor.action_data = NS(
+            virtual_device=NS(device_type=GREMLIN.types.DeviceType.Maestro, device_guid="maestro", connected=True), sendFlags=Mock(return_value=(False, True))
+        )
+        routing = dict(VJoyProxy=lambda: GREMLIN.joystick_handling.VJoyProxy(), parse_virtual_device_key=lambda key: key)
         source_definitions("gremlin/joystick_handling.py", {"OutputTarget", "get_output_device"}, routing)
         device = NS(virtual_id=0, device_guid="maestro")
         target = routing["OutputTarget"](device, "maestro", 0, 0)
         target._maestro = MAESTRO.MaestroOutputDevice(0, self.maestro)
+
         def resolve_target(key):
             if key == "maestro":
                 return target
@@ -805,12 +931,20 @@ class CSharpIntegrationTests(unittest.TestCase):
         for sock in sockets:
             sock.close()
         cls.log = open(Path(cls.temp.name) / "service.log", "w+")
-        cls.process = subprocess.Popen([
-            os.environ["MAESTRO_TEST_EXE"], "--mock", f"--Osc:ReceivePort={cls.port}",
-            f"--Osc:SendPort={cls.reply_port}", f"--Osc:DefinitionsPath={cls.temp.name}/devices.json",
-            "--Logging:EventLog:LogLevel:Default=None",
-        ], cwd=ROOT, stdout=cls.log, stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        cls.process = subprocess.Popen(
+            [
+                os.environ["MAESTRO_TEST_EXE"],
+                "--mock",
+                f"--Osc:ReceivePort={cls.port}",
+                f"--Osc:SendPort={cls.reply_port}",
+                f"--Osc:DefinitionsPath={cls.temp.name}/devices.json",
+                "--Logging:EventLog:LogLevel:Default=None",
+            ],
+            cwd=ROOT,
+            stdout=cls.log,
+            stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         cls.addClassCleanup(cls.cleanup_service)
         with patch.dict(sys.modules, MODULES):
             client = MAESTRO.MaestroOscClient(port=cls.port, reply_port=cls.reply_port, timeout=0.2, attempts=1)
@@ -834,9 +968,9 @@ class CSharpIntegrationTests(unittest.TestCase):
         self.modules = patch.dict(sys.modules, MODULES)
         self.modules.start()
         self.addCleanup(self.modules.stop)
-        self.settings = patch.multiple(CONFIG, maestro_enabled=True, maestro_device_count=0,
-                                       maestro_device_map=None,
-                                       maestro_osc_port=self.port, maestro_osc_reply_port=self.reply_port)
+        self.settings = patch.multiple(
+            CONFIG, maestro_enabled=True, maestro_device_count=0, maestro_device_map=None, maestro_osc_port=self.port, maestro_osc_reply_port=self.reply_port
+        )
         self.settings.start()
         self.addCleanup(self.settings.stop)
         self.maestro = MAESTRO.Maestro.klass()

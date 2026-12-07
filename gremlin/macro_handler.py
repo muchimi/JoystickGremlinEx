@@ -20,13 +20,14 @@
 import logging
 import os
 import pickle
+
 from PySide6 import QtCore, QtGui
+
 import gremlin.config
+import gremlin.input_item
+import gremlin.types
 from gremlin.input_types import InputType
 from gremlin.remote import VjoyAction
-import gremlin.types
-import gremlin.input_item
-
 
 syslog = logging.getLogger("system")
 

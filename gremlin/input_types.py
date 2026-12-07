@@ -146,7 +146,7 @@ class InputType(enum.IntEnum):
                 input_type = _InputType_to_enum_lookup[value]
                 return input_type
 
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         return None
 

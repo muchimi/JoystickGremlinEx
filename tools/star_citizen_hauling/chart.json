@@ -1,0 +1,2828 @@
+{
+  "source": {
+    "url": "https://github.com/Sinedrone-Sentinel/dumpers_repo/tree/53d9670d95b22d49b1d9f815409f53870d3c7f0c/src/data/star-maps",
+    "build": "4.10.3-live.13220821",
+    "revision": "53d9670d95b22d49b1d9f815409f53870d3c7f0c",
+    "coordinates": "meters",
+    "supplement": "https://github.com/Sammmy1036/Quantum/blob/main/locations.json",
+    "license": "Apache-2.0",
+    "changes": "Combined chart markers and quantum links. Two microTech surface points use a static body-local projection."
+  },
+  "systems": [
+    {
+      "id": "nyx",
+      "name": "Nyx"
+    },
+    {
+      "id": "pyro",
+      "name": "Pyro"
+    },
+    {
+      "id": "stanton",
+      "name": "Stanton"
+    }
+  ],
+  "points": [
+    {
+      "id": "nyx:levski",
+      "name": "Levski",
+      "aliases": [
+        "Delamar"
+      ],
+      "system": "nyx",
+      "kind": "city",
+      "surface": true,
+      "x": -9641675715,
+      "y": -11490740301,
+      "z": -113972
+    },
+    {
+      "id": "nyx:nyx-i",
+      "name": "Nyx I",
+      "aliases": [],
+      "kind": "planet",
+      "system": "nyx",
+      "x": 6495194199,
+      "y": -3749995462,
+      "z": 0
+    },
+    {
+      "id": "nyx:nyx-ii",
+      "name": "Nyx II",
+      "aliases": [],
+      "kind": "planet",
+      "system": "nyx",
+      "x": -3591210931,
+      "y": 9866771447,
+      "z": 0
+    },
+    {
+      "id": "nyx:nyx-iii",
+      "name": "Nyx III",
+      "aliases": [],
+      "kind": "planet",
+      "system": "nyx",
+      "x": -29109694336,
+      "y": -24425930756,
+      "z": 0
+    },
+    {
+      "id": "nyx:people-s-service-station-alpha",
+      "name": "People's Service Station Alpha",
+      "aliases": [],
+      "kind": "pa_station",
+      "system": "nyx",
+      "x": -45804334389,
+      "y": -14351323863,
+      "z": 6763
+    },
+    {
+      "id": "nyx:people-s-service-station-delta",
+      "name": "People's Service Station Delta",
+      "aliases": [],
+      "kind": "pa_station",
+      "system": "nyx",
+      "x": -6432482103,
+      "y": -47567013485,
+      "z": 6763
+    },
+    {
+      "id": "nyx:people-s-service-station-lambda",
+      "name": "People's Service Station Lambda",
+      "aliases": [],
+      "kind": "pa_station",
+      "system": "nyx",
+      "x": 43327745192,
+      "y": 20656821621,
+      "z": 6763
+    },
+    {
+      "id": "nyx:people-s-service-station-theta",
+      "name": "People's Service Station Theta",
+      "aliases": [],
+      "kind": "pa_station",
+      "system": "nyx",
+      "x": 40472669374,
+      "y": -25806235238,
+      "z": 6763
+    },
+    {
+      "id": "nyx:pyro-gateway",
+      "name": "Pyro Gateway",
+      "aliases": [],
+      "system": "nyx",
+      "kind": "gateway",
+      "surface": false,
+      "x": -12000043845,
+      "y": 20784584131,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-127",
+      "name": "QV Breaker Station BRK-127",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": 47270353273,
+      "y": -8335028392,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-204",
+      "name": "QV Breaker Station BRK-204",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -45105001775,
+      "y": 16416857971,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-235",
+      "name": "QV Breaker Station BRK-235",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -36769992594,
+      "y": 30853672881,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-267",
+      "name": "QV Breaker Station BRK-267",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -40706101525,
+      "y": -25435995554,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-304",
+      "name": "QV Breaker Station BRK-304",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -45281518527,
+      "y": 15909237276,
+      "z": 397131
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-320",
+      "name": "QV Breaker Station BRK-320",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -27531183169,
+      "y": 39318601164,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-425",
+      "name": "QV Breaker Station BRK-425",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": 27531031539,
+      "y": -39318355602,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-521",
+      "name": "QV Breaker Station BRK-521",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -47998823160,
+      "y": -4196,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-546",
+      "name": "QV Breaker Station BRK-546",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": 16416937214,
+      "y": 45105181259,
+      "z": 0
+    },
+    {
+      "id": "nyx:qv-breaker-station-brk-608",
+      "name": "QV Breaker Station BRK-608",
+      "aliases": [],
+      "kind": "qv",
+      "system": "nyx",
+      "x": -8335073483,
+      "y": 47270545290,
+      "z": 0
+    },
+    {
+      "id": "nyx:stanton-gateway",
+      "name": "Stanton Gateway",
+      "aliases": [],
+      "system": "nyx",
+      "kind": "gateway",
+      "surface": false,
+      "x": -13499935650,
+      "y": -23382715138,
+      "z": 0
+    },
+    {
+      "id": "nyx:transit-point-glaciem-alpha",
+      "name": "Transit Point Glaciem Alpha",
+      "aliases": [],
+      "kind": "transit",
+      "system": "nyx",
+      "x": -13592383232,
+      "y": 6338233621,
+      "z": 0
+    },
+    {
+      "id": "nyx:transit-point-glaciem-bravo",
+      "name": "Transit Point Glaciem Bravo",
+      "aliases": [],
+      "kind": "transit",
+      "system": "nyx",
+      "x": 9640228784,
+      "y": -11488779774,
+      "z": 0
+    },
+    {
+      "id": "nyx:transit-point-glaciem-charlie",
+      "name": "Transit Point Glaciem Charlie",
+      "aliases": [],
+      "kind": "transit",
+      "system": "nyx",
+      "x": 9640231386,
+      "y": 11488779851,
+      "z": 0
+    },
+    {
+      "id": "pyro:adir",
+      "name": "Adir",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -3815640767,
+      "y": -42729093411,
+      "z": 0
+    },
+    {
+      "id": "pyro:bloom",
+      "name": "Bloom",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": -16103894598,
+      "y": 7587938565,
+      "z": 0
+    },
+    {
+      "id": "pyro:checkmate",
+      "name": "Checkmate",
+      "aliases": [
+        "PYR2 L4"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 10577229334,
+      "y": -968166325,
+      "z": 0
+    },
+    {
+      "id": "pyro:dudley-daughters",
+      "name": "Dudley & Daughters",
+      "aliases": [
+        "PYR6 L4"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -62036440806,
+      "y": -28625942536,
+      "z": 0
+    },
+    {
+      "id": "pyro:endgame",
+      "name": "Endgame",
+      "aliases": [
+        "PYR6 L3"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 52161403642,
+      "y": -44126491136,
+      "z": 0
+    },
+    {
+      "id": "pyro:fairo",
+      "name": "Fairo",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -3946434500,
+      "y": -42879838568,
+      "z": 0
+    },
+    {
+      "id": "pyro:fuego",
+      "name": "Fuego",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -3780111825,
+      "y": -42827195911,
+      "z": 0
+    },
+    {
+      "id": "pyro:gaslight",
+      "name": "Gaslight",
+      "aliases": [
+        "PYR5 L2"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -4305013180,
+      "y": -47034474329,
+      "z": 0
+    },
+    {
+      "id": "pyro:ignis",
+      "name": "Ignis",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -3965334859,
+      "y": -42774798593,
+      "z": 0
+    },
+    {
+      "id": "pyro:megumi-refueling",
+      "name": "Megumi Refueling",
+      "aliases": [
+        "PYR6 L5"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 29122470164,
+      "y": 61804895101,
+      "z": 0
+    },
+    {
+      "id": "pyro:monox",
+      "name": "Monox",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": 6057267247,
+      "y": -8724931001,
+      "z": 0
+    },
+    {
+      "id": "pyro:nyx-gateway",
+      "name": "Nyx Gateway",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "gateway",
+      "surface": false,
+      "x": -35275861983,
+      "y": -36052313853,
+      "z": 0
+    },
+    {
+      "id": "pyro:orbituary",
+      "name": "Orbituary",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -16104579245,
+      "y": 7587500264,
+      "z": 226044
+    },
+    {
+      "id": "pyro:patch-city",
+      "name": "Patch City",
+      "aliases": [
+        "PYR3 L3"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 14541573613,
+      "y": -10269333168,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyam-exhang-0-1",
+      "name": "PYAM-EXHANG-0-1",
+      "aliases": [],
+      "kind": "executive_hangar",
+      "system": "pyro",
+      "x": -2125019177,
+      "y": -1195699087,
+      "z": 802187351
+    },
+    {
+      "id": "pyro:pyam-supvisr-3-4",
+      "name": "PYAM-SUPVISR-3-4",
+      "aliases": [
+        "PYR3 L4"
+      ],
+      "kind": "supervisor",
+      "system": "pyro",
+      "x": -14623507669,
+      "y": -10152318683,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyam-supvisr-3-5",
+      "name": "PYAM-SUPVISR-3-5",
+      "aliases": [
+        "PYR3 L5"
+      ],
+      "kind": "supervisor",
+      "system": "pyro",
+      "x": 12638431338,
+      "y": 12537403510,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr1-l1",
+      "name": "PYR1 L1",
+      "aliases": [
+        "PYR1-L1"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -7090224648,
+      "y": -2272462153,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr1-l2",
+      "name": "PYR1 L2",
+      "aliases": [
+        "PYR1-L2"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -8713009576,
+      "y": -2625677640,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr1-l3",
+      "name": "PYR1 L3",
+      "aliases": [
+        "PYR1-L3"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 8274711439,
+      "y": 2229680546,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr1-l4",
+      "name": "PYR1 L4",
+      "aliases": [
+        "PYR1-L4"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -1893296274,
+      "y": -8053202253,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr1-l5",
+      "name": "PYR1 L5",
+      "aliases": [
+        "PYR1-L5"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -6027626645,
+      "y": 5666241172,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr2-l1",
+      "name": "PYR2 L1",
+      "aliases": [
+        "PYR2-L1"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 5587580882,
+      "y": -7754529269,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr2-l2",
+      "name": "PYR2 L2",
+      "aliases": [
+        "PYR2-L2"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 6662973751,
+      "y": -9597452987,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr2-l3",
+      "name": "PYR2 L3",
+      "aliases": [
+        "PYR2-L3"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -2707846809,
+      "y": 10270479209,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr2-l5",
+      "name": "PYR2 L5",
+      "aliases": [
+        "PYR2-L5"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -6127061368,
+      "y": -8676078957,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr3-l2",
+      "name": "PYR3 L2",
+      "aliases": [
+        "PYR3-L2"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -17714300607,
+      "y": 8346987643,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr3-l4",
+      "name": "PYR3 L4",
+      "aliases": [
+        "PYR3-L4"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -14623507669,
+      "y": -10152318684,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr3-l5",
+      "name": "PYR3 L5",
+      "aliases": [
+        "PYR3-L5"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 12638431339,
+      "y": 12537403511,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr5-l1",
+      "name": "PYR5 L1",
+      "aliases": [
+        "PYR5-L1"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -3522319939,
+      "y": -38482740208,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr5-l3",
+      "name": "PYR5 L3",
+      "aliases": [
+        "PYR5-L3"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 18302065395,
+      "y": 38841341952,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr6-l1",
+      "name": "PYR6 L1",
+      "aliases": [
+        "PYR6-L1"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -47417386146,
+      "y": 46159162943,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyr6-l2",
+      "name": "PYR6 L2",
+      "aliases": [
+        "PYR6-L2"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -49918483338,
+      "y": 50320251342,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyro-i",
+      "name": "Pyro I",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": -7920920786,
+      "y": -2386976563,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyro-iv",
+      "name": "Pyro IV",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": -3704136996,
+      "y": -43071659154,
+      "z": 0
+    },
+    {
+      "id": "pyro:pyro-v",
+      "name": "Pyro V",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": -3912426189,
+      "y": -42758732445,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-alpha",
+      "name": "RAB-ALPHA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 7042819042,
+      "y": 2993307503,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-bravo",
+      "name": "RAB-BRAVO",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 550357006,
+      "y": 16771591583,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-charlie",
+      "name": "RAB-CHARLIE",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -16207303557,
+      "y": 720733456,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-cook",
+      "name": "RAB-COOK",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -48600255407,
+      "y": 56851010037,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-delta",
+      "name": "RAB-DELTA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -3992874730,
+      "y": -42593554257,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-echo",
+      "name": "RAB-ECHO",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -3761711865,
+      "y": -43100948815,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-foxtrot",
+      "name": "RAB-FOXTROT",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 3252766418,
+      "y": -28504213264,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-gulf",
+      "name": "RAB-GULF",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -25094126152,
+      "y": 11121799955,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-helio",
+      "name": "RAB-HELIO",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 713586470,
+      "y": -42289692610,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-ignition",
+      "name": "RAB-IGNITION",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 11941611781,
+      "y": 13213100788,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-ion",
+      "name": "RAB-ION",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -52762317896,
+      "y": 45054057876,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-jak",
+      "name": "RAB-JAK",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 4625823742,
+      "y": -51469445407,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-kilo",
+      "name": "RAB-KILO",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 14907563822,
+      "y": -9617700021,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-lamda",
+      "name": "RAB-LAMDA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -3697112936,
+      "y": -43018812582,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-lynx",
+      "name": "RAB-LYNX",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -43705114956,
+      "y": 50805491440,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-mat",
+      "name": "RAB-MAT",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -24499721599,
+      "y": 37607851411,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-november",
+      "name": "RAB-NOVEMBER",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -5478426823,
+      "y": -8763862900,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-over",
+      "name": "RAB-OVER",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -3630639231,
+      "y": -43054284852,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-point",
+      "name": "RAB-POINT",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -3969034318,
+      "y": -38677890405,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-quagmire",
+      "name": "RAB-QUAGMIRE",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -9867668391,
+      "y": -55089655163,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-roth",
+      "name": "RAB-ROTH",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -10300469653,
+      "y": -25846993851,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-sierra",
+      "name": "RAB-SIERRA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -4988549416,
+      "y": -46968365590,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-tung",
+      "name": "RAB-TUNG",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": 8380397422,
+      "y": 3880161209,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-ultra",
+      "name": "RAB-ULTRA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -35624629593,
+      "y": 25331229336,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-victory",
+      "name": "RAB-VICTORY",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -897138390,
+      "y": -46432367529,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-whiskey",
+      "name": "RAB-WHISKEY",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -18333258763,
+      "y": 6880572278,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-xeno",
+      "name": "RAB-XENO",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -21309168803,
+      "y": -29573071158,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-york",
+      "name": "RAB-YORK",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -13732765746,
+      "y": -2092306641,
+      "z": 0
+    },
+    {
+      "id": "pyro:rab-zeta",
+      "name": "RAB-ZETA",
+      "aliases": [],
+      "kind": "rab",
+      "system": "pyro",
+      "x": -7685507261,
+      "y": -45996764943,
+      "z": 0
+    },
+    {
+      "id": "pyro:rat-s-nest",
+      "name": "Rat's Nest",
+      "aliases": [
+        "PYR5 L5"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -42314565584,
+      "y": -7286465628,
+      "z": 0
+    },
+    {
+      "id": "pyro:rmb-alme",
+      "name": "RMB-ALME",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4059832780,
+      "y": -42824799549,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-arid",
+      "name": "RMB-ARID",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3559067419,
+      "y": -43136308620,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-axil",
+      "name": "RMB-AXIL",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -17247047760,
+      "y": 7999384356,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-bale",
+      "name": "RMB-BALE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6885717462,
+      "y": 5418176100,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-balm",
+      "name": "RMB-BALM",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6407570832,
+      "y": -3839235787,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-bask",
+      "name": "RMB-BASK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -17887477453,
+      "y": 9357232670,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-bors",
+      "name": "RMB-BORS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -2018644907,
+      "y": -46147142497,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-buck",
+      "name": "RMB-BUCK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -16988962959,
+      "y": 9152183885,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-cedi",
+      "name": "RMB-CEDI",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -5975085907,
+      "y": 4763165786,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-cham",
+      "name": "RMB-CHAM",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -45524603291,
+      "y": 52883817795,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-crue",
+      "name": "RMB-CRUE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -46034592135,
+      "y": 49496207360,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-dari",
+      "name": "RMB-DARI",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13521418483,
+      "y": 12915975830,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-dirk",
+      "name": "RMB-DIRK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -58213898146,
+      "y": 27418649408,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-dory",
+      "name": "RMB-DORY",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -2611032864,
+      "y": -41337382800,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-dreg",
+      "name": "RMB-DREG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -2458599482,
+      "y": -7273470188,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-elms",
+      "name": "RMB-ELMS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 5838989931,
+      "y": -10781678655,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-even",
+      "name": "RMB-EVEN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 6869973374,
+      "y": -10689136492,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-flag",
+      "name": "RMB-FLAG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -2061268573,
+      "y": -47165321487,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-gade",
+      "name": "RMB-GADE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13633195189,
+      "y": 12937661546,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-gray",
+      "name": "RMB-GRAY",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13600298610,
+      "y": 12718112203,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-grex",
+      "name": "RMB-GREX",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 4354603154,
+      "y": -8018599839,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-hade",
+      "name": "RMB-HADE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3603363952,
+      "y": -42920386087,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-hark",
+      "name": "RMB-HARK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -45774967434,
+      "y": 47215566344,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-helm",
+      "name": "RMB-HELM",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -18394040547,
+      "y": 8595832841,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-horn",
+      "name": "RMB-HORN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -21902452081,
+      "y": 3148927753,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-howe",
+      "name": "RMB-HOWE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6852487868,
+      "y": -8396494349,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-ikan",
+      "name": "RMB-IKAN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -1949473218,
+      "y": -9176753895,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-jade",
+      "name": "RMB-JADE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -52374473703,
+      "y": 55510443025,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-jong",
+      "name": "RMB-JONG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13805357505,
+      "y": 6169452181,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-jute",
+      "name": "RMB-JUTE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3163015891,
+      "y": -38881071544,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-kain",
+      "name": "RMB-KAIN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -9555020754,
+      "y": -2776892139,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-kelt",
+      "name": "RMB-KELT",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -54811277960,
+      "y": 51473097712,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-kiff",
+      "name": "RMB-KIFF",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -21754582922,
+      "y": 3965126481,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-knap",
+      "name": "RMB-KNAP",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -14473715184,
+      "y": 5553130641,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-kyus",
+      "name": "RMB-KYUS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -1985402460,
+      "y": -40986037596,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lanx",
+      "name": "RMB-LANX",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3768967350,
+      "y": -43304560482,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lazo",
+      "name": "RMB-LAZO",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 7439603721,
+      "y": -10249427154,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lest",
+      "name": "RMB-LEST",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13714009094,
+      "y": 7624913129,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lire",
+      "name": "RMB-LIRE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6048479707,
+      "y": -7933451711,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lown",
+      "name": "RMB-LOWN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -45253872901,
+      "y": 51202958200,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lune",
+      "name": "RMB-LUNE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13535061770,
+      "y": 12791442692,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-lyes",
+      "name": "RMB-LYES",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4107636263,
+      "y": -42774550991,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-mage",
+      "name": "RMB-MAGE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13639864462,
+      "y": 12814456579,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-mara",
+      "name": "RMB-MARA",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -47978044862,
+      "y": 51292190328,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-meff",
+      "name": "RMB-MEFF",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -47940811930,
+      "y": 43358377734,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-mosk",
+      "name": "RMB-MOSK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -53372306763,
+      "y": 47535488872,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-mugg",
+      "name": "RMB-MUGG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -21981304630,
+      "y": 4014562406,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-murk",
+      "name": "RMB-MURK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4635906465,
+      "y": -47499778947,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-myal",
+      "name": "RMB-MYAL",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -8083562134,
+      "y": -4104762203,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-nain",
+      "name": "RMB-NAIN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 7883125159,
+      "y": -8919159245,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-nary",
+      "name": "RMB-NARY",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3746142288,
+      "y": -37997836511,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-nene",
+      "name": "RMB-NENE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -50302878761,
+      "y": 55631179923,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-nigh",
+      "name": "RMB-NIGH",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 5792164133,
+      "y": -6347703016,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-nong",
+      "name": "RMB-NONG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3870148238,
+      "y": -43005520894,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-oaks",
+      "name": "RMB-OAKS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3658952468,
+      "y": -42804576989,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-olla",
+      "name": "RMB-OLLA",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4036594556,
+      "y": -47678952793,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-oner",
+      "name": "RMB-ONER",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -8810166641,
+      "y": -1505607387,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-oxid",
+      "name": "RMB-OXID",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -15351780171,
+      "y": 5765979390,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-pall",
+      "name": "RMB-PALL",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -17907786252,
+      "y": 7512365410,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-peke",
+      "name": "RMB-PEKE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -22113452641,
+      "y": 3615772550,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-pize",
+      "name": "RMB-PIZE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -49757654153,
+      "y": 47752557891,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-plex",
+      "name": "RMB-PLEX",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -58426725098,
+      "y": 27357844614,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-puri",
+      "name": "RMB-PURI",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6210634544,
+      "y": -2068831311,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-qins",
+      "name": "RMB-QINS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -51347896987,
+      "y": 49211693477,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-raik",
+      "name": "RMB-RAIK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -54546444364,
+      "y": 48921308767,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-rawn",
+      "name": "RMB-RAWN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -48933215331,
+      "y": 53389018452,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-rigg",
+      "name": "RMB-RIGG",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -5841023316,
+      "y": 6524704718,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-rine",
+      "name": "RMB-RINE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4049749502,
+      "y": -42739693540,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-rode",
+      "name": "RMB-RODE",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -1906098450,
+      "y": -41874245919,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-saic",
+      "name": "RMB-SAIC",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -58157524149,
+      "y": 26967945744,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-seer",
+      "name": "RMB-SEER",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -46808680454,
+      "y": 53169752670,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-shew",
+      "name": "RMB-SHEW",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 6595719674,
+      "y": -6997291411,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-sijo",
+      "name": "RMB-SIJO",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3564358144,
+      "y": -43328754404,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-sowl",
+      "name": "RMB-SOWL",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -49430831435,
+      "y": 45050406775,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-spaw",
+      "name": "RMB-SPAW",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -4046410614,
+      "y": -46346733637,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-surd",
+      "name": "RMB-SURD",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -7414528855,
+      "y": -623928265,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-tack",
+      "name": "RMB-TACK",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -14427189755,
+      "y": 7825273405,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-tian",
+      "name": "RMB-TIAN",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -6002983826,
+      "y": -9628376306,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-tigs",
+      "name": "RMB-TIGS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -58473277496,
+      "y": 27035707463,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-tyro",
+      "name": "RMB-TYRO",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -3184248416,
+      "y": -38178674625,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-umus",
+      "name": "RMB-UMUS",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -46400234568,
+      "y": 44739375279,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-verd",
+      "name": "RMB-VERD",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -2656688250,
+      "y": -46828174313,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-voes",
+      "name": "RMB-VOES",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -859758606,
+      "y": -8171832392,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-warb",
+      "name": "RMB-WARB",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -13577913356,
+      "y": 12992256668,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rmb-yead",
+      "name": "RMB-YEAD",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": -21672311372,
+      "y": 3612240833,
+      "z": -14913728
+    },
+    {
+      "id": "pyro:rmb-zarf",
+      "name": "RMB-ZARF",
+      "aliases": [],
+      "kind": "rmb",
+      "system": "pyro",
+      "x": 5030736235,
+      "y": -6916005078,
+      "z": -15720636
+    },
+    {
+      "id": "pyro:rod-s-fuel-n-supplies",
+      "name": "Rod's Fuel 'N Supplies",
+      "aliases": [
+        "PYR5 L4"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": 41429351313,
+      "y": -11279333425,
+      "z": 0
+    },
+    {
+      "id": "pyro:ruin-station",
+      "name": "Ruin Station",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -48117999178,
+      "y": 48503470352,
+      "z": -100478
+    },
+    {
+      "id": "pyro:stanton-gateway",
+      "name": "Stanton Gateway",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "gateway",
+      "surface": false,
+      "x": 34178643379,
+      "y": 40591998389,
+      "z": 0
+    },
+    {
+      "id": "pyro:starlight-service-station",
+      "name": "Starlight Service Station",
+      "aliases": [
+        "PYR3 L1"
+      ],
+      "system": "pyro",
+      "kind": "station",
+      "surface": false,
+      "x": -14610506643,
+      "y": 6575346218,
+      "z": 0
+    },
+    {
+      "id": "pyro:terminus",
+      "name": "Terminus",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "planet",
+      "surface": true,
+      "x": -48118274316,
+      "y": 48503130950,
+      "z": 0
+    },
+    {
+      "id": "pyro:vatra",
+      "name": "Vatra",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -3889836650,
+      "y": -42688068260,
+      "z": 0
+    },
+    {
+      "id": "pyro:vuur",
+      "name": "Vuur",
+      "aliases": [],
+      "system": "pyro",
+      "kind": "moon",
+      "surface": true,
+      "x": -4049991719,
+      "y": -42648947152,
+      "z": 0
+    },
+    {
+      "id": "stanton:aberdeen",
+      "name": "Aberdeen",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 12905757636,
+      "y": 40955551,
+      "z": 0
+    },
+    {
+      "id": "stanton:arc-l1",
+      "name": "ARC L1",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 16729134637,
+      "y": -19937006925,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l2",
+      "name": "ARC L2",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 20446718503,
+      "y": -24367450991,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l3",
+      "name": "ARC L3",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -25043446884,
+      "y": 14458841788,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l4",
+      "name": "ARC L4",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 28478354916,
+      "y": 5021502483,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l5",
+      "name": "ARC L5",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -9890422516,
+      "y": -27173732225,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l1-wide-forest-station",
+      "name": "ARC-L1 Wide Forest Station",
+      "aliases": [
+        "ARC L1",
+        "ARC-L1"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 16729134637,
+      "y": -19937006925,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l2-lively-pathway-station",
+      "name": "ARC-L2 Lively Pathway Station",
+      "aliases": [
+        "ARC L2",
+        "ARC-L2"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 20446718503,
+      "y": -24367450991,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l3-modern-express-station",
+      "name": "ARC-L3 Modern Express Station",
+      "aliases": [
+        "ARC L3",
+        "ARC-L3"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -25043446884,
+      "y": 14458841788,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l4-faint-glen-station",
+      "name": "ARC-L4 Faint Glen Station",
+      "aliases": [
+        "ARC L4",
+        "ARC-L4"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 28478354916,
+      "y": 5021502483,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arc-l5-yellow-core-station",
+      "name": "ARC-L5 Yellow Core Station",
+      "aliases": [
+        "ARC L5",
+        "ARC-L5"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -9890422516,
+      "y": -27173732225,
+      "z": 8077
+    },
+    {
+      "id": "stanton:arccorp",
+      "name": "ArcCorp",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "planet",
+      "surface": true,
+      "x": 18587664740,
+      "y": -22151916920,
+      "z": 0
+    },
+    {
+      "id": "stanton:area18",
+      "name": "Area18",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "city",
+      "surface": true,
+      "x": 18586917331,
+      "y": -22152033654,
+      "z": -262094
+    },
+    {
+      "id": "stanton:arial",
+      "name": "Arial",
+      "aliases": [
+        "Ariel"
+      ],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 12892673309,
+      "y": -31476129,
+      "z": 0
+    },
+    {
+      "id": "stanton:baijini-point",
+      "name": "Baijini Point",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 18586892779,
+      "y": -22152238268,
+      "z": -359509
+    },
+    {
+      "id": "stanton:calliope",
+      "name": "Calliope",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 22398369308,
+      "y": 37168840679,
+      "z": 0
+    },
+    {
+      "id": "stanton:cellin",
+      "name": "Cellin",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": -18987611119,
+      "y": -2709009661,
+      "z": 0
+    },
+    {
+      "id": "stanton:clio",
+      "name": "Clio",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 22476728221,
+      "y": 37091020074,
+      "z": 0
+    },
+    {
+      "id": "stanton:covalex-distribution-centre-s4dc05",
+      "name": "Covalex Distribution Centre S4DC05",
+      "aliases": [
+        "Covalex Distribution Center S4DC05",
+        "S4DC05"
+      ],
+      "system": "stanton",
+      "kind": "surface",
+      "x": 22462417757,
+      "y": 37184847131,
+      "z": -290234
+    },
+    {
+      "id": "stanton:covalex-shipping-hub-gundo",
+      "name": "Covalex Shipping Hub Gundo",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -18930780738,
+      "y": -2609720788,
+      "z": -300000
+    },
+    {
+      "id": "stanton:cru-l1",
+      "name": "CRU L1",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -17065957376,
+      "y": -2398464000,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l2",
+      "name": "CRU L2",
+      "aliases": [
+        "CRU-L2"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -20858376485,
+      "y": -2931474402,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l3",
+      "name": "CRU L3",
+      "aliases": [
+        "CRU-L3"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 18962164826,
+      "y": 2664965041,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l4",
+      "name": "CRU L4",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -7173168640,
+      "y": -17754204160,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l5",
+      "name": "CRU L5",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -11789008988,
+      "y": 15089246107,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l1-ambitious-dream-station",
+      "name": "CRU-L1 Ambitious Dream Station",
+      "aliases": [
+        "CRU L1",
+        "CRU-L1"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -17065957376,
+      "y": -2398464000,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l4-shallow-fields-station",
+      "name": "CRU-L4 Shallow Fields Station",
+      "aliases": [
+        "CRU L4",
+        "CRU-L4"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -7173168640,
+      "y": -17754204160,
+      "z": 0
+    },
+    {
+      "id": "stanton:cru-l5-beautiful-glen-station",
+      "name": "CRU-L5 Beautiful Glen Station",
+      "aliases": [
+        "CRU L5",
+        "CRU-L5"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -11789008988,
+      "y": 15089246107,
+      "z": 0
+    },
+    {
+      "id": "stanton:crusader",
+      "name": "Crusader",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "planet",
+      "surface": true,
+      "x": -18962176000,
+      "y": -2664960000,
+      "z": 0
+    },
+    {
+      "id": "stanton:daymar",
+      "name": "Daymar",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": -18930539540,
+      "y": -2610158765,
+      "z": 0
+    },
+    {
+      "id": "stanton:euterpe",
+      "name": "Euterpe",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 22488109736,
+      "y": 37081123565,
+      "z": 0
+    },
+    {
+      "id": "stanton:everus-harbor",
+      "name": "Everus Harbor",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 12849949351,
+      "y": -903464,
+      "z": 496489
+    },
+    {
+      "id": "stanton:greycat-stanton-iv-production-complex-a",
+      "name": "Greycat Stanton IV Production Complex-A",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "surface",
+      "x": 22462508599,
+      "y": 37185886134,
+      "z": -895145
+    },
+    {
+      "id": "stanton:grim-hex",
+      "name": "Grim HEX",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -19023485458,
+      "y": -2613612587,
+      "z": -2042
+    },
+    {
+      "id": "stanton:hur-l1",
+      "name": "HUR L1",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 11565411328,
+      "y": 0,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l2",
+      "name": "HUR L2",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 14135502848,
+      "y": 0,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l3",
+      "name": "HUR L3",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -12850457600,
+      "y": -1123,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l4",
+      "name": "HUR L4",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 6425228288,
+      "y": 11128823808,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l5",
+      "name": "HUR L5",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 6425227776,
+      "y": -11128823808,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l1-green-glade-station",
+      "name": "HUR-L1 Green Glade Station",
+      "aliases": [
+        "HUR L1",
+        "HUR-L1"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 11565411328,
+      "y": 0,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l2-faithful-dream-station",
+      "name": "HUR-L2 Faithful Dream Station",
+      "aliases": [
+        "HUR L2",
+        "HUR-L2"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 14135502848,
+      "y": 0,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l3-thundering-express-station",
+      "name": "HUR-L3 Thundering Express Station",
+      "aliases": [
+        "HUR L3",
+        "HUR-L3"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -12850457600,
+      "y": -1123,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l4-melodic-fields-station",
+      "name": "HUR-L4 Melodic Fields Station",
+      "aliases": [
+        "HUR L4",
+        "HUR-L4"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 6425228288,
+      "y": 11128823808,
+      "z": 0
+    },
+    {
+      "id": "stanton:hur-l5-high-course-station",
+      "name": "HUR-L5 High Course Station",
+      "aliases": [
+        "HUR L5",
+        "HUR-L5"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 6425227776,
+      "y": -11128823808,
+      "z": 0
+    },
+    {
+      "id": "stanton:hurston",
+      "name": "Hurston",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "planet",
+      "surface": true,
+      "x": 12850457093,
+      "y": 0,
+      "z": 0
+    },
+    {
+      "id": "stanton:ita",
+      "name": "Ita",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 12830194716,
+      "y": 114913609,
+      "z": 0
+    },
+    {
+      "id": "stanton:lorville",
+      "name": "Lorville",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "city",
+      "surface": true,
+      "x": 12850128104,
+      "y": -752435,
+      "z": 572120
+    },
+    {
+      "id": "stanton:lyria",
+      "name": "Lyria",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 18703607172,
+      "y": -22121650134,
+      "z": 0
+    },
+    {
+      "id": "stanton:magda",
+      "name": "Magda",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 12792686359,
+      "y": -74464581,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l1",
+      "name": "MIC L1",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 20215824238,
+      "y": 33467065008,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l2",
+      "name": "MIC L2",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 24708827153,
+      "y": 40905202459,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l3",
+      "name": "MIC L3",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -22457170266,
+      "y": -37187612396,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l4",
+      "name": "MIC L4",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": -20971933230,
+      "y": 38045504032,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l5",
+      "name": "MIC L5",
+      "aliases": [],
+      "kind": "station",
+      "system": "stanton",
+      "x": 43435204288,
+      "y": -851406956,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l1-shallow-frontier-station",
+      "name": "MIC-L1 Shallow Frontier Station",
+      "aliases": [
+        "MIC L1",
+        "MIC-L1"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 20215824238,
+      "y": 33467065008,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l2-long-forest-station",
+      "name": "MIC-L2 Long Forest Station",
+      "aliases": [
+        "MIC L2",
+        "MIC-L2"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 24708827153,
+      "y": 40905202459,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l3-endless-odyssey-station",
+      "name": "MIC-L3 Endless Odyssey Station",
+      "aliases": [
+        "MIC L3",
+        "MIC-L3"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -22457170266,
+      "y": -37187612396,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l4-red-crossroads-station",
+      "name": "MIC-L4 Red Crossroads Station",
+      "aliases": [
+        "MIC L4",
+        "MIC-L4"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -20971933230,
+      "y": 38045504032,
+      "z": 0
+    },
+    {
+      "id": "stanton:mic-l5-modern-icarus-station",
+      "name": "MIC-L5 Modern Icarus Station",
+      "aliases": [
+        "MIC L5",
+        "MIC-L5"
+      ],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 43435204288,
+      "y": -851406956,
+      "z": 0
+    },
+    {
+      "id": "stanton:microtech",
+      "name": "microTech",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "planet",
+      "surface": true,
+      "x": 22462085252,
+      "y": 37185744965,
+      "z": 0
+    },
+    {
+      "id": "stanton:new-babbage",
+      "name": "New Babbage",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "city",
+      "surface": true,
+      "x": 22461564529,
+      "y": 37185325601,
+      "z": 743655
+    },
+    {
+      "id": "stanton:nyx-gateway",
+      "name": "Nyx Gateway",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "gateway",
+      "surface": false,
+      "x": -62284282868,
+      "y": 23467602587,
+      "z": 20198396608
+    },
+    {
+      "id": "stanton:orison",
+      "name": "Orison",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "city",
+      "surface": true,
+      "x": -18956880483,
+      "y": -2665823194,
+      "z": 5282237
+    },
+    {
+      "id": "stanton:port-tressler",
+      "name": "Port Tressler",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": 22461523781,
+      "y": 37185199112,
+      "z": 808832
+    },
+    {
+      "id": "stanton:pyro-gateway",
+      "name": "Pyro Gateway",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "gateway",
+      "surface": false,
+      "x": 3310491640,
+      "y": -27979408221,
+      "z": -2676285679
+    },
+    {
+      "id": "stanton:security-post-kareah",
+      "name": "Security Post Kareah",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -18987599499,
+      "y": -2709429500,
+      "z": 200000
+    },
+    {
+      "id": "stanton:seraphim-station",
+      "name": "Seraphim Station",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "station",
+      "surface": false,
+      "x": -18956299902,
+      "y": -2666344207,
+      "z": 5565883
+    },
+    {
+      "id": "stanton:terra-gateway",
+      "name": "Terra Gateway",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "gateway",
+      "surface": false,
+      "x": 51118221617,
+      "y": -5269981303,
+      "z": -4339551619
+    },
+    {
+      "id": "stanton:wala",
+      "name": "Wala",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": 18379649310,
+      "y": -22000466768,
+      "z": 0
+    },
+    {
+      "id": "stanton:wikelo-emporium-dasi-station",
+      "name": "Wikelo Emporium Dasi Station",
+      "aliases": [],
+      "kind": "wikelo",
+      "system": "stanton",
+      "x": 14333387187,
+      "y": 2001161589,
+      "z": 0
+    },
+    {
+      "id": "stanton:wikelo-emporium-kinga-station",
+      "name": "Wikelo Emporium Kinga Station",
+      "aliases": [],
+      "kind": "wikelo",
+      "system": "stanton",
+      "x": 23761435429,
+      "y": 39225377300,
+      "z": 0
+    },
+    {
+      "id": "stanton:wikelo-emporium-selo-station",
+      "name": "Wikelo Emporium Selo Station",
+      "aliases": [],
+      "kind": "wikelo",
+      "system": "stanton",
+      "x": -20156591641,
+      "y": -1263139664,
+      "z": 0
+    },
+    {
+      "id": "stanton:yela",
+      "name": "Yela",
+      "aliases": [],
+      "system": "stanton",
+      "kind": "moon",
+      "surface": true,
+      "x": -19022916799,
+      "y": -2613996152,
+      "z": 0
+    }
+  ],
+  "links": [
+    {
+      "from": "nyx",
+      "to": "pyro",
+      "depart": "nyx:pyro-gateway",
+      "arrive": "pyro:nyx-gateway"
+    },
+    {
+      "from": "nyx",
+      "to": "stanton",
+      "depart": "nyx:stanton-gateway",
+      "arrive": "stanton:nyx-gateway"
+    },
+    {
+      "from": "pyro",
+      "to": "nyx",
+      "depart": "pyro:nyx-gateway",
+      "arrive": "nyx:pyro-gateway"
+    },
+    {
+      "from": "pyro",
+      "to": "stanton",
+      "depart": "pyro:stanton-gateway",
+      "arrive": "stanton:pyro-gateway"
+    },
+    {
+      "from": "stanton",
+      "to": "nyx",
+      "depart": "stanton:nyx-gateway",
+      "arrive": "nyx:stanton-gateway"
+    },
+    {
+      "from": "stanton",
+      "to": "pyro",
+      "depart": "stanton:pyro-gateway",
+      "arrive": "pyro:stanton-gateway"
+    }
+  ]
+}

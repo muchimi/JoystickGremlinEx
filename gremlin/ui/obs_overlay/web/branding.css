@@ -1,0 +1,28 @@
+:root {
+  --watermark-width: clamp(94px, 14vw, 132px);
+}
+
+#design-mode {
+  position: absolute;
+  z-index: 7;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  padding: 5px 9px;
+  border: 1px solid #977841;
+  border-radius: 6px;
+  background: #2e2415;
+  color: #ffd88c;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.gex-watermark {
+  position: absolute;
+  z-index: 8;
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  width: var(--watermark-width);
+  height: auto;
+  opacity: 0.72;
+  pointer-events: none;
+}

@@ -25,14 +25,16 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
 import gremlin.ui.ui_common
-from gremlin.ui.ui_common import Color, QDataPushButton, QDataRadioButtonGroup
+from gremlin.ui.ui_common import (
+    Color,
+    QDataPushButton,
+    QDataRadioButtonGroup,
+    getHContainer,
+)
 
 from .model import OverlayScene, widget_display_name
 from .qt_guard import alive
 from .widgets import widget_rotated_bounds
-from gremlin.ui.ui_common import (
-    getHContainer,
-)
 
 _TYPE_TITLES = {
     "axis_bar": "Bar",

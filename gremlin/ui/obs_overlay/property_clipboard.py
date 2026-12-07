@@ -19,20 +19,20 @@
 
 from __future__ import annotations
 
-import gremlin.ui.ui_common
-
 import copy
 from typing import Any
 
 from PySide6 import QtWidgets
 
-from .blink import normalize_blink
-from .model import default_style, normalize_visibility, widget_is_locked
+import gremlin.ui.ui_common
 from gremlin.ui.ui_common import (
     Buttons,
     QRememberDialog,
     getHContainer,
 )
+
+from .blink import normalize_blink
+from .model import default_style, normalize_visibility, widget_is_locked
 
 PROPERTY_GROUPS = (
     ("geometry_position", "Geometry (position)"),

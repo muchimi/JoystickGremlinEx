@@ -18,15 +18,14 @@
 
 
 import copy
+from typing import ClassVar
 
 from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 import dinput
-
 from gremlin import common, joystick_handling, macro, util
-import gremlin.ui.ui_common
 from gremlin.input_types import InputType
-from shiboken6 import Shiboken
 from gremlin.ui.ui_common import (
     ActionLabel,
     BaseDialogUi,
@@ -38,8 +37,8 @@ from gremlin.ui.ui_common import (
 # TODO: Retire this entire bit here as the action library will replace it
 #       in it's entirety
 
-class ProfileCreator(BaseDialogUi):
 
+class ProfileCreator(BaseDialogUi):
     """Displays a dialog to create a new profile from an existing one.
 
     This dialog shows all actions present in an existing profile and allows
@@ -52,7 +51,7 @@ class ProfileCreator(BaseDialogUi):
         :param profile_data the data to use as the template
         :param parent the parent widget of this one
         """
-        super().__init__(self.__class__.__name__,  parent)
+        super().__init__(self.__class__.__name__, parent)
         self.profile_data = profile_data
         self.new_profile = self._create_empty_profile()
 
@@ -83,20 +82,13 @@ class ProfileCreator(BaseDialogUi):
         # Add a new binding
         else:
             # Get the input item to be mapped then modify it and set it again
-            item = self.new_profile.devices[event.device_guid].modes[mode].get_data(
-                event.event_type,
-                event.identifier
-            )
+            item = self.new_profile.devices[event.device_guid].modes[mode].get_data(event.event_type, event.identifier)
 
             item.containers = copy.deepcopy(input_item.containers)
             item.always_execute = input_item.always_execute
             item.description = input_item.description
 
-            self.new_profile.devices[event.device_guid].modes[mode].set_data(
-                item.input_type,
-                item.input_id,
-                item
-            )
+            self.new_profile.devices[event.device_guid].modes[mode].set_data(item.input_type, item.input_id, item)
 
             self._binding_registry[input_item] = item
 
@@ -125,25 +117,14 @@ class ProfileCreator(BaseDialogUi):
         self.main_layout.addWidget(self.toolbox)
         for i, mode in enumerate(self._mode_list()):
             self.mode_index[mode] = i
-            self.toolbox.addItem(
-                ModeBindings(
-                    self.profile_data,
-                    self.new_profile,
-                    self._binding_registry,
-                    mode,
-                    self.update_binding,
-                    self.toolbox
-                ),
-                mode
-            )
-
+            self.toolbox.addItem(ModeBindings(self.profile_data, self.new_profile, self._binding_registry, mode, self.update_binding, self.toolbox), mode)
 
         # Create the help text indicating how to use the template tool
         self.help_text = QtWidgets.QLabel(
             "To map an input to an action, left click on the corresponding "
             "button and then moved or press the desired physical input."
             "To delete a mapping simply right click on the corresponding "
-            "button. When done click on the \"Save\" button to save a "
+            'button. When done click on the "Save" button to save a '
             "new profile."
         )
         self.help_text.setWordWrap(True)
@@ -163,12 +144,7 @@ class ProfileCreator(BaseDialogUi):
         Asks the user for the file in which to store the new profile and then
         stores it.
         """
-        fname, _ = QtWidgets.QFileDialog.getSaveFileName(
-            None,
-            "Save Profile",
-            util.userprofile_path(),
-            "XML files (*.xml)"
-        )
+        fname, _ = QtWidgets.QFileDialog.getSaveFileName(None, "Save Profile", util.userprofile_path(), "XML files (*.xml)")
         if fname != "":
             self.new_profile.to_xml(fname)
 
@@ -194,18 +170,9 @@ class ProfileCreator(BaseDialogUi):
 
 
 class ModeBindings(QtWidgets.QWidget):
-
     """Allows binding of inputs to actions of a particular mode."""
 
-    def __init__(
-            self,
-            profile_data,
-            new_profile,
-            bound_inputs,
-            mode,
-            update_cb,
-            parent=None
-    ):
+    def __init__(self, profile_data, new_profile, bound_inputs, mode, update_cb, parent=None):
         """Creates a new instance.
 
         :param profile_data the profile for which to create new bindings
@@ -231,19 +198,11 @@ class ModeBindings(QtWidgets.QWidget):
         """Creates the UI elements for each bindable action."""
         if not Shiboken.isValid(self):
             return
-        all_input_types = [
-            common.InputType.Keyboard,
-            common.InputType.JoystickAxis,
-            common.InputType.JoystickButton,
-            common.InputType.JoystickHat
-        ]
+        all_input_types = [common.InputType.Keyboard, common.InputType.JoystickAxis, common.InputType.JoystickButton, common.InputType.JoystickHat]
 
         # Find all input items associated with this mode and show them as
         # a bindable item in the UI
-        sorted_devices = sorted(
-            self.profile_data.devices.values(),
-            key=lambda x: x.name
-        )
+        sorted_devices = sorted(self.profile_data.devices.values(), key=lambda x: x.name)
         for device in sorted_devices:
             for input_type in all_input_types:
                 data = device.modes[self.mode].config[input_type]
@@ -251,11 +210,7 @@ class ModeBindings(QtWidgets.QWidget):
                     if len(input_item.containers) == 0:
                         continue
 
-                    self._inputs.append(BindableAction(
-                        input_item,
-                        self._get_bound_to_string(input_item),
-                        self._create_input_cb(input_item)
-                    ))
+                    self._inputs.append(BindableAction(input_item, self._get_bound_to_string(input_item), self._create_input_cb(input_item)))
                     self.main_layout.addWidget(self._inputs[-1])
 
         self.main_layout.addStretch(0)
@@ -273,10 +228,7 @@ class ModeBindings(QtWidgets.QWidget):
 
         # Special handling of keyboards
         if bound_input.parent.parent.device_guid == dinput.GUID_Keyboard:
-            key_name = macro.key_from_code(
-                bound_input.input_id[0],
-                bound_input.input_id[1]
-            ).name
+            key_name = macro.key_from_code(bound_input.input_id[0], bound_input.input_id[1]).name
             return f"{self.device_names[bound_input.parent.parent.device_guid]} - {key_name}"
         else:
             return f"{self.device_names[bound_input.parent.parent.device_guid]} - {InputType.to_string(bound_input.input_type).capitalize()} {bound_input.input_id}"
@@ -303,25 +255,14 @@ class ModeBindings(QtWidgets.QWidget):
 
 
 class BindableAction(QtWidgets.QWidget):
-
     """UI widget for a single action that can be bound to an input."""
 
     # Stores which input types are valid together
-    valid_bind_types = {
-        common.InputType.JoystickAxis: [
-            common.InputType.JoystickAxis
-        ],
-        common.InputType.JoystickButton: [
-            common.InputType.JoystickButton,
-            common.InputType.Keyboard
-        ],
-        common.InputType.JoystickHat: [
-            common.InputType.JoystickHat
-        ],
-        common.InputType.Keyboard: [
-            common.InputType.JoystickButton,
-            common.InputType.Keyboard
-        ]
+    valid_bind_types: ClassVar[dict] = {
+        common.InputType.JoystickAxis: [common.InputType.JoystickAxis],
+        common.InputType.JoystickButton: [common.InputType.JoystickButton, common.InputType.Keyboard],
+        common.InputType.JoystickHat: [common.InputType.JoystickHat],
+        common.InputType.Keyboard: [common.InputType.JoystickButton, common.InputType.Keyboard],
     }
 
     def __init__(self, input_item, label, input_cb, parent=None):
@@ -364,19 +305,11 @@ class BindableAction(QtWidgets.QWidget):
 
     def _bind_action(self):
         """Prompts the user for the input to bind to this item."""
-        self.button_press_dialog = InputListenerWidget(
-            BindableAction.valid_bind_types[self.input_type],
-            return_kb_event=True
-        )
+        self.button_press_dialog = InputListenerWidget(BindableAction.valid_bind_types[self.input_type], return_kb_event=True)
         self.button_press_dialog.item_selected.connect(self.input_cb)
 
         # Display the dialog centered in the middle of the UI
         geom = self.topLevelWidget().geometry()
 
-        self.button_press_dialog.setGeometry(
-            int(geom.x() + geom.width() / 2 - 150),
-            int(geom.y() + geom.height() / 2 - 75),
-            300,
-            150
-        )
+        self.button_press_dialog.setGeometry(int(geom.x() + geom.width() / 2 - 150), int(geom.y() + geom.height() / 2 - 75), 300, 150)
         self.button_press_dialog.show()

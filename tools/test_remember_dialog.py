@@ -18,14 +18,13 @@
 """Hardware-free window restoration checks: python tools/test_remember_dialog.py."""
 
 import ast
+import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace as NS
-import unittest
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtWidgets
-
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([

@@ -1,7 +1,7 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
 from PySide6 import QtCore, QtWidgets
@@ -14,7 +14,6 @@ from gremlin.ui.obs_overlay.custom_modules import OverlayModuleRuntime
 from gremlin.ui.obs_overlay.model import OverlayScene, new_widget
 from gremlin.ui.obs_overlay.overlay_package import export_package, read_package
 from gremlin.ui.obs_overlay.overlay_window import OverlayView
-
 
 SCRIPT = """
 from gremlin.overlay_api import on_input, on_start, on_telemetry

@@ -20,23 +20,22 @@
 Run: python tools/test_deploy_version.py
 """
 
-from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from create_version import create_version_file, read_version_metadata
 import upload_release
+from create_version import create_version_file, read_version_metadata
 
 
 class DeployVersionTests(unittest.TestCase):

@@ -1046,7 +1046,7 @@ def deliver(program, title, delivery, items, down=True, up=True, sim="Condor.exe
         else:
             reason = window_send(program, title, items, down, up, wclass, wheel_factor, click, hold_id)
         return (not reason), reason
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return False, f"error: {e}"
 
 
@@ -1055,7 +1055,7 @@ def deliver_uia(program, title, name):
     try:
         ok = uia_press(program, title, name)
         return ok, ("" if ok else f"UI element '{name}' not found or {program} not running")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return False, f"error: {e}"
 
 
@@ -1088,7 +1088,7 @@ class _Worker:
             job = self._q.get()
             try:
                 job()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning(f"{TAG}: {e}")
 
 
@@ -1213,7 +1213,7 @@ def gex_user_folder():
                 p = getattr(u, name)()
                 if p and os.path.isdir(p):
                     return os.path.normpath(p)
-    except Exception:  # noqa: BLE001, S110
+    except Exception:
         pass
     return os.path.join(os.path.expanduser("~"), "Joystick Gremlin Ex")
 

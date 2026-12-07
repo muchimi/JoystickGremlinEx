@@ -18,26 +18,26 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
-from lxml import etree as ElementTree
 
-from PySide6 import QtCore, QtWidgets, QtGui
+import html
+import logging
+
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.actions
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
+import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.util import safe_read, safe_format
-import gremlin.util
 import gremlin.ui.ui_common
-import gremlin.input_item
+import gremlin.util
+from gremlin.input_types import InputType
 from gremlin.ui.osc_device import OscInterface
-from psygnal import Signal
-from shiboken6 import Shiboken
-import html
 from gremlin.ui.ui_common import (
     Color,
     ConfirmBox,
@@ -50,6 +50,7 @@ from gremlin.ui.ui_common import (
     QIntLineEdit,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -592,7 +593,6 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
 
     def _populate_ui(self):
         """Populates the UI components."""
-        pass
 
     def _joystick_event_handler(self, event):
         """handles joystick events in the UI (functor handles the output when profile is running) so we see the output at design time"""
@@ -733,7 +733,7 @@ class MapToOscFunctor(gremlin.base_profile.AbstractFunctor):
     properly with a single input, at least partially.
     """
 
-    def __init__(self, action: MapToOsc, parent=None):  # noqa: F821
+    def __init__(self, action: MapToOsc, parent=None):
         """Creates a new functor with the provided data.
 
         :param action contains parameters to use with the functor
@@ -865,21 +865,11 @@ class MapToOsc(gremlin.input_item.AbstractAction):
 
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
-    # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard,
-    #     InputType.KeyboardLatched,
-    #     InputType.OpenSoundControl,
-    #     InputType.Midi
-
-    # ]
 
     functor = MapToOscFunctor
     widget = MapToOscWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

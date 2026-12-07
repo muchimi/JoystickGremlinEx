@@ -17,31 +17,31 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import copy
 import logging
 import time
+from typing import ClassVar
 
 from lxml import etree as ElementTree
-
-from PySide6 import QtWidgets, QtCore
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
+import gremlin.base_profile
+import gremlin.config
+import gremlin.execution_graph
 import gremlin.ui.ui_common
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector, ActionSet, InputItem
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-from gremlin.util import safe_format, write_guid
-import gremlin.execution_graph
-import gremlin.base_profile
-from shiboken6 import Shiboken
 from gremlin.types import ContainerViewTypes, Interactions
-import gremlin.config
 from gremlin.ui.ui_common import (
     Icons,
     QDelayWidget,
     QHeaderLabel,
 )
-
+from gremlin.util import safe_format, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -49,7 +49,7 @@ syslog = logging.getLogger("system")
 class TempoContainerWidget(AbstractContainerWidget):
     """Container with two actions, triggered based on activation duration."""
 
-    def __init__(self, input_item : InputItem, container: TempoContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item : InputItem, container: TempoContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -245,7 +245,7 @@ class TempoContainerWidget(AbstractContainerWidget):
 
 
 class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
-    def __init__(self, container: TempoContainer, parent=None):  # noqa: F821
+    def __init__(self, container: TempoContainer, parent=None):
         self.container: TempoContainer = container
         super().__init__(container, parent)
         self._timers = RuntimeTimers()
@@ -337,7 +337,7 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             self._timers.cancel(self.timer)
             self.timer = None
 
-    def _trigger_short_press(self, event, value, extra_data: dict = None):
+    def _trigger_short_press(self, event, value, extra_data: dict | None = None):
         """triggers a short press"""
 
         if not self._timers.active or event is None:
@@ -355,7 +355,7 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         else:
             syslog.warning("TEMPO: no short action to trigger")
 
-    def _trigger_long_press(self, event, value, extra_data: dict = None):
+    def _trigger_long_press(self, event, value, extra_data: dict | None = None):
         """triggers a long press"""
 
         if not self._timers.active or event is None:
@@ -450,22 +450,16 @@ Look at Tempo Ex for a container that allows more than one action per short or l
     widget = TempoContainerWidget
 
     # override default allowed inputs here
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         Interactions.Delete,
     ]
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

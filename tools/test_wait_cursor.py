@@ -24,17 +24,15 @@ No Gremlin startup, devices, or profile/configuration writes.
 import ast
 import functools
 import logging
-from pathlib import Path
 import threading
 import time
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
-
-from test_qt_marshalling import APP, UTIL, invoke, pump_until, flush_deletes
-
+from test_qt_marshalling import APP, UTIL, flush_deletes, invoke, pump_until
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = NS(config=NS(Configuration=lambda: NS(verbose_mode_ui_level=lambda level: False)),

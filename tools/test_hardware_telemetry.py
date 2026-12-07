@@ -1,24 +1,29 @@
 
 """Tests for hardware telemetry discovery, units, and delivery to overlay widgets."""
 
+import json
+import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
-import json
 from pathlib import Path
 from threading import Thread
-import unittest
 from unittest.mock import patch
 
 from PySide6 import QtWidgets
 
-from gremlin.telemetry.hardware_telemetry import HardwareTelemetry, _LibreHardwareMonitor, _Reading, _windows_gpu_readings
-from gremlin.telemetry.presentmon import PresentMonSampler
 from gremlin.telemetry import TelemetryHub
+from gremlin.telemetry.hardware_telemetry import (
+    HardwareTelemetry,
+    _LibreHardwareMonitor,
+    _Reading,
+    _windows_gpu_readings,
+)
+from gremlin.telemetry.picker import TelemetryCommandPicker
+from gremlin.telemetry.presentmon import PresentMonSampler
 from gremlin.ui.obs_overlay.bindings import read_widget_value
 from gremlin.ui.obs_overlay.graph_track import HistoryOverlayTracker
 from gremlin.ui.obs_overlay.model import OverlayScene
 from gremlin.ui.obs_overlay.overlay_package import read_package
-from gremlin.telemetry.picker import TelemetryCommandPicker
 from tools.build_overlay_demo_profile import DemoControls, adapt_package_page
 
 

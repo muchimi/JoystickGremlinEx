@@ -36,7 +36,17 @@ from gremlin.ui.obs_overlay.bindings import binding_is_configured, read_axis, re
 from gremlin.util import clamp
 
 from .model import AfcsDocument, when_is_active
-from .ops import LagLeadState, OverrideState, apply_deadzone, apply_input_display_range, apply_limiter, limiter_gain, merge_values, normalize_limiter_range, normalize_limiter_shape
+from .ops import (
+    LagLeadState,
+    OverrideState,
+    apply_deadzone,
+    apply_input_display_range,
+    apply_limiter,
+    limiter_gain,
+    merge_values,
+    normalize_limiter_range,
+    normalize_limiter_shape,
+)
 
 syslog = logging.getLogger("system")
 

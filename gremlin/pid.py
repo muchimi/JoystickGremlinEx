@@ -24,11 +24,12 @@ https://github.com/ThunderTecke/PID_Py
 """
 
 from __future__ import annotations  # deprecated with python 3.14+
-import time
-import math
-from enum import Flag, auto
-from threading import Thread, Event, current_thread
+
 import logging
+import math
+import time
+from enum import Flag, auto
+from threading import Event, Thread, current_thread
 
 
 def _clamp(value, limits):
@@ -512,19 +513,19 @@ class PID:
         kd: float,
         indirectAction: bool = False,
         proportionnalOnMeasurement: bool = False,
-        integralLimit: float = None,
+        integralLimit: float | None = None,
         derivativeOnMeasurement: bool = False,
-        setpointRamp: float = None,
-        setpointStableLimit: float = None,
+        setpointRamp: float | None = None,
+        setpointStableLimit: float | None = None,
         setpointStableTime: float = 1.0,
-        deadband: float = None,
+        deadband: float | None = None,
         deadbandActivationTime: float = 1.0,
-        processValueStableLimit: float = None,
+        processValueStableLimit: float | None = None,
         processValueStableTime: float = 1.0,
         historianParams: HistorianParams = None,
         historianLenght: int = 100000,
         outputLimits: tuple[float, float] = (None, None),
-        logger: logging.Logger = None,
+        logger: logging.Logger | None = None,
         simulation: Simulation = None,
     ) -> None:
         # PID parameters
@@ -644,7 +645,7 @@ class PID:
         # Simulation
         self.simulation = simulation
 
-    def compute(self, setpoint: float, processValue: float = None, currentTime: float = None) -> float:
+    def compute(self, setpoint: float, processValue: float | None = None, currentTime: float | None = None) -> float:
         """
         PID calculation execution
 
@@ -889,7 +890,7 @@ class PID:
             self.output = 0.0
             return 0.0
 
-    def __call__(self, setpoint: float, processValue: float = None, currentTime: float = None) -> float:
+    def __call__(self, setpoint: float, processValue: float | None = None, currentTime: float | None = None) -> float:
         """
         call `compute`. Is a code simplification.
 
@@ -1034,19 +1035,19 @@ class ThreadedPID(PID, Thread):
         kd: float,
         indirectAction: bool = False,
         proportionnalOnMeasurement: bool = False,
-        integralLimit: float = None,
+        integralLimit: float | None = None,
         derivativeOnMeasurment: bool = False,
-        setpointRamp: float = None,
-        setpointStableLimit: float = None,
+        setpointRamp: float | None = None,
+        setpointStableLimit: float | None = None,
         setpointStableTime: float = 1.0,
-        deadband: float = None,
+        deadband: float | None = None,
         deadbandActivationTime: float = 1.0,
-        processValueStableLimit: float = None,
+        processValueStableLimit: float | None = None,
         processValueStableTime: float = 1.0,
         historianParams: HistorianParams = None,
         historianLenght: int = 100000,
         outputLimits: tuple[float, float] = (None, None),
-        logger: logging.Logger = None,
+        logger: logging.Logger | None = None,
         simulation: Simulation = None,
         cycleTime: float = 0.0,
     ) -> None:
@@ -1134,7 +1135,7 @@ class Simulation:
         # Output
         self.output = 0.0
 
-    def __call__(self, input: float, t: float = None) -> float:
+    def __call__(self, input: float, t: float | None = None) -> float:
         if t is None:
             actualTime = time.monotonic()
         else:

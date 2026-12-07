@@ -66,6 +66,12 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T122)
+- Change: code review pass for formatting, PEP and best practices, this is a work in progress.
+- Change: overlay verbose mode added as a verbose option.
+- Fix: UI: QT exception in remote client dialog refresh due to improper teardown.
+
+
 ### (m77T121)
 - Updated documentation and new step by step [Star Citizen demo panel setup guide](https://muchimi.github.io/JoystickGremlinEx/quick_start/star_citizen_panel/)  
 - New: Actions menu has a new entry to locate the examples folder.

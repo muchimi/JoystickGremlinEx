@@ -38,8 +38,16 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.ui.key_combination import KeyCombinationWidget
 from gremlin.ui.ui_common import (
-    Buttons, Color, QDataComboBox, QDataLineEdit, QDataPushButton, QDataRadioButtonGroup, QDelayWidget,
-    QDoubleClickSpinBox, QFloatLineEdit, QWrapableLabel,
+    Buttons,
+    Color,
+    QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
+    QDataRadioButtonGroup,
+    QDelayWidget,
+    QDoubleClickSpinBox,
+    QFloatLineEdit,
+    QWrapableLabel,
 )
 
 
@@ -93,16 +101,23 @@ def loopback_output_selector(selector, device, input_type: InputType | None):
     return getHContainer([selector, button], widget_only=True)
 
 
+from gremlin.ui.ui_common import (
+    InputListenerWidget,
+    QDataCheckbox,
+    QIconPushButton,
+    getHContainer,
+)
+
 from .bindings import (
-    overlay_virtual_key,
     find_overlay_state,
+    overlay_button_choices,
     overlay_device_label,
     overlay_mode_combo_fields,
     overlay_physical_devices,
     overlay_state_combo_fields,
-    overlay_virtual_devices,
     overlay_virtual_device,
-    overlay_button_choices,
+    overlay_virtual_devices,
+    overlay_virtual_key,
     populate_overlay_mode_combo,
     populate_overlay_state_combo,
     resolve_overlay_mode,
@@ -110,13 +125,9 @@ from .bindings import (
     widget_needs_xy,
     widget_needs_xyz,
 )
-from .mouse_track import normalize_mouse_mode
-from .qt_guard import alive, later, on_ui
-from .segments import MAX_CELLS, MIN_CELLS, segment_count, segment_decimals, segment_min_digits
 from .model import (
     AXIS_CONDITION_KINDS,
     AXIS_CONDITION_OPERATORS,
-    OUTER_ROTARY_SELECTORS,
     BUTTON_WIDGET_TYPES,
     DEFAULT_GUIDE_COLOR,
     DEFAULT_SIZES,
@@ -125,30 +136,29 @@ from .model import (
     KNOB_RING_COLOR_PRESETS,
     LED_COLOR_PRESETS,
     LED_VARIANTS,
+    MESSAGE_INPUT_SOURCES,
+    NO_CORNER_RADIUS_TYPES,
+    NO_DEADZONE_WIDGET_TYPES,
+    OUTER_ROTARY_SELECTORS,
     PUSH_BUTTON_COLOR_PRESETS,
     PUSH_BUTTON_INDICATOR_STYLES,
     ROCKER_WIDGET_TYPES,
     ROTARY_WIDGET_TYPES,
-    SELECTOR_KNOB_TYPES,
-    selector_labels,
-    switch_positions,
-    MESSAGE_INPUT_SOURCES,
-    VALUE_INPUT_SOURCES,
-    TAPE_WIDGET_TYPES,
-    NO_CORNER_RADIUS_TYPES,
-    NO_DEADZONE_WIDGET_TYPES,
     RUNTIME_BINDING_ACTIONS,
     RUNTIME_BINDING_LABELS,
-    SWITCH_POSITION_TITLES,
+    SELECTOR_KNOB_TYPES,
     STATUS_PUSH_BUTTON_TYPES,
-    push_button_indicator,
+    SWITCH_POSITION_TITLES,
+    TAPE_WIDGET_TYPES,
+    VALUE_INPUT_SOURCES,
+    WIDGET_STATE_BINDINGS,
+    WS_DEVICE_PRESETS,
     OverlayScene,
     canonical_widget_type,
     default_graph_series,
     default_ocr_rule,
     default_stat_entry,
     default_style,
-    WIDGET_STATE_BINDINGS,
     default_toggle_binding,
     default_visibility,
     default_visibility_condition,
@@ -158,6 +168,7 @@ from .model import (
     led_input_slots,
     led_is_vertical,
     led_lamp_slots,
+    normalize_axis_threshold,
     normalize_graph_series,
     normalize_ocr_arm_mode,
     normalize_ocr_arm_pulse_spacing_ms,
@@ -171,42 +182,33 @@ from .model import (
     normalize_ocr_miss_tolerance,
     normalize_ocr_region,
     normalize_ocr_rules,
-    ocr_border_is_enabled,
-    ocr_rule_input_id,
     normalize_overlay_keys,
-    overlay_variable_name,
-    overlay_variable_token,
     normalize_paddle_direction,
     normalize_runtime_bindings,
     normalize_series_range_mode,
     normalize_stat_series,
     normalize_switch_appearance,
     normalize_toggle_binding,
-    normalize_axis_threshold,
     normalize_visibility,
     normalize_visibility_variable_test,
     normalize_ws_device_preset,
     normalize_ws_fit_mode,
+    ocr_border_is_enabled,
+    ocr_rule_input_id,
+    overlay_variable_name,
+    overlay_variable_token,
+    push_button_indicator,
+    selector_labels,
     serialize_overlay_key,
     split_ocr_texts,
     switch_channel,
+    switch_positions,
     widget_display_name,
     widget_is_switch,
-    WS_DEVICE_PRESETS,
     ws_preset_size,
 )
-from .shapes import (
-    button_uses_shape_path,
-    custom_shape,
-    default_shape_points,
-    is_custom_kind,
-    normalize_shape_kind,
-    shape_kind_choices,
-    shape_kind_tooltip,
-)
+from .mouse_track import normalize_mouse_mode
 from .overlay_window import apply_onscreen_geometry, list_overlay_screens, resolve_overlay_screen
-from .visibility_logic import assign_condition_letters, effective_visibility_expression
-from .visibility_preview import BooleanOperatorsDialog, VisibilityPreviewDialog
 from .palettes import (
     BUILTIN_IDS,
     COLOR_KEYS,
@@ -218,7 +220,21 @@ from .palettes import (
     palette_type,
     update_palette,
 )
+from .qt_guard import alive, later, on_ui
+from .segments import MAX_CELLS, MIN_CELLS, segment_count, segment_decimals, segment_min_digits
+from .shapes import (
+    button_uses_shape_path,
+    custom_shape,
+    default_shape_points,
+    is_custom_kind,
+    normalize_shape_kind,
+    shape_kind_choices,
+    shape_kind_tooltip,
+)
+from .visibility_logic import assign_condition_letters, effective_visibility_expression
+from .visibility_preview import BooleanOperatorsDialog, VisibilityPreviewDialog
 from .widgets import (
+    _shadow_offset_xy,
     apply_group_rotation_delta,
     border_is_enabled,
     canvas_fill_color,
@@ -226,15 +242,8 @@ from .widgets import (
     qcolor,
     resolve_font_shadow,
     resolve_widget_shadow,
-    _shadow_offset_xy,
     widget_rotated_bounds,
     widget_rotation_deg,
-)
-from gremlin.ui.ui_common import (
-    InputListenerWidget,
-    QDataCheckbox,
-    QIconPushButton,
-    getHContainer,
 )
 
 CANVAS_TOGGLE_ID = "__canvas_toggle__"

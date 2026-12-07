@@ -12,7 +12,6 @@ from gremlin.maestro import _decode_message, _encode_message
 
 from . import STREAM_TIMEOUT, _TobiiStream, syslog
 
-
 GAZE_COMMAND = "/maestro_tobii_gaze"
 GAZE_REPLY = "/maestro_tobii_gaze_result"
 NEUTRAL = (0, 0)

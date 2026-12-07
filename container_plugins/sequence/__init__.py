@@ -24,6 +24,7 @@ import random
 import threading
 import time
 from enum import IntEnum
+from typing import ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
@@ -38,7 +39,14 @@ import gremlin.joystick_handling
 import gremlin.shared_state
 import gremlin.ui.ui_common
 from gremlin.clipboard import EncoderType, ObjectEncoder
-from gremlin.input_item import AbstractAction, AbstractContainer, AbstractContainerWidget, ActionSelector, ActionSet, ActionSetView
+from gremlin.input_item import (
+    AbstractAction,
+    AbstractContainer,
+    AbstractContainerWidget,
+    ActionSelector,
+    ActionSet,
+    ActionSetView,
+)
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ContainerViewTypes, Interactions, SyncMode
@@ -240,7 +248,7 @@ class StepOptions:
 class StepOptionsWidget(QtWidgets.QWidget):
     """widget to manage step options"""
 
-    def __init__(self, action_data: SequenceContainer, options: StepOptions, index: int, parent=None):  # noqa: F821
+    def __init__(self, action_data: SequenceContainer, options: StepOptions, index: int, parent=None):
         super().__init__(parent)
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
@@ -421,7 +429,7 @@ class StepOptionsWidget(QtWidgets.QWidget):
 class SequenceContainerWidget(AbstractContainerWidget):
     """Container which holds a sequence of actions."""
 
-    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: SequenceContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: SequenceContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -995,7 +1003,7 @@ class SequenceContainerWidget(AbstractContainerWidget):
                 widget.redraw()
                 widget.model.data_changed.connect(self.container_modified.emit)
 
-    def _add_step(self, action_name: str = None):
+    def _add_step(self, action_name: str | None = None):
         """Adds a new step to the sequence container. A step is an action set.
 
         :param action_name: the name of the action to add to the new step, if any
@@ -1095,7 +1103,7 @@ class SequenceContainerWidget(AbstractContainerWidget):
 
 
 class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
-    def __init__(self, container: SequenceContainer, parent=None):  # noqa: F821
+    def __init__(self, container: SequenceContainer, parent=None):
         super().__init__(container, parent)
 
         self.container = container
@@ -1306,7 +1314,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
             syslog.info("SEQUENCE: stepped mode: stop sequence runner")
         self._stop_runner()
 
-    def process_event(self, event: gremlin.event_handler.Event, value: bool | gremlin.actions.Value, extra_data: dict = None) -> bool:
+    def process_event(self, event: gremlin.event_handler.Event, value: bool | gremlin.actions.Value, extra_data: dict | None = None) -> bool:
         if not self.valid:
             return False
 
@@ -1773,17 +1781,17 @@ class SequenceContainer(AbstractContainer):
 Unlike a macro, any action suitable for the input can be used."""
 
     # override default allowed inputs here
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    interaction_types = [Interactions.Up, Interactions.Down, Interactions.Delete, Interactions.Top, Interactions.Bottom]
+    interaction_types: ClassVar[list[Interactions]] = [Interactions.Up, Interactions.Down, Interactions.Delete, Interactions.Top, Interactions.Bottom]
 
     functor = SequenceContainerFunctor
     widget = SequenceContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

@@ -32,8 +32,8 @@ import sys
 import threading
 import time
 import unittest
-from functools import cache
 from contextlib import ExitStack
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -42,14 +42,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.axis_bump import output_lock  # noqa: E402
-from gremlin.error import VJoyError  # noqa: E402
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.singleton_decorator import SingletonDecorator  # noqa: E402
-from gremlin.types import AxisNames, EventSourceType  # noqa: E402
-from vjoy.vjoy_interface import VJoyState  # noqa: E402
-import gremlin as gremlin_package  # noqa: E402
-import vjoy as vjoy_package  # noqa: E402
+import gremlin as gremlin_package
+import vjoy as vjoy_package
+from gremlin.axis_bump import output_lock
+from gremlin.error import VJoyError
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.types import AxisNames, EventSourceType
+from vjoy.vjoy_interface import VJoyState
 
 
 class Signal:

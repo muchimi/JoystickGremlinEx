@@ -42,9 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin import error  # noqa: E402
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.singleton_decorator import SingletonDecorator  # noqa: E402
+from gremlin import error
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
 
 APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["calibration-checks", "-platform", "offscreen"])
 DEVICE = "12345678-1234-1234-1234-123456789abc"

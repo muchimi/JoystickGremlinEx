@@ -20,27 +20,31 @@
 import enum
 import logging
 import time
-from PySide6 import QtCore, QtGui, QtWidgets
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.joystick_handling
-from gremlin.ui.ui_common import DynamicDoubleSpinBox, DualSlider, get_text_width
 import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
-import gremlin.shared_state
 from gremlin.curve_handler import Point2D
-from psygnal import Signal
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
+    DualSlider,
+    DynamicDoubleSpinBox,
     QDataComboBox,
     QWarningWidget,
     clear_layout,
+    get_text_width,
 )
 
 syslog = logging.getLogger("system")
@@ -1275,14 +1279,14 @@ If needing a separate curve mapper, use the more advanced Response Curve Ex acti
     default_button_activation = (True, True)
 
     # override allowed input if different from default
-    input_types = [InputType.JoystickAxis]
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickAxis]
 
     functor = ResponseCurveFunctor
     widget = ResponseCurveWidget
 
     curve_name_map = {"Cubic Spline": "cubic-spline", "Cubic Bezier Spline": "cubic-bezier-spline"}
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new ResponseCurve instance.
 
         :param parent the parent profile.InputItem of this instance

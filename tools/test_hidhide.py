@@ -1,7 +1,7 @@
 """HidHide IOCTL and bulk selection tests with no driver writes."""
 
-from contextlib import nullcontext
 import unittest
+from contextlib import nullcontext
 from unittest.mock import call, patch
 
 from gremlin import hidhide

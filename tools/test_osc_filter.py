@@ -25,15 +25,14 @@ import ast
 import collections
 import fnmatch
 import logging
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
-from unittest.mock import Mock, patch
 import uuid
+from collections.abc import Callable
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, definitions, flush_deletes, invoke
 
 
@@ -81,39 +80,62 @@ class LineEdit(QtWidgets.QLineEdit):
         super().__init__(text)
 
 
-CONFIG = NS(osc_filter="", device_page_size=16, verbose_mode_osc=False,
-            verbose_mode_ui_level=lambda level: False)
+CONFIG = NS(osc_filter="", device_page_size=16, verbose_mode_osc=False, verbose_mode_ui_level=lambda level: False)
 SERVICES = NS(
     config=NS(Configuration=lambda: CONFIG),
     shared_state=NS(is_running=False, is_redraw_suspended=lambda: False),
-    util=NS(get_uuid=uuid.uuid4, is_ui_thread=lambda: True, InvokeUiMethod=invoke,
-            clear_widget_references=lambda widget: None),
+    util=NS(get_uuid=uuid.uuid4, is_ui_thread=lambda: True, InvokeUiMethod=invoke, clear_widget_references=lambda widget: None),
     worker=NS(WorkManager=lambda: NS(pushCursor=lambda: None, popCursor=lambda: None)),
     event_handler=NS(EventListener=lambda: NS(device_mapping_changed=NS(emit=lambda *args: None))),
-    ui=NS(ui_common=NS(QDataLineEdit=LineEdit, getHContainer=container,
-                       Buttons=NS(getSearchWidget=Button, getClearWidget=Button))),
+    ui=NS(ui_common=NS(QDataLineEdit=LineEdit, getHContainer=container, Buttons=NS(getSearchWidget=Button, getClearWidget=Button))),
 )
-NAMESPACE = dict(QtCore=QtCore, QtWidgets=QtWidgets, Shiboken=Shiboken,
-                 Signal=QtCore.Signal, Callable=Callable, uuid=uuid,
-                 collections=collections, gremlin=SERVICES, fnmatch=fnmatch,
-                 syslog=logging.getLogger("osc-filter-checks"),
-                 QIconPushButton=Button, QUsedPushButton=Button, getHContainer=container,
-                 QDataLineEdit=LineEdit, Buttons=SERVICES.ui.ui_common.Buttons,
-                 Icons=NS(**{name: QtGui.QIcon for name in (
-                     "arrowFirst", "arrowPrevious", "arrowNext", "arrowLast")}))
+NAMESPACE = dict(
+    QtCore=QtCore,
+    QtWidgets=QtWidgets,
+    Shiboken=Shiboken,
+    Signal=QtCore.Signal,
+    Callable=Callable,
+    uuid=uuid,
+    collections=collections,
+    gremlin=SERVICES,
+    fnmatch=fnmatch,
+    syslog=logging.getLogger("osc-filter-checks"),
+    QIconPushButton=Button,
+    QUsedPushButton=Button,
+    getHContainer=container,
+    QDataLineEdit=LineEdit,
+    Buttons=SERVICES.ui.ui_common.Buttons,
+    Icons=NS(**{name: QtGui.QIcon for name in ("arrowFirst", "arrowPrevious", "arrowNext", "arrowLast")}),
+)
 load("gremlin/util.py", {"TriggerDict", "decorate_filter"})
 SERVICES.util.decorate_filter = NAMESPACE["decorate_filter"]
 load("gremlin/base_classes.py", {"AbstractModel", "AbstractCallbackModel"})
 Model = NAMESPACE["AbstractCallbackModel"]
 NAMESPACE["OscInputItemModel"] = Model
 load("gremlin/input_item.py", {"AbstractView", "AbstractPaginatedView", "PaginationWidget"})
-load("gremlin/input_item.py", {"InputItemListView"}, {
-    "_item_count", "count", "unfilteredCount", "redraw", "_redraw_ui",
-    "_apply_pending_selection_page", "getInputItemWidgetCount",
-})
-load("gremlin/ui/osc_device.py", {"OscDeviceTabWidget"}, {
-    "_filter_data", "_filter_changed", "revealFilteredInput",
-}, base="object")
+load(
+    "gremlin/input_item.py",
+    {"InputItemListView"},
+    {
+        "_item_count",
+        "count",
+        "unfilteredCount",
+        "redraw",
+        "_redraw_ui",
+        "_apply_pending_selection_page",
+        "getInputItemWidgetCount",
+    },
+)
+load(
+    "gremlin/ui/osc_device.py",
+    {"OscDeviceTabWidget"},
+    {
+        "_filter_data",
+        "_filter_changed",
+        "revealFilteredInput",
+    },
+    base="object",
+)
 load("gremlin/ui/osc_device.py", {"OscFilterWidget"})
 
 
@@ -267,13 +289,14 @@ class DeviceModelLifetimeTests(unittest.TestCase):
         load("gremlin/ui/osc_device.py", {"OscData"})
         cls.OscData = NAMESPACE["OscData"]
         NAMESPACE["CleanupBase"] = type("CleanupBase", (), {"_cleanup_ui": lambda self: None})
-        load("gremlin/input_item.py", {"BaseDeviceTabWidget"},
-             {"_cleanup_ui", "setInputItemListModel", "onInputItemChange"}, base="CleanupBase")
+        load("gremlin/input_item.py", {"BaseDeviceTabWidget"}, {"_cleanup_ui", "setInputItemListModel", "onInputItemChange"}, base="CleanupBase")
         cls.DeviceTab = NAMESPACE["BaseDeviceTabWidget"]
         cls.device_tabs = []
-        for filename, name in (("mode_device.py", "ModeDeviceTabWidget"),
-                               ("keyboard_device.py", "KeyboardDeviceTabWidget"),
-                               ("midi_device.py", "MidiDeviceTabWidget")):
+        for filename, name in (
+            ("mode_device.py", "ModeDeviceTabWidget"),
+            ("keyboard_device.py", "KeyboardDeviceTabWidget"),
+            ("midi_device.py", "MidiDeviceTabWidget"),
+        ):
             load("gremlin/ui/" + filename, {name}, {"_cleanup_ui"}, base="BaseDeviceTabWidget")
             cls.device_tabs.append(NAMESPACE[name])
 
@@ -291,15 +314,27 @@ class DeviceModelLifetimeTests(unittest.TestCase):
                 view = tab._input_item_list_view
                 tab.main_layout = None
                 tab._registered_callbacks = {}
-                for name in ("_handle_lock_inputs", "_handle_unlock_inputs", "_handle_tab_changed",
-                             "_handle_input_deleted", "_handle_input_filter_changed", "_handle_all_inputs_deleted",
-                             "_handle_jump_to_mapped_input", "_handle_device_mapping_changed", "setInputItemListView",
-                             "_handle_new_profile", "_handle_profile_mode_changed", "_mode_name_changed",
-                             "_config_changed_cb", "_handle_edit_mode_changed"):
+                for name in (
+                    "_handle_lock_inputs",
+                    "_handle_unlock_inputs",
+                    "_handle_tab_changed",
+                    "_handle_input_deleted",
+                    "_handle_input_filter_changed",
+                    "_handle_all_inputs_deleted",
+                    "_handle_jump_to_mapped_input",
+                    "_handle_device_mapping_changed",
+                    "setInputItemListView",
+                    "_handle_new_profile",
+                    "_handle_profile_mode_changed",
+                    "_mode_name_changed",
+                    "_config_changed_cb",
+                    "_handle_edit_mode_changed",
+                ):
                     setattr(tab, name, Mock())
                 if alias:
                     setattr(tab, alias, model)
                 dispose_model = model.dispose
+
                 def disposed():
                     self.assertIsNone(tab._input_item_list_model)
                     if alias:
@@ -310,10 +345,12 @@ class DeviceModelLifetimeTests(unittest.TestCase):
                     elif kind.__name__ in ("KeyboardDeviceTabWidget", "MidiDeviceTabWidget"):
                         events.edit_mode_changed.disconnect.assert_called_once_with(tab._handle_edit_mode_changed)
                     dispose_model()
-                with patch.object(model, "dispose", side_effect=disposed) as dispose, patch.object(
-                    SERVICES.event_handler, "EventListener", return_value=events
-                ), patch.object(SERVICES.util, "clear_layout", create=True), patch.dict(
-                    NAMESPACE, Shiboken=NS(isValid=lambda widget: False)
+
+                with (
+                    patch.object(model, "dispose", side_effect=disposed) as dispose,
+                    patch.object(SERVICES.event_handler, "EventListener", return_value=events),
+                    patch.object(SERVICES.util, "clear_layout", create=True),
+                    patch.dict(NAMESPACE, Shiboken=NS(isValid=lambda widget: False)),
                 ):
                     tab._cleanup_ui()
                 dispose.assert_called_once_with()

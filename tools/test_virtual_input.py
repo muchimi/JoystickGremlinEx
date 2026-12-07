@@ -18,25 +18,25 @@
 """Hardware-free virtual input checks: python tools/test_virtual_input.py."""
 
 import ast
-from dataclasses import dataclass, field
 import enum
 import html
 import json
 import logging
 import os
-from pathlib import Path
 import sys
 import tempfile
-import traceback
 import threading
-import uuid
-from types import SimpleNamespace as NS
+import traceback
 import unittest
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from lxml import etree
-from PySide6 import QtCore, QtGui, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 from test_maestro_startup import COMMON
 from test_qt_marshalling import APP, flush_deletes

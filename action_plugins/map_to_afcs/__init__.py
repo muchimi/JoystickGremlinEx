@@ -18,16 +18,18 @@
 
 
 import logging
+from typing import ClassVar
+
 from lxml import etree as ElementTree
 from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.input_item
 import gremlin.ui.ui_common
 from gremlin.input_types import InputType
-from gremlin.util import safe_format, safe_read
-from shiboken6 import Shiboken
 from gremlin.remote import RemoteClientWidget
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -134,12 +136,12 @@ class MapToAfcs(gremlin.input_item.AbstractAction):
 Wire that input on the AFCS tab through merge, curve, and vJoy output nodes."""
 
     default_button_activation = (True, True)
-    input_types = [InputType.JoystickAxis]
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickAxis] 
 
     functor = MapToAfcsFunctor
     widget = MapToAfcsWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.input_name = ""

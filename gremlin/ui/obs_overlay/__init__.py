@@ -23,8 +23,8 @@ from __future__ import annotations
 
 import logging
 
-from PySide6 import QtCore
 from psygnal import Signal
+from PySide6 import QtCore
 from shiboken6 import Shiboken
 
 import gremlin.config
@@ -39,13 +39,13 @@ from .bindings import binding_is_configured, read_toggle_active, toggle_follows_
 from .designer import OverlayDesignerWidget
 from .model import (
     ANCHOR_KEYS,
-    OverlayScene,
     RUNTIME_HOLD_ACTIONS,
     RUNTIME_NUDGE_DELTA,
+    OverlayScene,
+    _overlay_payload_has_content,
     is_websocket_mode,
     normalize_background_mode,
     normalize_runtime_bindings,
-    _overlay_payload_has_content,
 )
 from .overlay_window import OverlayWindow, apply_onscreen_geometry
 from .websocket_server import OverlayWebsocketSession
@@ -71,6 +71,7 @@ class OverlayManager:
         self._ws_directory_sessions: list[OverlayWebsocketSession] = []
         self._profile_active = bool(gremlin.shared_state.is_running)
         self._suspend_web_sync = False
+        self._web_index_requested = False
         self._web_options = self._read_web_options()
         self._hooks = False
         self._auto_shown = False
@@ -584,9 +585,12 @@ class OverlayManager:
         _, _, was_enabled_in_design, previous_port = self._web_options
         self._web_options = options
         _, _, enabled_in_design, port = options
-        if not self.web_services_enabled or (was_enabled_in_design and not enabled_in_design and not self._profile_active):
+        if not self.web_services_enabled:
+            self._web_index_requested = False
             self._stop_all_ws_sessions()
-        elif not enabled_in_design or port != previous_port:
+        elif was_enabled_in_design and not enabled_in_design and not self._profile_active and not self._web_index_requested:
+            self._stop_all_ws_sessions()
+        elif port != previous_port or (not enabled_in_design and not self._web_index_requested):
             self._stop_web_directory_sessions()
         self._sync_web_servers()
         self._emit_ws_status()
@@ -598,7 +602,9 @@ class OverlayManager:
 
     def _keeping_web_servers(self) -> bool:
         _, _, enabled_in_design, _ = self._web_options
-        return not self._suspend_web_sync and self.web_services_enabled and (self._profile_active or enabled_in_design)
+        return not self._suspend_web_sync and self.web_services_enabled and (
+            self._profile_active or enabled_in_design or self._web_index_requested
+        )
 
     def _sync_web_servers(self):
         if self._suspend_web_sync or not self.web_services_enabled:
@@ -620,6 +626,12 @@ class OverlayManager:
                 session.set_design_mode(not self._profile_active)
             elif keep or page_id in restart:
                 self._start_ws_session(page_id, visible=restart.get(page_id, False))
+        if self._web_index_requested and not pages and not self._ws_directory_sessions:
+            session = self._new_ws_session("")
+            if session.start(self._web_options[3], visible=False):
+                self._ws_directory_sessions.append(session)
+            else:
+                session.deleteLater()
         for session in self._ws_directory_sessions:
             session.set_design_mode(not self._profile_active)
         self._refresh_websocket_directory()
@@ -751,6 +763,14 @@ class OverlayManager:
         except Exception as err:
             syslog.error(f"OBS OVERLAY: failed to open overlay window: {err}")
 
+    def _new_ws_session(self, page_id: str) -> OverlayWebsocketSession:
+        session = OverlayWebsocketSession(self.scene, page_id)
+        session.set_design_mode(not self._profile_active)
+        session.clients_changed.connect(lambda _n: self._on_ws_clients_changed())
+        session.status_changed.connect(self._on_ws_clients_changed)
+        session.page_requested.connect(self._show_websocket_requested)
+        return session
+
     def _start_ws_session(self, page_id: str, *, visible: bool = True) -> bool:
         if self._suspend_web_sync or not self.web_services_enabled:
             return False
@@ -780,11 +800,7 @@ class OverlayManager:
                  if other.running and other.http_port == port),
                 None,
             )
-            session = OverlayWebsocketSession(self.scene, page_id, parent=None)
-            session.set_design_mode(not self._profile_active)
-            session.clients_changed.connect(lambda _n: self._on_ws_clients_changed())
-            session.status_changed.connect(self._on_ws_clients_changed)
-            session.page_requested.connect(self._show_websocket_requested)
+            session = self._new_ws_session(page_id)
             if not session.start(port, visible=visible, listener=listener):
                 self._ws_sessions[page_id] = session
                 self._emit_ws_status()
@@ -845,6 +861,19 @@ class OverlayManager:
             page = next((page for page in self.scene.pages if is_websocket_mode(page["canvas"])), None)
         return page["id"] if page is not None else None, self._web_options[3]
 
+    def web_index_url(self) -> str | None:
+        """Start the requested page index on the shared listener, if available."""
+        if self._suspend_web_sync or not self.web_services_enabled:
+            return None
+        self._web_index_requested = True
+        self._ensure_current_profile_scene()
+        self._sync_web_servers()
+        port = self._web_options[3]
+        sessions = (*self._ws_sessions.values(), *self._ws_directory_sessions)
+        if any(session.running and session.http_port == port for session in sessions):
+            return f"http://127.0.0.1:{port}/?index=1"
+        return None
+
     def _stop_ws_session(self, page_id: str):
         session = self._ws_sessions.pop(page_id, None)
         if session is None:
@@ -853,7 +882,7 @@ class OverlayManager:
             session.stop()
             session.deleteLater()
         except Exception as err:
-            syslog.warning(f"OBS OVERLAY WS: stop failed: {err}")
+            syslog.warning(f"WEB: stop failed: {err}")
         self._emit_ws_status()
 
     def _stop_all_ws_sessions(self):
@@ -864,7 +893,9 @@ class OverlayManager:
     def _keep_design_web_listeners(self):
         """Keep open browser URLs reachable while their profile's pages are replaced."""
         _, _, enabled_in_design, _ = self._web_options
-        if self._suspend_web_sync or self._profile_active or not (self.web_services_enabled and enabled_in_design):
+        if self._suspend_web_sync or self._profile_active or not self.web_services_enabled:
+            return
+        if not (enabled_in_design or self._web_index_requested):
             return
         sessions = list(self._ws_sessions.values())
         self._ws_sessions.clear()
@@ -912,7 +943,7 @@ class OverlayManager:
                 except Exception:
                     pass
             if self.web_services_enabled and not self._start_ws_session(page_id):
-                syslog.error("OBS OVERLAY WS: Show overlay could not start the LAN server")
+                syslog.error("WEB: Show overlay could not start the LAN server")
             return
 
         # Windowed / on-screen: tear down any websocket session for this page.

@@ -18,13 +18,13 @@
 """Hardware-free mouse hook bypass checks: python tools/test_mouse_hook_debug.py."""
 
 import ast
-from pathlib import Path
 import sys
 import threading
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

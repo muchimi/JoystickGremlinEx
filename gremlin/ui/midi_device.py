@@ -17,50 +17,48 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import enum
 import logging
 import re
-from PySide6 import QtWidgets, QtCore, QtGui
-
 import threading
-from gremlin.input_types import InputType
-import gremlin.shared_state
-from typing import Callable, override
-from gremlin.util import read_guid, safe_read, byte_string_to_list
-from lxml import etree as ElementTree
-import enum
-import time
-import uuid
-import mido
-from gremlin.singleton_decorator import SingletonDecorator
+from collections.abc import Callable
+from typing import override
 
-from gremlin.util import byte_list_to_string
-import gremlin.event_handler
-import gremlin.config
-import gremlin.ui.ui_common
-import gremlin.base_profile
-import gremlin.util
-from gremlin.ui.ui_common import QBoxFrame
+import mido
+from lxml import etree as ElementTree
 from psygnal import Signal
-from gremlin.types import DeviceType, EventSourceType
-from gremlin.input_item import InputItem, InputIdentifier, InputItemWidget, InputItemListView, BaseDeviceTabWidget
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
+
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.shared_state
+import gremlin.util
+from gremlin.input_item import BaseDeviceTabWidget, InputIdentifier
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.types import DeviceType, EventSourceType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
     ConfirmPushButton,
     Icons,
     MessageBoxWarning,
+    QBoxFrame,
     QDataComboBox,
     QDataLineEdit,
     QHLine,
     QIconLabel,
     QInputLockWidget,
     QShowAtCursorDialog,
+    get_text_width,
     getGridContainer,
     getHContainer,
-    get_text_width,
     synchronize_grids,
 )
+from gremlin.util import byte_list_to_string, byte_string_to_list, read_guid, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -194,7 +192,7 @@ class MidiInputItem(gremlin.input_item.InputItemMessage):
 
         @staticmethod
         def to_string(value):
-            if isinstance(value, int) or isinstance(value, str):
+            if isinstance(value, (int, str)):
                 value = MidiInputItem.InputMode(value)
 
             match value:
@@ -342,7 +340,7 @@ class MidiInputItem(gremlin.input_item.InputItemMessage):
         """true if the current port exists"""
         return self._interface.port_valid(self.port_name)
 
-    def from_xml(self, node, data=None, extra_data: dict = None):
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
         # MIDI data
         super().from_xml(node, data, extra_data)
         for child in node:
@@ -357,7 +355,7 @@ class MidiInputItem(gremlin.input_item.InputItemMessage):
         if node.tag == "input":
             self.parse_xml(node, data, extra_data)
 
-    def parse_xml(self, node, data=None, extra_data: dict = None):
+    def parse_xml(self, node, data=None, extra_data: dict | None = None):
         """reads an input item from xml"""
 
         if node.tag == "input":
@@ -727,12 +725,11 @@ class MidiInterface(QtCore.QObject):
 
     def getDisplayNameForPort(self, port: int) -> str:
         """gets the display name for a given port index, None if not found"""
-        if self.midi_enabled:
-            if port in self._port_name_map:
-                name = self._port_name_map[port]
-                name = name.casefold()
-                if name in self._port_display_name_map:
-                    return self._port_display_name_map[name]
+        if self.midi_enabled and port in self._port_name_map:
+            name = self._port_name_map[port]
+            name = name.casefold()
+            if name in self._port_display_name_map:
+                return self._port_display_name_map[name]
         return None
 
     def getPortName(self, display_name: str) -> str:
@@ -778,10 +775,9 @@ class MidiInterface(QtCore.QObject):
         assert isinstance(port_name, str), "invalid port name"
         assert hasattr(message, "bytes") and callable(message.bytes), "invalid message"
 
-        if ignore_port:
-            # strip trailing port number
-            if bool(re.match(r"\s+\d+$", port_name)):
-                port_name = re.sub(r"\s+\d+$", "", port_name)
+        # strip trailing port number
+        if ignore_port and bool(re.match(r"\s+\d+$", port_name)):
+            port_name = re.sub(r"\s+\d+$", "", port_name)
 
         if command == MidiCommandType.SysEx:
             return f"{port_name} {byte_list_to_string(message.bytes())}".casefold()  # key is the whole sysex message
@@ -917,12 +913,11 @@ class MidiInterface(QtCore.QObject):
         listeners = list(self._listeners.values())  # make a copy of the listeners list
 
         for listener in listeners:  # iterate over the copy of the listeners list
-            if not listener.stopped():
-                # request exit and wait for it
-                if listener.is_alive():
-                    listener.callback = None
-                    listener.stop()
-                    gremlin.util.safeJoin(listener)
+            # request exit and wait for it
+            if not listener.stopped() and listener.is_alive():
+                listener.callback = None
+                listener.stop()
+                gremlin.util.safeJoin(listener)
 
         self._listeners.clear()  # clear the listeners dictionary
 
@@ -1144,9 +1139,7 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
         self.config_layout.addWidget(self._midi_data_widget, 1, sysex_col, 1, -1)
 
         # port refresh
-        refresh_widget = Buttons.getRefreshWidget(
-            "Refresh Ports", callback=self._handle_port_refresh, tooltip="Refresh the list of available MIDI ports"
-        )
+        refresh_widget = Buttons.getRefreshWidget("Refresh Ports", callback=self._handle_port_refresh, tooltip="Refresh the list of available MIDI ports")
         self.ok_widget = QtWidgets.QPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
@@ -1231,17 +1224,16 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
 
         # load the identifier data if provided
         if input_item:
-            input_item: MidiInputItem = input_item
+            # input_item: MidiInputItem = input_item
             # see if this input has any containers
             profile = gremlin.shared_state.current_profile
             for device in profile.devices.values():
-                if device.name == "midi":
-                    if current_mode in device.modes:
-                        for input_items in device.modes[current_mode].config.values():
-                            if input_item in input_items:
-                                item = input_items[input_item]
-                                self._mode_locked = len(item.containers) > 0  # lock mode to prevent axis to button/change
-                                break
+                if device.name == "midi" and current_mode in device.modes:
+                    for input_items in device.modes[current_mode].config.values():
+                        if input_item in input_items:
+                            item = input_items[input_item]
+                            self._mode_locked = len(item.containers) > 0  # lock mode to prevent axis to button/change
+                            break
 
             message = input_item.message
             if message:
@@ -1370,7 +1362,7 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
         # update port specific listen button label
         self.listen_filter_widget.setText(f"Listen ({self.port_name})")
 
-    def setComment(self, value: str = None):
+    def setComment(self, value: str | None = None):
         """sets the comment"""
         if value is None:
             value = ""
@@ -1740,9 +1732,9 @@ class MidiInputItemModel(gremlin.input_item.InputItemListModel):
         self,
         profile: gremlin.base_profile.Profile,
         mode: str,
-        custom_load_handler: Callable = None,
-        custom_remove_handler: Callable = None,
-        custom_filter_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_remove_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
     ):
         """creates a new model for keyboard input items
         :param profile: the profile data for the device this model represents
@@ -1867,7 +1859,6 @@ class MidiDeviceTabWidget(BaseDeviceTabWidget):
                 pass
 
         super()._cleanup_ui()
-
 
     def _load_handler(self, model: MidiInputItemModel, emit=True) -> bool:
         """called when the data model for the input list needs to be updated - refreshes the model view"""
@@ -2338,14 +2329,16 @@ class MidiClient(QtCore.QObject):
         if isinstance(input_item, MidiInputItem):
             current_mode = gremlin.shared_state.current_mode
             message_key = input_item.message_key
-            if current_mode in self._midi_map:
-                if message_key in self._midi_map[current_mode]:
-                    if input_item in self._midi_map[current_mode][message_key]:
-                        self._midi_map[current_mode][message_key].remove(input_item)
-                        if verbose:
-                            syslog.info(
-                                f"MIDI: unregister trigger on: profile mode: [{current_mode}] input: {input_item.display_name} MIDI mode: {input_item.mode_string} key: {message_key}"
-                            )
+            if (
+                current_mode in self._midi_map
+                and message_key in self._midi_map[current_mode]
+                and input_item in self._midi_map[current_mode][message_key]
+            ):
+                self._midi_map[current_mode][message_key].remove(input_item)
+                if verbose:
+                    syslog.info(
+                        f"MIDI: unregister trigger on: profile mode: [{current_mode}] input: {input_item.display_name} MIDI mode: {input_item.mode_string} key: {message_key}"
+                    )
 
     def _update_messages(self):
         """refresh MIDI message we're listening to"""
@@ -2406,9 +2399,8 @@ class MidiClient(QtCore.QObject):
         self._last_message_key = None  # reset the last message key when stopping the client
 
     def getData(self, address: str):
-        if self._started:
-            if address in self._state_data:
-                return self._state_data[address]
+        if self._started and address in self._state_data:
+            return self._state_data[address]
         return None
 
     def _handle_midi_message_received(self, port_name: str, port_number: int, message_key: str, message):
@@ -2440,7 +2432,6 @@ class MidiClient(QtCore.QObject):
                 syslog.info(f"midi: unknown message key: {message_key}")
                 for key in self._midi_map[current_mode]:
                     syslog.info(f"\tknown message key: {key}")
-                pass
 
         if current_mode in self._midi_map and message_key in self._midi_map[current_mode]:
             # syslog.info(f"MIDI: runtime: processing {message_key}")
@@ -2452,9 +2443,7 @@ class MidiClient(QtCore.QObject):
                     raw_value = message.value
                 elif command in (MidiCommandType.NoteOff, MidiCommandType.NoteOn):
                     raw_value = message.velocity
-                elif command == MidiCommandType.Aftertouch:
-                    raw_value = message.value
-                elif command == MidiCommandType.ChannelAftertouch:
+                elif command == MidiCommandType.Aftertouch or command == MidiCommandType.ChannelAftertouch:
                     raw_value = message.value
                 elif command == MidiCommandType.ProgramChange:
                     raw_value = None

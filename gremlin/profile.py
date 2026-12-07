@@ -17,30 +17,24 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import copy
 import html
 import logging
 import os
 import re
 import shutil
+import time
 import uuid
 from io import BytesIO
 
 # from xml.dom import minidom
 import lxml
 from lxml import etree
-import time
-
-
-from PySide6 import QtCore
+from PySide6 import QtCore, QtWidgets
 
 import dinput
 import gremlin.config
-from gremlin.util import safe_read, parse_bool, safe_format
-
-from PySide6 import QtWidgets
-from . import error, joystick_handling
-
 from gremlin.types import PlayMode
 from gremlin.ui.ui_common import (
     Buttons,
@@ -50,7 +44,9 @@ from gremlin.ui.ui_common import (
     QFloatLineEdit,
     getHContainer,
 )
+from gremlin.util import parse_bool, safe_format, safe_read
 
+from . import error, joystick_handling
 
 syslog = logging.getLogger("system")
 
@@ -104,7 +100,7 @@ def mode_list(profile=None):
 
 
 class TTSDialog(QtWidgets.QDialog):
-    def __init__(self, speaker: str = None, tts_speed: float = 1.0, parent=None):
+    def __init__(self, speaker: str | None = None, tts_speed: float = 1.0, parent=None):
         super().__init__(parent=parent)
 
         import gremlin.ui.ui_common
@@ -747,7 +743,6 @@ class ProfileConverter:
 
     def _convert_from_noop(self, root, fname=None):
         """no op conversion"""
-        pass
 
     def _convert_from_v8(self, root, fname=None):
         """Convert from a V8 profile to V9.
@@ -1165,8 +1160,8 @@ class ProfileConverter:
 
     def _convert_from_v14(self, root, fname=None):
         """convert from V14 to V15 - ensure modes are in the Mode section due to change in how modes are read for a profile"""
-        import gremlin.util
         import gremlin.base_profile
+        import gremlin.util
 
         root.attrib["version"] = "15"  # change version
 
@@ -1235,11 +1230,11 @@ class ProfileConverter:
 
         return root
 
-    def _convert_from_v16(self, root, fname: str = None):
+    def _convert_from_v16(self, root, fname: str | None = None):
         """convert from V16 to V17 - placeholder for any necessary changes"""
         root.attrib["version"] = "17"  # change version
-        from gremlin.ui.mode_device import ModeInputModeType
         import gremlin.util
+        from gremlin.ui.mode_device import ModeInputModeType
 
         syslog.info("PROFILE CONVERT: V17")
 
@@ -1356,8 +1351,8 @@ class ProfileConverter:
         remap -> vjoy remap
         keyboard -> keyboard ex
         """
-        import gremlin.util
         import gremlin.ui.ui_common
+        import gremlin.util
 
         # backup
         if save_legacy:

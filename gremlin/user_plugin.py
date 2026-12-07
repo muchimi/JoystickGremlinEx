@@ -25,15 +25,15 @@ import random
 import string
 import sys
 
+from psygnal import Signal
 from PySide6 import QtCore, QtWidgets
 
 import dinput
-from gremlin import error, joystick_handling, profile, shared_state
-import gremlin.ui.ui_common
-from gremlin.input_types import InputType
-import gremlin.types
-from psygnal import Signal
 import gremlin.event_handler
+import gremlin.types
+import gremlin.ui.ui_common
+from gremlin import error, joystick_handling, profile, shared_state
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     InputListenerWidget,
     ModeWidget,

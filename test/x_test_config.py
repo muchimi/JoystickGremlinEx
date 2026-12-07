@@ -37,12 +37,12 @@ sys.path.append(".")
 
 import logging
 import tempfile
+
 import pytest
 
 import gremlin.config
 import gremlin.error
 import gremlin.types
-
 from gremlin.types import PropertyType
 
 

@@ -24,12 +24,13 @@
 # WARNING! All changes made in this file will be lost!
 
 from PySide6 import QtCore, QtWidgets
+
 from gremlin.ui.ui_common import (
     QUrlLabel,
 )
 
 
-class Ui_About(object):
+class Ui_About:
     def setupUi(self, About):
         import gremlin.util
         import gremlin.version
@@ -51,7 +52,7 @@ class Ui_About(object):
         self.about_box_widget = QtWidgets.QWidget()
         self.about_box_widget.setLayout(self.about_box_layout)
 
-        
+
 
 
         version_widget = QtWidgets.QLabel(f"Version: {gremlin.version.Version().version}")
@@ -61,12 +62,12 @@ class Ui_About(object):
 
         github_widget =  QUrlLabel("https://github.com/muchimi/JoystickGremlinEx/","GremlinEx Project")
         doc_widget = QUrlLabel("https://muchimi.github.io/JoystickGremlinEx/","GremlinEx Documentation")
-        
+
         self.about_box_layout.addWidget(github_widget)
         self.about_box_layout.addWidget(doc_widget)
 
         self.horizontalLayout_4.addWidget(self.about_box_widget)
-        
+
         self.tabWidget.addTab(self.tab, "")
         self.tab_2 = QtWidgets.QWidget()
         self.tab_2.setObjectName("tab_2")

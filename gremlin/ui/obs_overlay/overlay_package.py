@@ -33,7 +33,13 @@ import gremlin.joystick_handling as joystick
 import gremlin.shared_state
 from gremlin.input_types import InputType
 
-from .bindings import find_overlay_state, iter_overlay_references, overlay_device_label, overlay_physical_devices, overlay_virtual_devices
+from .bindings import (
+    find_overlay_state,
+    iter_overlay_references,
+    overlay_device_label,
+    overlay_physical_devices,
+    overlay_virtual_devices,
+)
 from .images import overlay_images_dir
 from .model import OverlayScene, strip_custom_module_paths
 from .package_media import collect_media, install_media, read_media

@@ -10,7 +10,6 @@ from PySide6 import QtCore, QtWidgets
 from gremlin import update, version
 from gremlin.ui.ui_common import MessageBoxInfo, MessageBoxWarning, MessageBoxYesNo
 
-
 syslog = logging.getLogger("system")
 _TITLE = "GremlinEx Updates"
 

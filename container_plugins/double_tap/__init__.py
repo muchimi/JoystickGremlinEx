@@ -16,24 +16,22 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import copy
 import logging
-
+import time
+from typing import ClassVar
 
 from lxml import etree as ElementTree
-
-from PySide6 import QtWidgets, QtCore, QtGui
-import time
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
-import gremlin.ui.ui_common
 import gremlin.input_item
+import gremlin.ui.ui_common
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector, InputItem
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-from shiboken6 import Shiboken
 from gremlin.types import ContainerViewTypes, Interactions
-import copy
-from gremlin.util import safe_read, safe_format, ansiYellow, ansiMagenta,  ansiResult, ansiRed
 from gremlin.ui.ui_common import (
     QDataCheckbox,
     QDelayWidget,
@@ -41,6 +39,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import ansiMagenta, ansiRed, ansiResult, ansiYellow, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -48,7 +47,7 @@ syslog = logging.getLogger("system")
 class DoubleTapContainerWidget(AbstractContainerWidget):
     """DoubleTap container for actions for double or single taps."""
 
-    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: "DoubleTapContainer", parent=None):  # noqa: F821
+    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: "DoubleTapContainer", parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -600,7 +599,7 @@ class DoubleTapContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor)
 
 
 
-    def _trigger_double_press(self, event, value, extra_data: dict = None):
+    def _trigger_double_press(self, event, value, extra_data: dict | None = None):
         """called on double tap trigger"""
 
         if not self._timers.active or event is None:
@@ -660,7 +659,7 @@ class DoubleTapContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor)
         input_item: gremlin.input_item.InputItem = self.action_data._input_item
         return f"Input: {input_item.display_name} Profile mode: {gremlin.shared_state.current_mode}"
 
-    def _trigger_short_press(self, event, value, extra_data: dict = None):
+    def _trigger_short_press(self, event, value, extra_data: dict | None = None):
         """triggers a short press"""
 
         if not self._timers.active or event is None:
@@ -994,18 +993,18 @@ and another action on input double-click (tap)"""
     functor = DoubleTapContainerFunctor
     widget = DoubleTapContainerWidget
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         # Interactions.Edit,
         Interactions.Add,
         Interactions.Delete,
     ]
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to
@@ -1046,17 +1045,14 @@ and another action on input double-click (tap)"""
     def _action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when any action set changes."""
         syslog.info(f"Action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def _double_action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when the double action set changes."""
         syslog.info(f"Double action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def _single_action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when the single action set changes."""
         syslog.info(f"Single action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def ensureActionSets(self):
         self.action_sets.clear(False)

@@ -22,13 +22,10 @@ Elidable controls show an ellipsis on a label and line edit if too long
 """
 
 from __future__ import annotations  # deprecated with python 3.14+
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontMetrics, QTextLayout
-from PySide6.QtCore import QPoint, QRect, QSize
-from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QLabel
-from PySide6.QtGui import QFocusEvent
-from PySide6.QtWidgets import QLineEdit
+
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QFocusEvent, QFont, QFontMetrics, QResizeEvent, QTextLayout
+from PySide6.QtWidgets import QLabel, QLineEdit
 
 
 class _GenericEliding:
@@ -111,7 +108,7 @@ class _GenericEliding:
 
 
 class ElidedString(_GenericEliding):
-    def __init__(self, text: str = None, width: int = 100, font=None):
+    def __init__(self, text: str | None = None, width: int = 100, font=None):
         super().__init__()
         self._font = font or QFont()
         self._width = width if width is not None else 100

@@ -18,11 +18,11 @@
 
 
 import ctypes
-import enum
-import os
-import logging
-import threading
 import ctypes.wintypes as wintypes
+import enum
+import logging
+import os
+import threading
 
 syslog = logging.getLogger("system")
 
@@ -116,6 +116,7 @@ class VJoyInterface:
             return self._call_on_ui_thread(self.initialize)
 
         from pathlib import Path
+
         from gremlin.util import get_dll_version, version_valid
 
         if VJoyInterface.vjoy_dll is None:

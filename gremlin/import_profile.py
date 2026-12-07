@@ -25,68 +25,52 @@ Adds the ability to import a mapping from an existing device.
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from collections import namedtuple
-import logging
-
-# from gremlin.input_types import InputType
-import dinput
-import uuid
-
-from dinput import DeviceSummary
-import gremlin.base_classes
-import gremlin.base_profile
-import gremlin.event_handler
-import gremlin.shared_state
-import gremlin.joystick_handling
-import gremlin.plugin_manager
-import gremlin.profile
-import gremlin.util
-import gremlin.base_profile
-import gremlin.config
-import gremlin.event_handler
-import gremlin.shared_state
-
-from PySide6 import QtCore, QtGui, QtWidgets
-
-# from gremlin.util import *
-from gremlin.types import DeviceType, TabDeviceType
-from gremlin.input_types import InputType
-import gremlin.util
-from gremlin.util import safe_read
-
-from shiboken6 import Shiboken
-
-from psygnal import Signal
-
-
-import gremlin.config
-from gremlin.ui import ui_common
-
-
-import gremlin.joystick_handling
-import gremlin.ui.ui_common
 import enum
-from gremlin.ui import midi_device, osc_device, keyboard_device
 
 # from xml.dom import minidom
 import html
+import logging
+import uuid
+from collections import namedtuple
+
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
+
+# from gremlin.input_types import InputType
+import dinput
+import gremlin.base_classes
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.joystick_handling
+import gremlin.plugin_manager
+import gremlin.profile
+import gremlin.shared_state
+import gremlin.ui.ui_common
+import gremlin.util
+from dinput import DeviceSummary
+from gremlin.input_types import InputType
+
+# from gremlin.util import *
+from gremlin.types import DeviceType, TabDeviceType
+from gremlin.ui import keyboard_device, midi_device, osc_device, ui_common
 from gremlin.ui.ui_common import (
-    MessageBox,
     ActionLabel,
+    ConfirmBox,
+    MessageBox,
     QDataCheckbox,
     QDataComboBox,
+    QDataLabel,
+    QDataLineEdit,
     QDataPushButton,
     QIconLabel,
     QIntLineEdit,
-    QRememberDialog,
-    QDataLineEdit,
     QPathLineItem,
+    QRememberDialog,
     get_text_width,
-    QDataLabel,
-    ConfirmBox,
-
 )
-
+from gremlin.util import safe_read
 
 NodeItem = namedtuple("NodeItem", "device_name device_guid device_type node")
 # _ContainerItem= namedtuple("ContainerItem","device_name device_guid device_type mode input_type input_id input_description container_nodes data")
@@ -236,14 +220,14 @@ class ContainerItem:
 
     def __init__(
         self,
-        device_name: str = None,
+        device_name: str | None = None,
         device_guid: dinput.GUID = None,
         device_type: DeviceType = None,
-        mode: str = None,
+        mode: str | None = None,
         input_type: InputType = None,
         input_id: int = 0,
-        description: str = None,
-        input_description: str = None,
+        description: str | None = None,
+        input_description: str | None = None,
         container_nodes: list = [],
         data=None,
     ):

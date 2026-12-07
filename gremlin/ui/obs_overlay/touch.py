@@ -31,20 +31,20 @@ from shiboken6 import Shiboken
 
 from .bindings import (
     binding_for_axis,
-    binding_source,
+    binding_is_configured,
     binding_is_writable,
+    binding_source,
     custom_button_value,
     push_button_feedback,
     read_widget_value,
-    binding_is_configured,
-    set_switch_latch,
-    select_custom_button_position,
-    rotary_output_active,
-    rotate_knob,
     rotary_feedback,
+    rotary_output_active,
     rotary_slot,
-    toggle_mode,
+    rotate_knob,
+    select_custom_button_position,
+    set_switch_latch,
     toggle_custom_button_guard,
+    toggle_mode,
     toggle_state,
     widget_accepts_touch,
     widget_is_enabled,
@@ -57,16 +57,27 @@ from .bindings import (
     write_input_display_key,
     write_switch_position,
 )
+from .custom_button import button_hit
 from .model import (
-    AIRBUS_ROTARY_TYPES, OUTER_ROTARY_SELECTORS, THUMBWHEEL_TYPES,
-    BUTTON_WIDGET_TYPES, LATCHED_SWITCH_TYPES, MOMENTARY_BUTTON_TYPES, ROCKER_WIDGET_TYPES, ROTARY_DETENT, ROTARY_WIDGET_TYPES,
+    AIRBUS_ROTARY_TYPES,
+    BUTTON_WIDGET_TYPES,
+    LATCHED_SWITCH_TYPES,
+    MOMENTARY_BUTTON_TYPES,
+    OUTER_ROTARY_SELECTORS,
+    ROCKER_WIDGET_TYPES,
+    ROTARY_DETENT,
+    ROTARY_WIDGET_TYPES,
     SELECTOR_KNOB_TYPES,
-    is_interactive_overlay, is_websocket_mode, switch_rest_position, web_button_target, widget_is_switch,
+    THUMBWHEEL_TYPES,
+    is_interactive_overlay,
+    is_websocket_mode,
     push_button_indicator,
     switch_binding,
     switch_positions,
+    switch_rest_position,
+    web_button_target,
+    widget_is_switch,
 )
-from .custom_button import button_hit
 from .widgets import knob_hot_zone, knob_pointer, value_from_point
 
 syslog = logging.getLogger("system")
@@ -75,7 +86,10 @@ _GUARD_DOUBLE_TAP_SECONDS = 0.5
 
 
 from .widget_outputs import (
-    PRIMARY, dispatch_widget_output, has_widget_output, owns_widget_output,
+    PRIMARY,
+    dispatch_widget_output,
+    has_widget_output,
+    owns_widget_output,
 )
 
 

@@ -19,32 +19,31 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-import logging
 import collections
-from lxml import etree as ElementTree
-
-import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.macro
-from gremlin.util import safe_format, safe_read, parse_guid, write_guid
-
-from gremlin.remote import VjoyAction
-from gremlin.keyboard import key_from_code, key_from_name
-import gremlin.base_profile
-from PySide6 import QtWidgets, QtCore, QtGui
+import html
+import logging
 import os
 import time
-import gremlin.util
-import gremlin.ui.state_device
-import gremlin.ui.ui_common
-import gremlin.keyboard
-import gremlin.joystick_handling
-import gremlin.input_devices
+
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.base_profile
 import gremlin.config
+import gremlin.event_handler
+import gremlin.input_devices
+import gremlin.joystick_handling
+import gremlin.keyboard
+import gremlin.macro
 import gremlin.macro_handler
 import gremlin.types
-from shiboken6 import Shiboken
-import html
+import gremlin.ui.state_device
+import gremlin.ui.ui_common
+import gremlin.util
+from gremlin.input_types import InputType
+from gremlin.keyboard import key_from_code, key_from_name
+from gremlin.remote import VjoyAction
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -71,6 +70,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import parse_guid, safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -1149,9 +1149,9 @@ class MacroActionEditor(QtWidgets.QWidget):
 
     def _request_user_input(self, input_types, virtual_only=False):
         """Prompts the user for the input to bind to this item."""
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
         import gremlin.joystick_handling
         import gremlin.ui.ui_common
+        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
 
         if InputType.Keyboard in input_types:
             dialog = InputKeyboardDialog(parent=self, select_single=True, index=-1)
@@ -1698,7 +1698,7 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
         :param is_checkable whether or not the button can be toggled
         :param default_on whether or not to toggle the button by default
         """
-        from gremlin.util import load_pixmap, load_icon
+        from gremlin.util import load_icon, load_pixmap
 
         button = QtWidgets.QToolButton()
 
@@ -2039,7 +2039,7 @@ To send complex sequences, please look at the sequence container."""
     functor = MacroFunctor
     widget = MacroWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new Macro instance.
 
         :param parent the parent profile.ItemAction of this macro action

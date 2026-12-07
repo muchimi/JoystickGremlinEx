@@ -17,22 +17,29 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations
-from PySide6 import QtWidgets
 
 import logging
 import time
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
-import gremlin.input_item
 import gremlin.config
-import gremlin.ui.ui_common
 import gremlin.input_item
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector, InputItem, ActionSetView, ActionSet
-from gremlin.types import ContainerViewTypes, Interactions
-
+import gremlin.ui.ui_common
+from gremlin.input_item import (
+    AbstractContainer,
+    AbstractContainerWidget,
+    ActionSelector,
+    ActionSet,
+    ActionSetView,
+    InputItem,
+)
 from gremlin.input_types import InputType
-from shiboken6 import Shiboken
+from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     DynamicDoubleSpinBox,
 )
@@ -43,7 +50,7 @@ syslog = logging.getLogger("system")
 class ChainContainerWidget(AbstractContainerWidget):
     """Container which holds a sequence of actions."""
 
-    def __init__(self, input_item : InputItem, container : "ChainContainer", parent=None):  # noqa: F821
+    def __init__(self, input_item : InputItem, container : "ChainContainer", parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -306,19 +313,12 @@ A trigger executes the step, and moves to the next step in roundrobin fashion.
 Unlike a macro or sequence container, only one step is executed for each trigger."""
 
     # override default allowed inputs here
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         Interactions.Up,
         Interactions.Down,
         Interactions.Top,
@@ -329,7 +329,7 @@ Unlike a macro or sequence container, only one step is executed for each trigger
     functor = ChainContainerFunctor
     widget = ChainContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

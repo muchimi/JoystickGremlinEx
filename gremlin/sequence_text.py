@@ -17,15 +17,14 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """Convert line-oriented sequence text to and from native profile XML."""
 
-from decimal import Decimal
 import html
 import json
 import math
-from pathlib import Path
 import re
+from decimal import Decimal
+from pathlib import Path
 
 from lxml import etree
-
 
 _MODES = {
     "once": "normal",

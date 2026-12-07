@@ -21,7 +21,6 @@ import ast
 import inspect
 import json
 import logging
-from pathlib import Path
 import queue
 import re
 import socket
@@ -29,27 +28,31 @@ import struct
 import sys
 import threading
 import time
-from types import ModuleType, SimpleNamespace as NS
-from typing import Callable
 import unittest
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import MagicMock, Mock, call, patch
 
-from PySide6 import QtCore, QtGui, QtWidgets
 from lxml import etree
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-from test_qt_marshalling import APP, flush_deletes
 from test_device_change_suppression import listener_fixture
-
+from test_qt_marshalling import APP, flush_deletes
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = NS(maestro_enabled=False, maestro_device_count=4, maestro_device_map=None)
 CONFIG.getWindowSize = CONFIG.getWindowLocation = lambda *args: None
 CONFIG.setWindowSize = CONFIG.setWindowLocation = CONFIG.save = Mock()
-GREMLIN = NS(config=NS(Configuration=lambda: CONFIG), util=NS(
-    InvokeUiMethod=lambda callback, *args: callback(*args),
-    valid_integer_string=lambda value: value.lstrip("-").isdigit(),
-    clamp=lambda value, low, high: max(low, min(high, value)),
-))
+GREMLIN = NS(
+    config=NS(Configuration=lambda: CONFIG),
+    util=NS(
+        InvokeUiMethod=lambda callback, *args: callback(*args),
+        valid_integer_string=lambda value: value.lstrip("-").isdigit(),
+        clamp=lambda value, low, high: max(low, min(high, value)),
+    ),
+)
 DEVICE_LISTENER = listener_fixture()
 GREMLIN.event_handler = NS(EventListener=lambda: DEVICE_LISTENER)
 
@@ -60,16 +63,37 @@ def load_definitions(path, names, namespace):
     exec(compile(ast.fix_missing_locations(ast.Module(body=[future, *nodes], type_ignores=[])), path, "exec"), namespace)
 
 
-COMMON = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, Qt=QtCore.Qt,
-              QWidget=QtWidgets.QWidget, QSize=QtCore.QSize, QIcon=QtGui.QIcon,
-              Callable=Callable, inspect=inspect, Shiboken=Shiboken,
-              gremlin=GREMLIN, Buttons=NS(_default_parent=None),
-              Color=lambda: NS(cssButton=lambda: ""), syslog=logging.getLogger("system"),
-              get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text))
-load_definitions("gremlin/ui/ui_common.py", {
-    "IntValidator", "QIntLineEdit", "QDataLabel", "QDataPushButton", "QRememberDialog", "QScrollableWidget",
-    "getHContainer", "getVContainer",
-}, COMMON)
+COMMON = dict(
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    Qt=QtCore.Qt,
+    QWidget=QtWidgets.QWidget,
+    QSize=QtCore.QSize,
+    QIcon=QtGui.QIcon,
+    Callable=Callable,
+    inspect=inspect,
+    Shiboken=Shiboken,
+    gremlin=GREMLIN,
+    Buttons=NS(_default_parent=None),
+    Color=lambda: NS(cssButton=lambda: ""),
+    syslog=logging.getLogger("system"),
+    get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text),
+)
+load_definitions(
+    "gremlin/ui/ui_common.py",
+    {
+        "IntValidator",
+        "QIntLineEdit",
+        "QDataLabel",
+        "QDataPushButton",
+        "QRememberDialog",
+        "QScrollableWidget",
+        "getHContainer",
+        "getVContainer",
+    },
+    COMMON,
+)
 
 
 class WarningLabel(QtWidgets.QLabel):
@@ -77,15 +101,35 @@ class WarningLabel(QtWidgets.QLabel):
         super().__init__()
 
 
-NAMESPACE = dict(COMMON, SingletonDecorator=lambda cls: cls, Signal=lambda *args: Mock(),
-                 threading=threading, re=re, GEX_MAX_DEVICES=256, MAX_GAMEPADS=4,
-                 GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, GEX_JOYSTICK_PID_BASE=0x4700, GEX_GAMEPAD_PID_BASE=0x4800,
-                 QWarningWidget=WarningLabel,
-                 MessageBoxWarning=Mock(), _GEX_ID_PATTERN=re.compile(r"gex-(?:gp-)?(\d+)"))
-load_definitions("gremlin/maestro.py", {
-    "is_valid_gex_id", "gex_product_id", "gex_device_sort_key", "MaestroResult", "Maestro",
-    "MaestroDefaultDevicesDialog", "MaestroProfileDevicesDialog",
-}, NAMESPACE)
+NAMESPACE = dict(
+    COMMON,
+    SingletonDecorator=lambda cls: cls,
+    Signal=lambda *args: Mock(),
+    threading=threading,
+    re=re,
+    GEX_MAX_DEVICES=256,
+    MAX_GAMEPADS=4,
+    GEX_VENDOR_ID=1,
+    GEX_PRODUCT_ID=1,
+    GEX_JOYSTICK_PID_BASE=0x4700,
+    GEX_GAMEPAD_PID_BASE=0x4800,
+    QWarningWidget=WarningLabel,
+    MessageBoxWarning=Mock(),
+    _GEX_ID_PATTERN=re.compile(r"gex-(?:gp-)?(\d+)"),
+)
+load_definitions(
+    "gremlin/maestro.py",
+    {
+        "is_valid_gex_id",
+        "gex_product_id",
+        "gex_device_sort_key",
+        "MaestroResult",
+        "Maestro",
+        "MaestroDefaultDevicesDialog",
+        "MaestroProfileDevicesDialog",
+    },
+    NAMESPACE,
+)
 Maestro = NAMESPACE["Maestro"]
 Dialog = NAMESPACE["MaestroDefaultDevicesDialog"]
 
@@ -121,22 +165,24 @@ class DefaultDeviceChecks(unittest.TestCase):
 
         CONFIG.maestro_device_map = {"gex-1": 0, "gex-5": 4}
         self.maestro._controller_map = {0: NS(id="gex-1", index=0)}
-        self.maestro.client.list.side_effect = lambda address: (
-            [{"id": "gex-1"}, {"id": "gex-5"}] if address == "/maestro_definitions" else [{"id": "gex-1"}]
-        )
+        self.maestro.client.list.side_effect = lambda address: [{"id": "gex-1"}, {"id": "gex-5"}] if address == "/maestro_definitions" else [{"id": "gex-1"}]
         self.maestro.createJoystickController = Mock(return_value=NS(index=7))
-        tree = etree.ElementTree(etree.fromstring(b"""
+        tree = etree.ElementTree(
+            etree.fromstring(b"""
             <profile>
                 <settings><maestro-input id="4" enabled="True" /></settings>
                 <vjoyremap device-type="Maestro" virtual-id="7" mode="VJoyButtonPress" />
                 <vjoyremap device-type="Maestro" virtual-id="9" mode="VJoyDisableLocal" />
             </profile>
-        """))
+        """)
+        )
         dialog = Mock()
         dialog.exec.side_effect = [QtWidgets.QDialog.DialogCode.Rejected, QtWidgets.QDialog.DialogCode.Accepted]
-        with patch.object(CONFIG, "vjoy_installed", True, create=True), \
-             patch.object(gremlin, "profile", NS(parse_profile_xml=lambda *_: tree), create=True), \
-             patch.dict(NAMESPACE, MaestroProfileDevicesDialog=Mock(return_value=dialog)):
+        with (
+            patch.object(CONFIG, "vjoy_installed", True, create=True),
+            patch.object(gremlin, "profile", NS(parse_profile_xml=lambda *_: tree), create=True),
+            patch.dict(NAMESPACE, MaestroProfileDevicesDialog=Mock(return_value=dialog)),
+        ):
             prompt = NAMESPACE["MaestroProfileDevicesDialog"]
             self.assertEqual(self.maestro.offerProfileDevices("profile.xml"), ())
             self.maestro.client.request.assert_not_called()
@@ -243,9 +289,8 @@ class DefaultDeviceChecks(unittest.TestCase):
                 self.assertEqual(self.maestro.createDefaultJoysticks(count), count)
                 self.assertEqual(CONFIG.maestro_device_count, count)
                 for index, call in enumerate(self.maestro.createJoystickController.call_args_list):
-                    self.assertEqual(call.kwargs, dict(name=f"gex-{index+1}", axis_count=8,
-                                                      button_count=128, hat_count=4, at_index=index))
-                self.assertEqual(CONFIG.maestro_device_map, {f"gex-{i+1}": i for i in range(count)})
+                    self.assertEqual(call.kwargs, dict(name=f"gex-{index + 1}", axis_count=8, button_count=128, hat_count=4, at_index=index))
+                self.assertEqual(CONFIG.maestro_device_map, {f"gex-{i + 1}": i for i in range(count)})
                 self.maestro.refreshDevices.assert_called_once_with()
 
     def test_default_batch_defers_all_native_updates_until_completion(self):
@@ -276,12 +321,9 @@ class DefaultDeviceChecks(unittest.TestCase):
         reply.raise_for_error.return_value = reply
         self.maestro.client.request.return_value = reply
         CONFIG.maestro_device_map = {}
-        with (patch.dict(NAMESPACE, GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1),
-              patch.object(self.maestro, "_cache_controller", return_value=NS(id="gex-1", index=0))):
+        with patch.dict(NAMESPACE, GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1), patch.object(self.maestro, "_cache_controller", return_value=NS(id="gex-1", index=0)):
             self.assertEqual(self.maestro.createDefaultJoysticks(1), 1)
-        self.maestro.client.request.assert_called_once_with(
-            "/maestro_create_custom", "gex-1", "gex-1", 128, 8, 4, 1, 0x4701, True
-        )
+        self.maestro.client.request.assert_called_once_with("/maestro_create_custom", "gex-1", "gex-1", 128, 8, 4, 1, 0x4701, True)
 
     def test_existing_gamepad_slots_and_saved_joysticks_are_preserved(self):
         self.maestro._controller_map[0] = NS(id="gex-gp-1", index=0)
@@ -311,9 +353,13 @@ class DefaultDeviceChecks(unittest.TestCase):
         CONFIG.maestro_enabled = True
         CONFIG.maestro_osc_reply_host = "192.0.2.1"
         CONFIG.maestro_configured = True
-        with (patch.object(Maestro, "connect"), patch.object(Maestro, "LoadActiveControllers"),
-              patch.object(Maestro, "populateDeviceList"), patch.object(Maestro, "sync"),
-              patch.object(Maestro, "createJoystickController") as create):
+        with (
+            patch.object(Maestro, "connect"),
+            patch.object(Maestro, "LoadActiveControllers"),
+            patch.object(Maestro, "populateDeviceList"),
+            patch.object(Maestro, "sync"),
+            patch.object(Maestro, "createJoystickController") as create,
+        ):
             Maestro()
         create.assert_not_called()
 
@@ -340,9 +386,13 @@ class ConnectionPortChecks(unittest.TestCase):
         self.maestro.scan.return_value = "192.0.2.10"
         self.maestro._connect.side_effect = [None, reply]
         self.assertIs(self.maestro.connect(port=9234), reply)
-        self.assertEqual(self.maestro._connect.call_args_list, [
-            call(None, 9234, None, None, False), call("192.0.2.10", 9234, None, None, False),
-        ])
+        self.assertEqual(
+            self.maestro._connect.call_args_list,
+            [
+                call(None, 9234, None, None, False),
+                call("192.0.2.10", 9234, None, None, False),
+            ],
+        )
         self.maestro.scan.assert_called_once_with(network_str="0.0.0.0/0", port=9234)
 
     def test_successful_connection_does_not_scan(self):
@@ -366,11 +416,20 @@ class ConnectionPortChecks(unittest.TestCase):
         self.maestro._client._send.assert_not_called()
 
     def test_ping_wire_packets_have_nonnegative_int32_request_ids(self):
-        transport_namespace = dict(NAMESPACE, json=json, queue=queue, struct=struct, time=time,
-                                   _SINGLE_REPLIES={"/maestro_ping": "/maestro_pong"}, _LIST_REPLIES={})
-        load_definitions("gremlin/maestro.py", {
-            "_osc_string", "_encode_message", "MaestroServiceError", "MaestroResult", "MaestroOscClient",
-        }, transport_namespace)
+        transport_namespace = dict(
+            NAMESPACE, json=json, queue=queue, struct=struct, time=time, _SINGLE_REPLIES={"/maestro_ping": "/maestro_pong"}, _LIST_REPLIES={}
+        )
+        load_definitions(
+            "gremlin/maestro.py",
+            {
+                "_osc_string",
+                "_encode_message",
+                "MaestroServiceError",
+                "MaestroResult",
+                "MaestroOscClient",
+            },
+            transport_namespace,
+        )
         client = transport_namespace["MaestroOscClient"].__new__(transport_namespace["MaestroOscClient"])
         client._pending_lock = threading.Lock()
         client._pending = {}
@@ -392,8 +451,7 @@ class ConnectionPortChecks(unittest.TestCase):
         CONFIG.maestro_osc_host = CONFIG.maestro_osc_reply_host = "127.0.0.1"
         CONFIG.maestro_osc_reply_port = 8011
         CONFIG.verbose_mode_maestro = False
-        with (patch.dict(NAMESPACE, socket=socket),
-              patch.object(self.maestro, "_connect", Maestro._connect.__get__(self.maestro, Maestro))):
+        with patch.dict(NAMESPACE, socket=socket), patch.object(self.maestro, "_connect", Maestro._connect.__get__(self.maestro, Maestro)):
             self.assertTrue(self.maestro.ping())
             self.assertTrue(self.maestro.ping())
         self.assertEqual([struct.unpack(">i", packet[-4:])[0] for packet in packets], [0, 1])
@@ -417,9 +475,13 @@ class ConnectionPortChecks(unittest.TestCase):
         with patch.dict(sys.modules, {"gremlin": package, "gremlin.network": network}):
             self.assertIsNone(Maestro.scan(self.maestro, "192.0.2.0/24", 8010))
         self.maestro.scan.assert_not_called()
-        self.assertEqual(self.maestro._connect.call_args_list, [
-            call(host="192.0.2.10", port=8010), call(host="192.0.2.11", port=8010),
-        ])
+        self.assertEqual(
+            self.maestro._connect.call_args_list,
+            [
+                call(host="192.0.2.10", port=8010),
+                call(host="192.0.2.11", port=8010),
+            ],
+        )
 
     def test_disconnect_clears_the_backing_client(self):
         client = Mock()
@@ -484,8 +546,7 @@ class ProfileOrderingChecks(unittest.TestCase):
         offer = next(node for node in calls if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "offerProfileDevices")
         submit = next(node for node in calls if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "submit")
         self.assertLess(offer.lineno, submit.lineno)
-        main = next(node for node in tree.body if isinstance(node, ast.If)
-                    and isinstance(node.test, ast.Compare) and "__main__" in ast.unparse(node.test))
+        main = next(node for node in tree.body if isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and "__main__" in ast.unparse(node.test))
         main_calls = [node for node in ast.walk(main) if isinstance(node, ast.Call)]
         offer = next(node for node in main_calls if isinstance(node.func, ast.Attribute) and node.func.attr == "offerDefaultJoysticks")
         enumerate_devices = next(node for node in main_calls if isinstance(node.func, ast.Attribute) and node.func.attr == "joystick_devices_initialization")

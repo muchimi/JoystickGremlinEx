@@ -57,7 +57,7 @@
   let pollTimer = null;
   let pollGeneration = 0;
   let bootGeneration = 0;
-  let browsePages = false;
+  let browsePages = new URLSearchParams(location.search).get("index") === "1";
   let chooserKey = "";
   let selectingPage = false;
   let requestedPage = new URLSearchParams(location.search).get("page");
@@ -605,7 +605,12 @@
   }
 
   async function openPage(page) {
+    if (page.href) {
+      location.assign(page.href);
+      return false;
+    }
     const target = new URL(location.href);
+    target.searchParams.delete("index");
     target.searchParams.set("page", page.id);
     if (page.id !== session.page_id) {
       location.assign(target);
@@ -649,9 +654,13 @@
 
   function showChooser(pages) {
     hideOffline();
-    chooserStatus.textContent = pages.length === 0
-      ? "No web overlay pages in this profile."
-      : pages.some((page) => page.visible) ? "Choose an overlay." : "No overlay is visible.";
+    if (pages.some((page) => page.href)) {
+      chooserStatus.textContent = "Choose a page.";
+    } else {
+      chooserStatus.textContent = pages.length === 0
+        ? "No web overlay pages in this profile."
+        : pages.some((page) => page.visible) ? "Choose an overlay." : "No overlay is visible.";
+    }
     const key = JSON.stringify(pages);
     if (key !== chooserKey) {
       chooserPages.replaceChildren();

@@ -21,10 +21,9 @@
 """helper utility to produce the packaged distribution to the correct versioned archive name"""
 
 import ast
-from pathlib import Path
 import re
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 

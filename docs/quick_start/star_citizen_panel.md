@@ -5,7 +5,7 @@ description: "Setup GEX to connect to Star Citizen's telemetry service panel and
 
 # Star Citizen Setup
 
-## Assumption
+## Assumptions
 
 You have Star Citizen installed on the same machine you have GEX installed.  You can login Star Citizen and run it.
 
@@ -92,6 +92,36 @@ Note that the panels send keyboard commands to the game, those do not use teleme
 ## Navigating the demo
 
 The demo includes several panels that you can switch to via the menu at the bottom of each panel.  Not all buttons have default bindings in Star Citizen so it's possible that if you changed default bindings, or if the binding is not mapped, pressing a button will not do anything if the game does not recognize the command.
+
+### Demo panels
+
+- **Star Citizen Telemetry** shows ship status lights and provides quick controls for gear, wings, engines, power, lights, and shields.
+
+    ![Star Citizen Telemetry panel with ship status lights and cockpit buttons](../assets/sc_web_overlay_example.png)
+
+- **Star Citizen Flight Operations** brings flight systems, ATC, and a power allocation knob together on one page.
+
+    ![Star Citizen Flight Operations panel with engine and landing controls and a power allocation knob](../assets/sc_flight_operations.png)
+
+- **Flight Control** includes speed and acceleration limit faders, quantum controls, space brake, and flight assists.
+
+    ![Flight Control panel with speed and acceleration limit faders and quantum controls](../assets/sc_flight_control.png)
+
+- **Power Allocation** provides controls to adjust or reset power allocation and status lamps for ship systems.
+
+    ![Power Allocation panel with engine, weapon, and shield controls](../assets/sc_power_allocation.png)
+
+- **Targeting** groups weapon presets, missile controls, target cycling and pins, and remote turret controls.
+
+    ![Targeting panel with weapons, target selection, and remote turret controls](../assets/sc_targeting.png)
+
+- **Scanning** includes ping, active scan, focus, and navigation through scan contacts and pages.
+
+    ![Scanning panel with ping, scan focus, and contact navigation controls](../assets/sc_scanning.png)
+
+- **Mining** includes fracture and extraction modes, laser controls, consumables, and survey ping.
+
+    ![Mining panel with laser controls, consumables, and survey ping](../assets/sc_mining.png)
 
 ### Bindings sent by the demo panels
 

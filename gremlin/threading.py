@@ -17,8 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-import threading
+
 import logging
+import threading
+
 from PySide6 import QtCore
 
 syslog = logging.getLogger("system")

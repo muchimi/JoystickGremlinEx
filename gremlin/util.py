@@ -608,7 +608,7 @@ def get_widget_references(instance, type: type = QtWidgets.QWidget) -> list:
     """returns a list of widget references in the given instance"""
     widgets = []
     for name, value in list(vars(instance).items()):
-        if isinstance(value, QtWidgets.QWidget):  # noqa: SIM102
+        if isinstance(value, QtWidgets.QWidget):
             if type is None or isinstance(value, type):
                 widgets.append(value)
     return widgets
@@ -950,8 +950,9 @@ def _find_file(file_path, root_folder=None):
     """finds a file"""
 
     from pathlib import Path
-    from gremlin.config import Configuration
+
     import gremlin.shared_state
+    from gremlin.config import Configuration
 
     verbose = Configuration().verbose_mode_details
 
@@ -1832,7 +1833,7 @@ def isSignalConnected(oObject: QtCore.QObject, signal_name: str):
     return mm is not None and oObject.isSignalConnected(mm)
 
 
-def centerDialog(dialog: QtWidgets.QDialog, width: int = None, height: int = None, parent=None):
+def centerDialog(dialog: QtWidgets.QDialog, width: int | None = None, height: int | None = None, parent=None):
     """centers the dialog on top of the UI"""
     # Display the dialog centered in the middle of the UI
     import gremlin.shared_state
@@ -2190,8 +2191,8 @@ def snap_to_grid(
     x: float,
     y: float,
     grid_size: int = 50,
-    ref_x: float = None,
-    ref_y: float = None,
+    ref_x: float | None = None,
+    ref_y: float | None = None,
 ) -> tuple[float, float]:
     """snaps a coordinate 0 to 1 to a grid"""
     spacing = 1 / grid_size
@@ -3012,7 +3013,7 @@ def timeit(callback, *args, **kwargs):
 class TriggerDict(collections.UserDict):
     """hashable dict that fires callbacks when data is changed"""
 
-    def __init__(self, name: str = None, *args, **kwargs):
+    def __init__(self, name: str | None = None, *args, **kwargs):
         self._on_change_callbacks = []
         self.id = uuid.uuid4()  # unique ID of this dict
         self._suspend_stack = 0
@@ -3093,7 +3094,7 @@ class TriggerDict(collections.UserDict):
 class TriggerList(list):
     """list that triggers an event on change"""
 
-    def __init__(self, iterable=None, on_change: Callable[[str, Any], None] = None):
+    def __init__(self, iterable=None, on_change: Callable[[str, Any], None] | None = None):
         """Initializes the TriggerList with an optional iterable and an optional on_change callback.
 
         Args:

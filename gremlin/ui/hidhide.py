@@ -30,7 +30,14 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
 from gremlin import hidhide, shared_state
-from gremlin.ui.ui_common import BaseDialogUi, QDataCheckbox, QDataLabel, QDataPushButton, QRememberDialog, getHContainer
+from gremlin.ui.ui_common import (
+    BaseDialogUi,
+    QDataCheckbox,
+    QDataLabel,
+    QDataPushButton,
+    QRememberDialog,
+    getHContainer,
+)
 from gremlin.worker import WorkManager
 
 log = logging.getLogger("system")

@@ -17,19 +17,21 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """Check GEX Windows HID order without creating devices: python tools/test_maestro_order.py."""
 
-from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.maestro_identity import inspect_hid_order
 import test_maestro_cache as cache
-from test_maestro_osc import GREMLIN, MAESTRO, CONFIG
+from test_maestro_osc import CONFIG, GREMLIN, MAESTRO
+
+from gremlin.maestro_identity import inspect_hid_order
 
 
 def service_row(number):

@@ -18,6 +18,7 @@
 
 from PySide6 import QtWidgets
 
+
 class QDataWidget(QtWidgets.QWidget):
     def __init__(self, data = None, parent = None):
         super().__init__(parent)

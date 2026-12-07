@@ -15,10 +15,10 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-from .SimConnect import SimConnect, millis, DWORD
-from .RequestList import AircraftRequests, Request
 from .EventList import AircraftEvents, Event
-from .FacilitiesList import FacilitiesRequests, Facilitie
+from .FacilitiesList import Facilitie, FacilitiesRequests
+from .RequestList import AircraftRequests, Request
+from .SimConnect import DWORD, SimConnect, millis
 
 
 def int_or_str(value):

@@ -24,7 +24,9 @@ def theme():
     :returns "Light" if not dark mode
     
     '''
-    from winreg import HKEY_CURRENT_USER as hkey, QueryValueEx as getSubkeyValue, OpenKey as getKey
+    from winreg import HKEY_CURRENT_USER as hkey
+    from winreg import OpenKey as getKey
+    from winreg import QueryValueEx as getSubkeyValue
     try:
         key = getKey(hkey, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
         subkey = getSubkeyValue(key, "AppsUseLightTheme")[0]

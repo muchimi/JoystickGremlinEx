@@ -34,30 +34,29 @@
 # this code is build on Gremlin work by Lionel Ott
 
 
-from __future__ import annotations  # deprecated with python 3.14+
+from __future__ import annotations
+
+from typing import ClassVar  # deprecated with python 3.14+
 
 from lxml import etree as ElementTree
-
-from PySide6 import QtWidgets, QtCore
-
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
 import gremlin.event_handler
+import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.ui.qsliderwidget
 import gremlin.ui.ui_common
-import gremlin.input_item
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSets, ActionSelector, InputItem
-
+from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector, ActionSets, InputItem
 from gremlin.input_types import InputType
-from gremlin.util import safe_format, safe_read
-from shiboken6 import Shiboken
 from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     QFloatLineEdit,
     QHorizontalLine,
     QIntLineEdit,
 )
+from gremlin.util import safe_format, safe_read
 
 
 class TickContainerWidget(AbstractContainerWidget):
@@ -163,7 +162,7 @@ class TickContainerWidget(AbstractContainerWidget):
 
         gremlin.util.InvokeUiMethod(self._update_axis_widget, value)
 
-    def _update_axis_widget(self, value: float = None):
+    def _update_axis_widget(self, value: float | None = None):
         gremlin.util.assert_ui_thread()
         self.slider_widget.setMarkerValue(value)
 
@@ -279,7 +278,7 @@ class TickContainerWidget(AbstractContainerWidget):
 
 
 class TickContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
-    def __init__(self, container: TickContainer, parent=None):  # noqa: F821
+    def __init__(self, container: TickContainer, parent=None):
         super().__init__(container, parent)
 
         self.container: TickContainer = container
@@ -353,10 +352,10 @@ For a more advanced way to split an axis and trigger actions at specific points,
     functor = TickContainerFunctor
     widget = TickContainerWidget
     # override default allowed inputs here
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickAxis,
     ]
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         Interactions.Edit,
     ]
 
@@ -383,7 +382,7 @@ For a more advanced way to split an axis and trigger actions at specific points,
         print(f"New count: {count}  interval: {self.interval}  {2 / self.interval:0.3f}")
         return count
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

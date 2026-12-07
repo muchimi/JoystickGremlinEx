@@ -17,54 +17,52 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import logging
-from PySide6 import QtWidgets, QtGui, QtCore
+import uuid
+from collections.abc import Callable
+
+from lxml import etree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.base_profile
 
 # import container_plugins.basic
 # import gremlin
 import gremlin.config
-from gremlin.input_types import InputType
 import gremlin.shared_state
-import gremlin.util
-from . import ui_common
-
-from gremlin.keyboard import Key, KeyMap
-from gremlin.input_item import (
-    AbstractCondition,
-    InputItem,
-    InputItemWidget,
-    InputIdentifier,
-    InputItemListView,
-    InputItemListModel,
-    BaseAbstractCondition,
-    AbstractConditionWidget,
-    ConditionHelper,
-    AbstractContainer,
-    AbstractAction,
-)
-import uuid
-from gremlin.util import read_guid, write_guid, safe_read, parse_bool, safe_format
-from typing import Callable
-from lxml import etree
 import gremlin.ui.ui_common
-import gremlin.base_profile
-from shiboken6 import Shiboken
+import gremlin.util
+from gremlin.input_item import (
+    AbstractAction,
+    AbstractCondition,
+    AbstractConditionWidget,
+    AbstractContainer,
+    BaseAbstractCondition,
+    ConditionHelper,
+    InputIdentifier,
+    InputItem,
+    InputItemListView,
+)
+from gremlin.input_types import InputType
+from gremlin.keyboard import Key, KeyMap
 from gremlin.ui.ui_common import (
     Buttons,
+    ConfirmPushButton,
     Icons,
+    InputListenerWidget,
     QDataComboBox,
     QDataLineEdit,
     QInputLockWidget,
     QKeyboardKeysWidget,
+    clear_layout,
+    get_text_width,
     getGridContainer,
     getHContainer,
-    get_text_width,
     synchronize_grids,
-    clear_layout,
-    InputListenerWidget,
-    ConfirmPushButton,
 )
-
+from gremlin.util import parse_bool, read_guid, safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -72,7 +70,7 @@ syslog = logging.getLogger("system")
 class KeyboardInputItem(InputItem):
     """holds a keyboard input item"""
 
-    def __init__(self, mode_object: gremlin.base_profile.ProfileModeNode, key : Key = None):
+    def __init__(self, mode_object: gremlin.base_profile.ProfileModeNode, key: Key = None):
         """Keyboard input id
         :param mode: the profile mode for this input
         """
@@ -90,7 +88,7 @@ class KeyboardInputItem(InputItem):
         self._display_tooltip = None
         self._suspend_update = False
         self.setInputIdCallback(self._handle_input_id_callback)
-        self._mapping_description = None # no mapping description
+        self._mapping_description = None  # no mapping description
 
         self.setSortCallback(self._handle_get_sort_key)
         self._update()
@@ -154,7 +152,7 @@ class KeyboardInputItem(InputItem):
             keys = gremlin.keyboard.sort_keys(keys)
             # primary key is the last one
             self.key = keys[-1]
-            key : Key
+            key: Key
             for key in keys[:-1]:
                 self.key.addLatchedKey(key)
         else:
@@ -191,11 +189,10 @@ class KeyboardInputItem(InputItem):
 
     @property
     def keynames(self) -> list:
-        """ gets a list of key names """
+        """gets a list of key names"""
         key_list = [self._key.name] if self._key else []
         key_list.extend([key.name for key in self.latched_keys if key])
         return key_list
-
 
     def getKeyList(self) -> list:
         """gets keys as a list, including any latched keys"""
@@ -241,10 +238,10 @@ class KeyboardInputItem(InputItem):
 
         return False
 
-    def from_xml(self, node, data=None, extra_data: dict = None):
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
         self.parse_xml(node, data, extra_data)
 
-    def parse_xml(self, node, data=None, extra_data: dict = None):
+    def parse_xml(self, node, data=None, extra_data: dict | None = None):
         """loads itself from xml"""
         self._suspend_update = True
 
@@ -402,7 +399,7 @@ class KeyboardInputItem(InputItem):
         # return f"{self._display_name} {self.message_key}"
         return self._display_name
 
-    def duplicate(self) -> KeyboardInputItem:  # noqa: F821
+    def duplicate(self) -> KeyboardInputItem:
         """duplicates this object"""
         import copy
 
@@ -451,7 +448,7 @@ class BaseKeyboardCondition(BaseAbstractCondition):
     code as well as the extended flag.
     """
 
-    def __init__(self, extra_data: dict = None, target: AbstractContainer | AbstractAction = None):
+    def __init__(self, extra_data: dict | None = None, target: AbstractContainer | AbstractAction = None):
         """Creates a new instance."""
         super().__init__(extra_data, target)
         # self._input_item = extra_data.get("input_item") if extra_data else None
@@ -590,13 +587,13 @@ class BaseKeyboardCondition(BaseAbstractCondition):
 class KeyboardConditionWidget(AbstractConditionWidget):
     """Widget allowing the configuration of a keyboard based condition."""
 
-    def __init__(self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable = None, extra_data: dict = None, parent=None):
+    def __init__(self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable | None = None, extra_data: dict | None = None, parent=None):
 
         super().__init__(condition, remove_callback=remove_callback, extra_data=extra_data, parent=parent)
         self.input_event = None
         self.setTitle("Keyboard Condition")
 
-    def _create_ui(self, extra_data: dict = None):
+    def _create_ui(self, extra_data: dict | None = None):
         """Creates the configuration UI for this widget."""
         if not Shiboken.isValid(self):
             return
@@ -669,7 +666,6 @@ class KeyboardConditionWidget(AbstractConditionWidget):
         self._update_keys()
 
     def _getKeyboardInputItem(self):
-        import gremlin.ui.keyboard_device
         import gremlin.shared_state
 
         device_guid = self.attached_input_item.device_guid
@@ -767,10 +763,10 @@ class KeyboardInputItemModel(gremlin.input_item.InputItemListModel):
         self,
         profile: gremlin.base_profile.Profile,
         mode: str,
-        custom_load_handler: Callable = None,
-        custom_remove_handler: Callable = None,
-        custom_filter_handler: Callable = None,
-        custom_change_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_remove_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
+        custom_change_handler: Callable | None = None,
     ):
         """creates a new model for keyboard input items
         :param profile: the profile data for the device this model represents
@@ -830,9 +826,8 @@ class KeyboardInputItemWidget(gremlin.input_item.InputItemWidget):
         )
 
 
-
 class QKeyListWidget(QtWidgets.QWidget):
-    """ a widget that displays latched keyboard keys from a key """
+    """a widget that displays latched keyboard keys from a key"""
 
     def __init__(self, values: list[gremlin.keyboard.Key] | gremlin.keyboard.Key = None, parent=None):
         super().__init__(parent)
@@ -847,25 +842,24 @@ class QKeyListWidget(QtWidgets.QWidget):
         gremlin.util.InvokeUiMethod(self._clear_ui)
 
     def _clear_ui(self):
-        """ removes contents from the key list widget """
+        """removes contents from the key list widget"""
         self._values = None
         gremlin.util.clear_layout(self.main_layout)
 
     def setKeys(self, values: list[gremlin.keyboard.Key] | gremlin.keyboard.Key):
-        """ sets the keys in the widget (list of key objects or single key)"""
+        """sets the keys in the widget (list of key objects or single key)"""
         self.setValues(values)
 
     def setValues(self, values: list[gremlin.keyboard.Key] | gremlin.keyboard.Key):
-        """ sets the keys in the widget (list of key objects or single key)"""
-        if values:
-            if isinstance(values, gremlin.keyboard.Key):
-                values = [values]
+        """sets the keys in the widget (list of key objects or single key)"""
+        if values and isinstance(values, gremlin.keyboard.Key):
+            values = [values]
         self._values = values
         self._update_key_list()
 
     @property
     def values(self):
-        """ returns the current list of key objects or single key """
+        """returns the current list of key objects or single key"""
         return self._values
 
     @values.setter
@@ -879,12 +873,12 @@ class QKeyListWidget(QtWidgets.QWidget):
         if self._values is None:
             return
         import gremlin.ui.virtual_keyboard
+
         gremlin.util.clear_layout(self.main_layout)
         widgets = []
         if self._values is not None:
             # order the keys
             values = gremlin.keyboard.sort_keys(self._values)
-
 
             if len(values) < 8:
                 key: gremlin.keyboard.Key
@@ -922,6 +916,7 @@ class QKeyListWidget(QtWidgets.QWidget):
                 self.main_layout.addWidget(widget)
         else:
             self.main_layout.addWidget(QtWidgets.QLabel("No keys assigned."))
+
 
 class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
     """Widget used to configure keyboard inputs"""
@@ -1045,7 +1040,7 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
             model.trigger()  # causes an update
         return True
 
-    def _filter_data(self, input_item, filter : str) -> bool:
+    def _filter_data(self, input_item, filter: str) -> bool:
         """custom filter handler - true if the data is included in the filter, false otherwise"""
         import fnmatch
 
@@ -1188,7 +1183,6 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         gremlin.util.delete_widget(self._keyboard_dialog)
         self._keyboard_dialog = None
         self._update_input_widget(self.getContentWidget(), self.getContentWidget().parent)
-
 
     def _dialog_ok_cb(self):
         """called when the add/edit key dialog completes"""
@@ -1369,7 +1363,7 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
             widgets = [lbl]
 
         # update
-        container_widget, container_layout = getHContainer(widgets)
+        container_widget = getHContainer(widgets, widget_only=True)
         input_widget.setCustomContent(container_widget)
 
     def _update_input_widget(self, input_widget, container_widget):
@@ -1381,7 +1375,6 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
         show_scan_codes = gremlin.config.Configuration().show_scancodes
         input_widget.setDescriptionVisible(False)
-
 
         is_warning = False
         status_text = ""
@@ -1436,13 +1429,12 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
     def _cleanup_ui(self):
         """called when the keyboard device UI is being cleaned up"""
 
-
         el = gremlin.event_handler.EventListener()
         for signal, slot in (
             (el.lock_inputs, self._handle_lock_inputs),
             (el.unlock_inputs, self._handle_unlock_inputs),
             (el.config_changed, self._config_changed_cb),
-            (el.edit_mode_changed, self._handle_edit_mode_changed)
+            (el.edit_mode_changed, self._handle_edit_mode_changed),
         ):
             try:
                 signal.disconnect(slot)
@@ -1450,4 +1442,3 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
                 pass
 
         super()._cleanup_ui()
-

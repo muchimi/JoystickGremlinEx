@@ -27,11 +27,11 @@ import os
 import uuid
 from typing import Any
 
-from PySide6 import QtCore
 from psygnal import Signal
+from PySide6 import QtCore
 
-import gremlin.shared_state
 import gremlin.joystick_handling
+import gremlin.shared_state
 import gremlin.util
 from gremlin.ui.obs_overlay.model import default_toggle_binding, normalize_toggle_binding, normalize_visibility
 

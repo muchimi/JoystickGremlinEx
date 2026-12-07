@@ -857,10 +857,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#assumption" class="md-nav__link">
+  <a href="#assumptions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assumption
+        Assumptions
       
     </span>
   </a>
@@ -983,6 +983,17 @@
   
     <nav class="md-nav" aria-label="Navigating the demo">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#demo-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Demo panels
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#bindings-sent-by-the-demo-panels" class="md-nav__link">
@@ -2248,10 +2259,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#assumption" class="md-nav__link">
+  <a href="#assumptions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Assumption
+        Assumptions
       
     </span>
   </a>
@@ -2376,6 +2387,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#demo-panels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Demo panels
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bindings-sent-by-the-demo-panels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2409,7 +2431,7 @@
 
 
 <h1 id="star-citizen-setup">Star Citizen Setup<a class="headerlink" href="#star-citizen-setup" title="Permanent link">¶</a></h1>
-<h2 id="assumption">Assumption<a class="headerlink" href="#assumption" title="Permanent link">¶</a></h2>
+<h2 id="assumptions">Assumptions<a class="headerlink" href="#assumptions" title="Permanent link">¶</a></h2>
 <p>You have Star Citizen installed on the same machine you have GEX installed.  You can login Star Citizen and run it.</p>
 <p>This guide is valid for Star Citizen 4.10.3 and CIG may change the options for release 5.x and later.  The documentation will be updated as needed.</p>
 <p>This example does not require any connected hardware to the GEX machine.  It sends default keyboard and mouse commands to Star Citizen, and reads data from the Star Citizen telemetry server, and does not include any joystick bindings.</p>
@@ -2468,6 +2490,37 @@
 <p>Note that the panels send keyboard commands to the game, those do not use telemetry.  However status lights and readouts (meters) on the panels get their data from the telemetry server in Star Citizen.</p>
 <h2 id="navigating-the-demo">Navigating the demo<a class="headerlink" href="#navigating-the-demo" title="Permanent link">¶</a></h2>
 <p>The demo includes several panels that you can switch to via the menu at the bottom of each panel.  Not all buttons have default bindings in Star Citizen so it's possible that if you changed default bindings, or if the binding is not mapped, pressing a button will not do anything if the game does not recognize the command.</p>
+<h3 id="demo-panels">Demo panels<a class="headerlink" href="#demo-panels" title="Permanent link">¶</a></h3>
+<ul>
+<li>
+<p><strong>Star Citizen Telemetry</strong> shows ship status lights and provides quick controls for gear, wings, engines, power, lights, and shields.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_web_overlay_example.png" data-desc-position="bottom"><img alt="Star Citizen Telemetry panel with ship status lights and cockpit buttons" src="../../assets/sc_web_overlay_example.png"></a></p>
+</li>
+<li>
+<p><strong>Star Citizen Flight Operations</strong> brings flight systems, ATC, and a power allocation knob together on one page.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Star Citizen Flight Operations panel with engine and landing controls and a power allocation knob" src="../../assets/sc_flight_operations.png"></a></p>
+</li>
+<li>
+<p><strong>Flight Control</strong> includes speed and acceleration limit faders, quantum controls, space brake, and flight assists.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_flight_control.png" data-desc-position="bottom"><img alt="Flight Control panel with speed and acceleration limit faders and quantum controls" src="../../assets/sc_flight_control.png"></a></p>
+</li>
+<li>
+<p><strong>Power Allocation</strong> provides controls to adjust or reset power allocation and status lamps for ship systems.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_power_allocation.png" data-desc-position="bottom"><img alt="Power Allocation panel with engine, weapon, and shield controls" src="../../assets/sc_power_allocation.png"></a></p>
+</li>
+<li>
+<p><strong>Targeting</strong> groups weapon presets, missile controls, target cycling and pins, and remote turret controls.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_targeting.png" data-desc-position="bottom"><img alt="Targeting panel with weapons, target selection, and remote turret controls" src="../../assets/sc_targeting.png"></a></p>
+</li>
+<li>
+<p><strong>Scanning</strong> includes ping, active scan, focus, and navigation through scan contacts and pages.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_scanning.png" data-desc-position="bottom"><img alt="Scanning panel with ping, scan focus, and contact navigation controls" src="../../assets/sc_scanning.png"></a></p>
+</li>
+<li>
+<p><strong>Mining</strong> includes fracture and extraction modes, laser controls, consumables, and survey ping.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/sc_mining.png" data-desc-position="bottom"><img alt="Mining panel with laser controls, consumables, and survey ping" src="../../assets/sc_mining.png"></a></p>
+</li>
+</ul>
 <h3 id="bindings-sent-by-the-demo-panels">Bindings sent by the demo panels<a class="headerlink" href="#bindings-sent-by-the-demo-panels" title="Permanent link">¶</a></h3>
 <p>These are the keyboard and mouse inputs sent by the bundled profile. Keep Star Citizen in the foreground for mouse controls. Page navigation stays within the Web panel, and unassigned controls send no game input.</p>
 <table>

@@ -18,14 +18,14 @@
 """Generate the wix XML file for the setup generation."""
 
 import argparse
+import logging
 import os
-import uuid
-import sys
 import pickle
+import sys
+import uuid
 
 # from xml.dom import minidom
 from lxml import etree as ElementTree
-import logging
 
 syslog = logging.getLogger("system")
 

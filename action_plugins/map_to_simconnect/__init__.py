@@ -90,7 +90,6 @@ from gremlin.worker import WorkManager
 
 from . import SimConnect
 from .catalog import CatalogEntry, ensure_user_catalog
-from .situations import get_situation, queue_situation_recall
 from .SimConnect.SimConnect import SimConnectEventHandler
 from .SimConnectManager import (
     RangeEvent,
@@ -101,6 +100,7 @@ from .SimConnectManager import (
     SimConnectManager,
     SimConnectTriggerMode,
 )
+from .situations import get_situation, queue_situation_recall
 
 syslog = logging.getLogger("system")
 
@@ -129,7 +129,7 @@ class CommandValidator(QtGui.QValidator):
             r = re.compile(clean_value + "*")
             for _ in filter(r.match, self.commands):
                 return QtGui.QValidator.State.Intermediate
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             # invalid regex - probably a special char
             pass
         return QtGui.QValidator.State.Intermediate
@@ -152,7 +152,7 @@ class LvarValidator(QtGui.QValidator):
             r = re.compile(clean_value + "*", re.IGNORECASE)
             for _ in filter(r.match, self.manager.lvars):
                 return QtGui.QValidator.State.Intermediate
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             # invalid regex - probably a special char
             pass
         return QtGui.QValidator.State.Intermediate
@@ -398,7 +398,7 @@ class SimconnectOptions:
         if changed:
             self._handler.AircraftDefinitionsChanged.emit()
 
-    def ensure_definition(self, name: str, model: str = None, emit=True) -> bool:
+    def ensure_definition(self, name: str, model: str | None = None, emit=True) -> bool:
         """ensures an aicraft definition exists for the current aircraft title
         :param name: aircraft title to add
         :returns: true if added
@@ -855,7 +855,7 @@ class SimconnectOptions:
 
         return self._community_folder
 
-    def addManualEntry(self, sim_name: str, mode: str = None):
+    def addManualEntry(self, sim_name: str, mode: str | None = None):
         """adds a manual entry"""
         assert sim_name
         if not mode:
@@ -1191,7 +1191,7 @@ class SimConnectMonitor:
     def _handle_options_closed(self):
         self._dialog_options = None
 
-    def hasStartupMode(self, name: str = None, model: str = None) -> bool:
+    def hasStartupMode(self, name: str | None = None, model: str | None = None) -> bool:
         """checks if the aicraft is in the mapping database
         model param is ignored for now because it is not consistent and add-on dependent so is not reliable
 
@@ -1281,7 +1281,7 @@ class SimConnectMonitor:
         self._request_thread = None
         self._update_status_bar(name)
 
-    def getStartupMode(self, name: str = None, model: str = None):
+    def getStartupMode(self, name: str | None = None, model: str | None = None):
         """gets the startup mode for the current aicraft (profile mode)"""
         if not self._manager.simconnect_enabled:
             # disabled
@@ -1484,7 +1484,7 @@ class SimConnectMonitor:
             self.changeModeForAicraft(title, model)
             self._update_status_bar(title)
 
-    def changeModeForAicraft(self, title: str, model: str = None):
+    def changeModeForAicraft(self, title: str, model: str | None = None):
         """changes the mode for the current aircraft"""
 
         self._update_status_bar(title)
@@ -1503,10 +1503,10 @@ class SimConnectMonitor:
                 self._last_mode = mode
             return mode
 
-    def _request_user_input(self, name: str, model: str = None):
+    def _request_user_input(self, name: str, model: str | None = None):
         gremlin.util.InvokeUiMethod(self._request_user_input_ui, name, model)  # ensure on UI thread
 
-    def _request_user_input_ui(self, name: str, model: str = None):
+    def _request_user_input_ui(self, name: str, model: str | None = None):
         """asks for user input on the mode to use for the given aircraft name"""
         if self._dialog_options:
             return  # don't show this if the options dialog is visible
@@ -1526,7 +1526,7 @@ class SimConnectMonitor:
         self.change_mode(mode)
         self._last_mode = mode
 
-    def _update_status_bar(self, name: str = None):
+    def _update_status_bar(self, name: str | None = None):
         gremlin.util.InvokeUiMethod(self._update_status_bar_ui, name)
 
     def _update_status_bar_ui(self, name):
@@ -1587,7 +1587,7 @@ class SimConnectMonitor:
 class SimconnectModeSelectDialog(QRememberDialog):
     """pops ups a dialog for profile mode selection when a new aircraft is detected"""
 
-    def __init__(self, name: str = None, parent=None):
+    def __init__(self, name: str | None = None, parent=None):
         from gremlin.ui import ui_common
 
         super().__init__(self.__class__.__name__, parent=parent)
@@ -1646,7 +1646,6 @@ Please select the mode for this aicraft:
 
     def _handle_mode_changed(self, mode):
         """assigns a profile to the current aircraft"""
-        pass
 
     def aircraft(self) -> str:
         return self.current_aircraft_widget.text()
@@ -3789,10 +3788,10 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         """gets the current input axis value"""
         return gremlin.joystick_handling.get_curved_axis(self.action_data.hardware_device_guid, self.action_data.hardware_input_id)
 
-    def _update_axis_widget(self, value: float = None):
+    def _update_axis_widget(self, value: float | None = None):
         gremlin.util.InvokeUiMethod(self._update_axis_widget_ui, value)  # flip to UI thread
 
-    def _update_axis_widget_ui(self, value: float = None):
+    def _update_axis_widget_ui(self, value: float | None = None):
         """updates the axis output repeater with the value
 
         :param value: the floating point normalized input value, if None uses the cached value -1 to +1 range
@@ -4782,7 +4781,6 @@ class MapToSimConnectFunctor(gremlin.base_profile.AbstractContainerActionFunctor
         """called when pulse is off"""
 
         # ignore
-        pass
         # key, pulse_data = data
         # if self.verbose: syslog.info(f"Pulse OFF")
         # match key:
@@ -4837,13 +4835,6 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
     functor = MapToSimConnectFunctor
     widget = MapToSimConnectWidget
 
@@ -5027,7 +5018,7 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
             invert=self.inverted,
         )
 
-    def get_filtered_axis_value(self, value: float = None) -> float:
+    def get_filtered_axis_value(self, value: float | None = None) -> float:
         """computes the output value for the current configuration"""
 
         if value is None:
@@ -5461,8 +5452,9 @@ via the SimConnect SDK.  Supports simvars and calculator expressions."""
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""
-        from gremlin.reporting import ReportTable
         import html
+
+        from gremlin.reporting import ReportTable
 
         table = ReportTable(cellpadding=4)
         if self.is_situation_mode:

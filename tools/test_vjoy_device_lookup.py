@@ -20,11 +20,12 @@
 import ast
 import logging
 import sys
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-from test_vjoy_failover_output import DeviceType, InputType, ROOT, load
+from test_vjoy_failover_output import ROOT, DeviceType, InputType, load
 
 
 class VJoyDeviceLookupChecks(unittest.TestCase):

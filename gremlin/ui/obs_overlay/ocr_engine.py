@@ -62,8 +62,8 @@ def _status_summary(rapid_ok: bool, rapid_msg: str, win_ok: bool, win_msg: str) 
 def _probe_rapid() -> tuple[bool, str]:
     global _rapid_error
     try:
-        import rapidocr  # noqa: F401
-        import onnxruntime  # noqa: F401
+        import onnxruntime
+        import rapidocr
 
         return True, ""
     except Exception as err:
@@ -248,11 +248,13 @@ def _recognize_windows(image: QtGui.QImage, min_confidence: float) -> list[dict[
     global _windows_ready, _windows_error
     try:
         import asyncio
+
         from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap  # type: ignore
         from winrt.windows.storage.streams import DataWriter  # type: ignore
     except Exception:
         try:
             import asyncio
+
             from winsdk.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap  # type: ignore
             from winsdk.windows.storage.streams import DataWriter  # type: ignore
         except Exception as err:

@@ -18,13 +18,12 @@
 """Hardware-free profile loading checks: python tools/test_profile_device_loading.py."""
 
 import ast
+import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-import unittest
 from unittest.mock import Mock, patch
 
 from lxml import etree
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -17,20 +17,21 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """Hardware-free device-list checks: python tools/test_maestro_dialog.py."""
 
-from dataclasses import dataclass
 import json
 import re
 import socket
 import threading
 import time
-from types import SimpleNamespace as NS
 import unittest
+from dataclasses import dataclass
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtTest, QtWidgets
-from test_maestro_startup import COMMON, GREMLIN, NAMESPACE, Maestro as MaestroService, load_definitions
-from test_qt_marshalling import APP, flush_deletes, pump_until
 from test_device_change_suppression import listener_fixture
+from test_maestro_startup import COMMON, GREMLIN, NAMESPACE, load_definitions
+from test_maestro_startup import Maestro as MaestroService
+from test_qt_marshalling import APP, flush_deletes, pump_until
 
 
 def clear_layout(layout):
@@ -358,7 +359,7 @@ class DeviceListChecks(unittest.TestCase):
         self.assertIn("Worker unavailable", self.dialog.warning_widget.text())
 
     def test_four_device_preset_waits_for_slow_windows_creation(self):
-        from test_maestro_osc import Endpoint, MAESTRO
+        from test_maestro_osc import MAESTRO, Endpoint
 
         bridge = self.dialog.maestro.client
         bridge.definitions.clear()

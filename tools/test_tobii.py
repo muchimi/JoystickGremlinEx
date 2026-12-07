@@ -9,13 +9,12 @@ from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtWidgets
 
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import gremlin.base_profile  # initialize the normal profile/action import order
 import dinput
+import gremlin.base_profile  # initialize the normal profile/action import order
 from gremlin.types import DeviceType
 from gremlin.ui import tobii
 from gremlin.ui.tobii.gaze import normalize_gaze

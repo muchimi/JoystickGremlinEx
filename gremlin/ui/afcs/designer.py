@@ -36,12 +36,11 @@ import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.types import DeviceType
-from gremlin.ui.ui_common import Buttons, Color, QDataComboBox, QDataPushButton, QDataRadioButtonGroup, QTabHeader
 from gremlin.ui.obs_overlay.bindings import (
-    overlay_virtual_key,
     find_overlay_state,
     overlay_mode_combo_fields,
     overlay_state_combo_fields,
+    overlay_virtual_key,
     populate_overlay_mode_combo,
     populate_overlay_state_combo,
     resolve_overlay_mode,
@@ -61,6 +60,18 @@ from gremlin.ui.obs_overlay.visibility_logic import (
     effective_visibility_expression,
 )
 from gremlin.ui.obs_overlay.visibility_preview import BooleanOperatorsDialog, VisibilityPreviewDialog
+from gremlin.ui.ui_common import (
+    Buttons,
+    Color,
+    InputListenerWidget,
+    QDataComboBox,
+    QDataPushButton,
+    QDataRadioButtonGroup,
+    QHorizontalLine,
+    QTabHeader,
+    getFlowContainer,
+    getHContainer,
+)
 
 from .model import AfcsDocument, decode_when, default_node, encode_when
 from .nodes import (
@@ -87,12 +98,6 @@ from .ops import (
     sample_limiter_curve,
 )
 from .runtime import curve_from_xml, curve_to_xml
-from gremlin.ui.ui_common import (
-    InputListenerWidget,
-    QHorizontalLine,
-    getFlowContainer,
-    getHContainer,
-)
 
 syslog = logging.getLogger("system")
 

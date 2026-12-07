@@ -247,7 +247,7 @@ class Configuration(QtCore.QObject):
         if not os.path.exists(folder):
             try:
                 os.makedirs(folder)
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error("Unable to create data folder:")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -288,7 +288,7 @@ class Configuration(QtCore.QObject):
 
             self.save(backup_fname)
             gremlin.ui.ui_common.MessageBoxInfo(title="Backup Configuration", prompt="Backup saved")
-        except Exception:  # noqa: BLE001
+        except Exception:
             gremlin.ui.ui_common.MessageBoxWarning(
                 title="Backup Configuration",
                 prompt="The backup file could not be saved due to a file I/O error.",
@@ -309,7 +309,7 @@ class Configuration(QtCore.QObject):
                 syslog.info("CONFIG: backup restored")
                 self._reload()
                 gremlin.ui.ui_common.MessageBoxInfo(title="Restore Configuration", prompt="Backup restored")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 gremlin.ui.ui_common.MessageBoxWarning(
                     title="Restore Configuration",
                     prompt="The backup file could not be restored due to a file I/O error.",
@@ -360,7 +360,7 @@ class Configuration(QtCore.QObject):
             try:
                 os.makedirs(current_data_path)
                 self.saveVersion()
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"Unable to create data folder for current version: {err}")
                 sys.exit(-1)
 
@@ -385,7 +385,7 @@ class Configuration(QtCore.QObject):
                         self._last_version_path = self.data_path()
 
                     syslog.info(f"CONFIG: last version found: {self._last_version}")
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error(f"Unable to read last version file: {err}")
 
             # save the new version
@@ -425,7 +425,7 @@ class Configuration(QtCore.QObject):
                     try:
                         os.makedirs(app_path)
 
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         print(
                             f"Error: unable to create application data folder: {app_path}",
                             file=sys.stderr,
@@ -484,7 +484,7 @@ class Configuration(QtCore.QObject):
                 except ValueError:
                     self._archive_broken_config(fname, "invalid JSON while reloading config")
                     data = self._data if isinstance(self._data, dict) else self._init_data()
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.warning(f"CONFIG: issue loading {fname}: {err}")
                     self._archive_broken_config(fname, "read error while reloading config")
                     data = self._data if isinstance(self._data, dict) else self._init_data()
@@ -554,7 +554,7 @@ class Configuration(QtCore.QObject):
                             syslog.warning(f"CONFIG: invalid JSON in profile config {fname}: {e}")
                             self._archive_broken_config(fname, "invalid JSON while reloading profile config")
                             data = previous_profile_data.copy()
-                        except Exception as err:  # noqa: BLE001
+                        except Exception as err:
                             syslog.warning(f"CONFIG: unable to read profile config {fname}: {err}")
                             self._archive_broken_config(fname, "read error while reloading profile config")
                             data = previous_profile_data.copy()
@@ -662,7 +662,7 @@ class Configuration(QtCore.QObject):
                 shutil.copy2(fname, backup)
                 os.unlink(fname)
                 syslog.warning(f"CONFIG: copied broken config file {fname} to {backup} ({reason})")
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:
                 syslog.error(f"CONFIG: could not archive broken config {fname}: {ex}")
 
     def _write_json_atomic(
@@ -706,17 +706,17 @@ class Configuration(QtCore.QObject):
                         time.sleep(delay)
                         delay *= 2
                     else:
-                        raise ex  # noqa: TRY201
+                        raise ex
                 except OSError as ex:
                     if getattr(ex, "winerror", None) in (5, 32) and attempt < max_retries - 1:
                         time.sleep(delay)
                         delay *= 2
                     else:
-                        raise ex  # noqa: TRY201
+                        raise ex
 
             return False
 
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:
             syslog.error(f"CONFIG: unable to write atomically to {fname_abs}: {ex}")
             if os.path.exists(tmp):
                 try:
@@ -728,7 +728,7 @@ class Configuration(QtCore.QObject):
                 with open(fname_abs, "w", encoding="utf-8") as hdl:
                     json.dump(payload, hdl, sort_keys=True, indent=4)
                 return True
-            except Exception as ex2:  # noqa: BLE001
+            except Exception as ex2:
                 syslog.error(f"CONFIG: direct write to {fname_abs} failed: {ex2}")
             return False
 
@@ -745,7 +745,7 @@ class Configuration(QtCore.QObject):
             saved = self._write_json_atomic(fname, self._data)
             if saved:
                 self.saveVersion()
-        except Exception as ex:  # noqa: BLE001
+        except Exception as ex:
             syslog.error(f"CONFIG: unable to save file: {fname}")
             syslog.error(ex)
         finally:
@@ -811,7 +811,7 @@ class Configuration(QtCore.QObject):
                         loaded = json.load(hdl)
                     if isinstance(loaded, dict):
                         merged = loaded
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.warning(f"CONFIG: could not merge profile sidecar before save: {err}")
 
             disk_pages = merged.get("streamdeck_pages") if isinstance(merged, dict) else None
@@ -854,7 +854,7 @@ class Configuration(QtCore.QObject):
                         mem_custom = self._streamdeck_pages_custom_count(merged.get("streamdeck_pages"))
                         if latest_custom > mem_custom:
                             merged["streamdeck_pages"] = latest_pages
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.warning(f"CONFIG: could not refresh foreign sidecar keys before save: {err}")
 
             self._profile_data = merged
@@ -878,7 +878,7 @@ class Configuration(QtCore.QObject):
                         os.unlink(tmp)
                     except OSError:
                         pass
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:
                 syslog.error(f"CONFIG: unable to save profile: {fname}")
                 syslog.error(ex)
         finally:
@@ -2364,6 +2364,11 @@ class Configuration(QtCore.QObject):
         return self.verbose and VerboseMode.Tobii in self.verbose_mode
 
     @property
+    def verbose_mode_overlay(self):
+        """true if verbose mode for overlay"""
+        return self.verbose and VerboseMode.Overlay in self.verbose_mode
+
+    @property
     def osc_input_port(self):
         """OSC listen port"""
         port = self._get_data("osc_port", 8000)
@@ -2539,6 +2544,21 @@ class Configuration(QtCore.QObject):
     def last_plugin_folder(self, value):
         self._data["last_plugin_folder"] = value
         self.save()
+
+    @property
+    def plugin_splitter_sizes(self) -> list[int] | None:
+        """Return the remembered widths of the two Plugins tab panes."""
+        sizes = self._get_data("plugin_splitter_sizes")
+        if (
+            isinstance(sizes, list) and len(sizes) == 2
+            and all(type(size) is int and size >= 0 for size in sizes) and sum(sizes) > 0
+        ):
+            return sizes
+        return None
+
+    @plugin_splitter_sizes.setter
+    def plugin_splitter_sizes(self, sizes: list[int]):
+        self._set_data("plugin_splitter_sizes", list(sizes))
 
     @property
     def last_sound_folder(self):
@@ -2967,7 +2987,7 @@ class Configuration(QtCore.QObject):
 
             try:
                 input_type = InputType.to_enum(input_type)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 syslog.error(f"CONFIG: GetLastInput(): unable to convert input type {input_type} to a known type")
                 input_type = InputType.NotSet
 
@@ -2998,7 +3018,7 @@ class Configuration(QtCore.QObject):
 
                 try:
                     input_type = InputType.to_enum(input_type)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     syslog.error(f"CONFIG: GetLastInput(): unable to convert input type {input_type} to a known type")
                     input_type = InputType.NotSet
                 if return_mode:
@@ -3536,7 +3556,7 @@ class Configuration(QtCore.QObject):
                     value = type_cast(str_value)
                 return value
             return default_value
-        except Exception:  # noqa: BLE001
+        except Exception:
             # not found
             return default_value
         finally:

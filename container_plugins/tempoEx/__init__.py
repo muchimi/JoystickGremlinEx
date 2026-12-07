@@ -17,31 +17,28 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import copy
 import logging
 import time
-
+from typing import ClassVar
 
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
-from PySide6 import QtWidgets, QtCore
-
-
-import gremlin.input_item
 import gremlin as gremlin
-import gremlin.util
+import gremlin.base_profile
 import gremlin.config
+import gremlin.event_handler
+import gremlin.execution_graph
+import gremlin.input_item
 import gremlin.plugin_manager
 import gremlin.ui.ui_common
-import gremlin.input_item
-from gremlin.input_item import AbstractContainerWidget, AbstractContainer, ActionSelector
-from gremlin.util import write_guid, safe_format, safe_read
-import gremlin.execution_graph
-import gremlin.base_profile
+import gremlin.util
+from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-import gremlin.event_handler
-from shiboken6 import Shiboken
 from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     DynamicDoubleSpinBox,
@@ -52,6 +49,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -751,7 +749,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
     #     # kill any executing timers on mode change
     #     self._reset_timers()
 
-    def _trigger_double_press(self, event, value, extra_data: dict = None):
+    def _trigger_double_press(self, event, value, extra_data: dict | None = None):
         """called on double tap trigger"""
 
         if not self._timers.active or event is None:
@@ -794,7 +792,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         input_item: gremlin.input_item.InputItem = self.action_data._input_item
         return f"Input: {input_item.display_name} Profile mode: {gremlin.shared_state.current_mode}"
 
-    def _trigger_short_press(self, event, value, extra_data: dict = None):
+    def _trigger_short_press(self, event, value, extra_data: dict | None = None):
         """triggers a short press"""
 
         if not self._timers.active or event is None:
@@ -834,7 +832,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
                 self.short_index = (self.short_index + 1) % node_count
                 # syslog.info(f"bump short index {self.short_index}")
 
-    def _trigger_long_press(self, event, value, extra_data: dict = None):
+    def _trigger_long_press(self, event, value, extra_data: dict | None = None):
         """triggers a long press"""
 
         if not self._timers.active or event is None:
@@ -1234,17 +1232,17 @@ More than one action per short press or long press can be added."""
     functor = TempoExContainerFunctor
     widget = TempoExContainerWidget
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
     ]
 
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         #     Interactions.Up,
         #     Interactions.Down,
         #     Interactions.Delete,
     ]
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to
@@ -1286,22 +1284,18 @@ More than one action per short press or long press can be added."""
     def _action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when any action set changes."""
         syslog.info(f"Action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def _long_action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when the long action set changes."""
         syslog.info(f"Long action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def _double_action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when the double action set changes."""
         syslog.info(f"Double action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def _short_action_set_changed(self, source, index, old_value, new_value, operation):
         """Callback for when the short action set changes."""
         syslog.info(f"Short action set changed: source={source}, index={index}, old_value={old_value}, new_value={new_value}, operation={operation}")
-        pass
 
     def resetActionSets(self):
         """Resets all action sets in the container."""

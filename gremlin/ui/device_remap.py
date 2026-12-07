@@ -386,7 +386,7 @@ class ProfileDeviceRemapDialog(QRememberDialog):
                 self._apply_button.setEnabled(False)
                 return
             self._apply_changes(root)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             self._status.setText(f"Could not remap the profile: {error}")
             return
         self.accept()

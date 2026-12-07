@@ -18,24 +18,27 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
-import graphviz
-import os
-import gremlin.util
-import gremlin.ui.ui_common
-import gremlin.singleton_decorator
-import gremlin.config
-import gremlin.shared_state
-import gremlin.gated_handler
-import anytree
-import logging
-import gremlin.execution_graph as eg
+
 import enum
-import dinput
-from PySide6 import QtWidgets
-import gremlin.base_profile
-import gremlin.input_item
-import traceback
 import html
+import logging
+import os
+import traceback
+
+import anytree
+import graphviz
+from PySide6 import QtWidgets
+
+import dinput
+import gremlin.base_profile
+import gremlin.config
+import gremlin.execution_graph as eg
+import gremlin.gated_handler
+import gremlin.input_item
+import gremlin.shared_state
+import gremlin.singleton_decorator
+import gremlin.ui.ui_common
+import gremlin.util
 from gremlin.ui.ui_common import (
     MessageBox,
 )
@@ -44,7 +47,7 @@ syslog = logging.getLogger("system")
 
 
 class CellInfo:
-    def __init__(self, text: str, border: int = None, padding: int = None, align: str = None, valign: str = None):
+    def __init__(self, text: str, border: int | None = None, padding: int | None = None, align: str | None = None, valign: str | None = None):
         self.value = text
         self.border = border
         self.padding = padding
@@ -81,7 +84,7 @@ class ReportOptions:
 
 
 class ReportCell:
-    def __init__(self, index, value: str | CellInfo, border: int = None, valign: int = None, align="LEFT", port=None):
+    def __init__(self, index, value: str | CellInfo, border: int | None = None, valign: int | None = None, align="LEFT", port=None):
         self.index = index  # column index 0 to ...
         if isinstance(value, CellInfo):
             self.value = value.value
@@ -114,7 +117,7 @@ class ReportCell:
 class ReportRow:
     """single report cell"""
 
-    def __init__(self, index: int, data: str | CellInfo | list[CellInfo] = None, border: int = None, padding: int = None, valign: str = None):
+    def __init__(self, index: int, data: str | CellInfo | list[CellInfo] = None, border: int | None = None, padding: int | None = None, valign: str | None = None):
         """creates a row - data can be a list of strings or CellInfo objects"""
         self.cells = {}
         self.index = index  # row index 0 to ...
@@ -144,7 +147,7 @@ class ReportRow:
             return ""  # "<TR><TD> </TD></TR>\n"
         return tr
 
-    def addCell(self, index: int, value: str | CellInfo, border: int = None, padding: int = None, valign: str = None):
+    def addCell(self, index: int, value: str | CellInfo, border: int | None = None, padding: int | None = None, valign: str | None = None):
         if not hasattr(value, "__iter__"):
             values = [value]
         else:
@@ -200,7 +203,7 @@ class ReportTable:
         tb += "</TABLE>\n"
         return tb
 
-    def addRow(self, index: int, data: list[object | list[CellInfo] | list[object]] = None, border: int = None, padding: int = None, valign: str = None):
+    def addRow(self, index: int, data: list[object | list[CellInfo] | list[object]] | None = None, border: int | None = None, padding: int | None = None, valign: str | None = None):
         if hasattr(data, "__iter__"):
             # rows and cells
             values = data
@@ -256,7 +259,7 @@ class ReportNode(anytree.NodeMixin):
         self.data = data
         self.table = ReportTable()  # HTML representation of the node
 
-    def addRow(self, index, data: list[str | list[CellInfo] | list[str]] = None, border: int = None, padding: int = None, valign: str = None):
+    def addRow(self, index, data: list[str | list[CellInfo] | list[str]] | None = None, border: int | None = None, padding: int | None = None, valign: str | None = None):
         """adds a data row - row data is a list of cells"""
         self.table.addRow(index, data, border, padding, valign)
 

@@ -20,27 +20,27 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-# ruff: disable[F405]
 import ctypes
-from ctypes import *  # noqa: F403
-from ctypes.wintypes import *  # noqa: F403
 import logging
-import time
-
-
-import gremlin.config
-import gremlin.shared_state
-from .Enum import *  # noqa: F403
-from .Constants import *  # noqa: F403
-from .Attributes import *  # noqa: F403
 import os
 import threading
-from PySide6 import QtCore
-import gremlin.event_handler
-from gremlin.singleton_decorator import SingletonDecorator
-from psygnal import Signal
-import win32event
+import time
+from ctypes import *
+from ctypes.wintypes import *
 from enum import Enum
+
+import win32event
+from psygnal import Signal
+from PySide6 import QtCore
+
+import gremlin.config
+import gremlin.event_handler
+import gremlin.shared_state
+from gremlin.singleton_decorator import SingletonDecorator
+
+from .Attributes import *
+from .Constants import *
+from .Enum import *
 
 # _library_path = os.path.splitext(os.path.abspath(__file__))[0] + ".dll"
 
@@ -210,15 +210,15 @@ class Request(object):
                 0,  # offset
                 4096,  # buffer size
                 0,  # epsilon
-                SIMCONNECT_UNUSED,  # datum  # noqa: F405
+                SIMCONNECT_UNUSED,  # datum
             )
 
         else:
             for command, unit in self.definitions:
-                data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_FLOAT64  # noqa: F405
+                data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_FLOAT64
                 if unit.lower() == b"string":
                     unit = None
-                    data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_STRINGV  # noqa: F405
+                    data_type = SIMCONNECT_DATATYPE.SIMCONNECT_DATATYPE_STRINGV
                 err = self._sm._dll.AddToDataDefinition(
                     self._sm._hSimConnect,
                     self.DATA_DEFINITION_ID.value,
@@ -226,14 +226,14 @@ class Request(object):
                     unit,
                     data_type,
                     0,
-                    SIMCONNECT_UNUSED,  # noqa: F405
+                    SIMCONNECT_UNUSED,
                 )
                 if not self._sm.IsHR(err, 0):
                     break
                 registered_count += 1
         if self._sm.IsHR(err, 0):
             self.defined = True
-            temp = DWORD(0)  # noqa: F405
+            temp = DWORD(0)
             self._sm._dll.GetLastSentPacketID(self._sm._hSimConnect, temp)
             self.LastID = temp.value
             if verbose:
@@ -310,7 +310,7 @@ class RangeEvent:
 class SimConnectEvent:
     """holds event data for the simconnect_event signal"""
 
-    def __init__(self, command: str = None, value=None):
+    def __init__(self, command: str | None = None, value=None):
         self.command = command
         self.value = value
 
@@ -361,7 +361,7 @@ class SimConnect:
         self.verbose_details = False
         self._connecting = False  # true if connecting
         self._unloading = False
-        self._hSimConnect = HANDLE()  # noqa: F405
+        self._hSimConnect = HANDLE()
         self._running = False
         self._ok = False
         self._connection_ready = threading.Event()
@@ -530,7 +530,6 @@ class SimConnect:
             # aircraft request
             if self.verbose:
                 syslog.info("SIMCONNECT: event: AIRCRAFT REQUEST")
-            pass
         elif uEventID == self._dll.EventID.EVENT_SIM_STOP.value:
             if self.verbose:
                 syslog.info("SIMCONNECT:event: SIM Stop")

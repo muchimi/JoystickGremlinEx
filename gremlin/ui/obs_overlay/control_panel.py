@@ -30,7 +30,6 @@ import gremlin.shared_state
 from gremlin.ui.ui_common import QDataPushButton
 
 from .inspector import button_callback
-
 from .model import (
     ANCHOR_LABELS,
     OverlayScene,

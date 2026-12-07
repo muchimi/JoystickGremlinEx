@@ -6,7 +6,6 @@ The lamps represent demo states and do not send commands to a simulator.
 
 from gremlin.overlay_api import on_start, on_widget_change, on_widget_click
 
-
 gear_down = False
 testing_lamps = False
 

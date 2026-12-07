@@ -22,9 +22,9 @@ the data is piped through the telemetry OSC messages
 
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import isfinite
-from typing import Callable  # noqa: UP035
 
 from PySide6 import QtCore
 

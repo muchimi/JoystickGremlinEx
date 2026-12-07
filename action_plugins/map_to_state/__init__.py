@@ -26,6 +26,7 @@ import random
 import threading
 import time
 from enum import Enum
+from typing import ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -783,7 +784,6 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
 
     def _populate_ui(self):
         """Populates the UI components."""
-        pass
 
     @QtCore.Slot()
     def _mode_changed(self, mode):
@@ -1650,9 +1650,9 @@ class MapToState(gremlin.input_item.AbstractAction):
     functor = MapToStateFunctor
     widget = MapToStateWidget
 
-    input_types = [InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched]
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched]
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

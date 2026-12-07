@@ -17,24 +17,24 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import logging
-
-from PySide6 import QtCore, QtWidgets
+import os
 
 from psygnal import Signal
-from gremlin.types import PluginVariableType
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
+import gremlin.base_profile
 import gremlin.config
 import gremlin.shared_state
-import gremlin.base_profile
-from gremlin.input_types import InputType
-import gremlin.user_plugin
 import gremlin.ui.ui_common
-from gremlin.ui.ui_common import QBoxFrame
-import os
-from shiboken6 import Shiboken
+import gremlin.user_plugin
+from gremlin.input_types import InputType
+from gremlin.types import PluginVariableType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
     Icons,
+    QBoxFrame,
     QDataLineEdit,
     QHLine,
     QInfoBox,
@@ -42,7 +42,6 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
-
 
 syslog = logging.getLogger("system")
 
@@ -79,20 +78,19 @@ class ModuleManagementController(QtCore.QObject):
         return [module.file_name for module in self.profile_data.plugins]
 
     def new_module(self, fname):
-        if fname != "":
-            # Only add a new entry if the module doesn't exist yet
-            if fname not in [v.file_name for v in self.profile_data.plugins]:
-                # Update the model
-                module = gremlin.base_profile.Plugin(self.profile_data)
-                module.file_name = fname
+        # Only add a new entry if the module doesn't exist yet
+        if fname and fname not in [v.file_name for v in self.profile_data.plugins]:
+            # Update the model
+            module = gremlin.base_profile.Plugin(self.profile_data)
+            module.file_name = fname
 
-                # Create new data instance
-                _instance = self._create_module_instance("Default", module)
+            # Create new data instance
+            _instance = self._create_module_instance("Default", module)
 
-                self.profile_data.plugins.append(module)
+            self.profile_data.plugins.append(module)
 
-                # Update the view
-                self.view.module_list.add_module(self._create_module_widget(self.profile_data.plugins[-1]))
+            # Update the view
+            self.view.module_list.add_module(self._create_module_widget(self.profile_data.plugins[-1]))
 
     def remove_module(self, file_name):
         # Remove the module from the model
@@ -266,7 +264,6 @@ class ModuleManagementController(QtCore.QObject):
             else:
                 syslog.error(f"Invalid variable type encountered in user plugin {instance.parent.file_name} : {var.label}")
                 layout.addWidget(QtWidgets.QLabel(var.label))
-        # Do not addStretch() — it fights the scroll area and hides overflow.
 
     @QtCore.Slot()
     def _update_instance_name_cb(self):
@@ -375,6 +372,7 @@ class ModuleManagementViewWidget(QtWidgets.QSplitter):
         super().__init__(parent)
 
         self.controller = None
+        self._splitter_restored = False
 
         # Create the left panel showing the modules and their instances
 
@@ -404,18 +402,34 @@ This is due to the way dynamic module loading and packaging works in Python.
         self.right_panel_widget = QtWidgets.QWidget()
         right_layout = QtWidgets.QVBoxLayout(self.right_panel_widget)
         right_layout.setContentsMargins(8, 8, 8, 8)
+        right_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         self.right_panel_widget.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Preferred,
             QtWidgets.QSizePolicy.Policy.Minimum,
         )
         self.right_scroll = QtWidgets.QScrollArea()
         self.right_scroll.setWidgetResizable(True)
-        self.right_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.right_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.right_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         self.right_scroll.setWidget(self.right_panel_widget)
 
         self.addWidget(self.left_panel_widget)
         self.addWidget(self.right_scroll)
+        self.splitterMoved.connect(self._remember_splitter_sizes)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._splitter_restored:
+            self._splitter_restored = True
+            sizes = gremlin.config.Configuration().plugin_splitter_sizes
+            if sizes:
+                self.setSizes(sizes)
+
+    @QtCore.Slot(int, int)
+    def _remember_splitter_sizes(self, position, _index):
+        sizes = self.sizes()
+        if position >= 0 and sum(sizes) > 0:
+            gremlin.config.Configuration().plugin_splitter_sizes = sizes
 
     @property
     def inputCount(self) -> int:

@@ -29,14 +29,21 @@ from gremlin.base_classes import AbstractCallbackModel
 from gremlin.config import Configuration
 from gremlin.input_item import AdvancedInputItemListModel, BaseDeviceTabWidget, InputItem, InputItemWidget
 from gremlin.input_types import InputType
+from gremlin.telemetry.star_citizen import BUTTONS, available_buttons
 from gremlin.ui.ui_common import (
-    Buttons, Icons, QDataLineEdit, QDataPushButton, QIconPushButton, QRememberDialog,
-    QWarningWidget, QWrapableLabel, getHContainer,
+    Buttons,
+    Icons,
+    QDataLineEdit,
+    QDataPushButton,
+    QIconPushButton,
+    QRememberDialog,
+    QWarningWidget,
+    QWrapableLabel,
+    getHContainer,
 )
 
 from . import DEVICE_NAME, get_device, update_button_summary
 from .installation import choose_build_file
-from gremlin.telemetry.star_citizen import BUTTONS, available_buttons
 
 syslog = logging.getLogger("system")
 _TELEMETRY_EXECUTABLE = Path("Bin64", "StarCitizen.exe")

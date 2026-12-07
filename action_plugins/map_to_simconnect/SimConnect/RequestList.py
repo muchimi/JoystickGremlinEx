@@ -15,12 +15,14 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-from .SimConnect import *
-from .Enum import *
-from .Constants import *
+import logging
+
 from gremlin.singleton_decorator import SingletonDecorator
 
-import logging
+from .Constants import *
+from .Enum import *
+from .SimConnect import *
+
 syslog = logging.getLogger("system")
 
 @SingletonDecorator

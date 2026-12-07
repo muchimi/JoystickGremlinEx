@@ -34,14 +34,14 @@
 import sys
 
 from gremlin import event_handler
+
 sys.path.append(".")
 
+import action_plugins.condition as condition
 from lxml import etree as ElementTree
 
 import gremlin.types as types
 import gremlin.util as util
-
-import action_plugins.condition as condition
 
 
 def test_from_xml():

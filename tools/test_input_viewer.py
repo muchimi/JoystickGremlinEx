@@ -21,22 +21,22 @@ Run: python tools/test_input_viewer.py
 """
 
 import ast
-from enum import IntEnum
 import functools
 import inspect
 import logging
 import time
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
-from unittest.mock import patch
 import uuid
+from collections.abc import Callable
+from enum import IntEnum
+from types import SimpleNamespace as NS
+from unittest.mock import patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, Colors, definitions, flush_deletes, invoke, pump_until
-from test_wait_cursor import Manager as CursorManager, showing_wait
+from test_wait_cursor import Manager as CursorManager
+from test_wait_cursor import showing_wait
 
 
 def load(path, names, members=None, base=None):
@@ -125,29 +125,43 @@ CURSOR_MANAGER = CursorManager()
 DEVICES = [DeviceSummary("Stick"), DeviceSummary("Other stick")]
 PINNED = []
 ICONS = NS(circleArrowRight=QtGui.QIcon, circleArrowLeft=QtGui.QIcon)
-COMMON = NS(Buttons=NS(getDeleteWidget=lambda **kwargs: QtWidgets.QPushButton("Trash")),
-            getHContainer=container, QHorizontalLine=QtWidgets.QFrame, Icons=ICONS)
+COMMON = NS(Buttons=NS(getDeleteWidget=lambda **kwargs: QtWidgets.QPushButton("Trash")), getHContainer=container, QHorizontalLine=QtWidgets.QFrame, Icons=ICONS)
 SERVICES = NS(
     util=NS(get_guid=uuid.uuid4, InvokeUiMethod=invoke, is_ui_thread=lambda: True),
     config=NS(Configuration=lambda: CONFIG),
     ui=NS(ui_common=COMMON),
-    joystick_handling=NS(all_joystick_devices=lambda: DEVICES, active_loopback=lambda: None,
-                        getDeviceName=lambda guid: guid),
-    event_handler=NS(EventListener=lambda: BUS, JoystickEventProcessor=lambda: NS(),
-                     AxisState=lambda: NS(getAxisValues=lambda *args: NS(actual=0.5))),
+    joystick_handling=NS(all_joystick_devices=lambda: DEVICES, active_loopback=lambda: None, getDeviceName=lambda guid: guid),
+    event_handler=NS(EventListener=lambda: BUS, JoystickEventProcessor=lambda: NS(), AxisState=lambda: NS(getAxisValues=lambda *args: NS(actual=0.5))),
     shared_state=NS(ui=NS(_get_tab_map=lambda: {})),
 )
-NAMESPACE = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets,
-                 Buttons=COMMON.Buttons, QHorizontalLine=QtWidgets.QFrame,
-                 QWidget=QtWidgets.QWidget, Qt=QtCore.Qt, Shiboken=Shiboken,
-                 Signal=QtCore.Signal, Callable=Callable, IntEnum=IntEnum, DeviceSummary=DeviceSummary,
-                 gremlin=SERVICES, ui_common=COMMON, inspect=inspect, time=time,
-                 Color=Colors, Icons=ICONS, QIconButton=IconButton,
-                 getVContainer=container, getHContainer=container,
-                 VisualizationConfig=lambda: VC,
-                 WorkManager=lambda: CURSOR_MANAGER, functools=functools,
-                 _pin_deleted_widget=PINNED.append,
-                 syslog=logging.getLogger("input-viewer-checks"))
+NAMESPACE = dict(
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    Buttons=COMMON.Buttons,
+    QHorizontalLine=QtWidgets.QFrame,
+    QWidget=QtWidgets.QWidget,
+    Qt=QtCore.Qt,
+    Shiboken=Shiboken,
+    Signal=QtCore.Signal,
+    Callable=Callable,
+    IntEnum=IntEnum,
+    DeviceSummary=DeviceSummary,
+    gremlin=SERVICES,
+    ui_common=COMMON,
+    inspect=inspect,
+    time=time,
+    Color=Colors,
+    Icons=ICONS,
+    QIconButton=IconButton,
+    getVContainer=container,
+    getHContainer=container,
+    VisualizationConfig=lambda: VC,
+    WorkManager=lambda: CURSOR_MANAGER,
+    functools=functools,
+    _pin_deleted_widget=PINNED.append,
+    syslog=logging.getLogger("input-viewer-checks"),
+)
 load("gremlin/worker.py", {"with_wait_cursor"})
 load("gremlin/types.py", {"VisualizationType"})
 VisualizationType = NAMESPACE["VisualizationType"]
@@ -157,23 +171,63 @@ SERVICES.types = NS(VisualizationType=VisualizationType)
 load("gremlin/util.py", {"delete_widget", "clear_layout", "_clear_layout", "get_layout_widgets"})
 for name in ("delete_widget", "clear_layout", "get_layout_widgets"):
     setattr(SERVICES.util, name, NAMESPACE[name])
-load("gremlin/ui/ui_common.py", {"QDataCheckbox"}, {
-    "__init__", "_handle_clicked", "setReadOnly", "data", "setIgnoreKeyboard",
-})
+load(
+    "gremlin/ui/ui_common.py",
+    {"QDataCheckbox"},
+    {
+        "__init__",
+        "_handle_clicked",
+        "setReadOnly",
+        "data",
+        "setIgnoreKeyboard",
+    },
+)
 load("gremlin/ui/ui_common.py", {"QActionCheckbox", "AxesTimeline", "TimeLinePlotWidget", "resetWidgetSize"})
 COMMON.QActionCheckbox = NAMESPACE["QActionCheckbox"]
 COMMON.resetWidgetSize = NAMESPACE["resetWidgetSize"]
-load("gremlin/ui/ui_common.py", {"JoystickDeviceWidget"}, {
-    "__init__", "_handle_shutdown", "device_guid", "hook", "unhook", "_cleanup_ui", "_create_temporal_axis", "_create_current_axis",
-})
+load(
+    "gremlin/ui/ui_common.py",
+    {"JoystickDeviceWidget"},
+    {
+        "__init__",
+        "_handle_shutdown",
+        "device_guid",
+        "hook",
+        "unhook",
+        "_cleanup_ui",
+        "_create_temporal_axis",
+        "_create_current_axis",
+    },
+)
 COMMON.JoystickDeviceWidget = NAMESPACE["JoystickDeviceWidget"]
 load("gremlin/ui/input_viewer.py", {"VisualizerWidget", "VisualizationSelector", "_viewer_loopback_device", "_viewer_input_devices"})
-load("gremlin/ui/input_viewer.py", {"InputViewerDialog"}, {
-    "closeSystemWidget", "_add_widget", "_add_remove_visualization_widget", "_visualizer_count", "_update_ui",
-    "_clear_all", "_clear", "_clear_joystick_visualizers", "_delete_widget", "_cleanup_joystick_widgets",
-    "load_viewer_widgets", "_update_virtual_selector", "_observe_loopback", "showKeyboard", "hideKeyboard", "showState", "hideState",
-    "saveKeyboardState", "saveStateState", "_select_used",
-}, base="QWidget")
+load(
+    "gremlin/ui/input_viewer.py",
+    {"InputViewerDialog"},
+    {
+        "closeSystemWidget",
+        "_add_widget",
+        "_add_remove_visualization_widget",
+        "_visualizer_count",
+        "_update_ui",
+        "_clear_all",
+        "_clear",
+        "_clear_joystick_visualizers",
+        "_delete_widget",
+        "_cleanup_joystick_widgets",
+        "load_viewer_widgets",
+        "_update_virtual_selector",
+        "_observe_loopback",
+        "showKeyboard",
+        "hideKeyboard",
+        "showState",
+        "hideState",
+        "saveKeyboardState",
+        "saveStateState",
+        "_select_used",
+    },
+    base="QWidget",
+)
 load("gremlinEx.py", {"GremlinUi"}, {"_get_tab_map", "getMappedDeviceList"}, base="object")
 
 
@@ -193,7 +247,8 @@ class InputViewerTests(unittest.TestCase):
         self.layout = QtWidgets.QVBoxLayout(self.viewer)
         self.viewer.views = NS(add_widget=lambda key, widget: self.layout.addWidget(widget))
         self.selector = NAMESPACE["VisualizationSelector"](
-            change_callback=self.viewer._add_remove_visualization_widget, viewer=self.viewer,
+            change_callback=self.viewer._add_remove_visualization_widget,
+            viewer=self.viewer,
         )
         self.viewer.vis_selector = self.selector
         self.selector.updateSelector()
@@ -251,16 +306,16 @@ class InputViewerTests(unittest.TestCase):
     def test_add_selected_device_then_axis_selection_reuses_displayed_content(self):
         device = DEVICES[0]
         key = (device.key, VisualizationType.AxisCurrent)
-        with patch.object(SERVICES.joystick_handling, "get_virtual_device", return_value=device, create=True), patch.dict(
-            NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()
+        with (
+            patch.object(SERVICES.joystick_handling, "get_virtual_device", return_value=device, create=True),
+            patch.dict(NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()),
         ):
             self.selector.selectVirtualDevice(device.device_guid)
             wrapper = self.viewer._viewer_widget_map[key]
             content = wrapper.widget
             # A refreshed selector/cache must not cause a second displayed panel.
             self.viewer._visualizer_widgets.pop(key)
-            self.selector._create_callback(device, VisualizationType.AxisCurrent,
-                                           self.selector._selector_widgets[key])()
+            self.selector._create_callback(device, VisualizationType.AxisCurrent, self.selector._selector_widgets[key])()
             self.assertIs(wrapper.widget, content)
             self.assertIs(self.viewer._visualizer_widgets[key], content)
             self.assertEqual(wrapper.main_layout.count(), 1)
@@ -269,9 +324,10 @@ class InputViewerTests(unittest.TestCase):
     def test_initial_saved_axis_visualizers_are_restored_once_each(self):
         for device in DEVICES:
             VC.setValue((device.key, VisualizationType.AxisCurrent), device, VisualizationType.AxisCurrent, True)
-        with patch.dict(NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()), patch.object(
-            self.selector, "_change_callback", wraps=self.viewer._add_remove_visualization_widget
-        ) as changed:
+        with (
+            patch.dict(NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()),
+            patch.object(self.selector, "_change_callback", wraps=self.viewer._add_remove_visualization_widget) as changed,
+        ):
             self.selector.updateSelector()
         keys = [(args[0].key, args[1]) for args, kwargs in changed.call_args_list]
         self.assertEqual(len(keys), len(set(keys)))
@@ -284,8 +340,7 @@ class InputViewerTests(unittest.TestCase):
         native = DeviceSummary("native-guid")
         native.name = "gex-1"
         native.input_enabled = True
-        native.data = {"maestro_key": "maestro://127.0.0.1:8010/gex-1",
-                       "maestro_native_guids": ("alias-guid",)}
+        native.data = {"maestro_key": "maestro://127.0.0.1:8010/gex-1", "maestro_native_guids": ("alias-guid",)}
         output = DeviceSummary("output-guid")
         output.name = "gex-1"
         output.data = {"maestro_key": native.data["maestro_key"]}
@@ -296,8 +351,9 @@ class InputViewerTests(unittest.TestCase):
         with patch.object(SERVICES.joystick_handling, "all_joystick_devices", return_value=[output, alias, other, native]):
             self.assertCountEqual(self.selector._available_devices(), [native, other])
             self.selector.updateSelector()
-            with patch.object(SERVICES.joystick_handling, "get_virtual_device", return_value=output, create=True), patch.dict(
-                NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()
+            with (
+                patch.object(SERVICES.joystick_handling, "get_virtual_device", return_value=output, create=True),
+                patch.dict(NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()),
             ):
                 self.selector.selectVirtualDevice(output.device_guid)
         key = (native.key, VisualizationType.AxisCurrent)
@@ -318,8 +374,9 @@ class InputViewerTests(unittest.TestCase):
         remote.data = {"maestro_key": "maestro://192.0.2.1:8010/gex-1", "maestro_local_service": False}
         VC.setValue((native.key, VisualizationType.AxisCurrent), native, VisualizationType.AxisCurrent, True)
         VC.setValue((output.key, VisualizationType.AxisCurrent), output, VisualizationType.AxisCurrent, True)
-        with patch.object(SERVICES.joystick_handling, "all_joystick_devices", return_value=[native, output, remote, physical]), patch.dict(
-            NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()
+        with (
+            patch.object(SERVICES.joystick_handling, "all_joystick_devices", return_value=[native, output, remote, physical]),
+            patch.dict(NAMESPACE, JoystickDeviceAxisStateWidget=lambda device: QtWidgets.QWidget()),
         ):
             self.selector.updateSelector()
         self.assertCountEqual(self.selector._devices, [native, remote, physical])
@@ -434,18 +491,29 @@ class SelectUsedTests(unittest.TestCase):
         self.addCleanup(visualizer_patch.stop)
 
         for target, values in (
-            (SERVICES.joystick_handling, dict(all_joystick_devices=lambda: self.devices,
-                                            virtual_devices=lambda: [dev for dev in self.devices if dev.is_virtual],
-                                            getDevice=lambda guid: device_map.get(str(guid)),
-                                            getDeviceName=lambda guid: device_map[str(guid)].name,
-                                            get_virtual_device=lambda vid: self.vjoy if vid == self.vjoy.vjoy_id else None,
-                                            getDeviceFromVjoyId=lambda vid: self.vjoy if vid == self.vjoy.vjoy_id else None)),
-            (SERVICES.shared_state, dict(keyboard_tab_id="Keyboard", keyboard_tab_guid="Keyboard",
-                                        state_tab_id="State", state_tab_guid="State",
-                                        current_profile=NS(list_actions=lambda: self.actions))),
+            (
+                SERVICES.joystick_handling,
+                dict(
+                    all_joystick_devices=lambda: self.devices,
+                    virtual_devices=lambda: [dev for dev in self.devices if dev.is_virtual],
+                    getDevice=lambda guid: device_map.get(str(guid)),
+                    getDeviceName=lambda guid: device_map[str(guid)].name,
+                    get_virtual_device=lambda vid: self.vjoy if vid == self.vjoy.vjoy_id else None,
+                    getDeviceFromVjoyId=lambda vid: self.vjoy if vid == self.vjoy.vjoy_id else None,
+                ),
+            ),
+            (
+                SERVICES.shared_state,
+                dict(
+                    keyboard_tab_id="Keyboard",
+                    keyboard_tab_guid="Keyboard",
+                    state_tab_id="State",
+                    state_tab_guid="State",
+                    current_profile=NS(list_actions=lambda: self.actions),
+                ),
+            ),
             (SERVICES.shared_state.ui, dict(getMappedDeviceList=lambda: self.mapped)),
-            (SERVICES.ui, dict(virtual_keyboard=NS(QKeyboardWidget=StaticVisualizer),
-                              state_device=NS(StateVisualizerWidget=StaticVisualizer))),
+            (SERVICES.ui, dict(virtual_keyboard=NS(QKeyboardWidget=StaticVisualizer), state_device=NS(StateVisualizerWidget=StaticVisualizer))),
             (COMMON, dict(JoystickDeviceWidget=create_visualizer)),
         ):
             patcher = patch.multiple(target, create=True, **values)
@@ -479,10 +547,10 @@ class SelectUsedTests(unittest.TestCase):
         def remove_view(key):
             self.layout.removeWidget(self.viewer._viewer_widget_map[key])
 
-        self.viewer.views = NS(add_widget=lambda key, widget: self.layout.addWidget(widget),
-                               clear=clear_views, remove_widget=remove_view)
+        self.viewer.views = NS(add_widget=lambda key, widget: self.layout.addWidget(widget), clear=clear_views, remove_widget=remove_view)
         self.selector = NAMESPACE["VisualizationSelector"](
-            change_callback=self.viewer._add_remove_visualization_widget, viewer=self.viewer,
+            change_callback=self.viewer._add_remove_visualization_widget,
+            viewer=self.viewer,
         )
         self.viewer.vis_selector = self.selector
         self.selector.clear.connect(self.viewer._clear)
@@ -523,14 +591,15 @@ class SelectUsedTests(unittest.TestCase):
         pump_until(lambda: not showing_wait())
 
     def test_select_used_rebuilds_checked_views_including_vjoy_and_system_devices(self):
-        self.mapped[:] = [self.stick.device_guid, self.vjoy.device_guid,
-                          self.keyboard.device_guid, self.state.device_guid]
+        self.mapped[:] = [self.stick.device_guid, self.vjoy.device_guid, self.keyboard.device_guid, self.state.device_guid]
         self.selector._select_used()
 
         self.assertEqual(self.selector._devices, [self.stick, self.vjoy])
-        expected = {(self.stick.key, VisualizationType.AxisCurrent),
-                    (self.stick.key, VisualizationType.ButtonHat),
-                    (self.vjoy.key, VisualizationType.AxisCurrent)}
+        expected = {
+            (self.stick.key, VisualizationType.AxisCurrent),
+            (self.stick.key, VisualizationType.ButtonHat),
+            (self.vjoy.key, VisualizationType.AxisCurrent),
+        }
         self.assertEqual(set(self.viewer._visualizer_widgets), expected)
         for key, widget in self.selector._selector_widgets.items():
             self.assertEqual(widget.isChecked(), key in expected)
@@ -542,6 +611,31 @@ class SelectUsedTests(unittest.TestCase):
         self.assertTrue(VC.values[VC.keyboard_key])
         self.assertTrue(VC.values[VC.state_key])
         self.assertNotIn(VisualizationType.AxisTemporal, [vis for _, vis in self.created])
+
+    def test_profile_outputs_adds_missing_views_and_preserves_existing_views(self):
+        existing_key = (self.stick.key, VisualizationType.AxisTemporal)
+        output_key = (self.vjoy.key, VisualizationType.AxisCurrent)
+        self.viewer._add_remove_visualization_widget(self.stick, VisualizationType.AxisTemporal, True)
+        existing_view = self.viewer._visualizer_widgets[existing_key]
+        stats = NS(outputs={
+            ("Virtual", self.vjoy.device_guid): ("vJoy 1", "Virtual"),
+            ("Virtual", "missing"): ("Missing", "Virtual"),
+            ("Keyboard", "keyboard"): ("Keyboard", "Keyboard"),
+        })
+        with (
+            patch.object(SERVICES, "profile_statistics", NS(collect_profile_statistics=lambda profile, mode: stats), create=True),
+            patch.object(SERVICES.shared_state, "master_mode", "Master", create=True),
+            patch.object(SERVICES.joystick_handling, "get_virtual_device", side_effect=lambda guid: self.vjoy if guid == self.vjoy.device_guid else None) as resolve,
+            patch.object(self.selector, "_change_callback", wraps=self.viewer._add_remove_visualization_widget) as changed,
+        ):
+            self.selector._select_profile_outputs()
+            self.selector._select_profile_outputs()
+
+        self.assertEqual(set(self.viewer._visualizer_widgets), {existing_key, output_key})
+        self.assertIs(self.viewer._visualizer_widgets[existing_key], existing_view)
+        self.assertTrue(self.selector._selector_widgets[output_key].isChecked())
+        changed.assert_called_once_with(self.vjoy, VisualizationType.AxisCurrent, True)
+        self.assertNotIn(("keyboard",), [call.args for call in resolve.call_args_list])
 
     def test_select_used_clears_saved_timelines_and_unmapped_active_visualizers(self):
         old_key = (self.vjoy.key, VisualizationType.AxisTemporal)
@@ -575,8 +669,7 @@ class SelectUsedTests(unittest.TestCase):
 
     def test_select_used_includes_vjoy_outputs_and_removes_them_when_no_longer_used(self):
         self.mapped[:] = [self.stick.device_guid]
-        self.actions[:] = [NS(virtual_device=self.vjoy, vjoy_id=self.vjoy.vjoy_id),
-                           NS(virtual_device=self.vjoy, vjoy_id=self.vjoy.vjoy_id)]
+        self.actions[:] = [NS(virtual_device=self.vjoy, vjoy_id=self.vjoy.vjoy_id), NS(virtual_device=self.vjoy, vjoy_id=self.vjoy.vjoy_id)]
         self.selector._select_used()
 
         output_key = (self.vjoy.key, VisualizationType.AxisCurrent)
@@ -592,9 +685,7 @@ class SelectUsedTests(unittest.TestCase):
         self.assertFalse(VC.values[output_key])
 
     def test_select_used_resolves_vjoy_output_ids_and_skips_missing_outputs(self):
-        self.actions[:] = [NS(virtual_device=None, vjoy_id=self.vjoy.vjoy_id),
-                           NS(virtual_device=None, vjoy_id=99),
-                           NS(virtual_device=None, vjoy_id=None)]
+        self.actions[:] = [NS(virtual_device=None, vjoy_id=self.vjoy.vjoy_id), NS(virtual_device=None, vjoy_id=99), NS(virtual_device=None, vjoy_id=None)]
         self.selector._select_used()
         self.assertEqual(self.selector._devices, [self.vjoy])
         self.assertEqual(set(self.viewer._visualizer_widgets), {(self.vjoy.key, VisualizationType.AxisCurrent)})
@@ -706,9 +797,14 @@ class ButtonViewerGeometryTests(unittest.TestCase):
         if vis == VisualizationType.ButtonHat:
             hats = QtWidgets.QGroupBox("Hats")
             hats.setFixedSize(150, 80)
-            content_layout.addWidget(NAMESPACE["getHContainer"](
-                [buttons, hats], widget_only=True, alignment=QtCore.Qt.AlignTop, right_stretch=False,
-            ))
+            content_layout.addWidget(
+                NAMESPACE["getHContainer"](
+                    [buttons, hats],
+                    widget_only=True,
+                    alignment=QtCore.Qt.AlignTop,
+                    right_stretch=False,
+                )
+            )
         else:
             content_layout.addWidget(buttons)
 
@@ -736,8 +832,7 @@ class ButtonViewerGeometryTests(unittest.TestCase):
 class MappedDeviceListTests(unittest.TestCase):
     def test_mapped_list_includes_all_tabs_and_refreshes_after_mapping_changes(self):
         devices = [NS(device_guid=name) for name in ("Stick", "Keyboard", "State", "Unused")]
-        mappings = {"Stick": {"Current": True}, "Keyboard": {"Other": True},
-                    "State": {"Current": True}, "Unused": {"Current": False}}
+        mappings = {"Stick": {"Current": True}, "Keyboard": {"Other": True}, "State": {"Current": True}, "Unused": {"Current": False}}
         ui = NAMESPACE["GremlinUi"]()
         ui.ui = NS(devices_tab_header_widget=NS(count=lambda: len(devices), tabData=devices.__getitem__))
         ui._get_mappings = mappings.__getitem__

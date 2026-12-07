@@ -24,8 +24,9 @@ import logging
 import random
 import re
 import threading
+from collections.abc import Callable
 from itertools import islice
-from typing import Any, Callable  # noqa: UP035
+from typing import Any
 
 from lxml import etree as ElementTree
 from psygnal import Signal
@@ -176,7 +177,7 @@ class CategoryValidator(QtGui.QValidator):
             r = re.compile(clean_value + "*")
             for _ in filter(r.match, self._category_names):
                 return QtGui.QValidator.State.Intermediate
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             # invalid regex - probably a special char
             pass
         return QtGui.QValidator.State.Invalid
@@ -4250,7 +4251,7 @@ class StateDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         ):
             try:
                 signal.disconnect(slot)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def _handle_state_added(self, state):

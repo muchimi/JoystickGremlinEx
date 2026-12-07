@@ -2,8 +2,8 @@
 
 import copy
 import logging
-from pathlib import Path
 import sys
+from pathlib import Path
 from uuid import uuid4
 
 from PySide6 import QtCore

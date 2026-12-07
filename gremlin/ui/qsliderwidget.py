@@ -18,26 +18,27 @@
 
 # implements a custom multi-gate slider widget
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
-from PySide6 import QtWidgets, QtCore, QtGui
-import gremlin.config
-import gremlin.util
-from PySide6.QtCore import Qt, QPoint, QRect
 
-from PySide6.QtWidgets import QToolTip
+import logging
+from bisect import bisect_left, bisect_right
+from itertools import pairwise
+
+from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import (
-    QColor,
     QBrush,
+    QColor,
+    QCursor,
+    QMouseEvent,
+    QPainter,
     QPaintEvent,
     QPen,
-    QPainter,
-    QMouseEvent,
-    QCursor,
 )
+from PySide6.QtWidgets import QToolTip
 from shiboken6 import Shiboken
 
-from itertools import pairwise
-from bisect import bisect_left, bisect_right
+import gremlin.config
+import gremlin.util
 from gremlin.ui.ui_common import (
     Color,
 )
@@ -149,7 +150,7 @@ class QSliderWidget(QtWidgets.QWidget):
         self._tick_marks = None
         self._tick_count = 0
         self._show_tick_marks = False # true if tick marks are visible on the widget
-        
+
 
         self._value_lock = False
 
@@ -226,7 +227,7 @@ class QSliderWidget(QtWidgets.QWidget):
         return self._values
 
     @values.setter
-    def values(self, value: int | float | list | tuple):
+    def values(self, value: float | list | tuple):
         self.setValue(value)
 
     @property
@@ -364,10 +365,10 @@ class QSliderWidget(QtWidgets.QWidget):
         else:
             self._tooltip_range_map[key] = message
 
-    def setValueIndex(self, index: int, value: int | float):
+    def setValueIndex(self, index: int, value: float):
         gremlin.util.InvokeUiMethod(self._set_value_index_ui, index, value)
 
-    def _set_value_index_ui(self, index: int, value: int | float):
+    def _set_value_index_ui(self, index: int, value: float):
         """sets a specific value by index"""
         gremlin.util.assert_ui_thread()
         if not self._is_active():
@@ -381,10 +382,10 @@ class QSliderWidget(QtWidgets.QWidget):
         except Exception:
             syslog.error(f"Unable to set value index {index} - out of index range error")
 
-    def setValue(self, value: int | float | list | tuple):
+    def setValue(self, value: float | list | tuple):
         gremlin.util.InvokeUiMethod(self._set_value_ui, value)  # ensure on UI thread
 
-    def _set_value_ui(self, value: int | float | list | tuple):
+    def _set_value_ui(self, value: float | list | tuple):
         """input values expected to be -1 to +1 floating point"""
         if not self._is_active():
             return
@@ -394,12 +395,9 @@ class QSliderWidget(QtWidgets.QWidget):
             gremlin.util.assert_ui_thread()
             self._value_lock = True
             values = None
-            if isinstance(value, float):
+            if isinstance(value, float): # also covers int
                 value = gremlin.util.clamp(value, self._minimum, self._maximum)
                 values = [value]
-            elif isinstance(value, int):
-                value = gremlin.util.clamp(float(value), self._minimum, self._maximum)
-                values = [float(value)]
             elif isinstance(value, list):
                 values = value
                 values = [gremlin.util.clamp(v, self._minimum, self._maximum) for v in values if v is not None]
@@ -1270,43 +1268,42 @@ class QSliderWidget(QtWidgets.QWidget):
                 self._drag_emit = False
                 # print ("mouse drag starting")
 
-            if self._drag_active:
-                if self._drag_x != x:
-                    # mouse moved
-                    # print ("mouse drag detected")
-                    if not self._drag_emit:
-                        # only emit if there is an actual move drag happening
-                        self.handleDragStart.emit(self._drag_handle_index)  # fire the drag start event
-                        self._drag_emit = True
+            if self._drag_active and self._drag_x != x:
+                # mouse moved
+                # print ("mouse drag detected")
+                if not self._drag_emit:
+                    # only emit if there is an actual move drag happening
+                    self.handleDragStart.emit(self._drag_handle_index)  # fire the drag start event
+                    self._drag_emit = True
 
-                    current_x = x + self._drag_x_offset
+                current_x = x + self._drag_x_offset
 
-                    # drag bounds check
-                    if current_x < self._handle_min:
-                        current_x = self._handle_min
-                    elif current_x > self._handle_max:
-                        current_x = self._handle_max
+                # drag bounds check
+                if current_x < self._handle_min:
+                    current_x = self._handle_min
+                elif current_x > self._handle_max:
+                    current_x = self._handle_max
 
-                    value = self._mouse_position_to_value(current_x + self._handle_radius)
+                value = self._mouse_position_to_value(current_x + self._handle_radius)
 
-                    # get the index of the value relative to the other gates
-                    old_value = self._values[self._drag_handle_index]
-                    # print (f"Current x: {old_x} -> {current_x}  offset: {x_offset}  old value: {old_value}  new value: {value}")
-                    if old_value != value:
-                        self._values.pop(self._drag_handle_index)
-                        if value > old_value:
-                            new_index = bisect_left(self._values, value)
-                        else:
-                            new_index = bisect_right(self._values, value)
-                        self._values.insert(new_index, value)
-                        self._drag_handle_index = new_index
-                        self._drag_x = x
-                        self._update_offsets_ui()
+                # get the index of the value relative to the other gates
+                old_value = self._values[self._drag_handle_index]
+                # print (f"Current x: {old_x} -> {current_x}  offset: {x_offset}  old value: {old_value}  new value: {value}")
+                if old_value != value:
+                    self._values.pop(self._drag_handle_index)
+                    if value > old_value:
+                        new_index = bisect_left(self._values, value)
+                    else:
+                        new_index = bisect_right(self._values, value)
+                    self._values.insert(new_index, value)
+                    self._drag_handle_index = new_index
+                    self._drag_x = x
+                    self._update_offsets_ui()
 
-                        # fire the gate value change
-                        self.valueChanged.emit(self._drag_handle_index, value)
+                    # fire the gate value change
+                    self.valueChanged.emit(self._drag_handle_index, value)
 
-                    hover_changed = True
+                hover_changed = True
 
         if hover_changed:
             # update colors/state
@@ -1446,7 +1443,7 @@ class QSliderWidget(QtWidgets.QWidget):
         )
         self._internal_pixmaps = [pd]
 
-    def _update_handle_pixmaps(self, hid: QSliderWidget.HandleIconData):  # noqa: F821
+    def _update_handle_pixmaps(self, hid: QSliderWidget.HandleIconData):
         """updates the pixmaps for the handle icons
 
         two versions of the icon are loaded, a regular and highlighted version

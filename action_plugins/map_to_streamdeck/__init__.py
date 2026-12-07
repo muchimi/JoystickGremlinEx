@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
@@ -660,7 +661,7 @@ class MapToStreamDeck(gremlin.input_item.AbstractAction):
     tag = "map-to-streamdeck"
     hint = "Control a connected Stream Deck (Change / Next / Previous / Return to Last)"
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
         InputType.Keyboard,
@@ -676,7 +677,7 @@ class MapToStreamDeck(gremlin.input_item.AbstractAction):
     functor = MapToStreamDeckFunctor
     widget = MapToStreamDeckWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.command = "changePage"

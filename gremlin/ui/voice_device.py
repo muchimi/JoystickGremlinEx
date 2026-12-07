@@ -33,26 +33,43 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import fnmatch
+import html
+import logging
+import re
+import threading
+from collections.abc import Callable
 from enum import Enum
 
-
-import logging
-import fnmatch
-import random
-from PySide6 import QtWidgets, QtCore, QtGui
-from PySide6.QtCore import QModelIndex
-import threading
-
 from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
+from PySide6.QtMultimedia import QAudioInput, QMediaDevices
+from shiboken6 import Shiboken
 
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.shared_state
+import gremlin.util
+from gremlin.input_item import (
+    InputItem,
+    InputItemWidget,
+)
+from gremlin.input_types import InputType
+from gremlin.keyboard import Key
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.sound import Sound
+from gremlin.types import ControlAction, DeviceType
+from gremlin.ui.keyboard_device import QKeyListWidget
+from gremlin.ui.state_device import StateData
 from gremlin.ui.ui_common import (
     Buttons,
     ConfirmBox,
     ConfirmPushButton,
-    get_text_width,
-    getGridContainer,
-    getHContainer,
-    getVContainer,
     Icons,
     InputListenerWidget,
     MessageBox,
@@ -68,46 +85,18 @@ from gremlin.ui.ui_common import (
     QInfoBox,
     QInputLockWidget,
     QJoystickSelectorWidget,
-    QLabel,
     QRememberDialog,
     QShowAtCursorDialog,
     QVolumeKnob,
     QWarningWidget,
+    get_text_width,
+    getGridContainer,
+    getHContainer,
+    getVContainer,
     synchronize_grids,
 )
-import gremlin.joystick_handling
-import gremlin.util
-from gremlin.util import safe_format, safe_read, write_guid, read_guid
-
-import gremlin.config
-import gremlin.event_handler
-from gremlin.types import DeviceType, ControlAction
-from gremlin.input_types import InputType
-import gremlin.shared_state
-import html
-import re
-
-from gremlin.singleton_decorator import SingletonDecorator
-import gremlin.base_profile
-from psygnal import Signal
-import gremlin.input_item
-from gremlin.input_item import AbstractCondition, InputItemWidget, BaseAbstractCondition, AbstractConditionWidget, InputItem, AbstractContainer, AbstractAction
-from shiboken6 import Shiboken
-import html
-from typing import Callable
-
-from gremlin.voice import VoiceCommand, Voice
-from gremlin.sound import Sound
-from PySide6.QtMultimedia import QMediaDevices, QAudioInput
-from gremlin.keyboard import Key
-
-
-from gremlin.ui.keyboard_device import KeyboardInputItem, QKeyListWidget
-from gremlin.ui.osc_device import OscInputItem
-from gremlin.ui.midi_device import MidiInputItem
-from gremlin.ui.streamdeck_device import StreamDeckInputItem
-from gremlin.ui.state_device import StateInputItem, StateData
-
+from gremlin.util import read_guid, safe_format, safe_read, write_guid
+from gremlin.voice import Voice, VoiceCommand
 
 syslog = logging.getLogger("system")
 
@@ -117,8 +106,8 @@ class VoiceInputItem(InputItem):
 
     def __init__(
         self,
-        key: str = None,
-        text: str = None,
+        key: str | None = None,
+        text: str | None = None,
         description=None,
         data=None,
     ):
@@ -128,7 +117,7 @@ class VoiceInputItem(InputItem):
 
         super().__init__(
             mode_node=self._mode_object,
-            device_guid= gremlin.shared_state.voice_tab_guid,
+            device_guid=gremlin.shared_state.voice_tab_guid,
             input_type=InputType.Voice,
             override_input_type=InputType.JoystickButton,
             custom_input_id_handler=self._handle_input_id_callback,
@@ -182,8 +171,6 @@ class VoiceInputItem(InputItem):
 
     def _handle_voice_trigger(self, vc):
         """called when the voice triggers a command - passes the command triggered"""
-        pass
-
 
     def suppressEvents(self):
         """disable events"""
@@ -202,9 +189,9 @@ class VoiceInputItem(InputItem):
         """input id is self for a voice input"""
         return self._guid  # unique input ID is the guid of this input item so it's unique
 
-    def _custom_description_handler(self, input_item: "InputItem"):
+    def _custom_description_handler(self, input_item: InputItem):
         """returns the description text for the input item"""
-        return None
+        return
 
     def hook(self):
         """called when the state is being created - hooks into the event model"""
@@ -324,10 +311,10 @@ class VoiceInputItemModel(gremlin.input_item.InputItemListModel):
     def __init__(
         self,
         profile: gremlin.base_profile.Profile,
-        custom_load_handler: Callable = None,
-        custom_filter_handler: Callable = None,
-        custom_change_handler: Callable = None,
-        item_changed_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
+        custom_change_handler: Callable | None = None,
+        item_changed_handler: Callable | None = None,
     ):
 
         super().__init__(
@@ -357,11 +344,11 @@ class VoiceSettingsDialog(QRememberDialog):
         mode: VoicePTTMode,
         device_guid,
         input_type,
-        input_id: int = None,
-        state: str = None,
+        input_id: int | None = None,
+        state: str | None = None,
         key: Key = None,
-        device_name: str = None,
-        device_index: int = None,
+        device_name: str | None = None,
+        device_index: int | None = None,
         parent=None,
     ):
         super().__init__(self.__class__.__name__, parent=parent)
@@ -981,7 +968,7 @@ class VoicePTTMode(Enum):
     PressToListen = 4  # if PTT key is held, listen to the microphone (normal PTT mode)
 
     @staticmethod
-    def to_string(mode: "VoicePTTMode") -> str:
+    def to_string(mode: VoicePTTMode) -> str:
         match mode:
             case VoicePTTMode.Off:
                 return "Off"
@@ -997,7 +984,7 @@ class VoicePTTMode(Enum):
         return "Unknown"
 
     @staticmethod
-    def to_display(mode: "VoicePTTMode") -> str:
+    def to_display(mode: VoicePTTMode) -> str:
         match mode:
             case VoicePTTMode.Off:
                 return "Off"
@@ -1013,7 +1000,7 @@ class VoicePTTMode(Enum):
         return "Unknown"
 
     @staticmethod
-    def from_string(mode_str: str) -> "VoicePTTMode":
+    def from_string(mode_str: str) -> VoicePTTMode:
         match mode_str:
             case "Off":
                 return VoicePTTMode.Off
@@ -1029,7 +1016,7 @@ class VoicePTTMode(Enum):
         return VoicePTTMode.Off
 
     @staticmethod
-    def tooltip(mode: "VoicePTTMode") -> str:
+    def tooltip(mode: VoicePTTMode) -> str:
         match mode:
             case VoicePTTMode.Off:
                 return "Push-to-talk key is disabled (speech recognition is never active)"
@@ -1169,7 +1156,7 @@ class VoiceData:
     def beep_enabled(self, value: bool):
         self._beep_enabled = value
 
-    def registerGraphNode(self, input_item: InputItem, input_node: "gremlin.execution_graph.ExecutionGraphNode"):
+    def registerGraphNode(self, input_item: InputItem, input_node: gremlin.execution_graph.ExecutionGraphNode):
         """registers an execution graph input node for the given input item"""
         if input_item not in self._node_map:
             self._node_map[input_item] = input_node
@@ -1247,7 +1234,7 @@ class VoiceData:
         if text:
             assert input_item is not None, "Input item must be provided"
             phrases = [token.strip() for token in text.split("|")]
-            phrases = set(token.casefold() for token in phrases if token)
+            phrases = {token.casefold() for token in phrases if token}
             commands = [VoiceCommand(phrase, owner=input_item) for phrase in phrases]
             return commands
         return []
@@ -1266,11 +1253,9 @@ class VoiceData:
         """clears all commands from the matcher"""
         self._voice.clearCommands()
 
-    def removeCommand(self, command : list[VoiceCommand] | VoiceCommand):
+    def removeCommand(self, command: list[VoiceCommand] | VoiceCommand):
         """deletes one or more specific commands from the matcher"""
         self._voice.removeCommand(command)
-
-
 
     def getDefaultAudioDevice(self):
         """gets the default input device"""
@@ -1404,17 +1389,16 @@ class VoiceData:
         assert isinstance(value, VoicePTTMode), "ptt_mode must be an instance of VoicePTTMode"
         self._ptt_mode = value
 
-    def setVolume(self, value: int, target_name: str = None):
+    def setVolume(self, value: int, target_name: str | None = None):
         """sets the volume of the current input device"""
         self._voice.setVolume(value, target_name)
 
-    def getVolume(self, target_name: str = None) -> int:
+    def getVolume(self, target_name: str | None = None) -> int:
         """gets the volume of the current input device"""
         return self._voice.getVolume(target_name)
 
     def _reset(self):
         """reset voices"""
-        pass
 
     def _profile_start(self):
         """occurs on profile start - sets up the monitoring loop for voice commands"""
@@ -1483,7 +1467,6 @@ class VoiceData:
 
     def _profile_stop(self):
         """occurs on profile stop - tears down the monitoring loop for voice commands"""
-        pass
 
     def execute_callback(self, event: gremlin.event_handler.Event):
         """called when the latched input item is triggered by an event"""
@@ -1571,9 +1554,7 @@ class VoiceData:
         data: VoiceInputItem = key
         if data.id in self._id_map:
             return True
-        if data.key in self._data:
-            return True
-        return False
+        return data.key in self._data
 
     def clear(self):
         """clears all data"""
@@ -2127,9 +2108,8 @@ class VoiceDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
     def _test_input_cb(self):
         """callback for the test input button"""
-        pass
 
-    def _filter_data(self, input_item : VoiceInputItem, filter : str) -> bool:
+    def _filter_data(self, input_item: VoiceInputItem, filter: str) -> bool:
         """custom filter handler - true if the data is included in the filter, false otherwise"""
 
         if not self._filter:
@@ -2210,8 +2190,6 @@ class VoiceDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         container_widget = getVContainer(widgets, widget_only=True)
         input_widget.setCustomContent(container_widget)
 
-
-
     def _handle_confirm_delete(self, input_item: gremlin.input_item.InputItem):
         """confirms if an input should be deleted"""
         result = ConfirmBox("Delete this input?")
@@ -2255,7 +2233,6 @@ class VoiceDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
                 redraw = True
         if redraw:
             self.inputItemListView.redraw()  # tell the list
-
 
     def onInputListViewCreated(self):
         """called when list view is created"""
@@ -2396,14 +2373,11 @@ class VoiceDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
             syslog.info(f"selecting state index: [{index}] for [{input_item.input_id}]")
             self.selectInputItemIndex(index)
 
-
-
         finally:
             gremlin.util.delete_widget(self._edit_dialog)
             self._edit_dialog = None
             self.inputItemListView.redraw()
             self.notifyInputsChanged()
-
 
     def _sort_input_cb(self):
         """sorts states by key name"""

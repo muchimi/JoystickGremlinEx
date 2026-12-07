@@ -30,29 +30,31 @@ import gremlin.joystick_handling
 import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.input_types import InputType
-from gremlin.ui.ui_common import Buttons, QDataComboBox, QDataPushButton
+from gremlin.ui.ui_common import (
+    Buttons,
+    InputListenerWidget,
+    QDataComboBox,
+    QDataPushButton,
+)
 
 from .bindings import (
-    overlay_virtual_key,
+    overlay_button_choices,
     overlay_device_label,
     overlay_physical_devices,
-    overlay_virtual_devices,
     overlay_virtual_device,
-    overlay_button_choices,
+    overlay_virtual_devices,
+    overlay_virtual_key,
 )
 from .inspector import OverlayKeyCombinationWidget, _enum_radios, add_message_binding_fields, loopback_output_selector
 from .model import (
-    OverlayScene,
     MESSAGE_INPUT_SOURCES,
     RUNTIME_BINDING_GROUPS,
     RUNTIME_BINDING_LABELS,
     RUNTIME_HOLD_ACTIONS,
+    OverlayScene,
     normalize_overlay_keys,
     normalize_runtime_bindings,
     normalize_toggle_binding,
-)
-from gremlin.ui.ui_common import (
-    InputListenerWidget,
 )
 
 syslog = logging.getLogger("system")

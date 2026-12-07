@@ -17,22 +17,24 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import enum
 import threading
-from PySide6 import QtWidgets, QtCore  # QtWebEngineWidgets
-from gremlin.ui import ui_common
-from gremlin.ui.qsliderwidget import QSliderWidget
-from gremlin.util import *
+
+from PySide6 import QtCore, QtWidgets  # QtWebEngineWidgets
+
+import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.types import *
-import gremlin.ui.ui_common
-import enum
+from gremlin.ui import ui_common
+from gremlin.ui.qsliderwidget import QSliderWidget
 from gremlin.ui.ui_common import (
+    QDataPushButton,
     QDataWidget,
     QFloatLineEdit,
     getHContainer,
-    QDataPushButton,
-
 )
+from gremlin.util import *
 
 
 class DeadzonePreset(enum.IntEnum):

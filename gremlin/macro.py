@@ -17,40 +17,38 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import collections
-import itertools
+import concurrent.futures  # for thread pool
 import ctypes
-from ctypes import wintypes
+import enum
 import functools
+import itertools
 import logging
+import threading
 import time
+from collections.abc import Callable
+from ctypes import wintypes
+from enum import auto
 from threading import Event, Lock, RLock, Thread
-from lxml import etree as ElementTree
-from gremlin.fastqueue import FastQueue
-from PySide6 import QtCore, QtWidgets
 
 import win32con
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
 
 import gremlin
 import gremlin.config
-import gremlin.event_handler
-from gremlin.singleton_decorator import SingletonDecorator
-from gremlin.input_types import InputType
 import gremlin.error
+import gremlin.event_handler
 import gremlin.keyboard
+import gremlin.remote
 import gremlin.sendinput
 import gremlin.types
-import gremlin.remote
-
 import gremlin.util
-import enum
-from enum import auto
-from psygnal import Signal
-import concurrent.futures  # for thread pool
-import threading
-from typing import Callable
-
-
+from gremlin.fastqueue import FastQueue
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
 
 syslog = logging.getLogger("system")
 
@@ -199,11 +197,11 @@ def _send_mouse_button(
     dbl_click=False,
     wheel_factor=1,
     client_list=None,
-    extra_data: dict = None,
+    extra_data: dict | None = None,
 ):
-    from gremlin.types import MouseButton
-    import gremlin.sendinput
     import gremlin.remote
+    import gremlin.sendinput
+    from gremlin.types import MouseButton
 
     if force_remote:
         is_remote = True
@@ -324,13 +322,12 @@ class MacroManager(QtCore.QObject):
         self._active_condition = threading.Condition(self._queue_lock)
         self._tasks_lock = RLock()
         self._tasks_condition = threading.Condition(self._tasks_lock)
-        self._abort_event = threading.Event() # scheduler abort event
+        self._abort_event = threading.Event()  # scheduler abort event
         self._schedule_event = threading.Event()
         self.pool = concurrent.futures.ThreadPoolExecutor()  # supports mutliple concurrent macro threads
-        self._macro_flags = {} # map of active macro abort flags by [macro id]->threading.Event
-        self._macro_map = {} # map of macro ID to macro
+        self._macro_flags = {}  # map of active macro abort flags by [macro id]->threading.Event
+        self._macro_map = {}  # map of macro ID to macro
         self._use_v2_mode = gremlin.config.Configuration().use_v2_macro_mode
-
 
         self.el = gremlin.event_handler.EventListener()
 
@@ -455,11 +452,11 @@ class MacroManager(QtCore.QObject):
     def queue_macro(
         self,
         macro: Macro,
-        is_local: bool = None,
-        is_remote: bool = None,
-        client_list: list = None,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
     ):
-        """ queues a macro to run """
+        """queues a macro to run"""
         if self._use_v2_mode:
             callback = self.queue_macro_v2
         else:
@@ -475,9 +472,9 @@ class MacroManager(QtCore.QObject):
     def queue_macro_v1(
         self,
         macro: Macro,
-        is_local: bool = None,
-        is_remote: bool = None,
-        client_list: list = None,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
     ):
         """Queues a macro in the schedule taking the repeat type into account.
 
@@ -542,14 +539,12 @@ class MacroManager(QtCore.QObject):
 
         return macro.id
 
-
     def clear_queue(self):
         # clears the macro queue
         if self._use_v2_mode:
             self.clear_queue_v2()
         else:
             self.clear_queue_v1()
-
 
     def clear_queue_v1(self):
         """clears the current macro queue"""
@@ -559,9 +554,7 @@ class MacroManager(QtCore.QObject):
             self._queue.clear()
             self._schedule_event.set()
 
-
-
-    def terminate_macro(self, macro: Macro, client_list: list = None):
+    def terminate_macro(self, macro: Macro, client_list: list | None = None):
         # return self.terminate_macro_v1(macro, client_list=client_list)
 
         if self._use_v2_mode:
@@ -569,9 +562,7 @@ class MacroManager(QtCore.QObject):
         else:
             self.terminate_macro_v1(macro, client_list=client_list)
 
-
-
-    def terminate_macro_v1(self, macro: Macro, client_list: list = None):
+    def terminate_macro_v1(self, macro: Macro, client_list: list | None = None):
         """Adds a termination request for a macro to the execution queue.
 
         :param macro the macro to terminate
@@ -608,9 +599,7 @@ class MacroManager(QtCore.QObject):
             syslog.info(f"MACRO: macro [{macro.id}] owner [{macro.ownerId}] terminated.")
         macro.state = MacroState.Idle
 
-
-
-    def _run_scheduler(self, abort_event : threading.Event):
+    def _run_scheduler(self, abort_event: threading.Event):
         """Dispatches macros as required."""
 
         while self._is_running and not abort_event.is_set():
@@ -649,14 +638,18 @@ class MacroManager(QtCore.QObject):
                         has_exclusive = True
                         if not self._active and not self._is_executing_exclusive:
                             dispatched = self._dispatch_macro(
-                                macro, entry.is_local, entry.is_remote,
+                                macro,
+                                entry.is_local,
+                                entry.is_remote,
                                 client_list=entry.client_list,
                             )
                             if dispatched:
                                 self._is_executing_exclusive = True
                     elif not has_exclusive and not self._is_executing_exclusive:
                         dispatched = self._dispatch_macro(
-                            macro, entry.is_local, entry.is_remote,
+                            macro,
+                            entry.is_local,
+                            entry.is_remote,
                             client_list=entry.client_list,
                         )
                     if not dispatched:
@@ -666,9 +659,9 @@ class MacroManager(QtCore.QObject):
     def _dispatch_macro(
         self,
         macro: Macro,
-        is_local: bool = None,
-        is_remote: bool = None,
-        client_list: list = None,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
     ) -> bool:
         """Dispatches a single macro to be run.
 
@@ -708,16 +701,14 @@ class MacroManager(QtCore.QObject):
             return False
         return True
 
-
-
     def _execute_macro(
         self,
         macro: Macro,
-        is_local: bool = None,
-        is_remote: bool = None,
-        client_list: list = None,
-        abort_flag: threading.Event = None,
-        activation: threading.Event = None,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
+        abort_flag: threading.Event | None = None,
+        activation: threading.Event | None = None,
     ):
         """Executes a given macro in a separate thread.
 
@@ -809,89 +800,83 @@ class MacroManager(QtCore.QObject):
                     self._schedule_event.set()
 
     def queue_macro_v2(
-            self,
-            macro: Macro,
-            is_local: bool = None,
-            is_remote: bool = None,
-            client_list: list = None,
-        ):
-            """Queues a macro using the macro thread pool taking the repeat type into account.
+        self,
+        macro: Macro,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
+    ):
+        """Queues a macro using the macro thread pool taking the repeat type into account.
 
-            :param macro: the macro to add to the scheduler
-            :param is_local: local flag (leave default for local execution or set to True)
-            :param is_remote: remote flag (set to True for remote execution or set to )
-            :param client_list: list of clients to execute the macro on, optional
+        :param macro: the macro to add to the scheduler
+        :param is_local: local flag (leave default for local execution or set to True)
+        :param is_remote: remote flag (set to True for remote execution or set to )
+        :param client_list: list of clients to execute the macro on, optional
 
-            :returns id: a unique ID for the macro step
-            """
+        :returns id: a unique ID for the macro step
+        """
 
-            activation = self._abort_event
-            if not self._is_running or activation.is_set():
-                return None
+        activation = self._abort_event
+        if not self._is_running or activation.is_set():
+            return None
 
-            mode = gremlin.shared_state.current_mode  # current profile mode
+        mode = gremlin.shared_state.current_mode  # current profile mode
 
-            if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
-                self.terminate_macro_v2(macro)
-                return
+        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
+            self.terminate_macro_v2(macro)
+            return
 
-            if macro.state != MacroState.Idle:
-                if self.verbose:
-                    syslog.info(f"MACRO: QUEUE: skipping queuing of macro [{macro.id}] owner: [{macro.ownerId}] because the state [{macro.state.name} is not idle.")
-                return
-
+        if macro.state != MacroState.Idle:
             if self.verbose:
-                syslog.info(f"MACRO: queue macro ID [{macro.id}]")
-                action: MacroAbstractAction
-                for action in macro.sequence:
+                syslog.info(f"MACRO: QUEUE: skipping queuing of macro [{macro.id}] owner: [{macro.ownerId}] because the state [{macro.state.name} is not idle.")
+            return
+
+        if self.verbose:
+            syslog.info(f"MACRO: queue macro ID [{macro.id}]")
+            action: MacroAbstractAction
+            for action in macro.sequence:
+                if self.verbose:
+                    syslog.info(f"\t{action!s}")
+
+        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
+            self.terminate_macro_v2(macro)
+        else:
+            # ensure we are not executing too many macros
+            if self._max_concurrent:
+                count = len(self._queue)
+                if count > self._max_concurrent:
                     if self.verbose:
-                        syslog.info(f"\t{action!s}")
+                        syslog.error(f"MACRO: exceeded concurrent macro: {self._max_concurrent}")
+                    return None
 
-            if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
-                self.terminate_macro_v2(macro)
-            else:
-                # ensure we are not executing too many macros
-                if self._max_concurrent:
-                    count = len(self._queue)
-                    if count > self._max_concurrent:
-                        if self.verbose:
-                            syslog.error(f"MACRO: exceeded concurrent macro: {self._max_concurrent}")
-                        return None
+            # Preprocess macro to contain pauses as necessary
+            if not is_local:
+                is_local = macro.is_local
+            if not is_remote:
+                is_remote = macro.is_remote
 
-                # Preprocess macro to contain pauses as necessary
-                if not is_local:
-                    is_local = macro.is_local
-                if not is_remote:
-                    is_remote = macro.is_remote
+            self._preprocess_macro(macro)
+            entry = MacroEntry(macro, True, is_local, is_remote, mode, client_list=client_list)
+            abort_flag = threading.Event()  # event unique to the worker
+            with self._tasks_lock:
+                if not self._is_running or self._abort_event is not activation or activation.is_set():
+                    return None
+                if macro.id in self._macro_flags or macro.state != MacroState.Idle:
+                    return None
+                macro.state = MacroState.Scheduled
+                self._macro_flags[macro.id] = abort_flag
+                self._macro_map[macro.id] = macro
+                # submit a work task
+                try:
+                    task = self.pool.submit(
+                        self._execute_macro_v2, entry.macro, entry.is_local, entry.is_remote, client_list, abort_flag, self._handle_macro_completed, activation
+                    )
+                except Exception:
+                    macro.state = MacroState.Idle
+                    self._handle_macro_completed(macro)
+                    raise
 
-                self._preprocess_macro(macro)
-                entry = MacroEntry(macro, True, is_local, is_remote, mode, client_list=client_list)
-                abort_flag = threading.Event() # event unique to the worker
-                with self._tasks_lock:
-                    if not self._is_running or self._abort_event is not activation or activation.is_set():
-                        return None
-                    if macro.id in self._macro_flags or macro.state != MacroState.Idle:
-                        return None
-                    macro.state = MacroState.Scheduled
-                    self._macro_flags[macro.id] = abort_flag
-                    self._macro_map[macro.id] = macro
-                    # submit a work task
-                    try:
-                        task = self.pool.submit(self._execute_macro_v2,
-                                                entry.macro,
-                                                entry.is_local,
-                                                entry.is_remote,
-                                                client_list,
-                                                abort_flag,
-                                                self._handle_macro_completed,
-                                                activation)
-                    except Exception:
-                        macro.state = MacroState.Idle
-                        self._handle_macro_completed(macro)
-                        raise
-
-
-            return macro.id
+        return macro.id
 
     def _handle_macro_completed(self, macro: Macro):
         """Remove completed work and wake cancellation waiters."""
@@ -903,7 +888,7 @@ class MacroManager(QtCore.QObject):
             self._macro_map.pop(macro_id, None)
             self._tasks_condition.notify_all()
 
-    def _terminate_macro_v2(self, macro : Macro):
+    def _terminate_macro_v2(self, macro: Macro):
         """Aborts a macro given its ID."""
         macro_id = macro.id
         if self.verbose:
@@ -912,7 +897,6 @@ class MacroManager(QtCore.QObject):
         with self._tasks_lock:
             if macro_id in self._macro_flags:
                 self._macro_flags[macro_id].set()  # ask for termination
-
 
     def clear_queue_v2(self):
         """Abort submitted macros and sleep until completion clears the map."""
@@ -923,7 +907,7 @@ class MacroManager(QtCore.QObject):
                 flag.set()
             self._tasks_condition.wait_for(lambda: not self._macro_flags)
 
-    def terminate_macro_v2(self, macro: Macro, client_list: list = None):
+    def terminate_macro_v2(self, macro: Macro, client_list: list | None = None):
         """Abort one macro without holding the completion lock while waiting."""
         macro_id = macro.id
         with self._tasks_condition:
@@ -935,12 +919,12 @@ class MacroManager(QtCore.QObject):
     def _execute_macro_v2(
         self,
         macro: Macro,
-        is_local: bool = None,
-        is_remote: bool = None,
-        client_list: list = None,
-        abort_flag: threading.Event = None,
-        completion_callback : Callable = None,
-        activation: threading.Event = None,
+        is_local: bool | None = None,
+        is_remote: bool | None = None,
+        client_list: list | None = None,
+        abort_flag: threading.Event | None = None,
+        completion_callback: Callable | None = None,
+        activation: threading.Event | None = None,
     ):
         """Executes a given macro in a separate thread.
 
@@ -1012,8 +996,6 @@ class MacroManager(QtCore.QObject):
                         break
                     self._run_macro_action(action, macro, abort_flag, activation, is_local, is_remote, client_list)
 
-
-
         finally:
             macro.state = MacroState.Idle
             with self._flags_lock:
@@ -1064,7 +1046,7 @@ class Macro:
 
     def __init__(
         self,
-        owner_id: str = None,
+        owner_id: str | None = None,
         is_local=None,
         is_remote=None,
         force_remote=None,
@@ -1269,7 +1251,7 @@ class MacroAbstractAction(QtCore.QObject):
         is_local=True,
         is_remote=False,
         force_remote=False,
-        client_list: list = None,
+        client_list: list | None = None,
     ):
         raise gremlin.error.MissingImplementationError("AbstractAction.__call__ not implemented in derived class.")
 
@@ -1326,7 +1308,7 @@ class JoystickAction(MacroAbstractAction):
         self.axis_type = state["axis_type"]
         self.value = state["value"]
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         """Emits an Event instance through the EventListener system."""
         import gremlin.joystick_handling
 
@@ -1404,7 +1386,7 @@ class KeyAction(MacroAbstractAction):
         self.key = key
         self.is_pressed = is_pressed
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         # ignore passed local/remote states
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_macro
@@ -1502,7 +1484,7 @@ class MouseButtonAction(MacroAbstractAction):
         self.button = state["button"]
         self.is_pressed = state["is_pressed"]
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         # ignore passed local/remote states
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_macro
@@ -1562,7 +1544,7 @@ class MouseMotionAction(MacroAbstractAction):
         self.dx = state["dx"]
         self.dy = state["dy"]
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         # ignore passed local/remote states
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_macro
@@ -1581,7 +1563,7 @@ class ProcessEventsAction(MacroAbstractAction):
     def __init__(self):
         super().__init__()
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         verbose = gremlin.config.Configuration().verbose_mode_macro
         if verbose:
             syslog.info("MACRO: Process Events")
@@ -1616,7 +1598,7 @@ class PauseAction(MacroAbstractAction):
         self.duration_max = state["duration_max"]
         self.is_random = state["is_random"]
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None, *, abort_event=None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None, *, abort_event=None):
         import random
 
         # syslog = logging.getLogger("system")
@@ -1676,7 +1658,7 @@ class GraphAction(MacroAbstractAction):
                 syslog.info("GraphAction: profile stop received - stopping execution")
             self._complete_event.set()
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None, *, abort_event=None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None, *, abort_event=None):
         # syslog = logging.getLogger("system")
         verbose = gremlin.config.Configuration().verbose_mode_condition
         if verbose:
@@ -1756,8 +1738,9 @@ class VJoyMacroAction(MacroAbstractAction):
 
     def __getstate__(self):
         state = super().__getstate__()
-        state.update(vjoy_id=self.vjoy_id, device_guid=self.device_guid, input_type=self.input_type,
-                     input_id=self.input_id, axis_type=self.axis_type, value=self.value)
+        state.update(
+            vjoy_id=self.vjoy_id, device_guid=self.device_guid, input_type=self.input_type, input_id=self.input_id, axis_type=self.axis_type, value=self.value
+        )
         return state
 
     def __setstate__(self, state):
@@ -1769,7 +1752,7 @@ class VJoyMacroAction(MacroAbstractAction):
         self.axis_type = state["axis_type"]
         self.value = state["value"]
 
-    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list = None):
+    def __call__(self, is_local=None, is_remote=None, force_remote=None, client_list: list | None = None):
         import gremlin.joystick_handling
 
         is_local, is_remote = self._update_flags(is_local, is_remote, force_remote)
@@ -1787,8 +1770,10 @@ class VJoyMacroAction(MacroAbstractAction):
             if loopback_output:
                 loopback = gremlin.joystick_handling.get_output_device(key, target=target)
                 valid = loopback is not None and (
-                    self.input_type == InputType.JoystickAxis and loopback.is_axis_valid(self.input_id)
-                    or self.input_type == InputType.JoystickButton and loopback.is_button_valid(self.input_id)
+                    self.input_type == InputType.JoystickAxis
+                    and loopback.is_axis_valid(self.input_id)
+                    or self.input_type == InputType.JoystickButton
+                    and loopback.is_button_valid(self.input_id)
                 )
             elif self.input_type == InputType.JoystickAxis:
                 axis_ids = getattr(device, "axis_id_map", None)
@@ -1812,8 +1797,7 @@ class VJoyMacroAction(MacroAbstractAction):
                     local_value = max(-1.0, min(1.0, output.axis(self.input_id).value + value))
                 gremlin.joystick_handling.set_axis(key, self.input_id, local_value)
             if is_remote:
-                send = (gremlin.remote.remote_client.send_relative_axis if self.axis_type == "relative"
-                        else gremlin.remote.remote_client.send_axis)
+                send = gremlin.remote.remote_client.send_relative_axis if self.axis_type == "relative" else gremlin.remote.remote_client.send_axis
                 send(key, self.input_id, value, client_list, force_remote)
         elif self.input_type == InputType.JoystickButton:
             if self.value == "toggle":
@@ -1858,7 +1842,7 @@ class RemoteControlAction(MacroAbstractAction):
         is_local=True,
         is_remote=False,
         force_remote=False,
-        client_list: list = None,
+        client_list: list | None = None,
     ):
         """execute the mode change"""
         verbose = gremlin.config.Configuration().verbose_mode_macro
@@ -1880,7 +1864,7 @@ class MacroDescriptionAction(MacroAbstractAction):
         is_local=True,
         is_remote=False,
         force_remote=False,
-        client_list: list = None,
+        client_list: list | None = None,
     ):
         """execute"""
         if self.log or gremlin.config.Configuration().verbose_mode_macro:
@@ -1976,10 +1960,10 @@ class StateAction(MacroAbstractAction):
         is_local=True,
         is_remote=False,
         force_remote=False,
-        client_list: list = None,
+        client_list: list | None = None,
     ):
-        import gremlin.ui.state_device
         import gremlin.config
+        import gremlin.ui.state_device
 
         sd = gremlin.ui.state_device.StateData()
         if self._register_check:
@@ -2031,12 +2015,12 @@ class StreamDeckAction(MacroAbstractAction):
         self.command = state.get("command", "changePage") or "changePage"
         try:
             self.page = max(0, int(state.get("page", 0)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self.page = 0
         self.auto_return = bool(state.get("auto_return", False))
         try:
             self.auto_return_seconds = max(0.1, float(state.get("auto_return_seconds", 5.0)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             self.auto_return_seconds = 5.0
 
     def __call__(
@@ -2044,14 +2028,14 @@ class StreamDeckAction(MacroAbstractAction):
         is_local=True,
         is_remote=False,
         force_remote=False,
-        client_list: list = None,
+        client_list: list | None = None,
     ):
+        import gremlin.ui.streamdeck_device
         from action_plugins.map_to_streamdeck import (
             FUNCTIONS,
             apply_page_command,
             resolve_profile_for_device,
         )
-        import gremlin.ui.streamdeck_device
 
         bridge = gremlin.ui.streamdeck_device.StreamDeckBridge()
         if not bridge.started:
@@ -2060,9 +2044,7 @@ class StreamDeckAction(MacroAbstractAction):
         device_id = self.device_id or ""
         devices = bridge.devices
         if device_id and device_id not in devices:
-            syslog.warning(
-                f"MACRO: Stream Deck device [{device_id[:12]}] is not connected"
-            )
+            syslog.warning(f"MACRO: Stream Deck device [{device_id[:12]}] is not connected")
             device_id = ""
         if not device_id:
             if len(devices) == 1:
@@ -2071,9 +2053,7 @@ class StreamDeckAction(MacroAbstractAction):
                 syslog.warning("MACRO: Stream Deck — no deck connected")
                 return
             else:
-                syslog.warning(
-                    "MACRO: Stream Deck — no device selected and multiple decks connected"
-                )
+                syslog.warning("MACRO: Stream Deck — no device selected and multiple decks connected")
                 return
 
         cmd = self.command or "changePage"
@@ -2082,8 +2062,7 @@ class StreamDeckAction(MacroAbstractAction):
         verbose = gremlin.config.Configuration().verbose_mode_macro
         if verbose:
             syslog.info(
-                f"MACRO: Stream Deck {label} device={device_id[:12]} page0={page}"
-                + (f" auto-return={self.auto_return_seconds:g}s" if self.auto_return else "")
+                f"MACRO: Stream Deck {label} device={device_id[:12]} page0={page}" + (f" auto-return={self.auto_return_seconds:g}s" if self.auto_return else "")
             )
 
         profile = resolve_profile_for_device(device_id, page)

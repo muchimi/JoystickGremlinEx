@@ -26,8 +26,8 @@ import logging
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from threading import Timer
-from typing import Callable, Optional
 
 from psygnal import Signal
 from PySide6 import QtCore
@@ -74,30 +74,30 @@ class Event:
 
     # m76T128 - performance pass - use slots
     __slots__ = [
-        "event_type",
+        "_curve_value",
         "_id",
         "_identifier",
-        "device_guid",
-        "is_pressed",
-        "value",
-        "raw_value",
-        "_curve_value",
-        "force_remote",
         "action_id",
+        "client_list",
         "data",
+        "device_guid",
+        "event_type",
+        "extra_data",
+        "force_remote",
         "is_axis",
-        "virtual_code",
+        "is_custom",
+        "is_pressed",
+        "is_remote",
+        "is_repeater",
         "is_virtual",
         "is_virtual_button",
-        "is_custom",
         "mode",
-        "is_repeater",
         "override_input_type",
-        "extra_data",
-        "timestamp",
-        "is_remote",
+        "raw_value",
         "source",
-        "client_list",
+        "timestamp",
+        "value",
+        "virtual_code",
     ]
 
     def __init__(
@@ -117,7 +117,7 @@ class Event:
         is_virtual=False,  # true if the input is a virtual input (vjoy),
         mode=None,  # mode to fire the event on - leave null for current mode,
         override_input_type=None,
-        extra_data: dict = None,  # extra data to pass on (dict)
+        extra_data: dict | None = None,  # extra data to pass on (dict)
         is_remote: bool = False,  # true if remote
         client_list=None,  # list of remote clients if remote
         source: EventSourceType = EventSourceType.Any,  # source of the event
@@ -147,12 +147,11 @@ class Event:
         self.action_id = action_id  # the current action id to load
         self.data = data  # extra data passed along with the event
         self.is_axis = is_axis
-        if __debug__ and event_type in (InputType.Keyboard, InputType.KeyboardLatched):
-            if virtual_code == 0:
-                if isinstance(identifier, gremlin.keyboard.Key):
-                    virtual_code = identifier.virtual_code
-                elif hasattr(identifier, "key"):
-                    virtual_code = identifier.key.virtual_code
+        if __debug__ and event_type in (InputType.Keyboard, InputType.KeyboardLatched) and virtual_code == 0:
+            if isinstance(identifier, gremlin.keyboard.Key):
+                virtual_code = identifier.virtual_code
+            elif hasattr(identifier, "key"):
+                virtual_code = identifier.key.virtual_code
             # assert virtual_code > 0, "Virtual code must be greater than 0 for keyboard events"
         self.virtual_code = virtual_code  # vk if a keyboard event (the identifier will be the key_id (scancode, extended))
         self.is_virtual = is_virtual  # true if the item is a vjoy device input
@@ -344,7 +343,7 @@ class Event:
         raise ValueError(f"Unable to handle parameter - not a valid key: {key}")
 
     @staticmethod
-    def from_vjoyEvent(ve: VjoyEvent):  # noqa: F821
+    def from_vjoyEvent(ve: VjoyEvent):
         import gremlin.joystick_handling
 
         device_guid = gremlin.joystick_handling.vjoy_guid_from_id(ve.vjoy_id)
@@ -454,13 +453,13 @@ class DeviceChangeEvent:
 
     __slots__ = [
         "device_guid",
-        "device_name",
         "device_input_id",
         "device_input_type",
+        "device_name",
         "input_type",
+        "source",
         "vjoy_id",
         "vjoy_input_id",
-        "source",
     ]
 
     def __init__(self):
@@ -477,7 +476,7 @@ class DeviceChangeEvent:
 class StateChangeEvent:
     """sent when the state changes"""
 
-    __slots__ = ["is_local", "is_remote", "is_broadcast_enabled"]
+    __slots__ = ["is_broadcast_enabled", "is_local", "is_remote"]
 
     def __init__(self, is_local=False, is_remote=False, is_broadcast_enabled=False):
         self.is_local = is_local
@@ -486,7 +485,7 @@ class StateChangeEvent:
 
 
 class VjoyEvent:
-    __slots__ = ["vjoy_id", "input_type", "input_id", "value"]
+    __slots__ = ["input_id", "input_type", "value", "vjoy_id"]
 
     def __init__(self, vjoy_id, input_type: InputType, input_id: int, value):
         self.vjoy_id = vjoy_id
@@ -1157,7 +1156,7 @@ class EventListener(QtCore.QObject):
         if worker is not None and worker is not threading.current_thread():
             worker.join()
 
-    def _schedule_axis_settle_check(self, key, data: "DInputData", device_guid, input_id, is_virtual: bool):
+    def _schedule_axis_settle_check(self, key, data: DInputData, device_guid, input_id, is_virtual: bool):
         """Move this axis's deadline; continuous movement creates no timer threads."""
         settle_delay = 0.025
         if data is not None and data.filter is not None:
@@ -1208,7 +1207,7 @@ class EventListener(QtCore.QObject):
             except Exception:
                 syslog.exception("Error processing axis settling check")
 
-    def _axis_settle_timer_cb(self, key, data: "DInputData", device_guid, input_id, is_virtual: bool, generation=None):
+    def _axis_settle_timer_cb(self, key, data: DInputData, device_guid, input_id, is_virtual: bool, generation=None):
         with self._axis_settle_condition:
             if not self._running or self._debounce_map.get(key) is not data:
                 return
@@ -1264,11 +1263,9 @@ class EventListener(QtCore.QObject):
     def disconnect(self, signal: Signal | QtCore.Signal, slot: Callable):
         """attempts to disconnect a slot from a signal safely"""
         try:
-            if isinstance(signal, Signal) and slot in signal:
+            if isinstance(signal, Signal) and slot in signal or isinstance(signal, QtCore.Signal):
                 signal.disconnect(slot)
-            elif isinstance(signal, QtCore.Signal):
-                signal.disconnect(slot)
-        except Exception as e:
+        except Exception:
             pass
 
     def startKeepAlive(self):
@@ -1321,9 +1318,9 @@ class EventListener(QtCore.QObject):
         """terminate threads"""
         import gremlin.windows_event_hook
 
-        config = gremlin.config.Configuration()
+        # config = gremlin.config.Configuration()
 
-        verbose = config.verbose_mode_inputs
+        # verbose = config.verbose_mode_inputs
 
         self.stopKeepAlive()
         self.stopRunThread()
@@ -1588,11 +1585,10 @@ class EventListener(QtCore.QObject):
             if self._mouse_hook_stack > 1:
                 self._mouse_hook_stack -= 1
                 return
-        if self._mouse_hook_stack == 0:
-            if self.mouse_hook is not None:
-                self.mouse_hook.shutdown()
-                self.mouse_hook.unregister(self._mouse_handler)
-                self.mouse_hook = None
+        if self._mouse_hook_stack == 0 and self.mouse_hook is not None:
+            self.mouse_hook.shutdown()
+            self.mouse_hook.unregister(self._mouse_handler)
+            self.mouse_hook = None
 
     def push_joystick(self):
         gremlin.shared_state.push_joystick()
@@ -2462,9 +2458,7 @@ class EventListener(QtCore.QObject):
         if self.get_key_state(lshift_key):
             return True
         rshift_key = gremlin.keyboard.Key(scan_code=gremlin.keyboard.scan_codes.sc_shiftRight)
-        if self.get_key_state(rshift_key):
-            return True
-        return False
+        return bool(self.get_key_state(rshift_key))
 
     def get_control_state(self):
         """returns true if either of the control keys are down"""
@@ -2472,9 +2466,7 @@ class EventListener(QtCore.QObject):
         if self.get_key_state(lctrl_key):
             return True
         rctrl_key = gremlin.keyboard.Key(scan_code=gremlin.keyboard.scan_codes.sc_controlRight)
-        if self.get_key_state(rctrl_key):
-            return True
-        return False
+        return bool(self.get_key_state(rctrl_key))
 
     def get_control_shift_state(self):
         """true if control + shift states active"""
@@ -2486,9 +2478,7 @@ class EventListener(QtCore.QObject):
         if self.get_key_state(lalt_key):
             return True
         ralt_key = gremlin.keyboard.Key(scan_code=gremlin.keyboard.scan_codes.sc_altRight)
-        if self.get_key_state(ralt_key):
-            return True
-        return False
+        return bool(self.get_key_state(ralt_key))
 
     def _mouse_handler(self, event):
         """Callback for mouse events.
@@ -2549,7 +2539,7 @@ class EventListener(QtCore.QObject):
 
         return new_value
 
-    def getAxisValues(self, device_guid: dinput.GUID, input_id: int) -> AxisData:  # noqa: F821
+    def getAxisValues(self, device_guid: dinput.GUID, input_id: int) -> AxisData:
         """gets axis data values for the given axis"""
         return AxisState().getAxisValues(device_guid, input_id)
 
@@ -2573,7 +2563,7 @@ class EventListener(QtCore.QObject):
     def apply_transforms(self, device_guid: dinput.GUID, input_id: int, raw_value: float) -> float:
         """applies raw transforms to the data - input is expected in dinput range (-32K to +32k)"""
         calib_value = self._apply_calibration_ex(device_guid, input_id, raw_value)
-        curved_value, has_curve = self._apply_curve_ex(device_guid, input_id, calib_value)
+        curved_value, _has_curve = self._apply_curve_ex(device_guid, input_id, calib_value)
         # print(f"Raw value: {raw_value:0.4f} included: {calib_value:0.4f} Curved value: {curved_value:0.4f}")
         return curved_value
 
@@ -2694,7 +2684,6 @@ class EventHandler(QtCore.QObject):
 
     def _profile_started(self):
         """occurs when profile has started - hook functors"""
-        pass
 
     def _profile_stop(self):
         self.stop_mode_queue()
@@ -2838,9 +2827,7 @@ class EventHandler(QtCore.QObject):
                                     if not attr.startswith("_"):
                                         item = getattr(action_data, attr)
 
-                                        if not (
-                                            isinstance(item, FunctionType) or isinstance(item, MethodType) or inspect.isabstract(item) or inspect.isclass(item)
-                                        ):
+                                        if not (isinstance(item, (FunctionType, MethodType)) or inspect.isabstract(item) or inspect.isclass(item)):
                                             syslog.info(f"\t\t\t{attr}: {item}")
                     else:
                         syslog.info(f"\tFunctor '{type(callback_functor).__name__} does not define an action set")
@@ -2853,9 +2840,9 @@ class EventHandler(QtCore.QObject):
         _get_device_name = gremlin.shared_state.get_device_name
 
         syslog.info("------------ Latched Events ----------------")
-        for device_guid in self.latched_events.keys():
+        for device_guid in self.latched_events:
             device_name = gremlin.shared_state.get_device_name(device_guid)
-            for mode in self.latched_events[device_guid].keys():
+            for mode in self.latched_events[device_guid]:
                 for key_pair in self.latched_events[device_guid][mode]:
                     identifier = self.latched_events[device_guid][mode][key_pair]
                     if isinstance(identifier, gremlin.ui.keyboard_device.KeyboardInputItem):
@@ -2867,8 +2854,8 @@ class EventHandler(QtCore.QObject):
                         syslog.info(f"\tDevice ID: {device_name} mode: {mode} pair: {key_data} data: {identifier.to_string()}")
 
         syslog.info("------------ Execution callbacks ----------------")
-        for device_guid in self.callbacks.keys():
-            for mode in self.callbacks[device_guid].keys():
+        for device_guid in self.callbacks:
+            for mode in self.callbacks[device_guid]:
                 for key in self.callbacks[device_guid][mode]:
                     event = self.callback_key_map[key]
                     self.dump_exectree(device_guid, mode, event)
@@ -2975,7 +2962,6 @@ class EventHandler(QtCore.QObject):
         callback = container.extra_data.get("callback", None)
         if callback:
             callback(event)
-        return None
 
     def _dump_latched_input_map(self):
         """dumps the latched input map for debugging purposes"""
@@ -3051,12 +3037,11 @@ class EventHandler(QtCore.QObject):
                     if lookup_mode in self.latched_input_map[device_guid]:
                         if latched:
                             for ck in self.latched_input_map[device_guid][lookup_mode]:
-                                if ck[1] in (InputType.Keyboard, InputType.KeyboardLatched):
-                                    if key[:3] == ck[:3]:
-                                        if verbose:
-                                            key_stub = self._callback_key_stub(key)
-                                            syslog.info(f"**** LATCH MATCH INPUT ITEM: magic: [{magic}] key: {key_stub} ")
-                                        return self.latched_input_map[device_guid][lookup_mode][ck]
+                                if ck[1] in (InputType.Keyboard, InputType.KeyboardLatched) and key[:3] == ck[:3]:
+                                    if verbose:
+                                        key_stub = self._callback_key_stub(key)
+                                        syslog.info(f"**** LATCH MATCH INPUT ITEM: magic: [{magic}] key: {key_stub} ")
+                                    return self.latched_input_map[device_guid][lookup_mode][ck]
 
                         if key in self.latched_input_map[device_guid][lookup_mode]:
                             if verbose:
@@ -3140,7 +3125,7 @@ class EventHandler(QtCore.QObject):
         if verbose:
             syslog.info(f"Register InputItem: {input_item.display_name} mode {mode} {input_type} magic: {magic}")
 
-    def addCallback(self, device_guid: dinput.GUID, mode: str, event: Event, callback: Callable, permanent=False, node=None, extra_data: dict = None):
+    def addCallback(self, device_guid: dinput.GUID, mode: str, event: Event, callback: Callable, permanent=False, node=None, extra_data: dict | None = None):
         """Installs the provided callback for the given event.
 
         :param device_guid the GUID of the device the callback is
@@ -3236,9 +3221,9 @@ class EventHandler(QtCore.QObject):
                 verbose = gremlin.config.Configuration().verbose_mode_midi
                 midi_input = event.identifier
                 key = midi_input.message_key
-                if device_guid not in self.midi_callbacks.keys():
+                if device_guid not in self.midi_callbacks:
                     self.midi_callbacks[device_guid] = {}
-                if mode not in self.midi_callbacks[device_guid].keys():
+                if mode not in self.midi_callbacks[device_guid]:
                     self.midi_callbacks[device_guid][mode] = {}
                 if key not in self.midi_callbacks[device_guid][mode]:
                     self.midi_callbacks[device_guid][mode][key] = []
@@ -3252,9 +3237,9 @@ class EventHandler(QtCore.QObject):
                 verbose = gremlin.config.Configuration().verbose
                 osc_input = event.identifier
                 key = osc_input.message_key
-                if device_guid not in self.osc_callbacks.keys():
+                if device_guid not in self.osc_callbacks:
                     self.osc_callbacks[device_guid] = {}
-                if mode not in self.osc_callbacks[device_guid].keys():
+                if mode not in self.osc_callbacks[device_guid]:
                     self.osc_callbacks[device_guid][mode] = {}
                 if key not in self.osc_callbacks[device_guid][mode]:
                     self.osc_callbacks[device_guid][mode][key] = []
@@ -3296,16 +3281,16 @@ class EventHandler(QtCore.QObject):
                     key = state_input
                 else:
                     key = state_input.key
-                if device_guid not in self.state_callbacks.keys():
+                if device_guid not in self.state_callbacks:
                     self.state_callbacks[device_guid] = {}
                 # these callbacks work in multi modes
                 modes = gremlin.shared_state.current_profile.get_modes()
-                for mode in modes:
-                    if mode not in self.state_callbacks[device_guid].keys():
-                        self.state_callbacks[device_guid][mode] = {}
-                    if key not in self.state_callbacks[device_guid][mode]:
-                        self.state_callbacks[device_guid][mode][key] = []
-                    data = self.state_callbacks[device_guid][mode][key]
+                for state_mode in modes:
+                    if state_mode not in self.state_callbacks[device_guid]:
+                        self.state_callbacks[device_guid][state_mode] = {}
+                    if key not in self.state_callbacks[device_guid][state_mode]:
+                        self.state_callbacks[device_guid][state_mode][key] = []
+                    data = self.state_callbacks[device_guid][state_mode][key]
                     data.append((self._install_plugins(callback), permanent))
 
             else:
@@ -3374,31 +3359,28 @@ class EventHandler(QtCore.QObject):
         # event_key = Key(scan_code = identifier[0], is_extended = identifier[1], is_mouse = is_mouse, virtual_code= virtual_code)
         input_items = []
 
-        if device_guid in self.latched_events:
+        if device_guid in self.latched_events and self.runtime_mode in self.latched_events[event.device_guid]:
             # print (f"found guid: {device_guid}")
-            if self.runtime_mode in self.latched_events[event.device_guid]:
-                data = self.latched_events[event.device_guid][self.runtime_mode]
-                matching_keys = []
-                # ensure index is the correct format
-                (a, b), c = keyid
-                # if a == 0x1000 + 2:
-                #     pass
-                if keyid in data:
-                    # print ("found identifier")
-                    matching_keys = data[keyid]
+            data = self.latched_events[event.device_guid][self.runtime_mode]
+            matching_keys = []
+            # ensure index is the correct format
+            # (a, b), c = keyid
+            # # if a == 0x1000 + 2:
+            # #     pass
+            if keyid in data:
+                # print ("found identifier")
+                matching_keys = data[keyid]
 
-                if not matching_keys:
-                    index_ex = (keyid[0], not keyid[1])
-                    if index_ex in data.keys():
-                        matching_keys = data[index_ex]
+            if not matching_keys:
+                index_ex = (keyid[0], not keyid[1])
+                if index_ex in data:
+                    matching_keys = data[index_ex]
 
-                for input_item in matching_keys:
-                    # key = input_item.key
-                    input_items.append(input_item)
+            input_items = list(matching_keys)
 
-                if verbose:
-                    syslog.info(f"KEY: found {len(input_items)} matching items")
-                return input_items
+            if verbose:
+                syslog.info(f"KEY: found {len(input_items)} matching items")
+            return input_items
 
         return []
 
@@ -3600,7 +3582,7 @@ class EventHandler(QtCore.QObject):
             syslog.info(f"Mode: update selector to: [{mode}]")
         el.edit_mode_ui_update.emit(mode)
 
-    def _change_mode(self, new_mode: str, args: tuple = None, *, startup=False):
+    def _change_mode(self, new_mode: str, args: tuple | None = None, *, startup=False):
         """Changes the GremlinEx currently active mode.
 
         :param new_mode: the new mode to use
@@ -3611,7 +3593,7 @@ class EventHandler(QtCore.QObject):
 
         import gremlin.ui.mode_device
 
-        emit, force_update, tts, validate = args
+        emit, force_update, _tts, validate = args
 
         is_running = gremlin.shared_state.is_running
         activation = self._mode_timers.activation if is_running else None
@@ -3878,7 +3860,7 @@ class EventHandler(QtCore.QObject):
 
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_inputs or config.verbose_mode_exec
-        verbose_detailed = verbose and config.verbose_mode_extra
+        # verbose_detailed = verbose and config.verbose_mode_extra
         # verbose = True
 
         execution_guard.checkpoint(event=event)
@@ -3925,7 +3907,7 @@ class EventHandler(QtCore.QObject):
         else:
             return self._execute_event(event, None, skip_execute=skip_execute)
 
-    def _execute_event(self, event: Event, input_item=None, skip_execute=False, callback: Callable = None, latched_key=None):
+    def _execute_event(self, event: Event, input_item=None, skip_execute=False, callback: Callable | None = None, latched_key=None):
         """main execution (runtime) event handler - queues trigger callbacks on event input
 
         :param event: the event to run callbacks for
@@ -4424,7 +4406,7 @@ class EventHandler(QtCore.QObject):
                 # mode tree walk misses (master/runtime mismatch), scan directly.
                 if not callback_list:
                     for mode_map in device_cbs.values():
-                        if key in mode_map and mode_map[key]:
+                        if mode_map.get(key):
                             callback_list = mode_map[key]
                             break
 
@@ -4466,7 +4448,7 @@ class EventHandler(QtCore.QObject):
         add_mode(event.mode if event.mode else self.runtime_mode)
 
         profile = gremlin.shared_state.current_profile
-        for mode in list(mode_list):
+        for mode in mode_list:
             parent_mode = profile.get_parent_mode(mode) if profile is not None else None
             while parent_mode and parent_mode not in seen:
                 add_mode(parent_mode)
@@ -4571,10 +4553,6 @@ class EventHandler(QtCore.QObject):
         if vd.ptt_input_item == input_item:
             return [vd.execute_callback]
         return []
-
-    def _matching_keys(self, key: gremlin.keyboard.Key) -> bool:
-        """checks the key and related latched keys are pressed"""
-        callback_key = frozenset(key.sequence)
 
     def _matching_latched_callbacks(self, event, key, input_item=None):
         """Read the same per-member, per-input callback map addCallback writes."""
@@ -4748,10 +4726,15 @@ class JoystickState:
 class AxisValues:
     """holds axis values"""
 
-    __slots__ = ["actual", "raw", "calibrated", "curved", "merged"]
+    __slots__ = ["actual", "calibrated", "curved", "merged", "raw"]
 
     def __init__(
-        self, actual: float, raw: Optional[float] = None, calibrated: Optional[float] = None, curved: Optional[float] = None, merged: Optional[float] = None
+        self,
+        actual: float,
+        raw: float | None = None,
+        calibrated: float | None = None,
+        curved: float | None = None,
+        merged: float | None = None,
     ):
 
         self.actual = actual
@@ -4766,11 +4749,11 @@ class AxisValues:
         data = AxisValues(event.value)
         extra_data = event.extra_data
         if extra_data is not None:
-            if "calibrated" in extra_data and extra_data["calibrated"]:
+            if extra_data.get("calibrated"):
                 # has calibration data
                 data.calibrated = extra_data["calibrated_value"]
 
-            if "curved" in extra_data and extra_data["curved"]:
+            if extra_data.get("curved"):
                 # has a curve applied
                 data.curved = event.curve_value
 
@@ -4878,7 +4861,7 @@ class AxisData:
             return calibration
         return None
 
-    def getAxisValues(self, value: float = None) -> AxisValues:
+    def getAxisValues(self, value: float | None = None) -> AxisValues:
         """gets the axis value as an AxisValues named tuple
 
         :param value: optional - input value if known
@@ -4975,12 +4958,12 @@ class DInputData:
     """Holds DirectInput signaling and filtering state."""
 
     __slots__ = (
+        "debounce",
         "device_guid",
+        "filter",
         "input_id",
         "last_time",
         "value",
-        "debounce",
-        "filter",
     )
 
     def __init__(
@@ -5293,7 +5276,7 @@ class AxisState:
             self._data[key] = data
         return self._data[key]
 
-    def getAxisValues(self, device_guid, input_id: int, value: float = None) -> list:
+    def getAxisValues(self, device_guid, input_id: int, value: float | None = None) -> list:
         """gets an axis input values, including actual, raw, calibrated and curved as a list of floating point values
         a value of None indicates the item is not used.
         the fiest value is the computed value based on applied calibration
@@ -5438,9 +5421,9 @@ class AxisState:
     def shouldProcess(
         self,
         event: dinput.InputEvent | Event | VjoyEvent,
-        process_key: str = None,
-        delay: float = None,
-        delta: float = None,
+        process_key: str | None = None,
+        delay: float | None = None,
+        delta: float | None = None,
     ):
         """anti-spam filter for axis events to throttle event input for noisy inputs in particular.
 
@@ -5539,15 +5522,15 @@ class AxisState:
 
 class JoystickCallback:
     __slots__ = [
-        "hook_id",
         "callback",
-        "id",
-        "device_guid",
-        "input_type",
-        "input_id",
-        "ui_only",
-        "persist",
         "description",
+        "device_guid",
+        "hook_id",
+        "id",
+        "input_id",
+        "input_type",
+        "persist",
+        "ui_only",
         "ui_thread",
     ]
 
@@ -5641,7 +5624,7 @@ class JoystickEventProcessor:
         device_guid: str | dinput.GUID,
         input_type: InputType,
         input_id: int,
-        callback: Callable = None,
+        callback: Callable | None = None,
         mode=CallbackMode.Edit,
         source=EventSourceType.Any,
         group=None,
@@ -5699,17 +5682,17 @@ class JoystickEventProcessor:
         self._callback_map[callback].append(key)
         if source not in self._listener_callbacks:
             self._listener_callbacks[source] = {}
-        for mode in mode_list:
-            if mode not in self._listener_callbacks[source]:
-                self._listener_callbacks[source][mode] = {}
-            if device_guid not in self._listener_callbacks[source][mode]:
-                self._listener_callbacks[source][mode][device_guid] = {}
-            if input_type not in self._listener_callbacks[source][mode][device_guid]:
-                self._listener_callbacks[source][mode][device_guid][input_type] = {}
-            if input_id_key not in self._listener_callbacks[source][mode][device_guid][input_type]:
-                self._listener_callbacks[source][mode][device_guid][input_type][input_id_key] = []
-            if callback not in self._listener_callbacks[source][mode][device_guid][input_type][input_id_key]:
-                self._listener_callbacks[source][mode][device_guid][input_type][input_id_key].append(callback)
+        for callback_mode in mode_list:
+            if callback_mode not in self._listener_callbacks[source]:
+                self._listener_callbacks[source][callback_mode] = {}
+            if device_guid not in self._listener_callbacks[source][callback_mode]:
+                self._listener_callbacks[source][callback_mode][device_guid] = {}
+            if input_type not in self._listener_callbacks[source][callback_mode][device_guid]:
+                self._listener_callbacks[source][callback_mode][device_guid][input_type] = {}
+            if input_id_key not in self._listener_callbacks[source][callback_mode][device_guid][input_type]:
+                self._listener_callbacks[source][callback_mode][device_guid][input_type][input_id_key] = []
+            if callback not in self._listener_callbacks[source][callback_mode][device_guid][input_type][input_id_key]:
+                self._listener_callbacks[source][callback_mode][device_guid][input_type][input_id_key].append(callback)
             if group:
                 if group not in self._group_map:
                     self._group_map[group] = []
@@ -5743,8 +5726,8 @@ class JoystickEventProcessor:
         self,
         device_guid: str | dinput.GUID = None,
         input_type: InputType = None,
-        input_id: int = None,
-        callback: Callable = None,
+        input_id: int | None = None,
+        callback: Callable | None = None,
         source: EventSourceType = EventSourceType.Any,
     ):
         """Remove matching UI listeners; the default source removes all providers."""
@@ -5932,15 +5915,14 @@ class JoystickEventProcessor:
                 cb = self._cb_list[hook_id]
                 key = self.getCallbackKey(cb.device_guid, cb.input_type, cb.input_id)  # storage key
                 for callbacks in self.getCallbackList():
-                    if key in callbacks:
-                        if cb.hook_id in callbacks[key]:
-                            self._callback_count -= 1
-                            if self.verbose:
-                                device = gremlin.joystick_handling.getDevice(cb.device_guid)
-                                syslog.info(
-                                    f"DISPATCH: unregister callback: [{self._callback_count}] hook id: [{cb.hook_id}] [{device.name if device else 'unknown:' + str(cb.device_guid)}] [{cb.input_type.name}] id: [{cb.input_id}]"
-                                )
-                            del callbacks[key][hook_id]
+                    if key in callbacks and cb.hook_id in callbacks[key]:
+                        self._callback_count -= 1
+                        if self.verbose:
+                            device = gremlin.joystick_handling.getDevice(cb.device_guid)
+                            syslog.info(
+                                f"DISPATCH: unregister callback: [{self._callback_count}] hook id: [{cb.hook_id}] [{device.name if device else 'unknown:' + str(cb.device_guid)}] [{cb.input_type.name}] id: [{cb.input_id}]"
+                            )
+                        del callbacks[key][hook_id]
                 del self._cb_list[hook_id]  # remove from the list of callbacks
 
     def _fire_callback_ex(self, cb_data):

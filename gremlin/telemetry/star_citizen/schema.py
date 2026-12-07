@@ -29,8 +29,16 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import DecodeError
 
 from . import (
-    ANNUNCIATOR, DEPLOYMENT, MASTER_MODE, ON_OFF, _ADDITIONAL_POWER_STATES,
-    _STATES, _inputs_by_state, _make_inputs, _on_off, TelemetryInput,
+    _ADDITIONAL_POWER_STATES,
+    _STATES,
+    ANNUNCIATOR,
+    DEPLOYMENT,
+    MASTER_MODE,
+    ON_OFF,
+    TelemetryInput,
+    _inputs_by_state,
+    _make_inputs,
+    _on_off,
 )
 
 _DESCRIPTOR_NAME = re.compile(rb"\x0a([\x01-\x7f])(sc/game/telemetry/[\w./-]+\.proto)")

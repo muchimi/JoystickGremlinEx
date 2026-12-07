@@ -24,18 +24,17 @@ import ast
 import copy
 import enum
 import json
+import unittest
+import uuid
 from pathlib import Path
 from types import SimpleNamespace as NS
-import unittest
 from unittest.mock import Mock, call, patch
-import uuid
 
+import test_macro_virtual_output as macro
 from lxml import etree
 from PySide6 import QtCore, QtWidgets
 
-import test_macro_virtual_output as macro
 from gremlin.types import MergeAxisOperation, PluginVariableType, TabDeviceType
-
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = dict(macro.__dict__)

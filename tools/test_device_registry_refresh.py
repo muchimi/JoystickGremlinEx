@@ -18,17 +18,19 @@
 """Hardware-free registry race checks: python tools/test_device_registry_refresh.py."""
 
 import ast
-from collections import UserDict
 import copy
-from concurrent.futures import ThreadPoolExecutor
-from enum import IntEnum
 import logging
-from pathlib import Path
 import sys
 import threading
-from types import ModuleType, SimpleNamespace as NS
 import unittest
+from collections import UserDict
+from concurrent.futures import ThreadPoolExecutor
+from enum import IntEnum
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
+
 from test_device_change_suppression import listener_fixture
 
 

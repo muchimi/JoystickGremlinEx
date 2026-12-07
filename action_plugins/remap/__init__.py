@@ -18,70 +18,32 @@
 
 
 import logging
+import os
 import threading
 import time
-from lxml import etree as ElementTree
 import traceback
-import gremlin.joystick_handling
-from PySide6 import QtWidgets, QtCore, QtGui
+from typing import ClassVar
 
-from gremlin.input_types import InputType
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
+import dinput
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.joystick_handling
 from gremlin import input_devices, joystick_handling, util
 from gremlin.error import ProfileError
-from gremlin.util import safe_format, safe_read
-from gremlin.ui import ui_common
-import gremlin.input_item
-import os
-
-import gremlin.event_handler
-from shiboken6 import Shiboken
-import dinput
-
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
-    Buttons,
     DynamicDoubleSpinBox,
-    clear_layout,
-    Color,
-    ConfirmBox,
-    get_text_width,
-    getGridContainer,
-    getHContainer,
-    getLayoutWidgetHeight,
-    getVContainer,
-    Icons,
-    InputListenerWidget,
-    QArrowPairWidget,
-    QAutoResizeStackedWidget,
-    QAxisRepeaterProgressbar,
-    QCurveWidget,
-    QDataCheckbox,
-    QDataComboBox,
-    QDataLabel,
-    QDataLineEdit,
-    QDataPushButton,
     QDataRadioButton,
-    QDataRadioButtonGroup,
-    QDataWidget,
-    QDelayWidget,
-    QExecuteWidget,
-    QFloatLineEdit,
-    QFrameBox,
-    QHatSelectorComboBox,
-    QHorizontalLine,
-    QHorizontalSeparator,
-    QIconLabel,
-    QIntLineEdit,
-    QProgressBar,
-    QShowAtCursorDialog,
-    QSideBarContainer,
-    QSyncModeWidget,
-    QUsedPushButton,
-    QWarningWidget,
-    synchronize_grids,
     QFailoverWidget,
-    VJoySelector
+    QWarningWidget,
+    VJoySelector,
+    getHContainer,
 )
-
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -92,7 +54,7 @@ class RemapWidget(gremlin.input_item.AbstractActionWidget):
     """
 
     # Mapping from types to display names
-    type_to_name_map = {
+    type_to_name_map: ClassVar[dict[InputType, str]] = {
         InputType.JoystickAxis: "Axis",
         InputType.JoystickButton: "Button",
         InputType.JoystickHat: "Hat",
@@ -101,7 +63,7 @@ class RemapWidget(gremlin.input_item.AbstractActionWidget):
         InputType.Keyboard: "Button",
         InputType.OpenSoundControl: "Button",
     }
-    name_to_type_map = {
+    name_to_type_map: ClassVar[dict[str, InputType]] = {
         "Axis": InputType.JoystickAxis,
         "Button": InputType.JoystickButton,
         "Hat": InputType.JoystickHat,
@@ -118,7 +80,7 @@ class RemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _create_ui(self):
         """Creates the UI components."""
-        #import gremlin.shared_state
+        # import gremlin.shared_state
 
         if not Shiboken.isValid(self):
             return
@@ -149,7 +111,7 @@ class RemapWidget(gremlin.input_item.AbstractActionWidget):
 
         self.vjoy_selector.input_changed.connect(self._input_changed)
 
-        self.main_layout.addWidget(getHContainer([self.vjoy_selector, QFailoverWidget(),"||"], widget_only=True))
+        self.main_layout.addWidget(getHContainer([self.vjoy_selector, QFailoverWidget(), "||"], widget_only=True))
 
         # Create UI widgets for absolute / relative axis modes if the remap
         # action is being added to an axis input type
@@ -393,7 +355,7 @@ class RemapFunctor(gremlin.base_profile.AbstractFunctor):
                 if self.should_stop_thread and self.thread_last_update + 1.0 < time.time():
                     return
                 time.sleep(0.01)
-        except (gremlin.error.VJoyError, gremlin.error.GremlinError, RuntimeError):
+        except gremlin.error.VJoyError, gremlin.error.GremlinError, RuntimeError:
             syslog.debug("Relative virtual axis output became unavailable", exc_info=True)
         finally:
             self.thread_running = False
@@ -409,7 +371,7 @@ Use Vjoy Remap instead."""
 
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickAxis,
         InputType.OpenSoundControl,
         InputType.JoystickButton,
@@ -421,7 +383,7 @@ Use Vjoy Remap instead."""
     functor = RemapFunctor
     widget = RemapWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container to which this action belongs
@@ -507,9 +469,8 @@ Use Vjoy Remap instead."""
     def vjoy_id(self, value):
         value = gremlin.joystick_handling.parse_virtual_device_key(value)
         old_device = self.virtual_device
-        if value != self._vjoy_id and self._input_type == InputType.JoystickButton and self._vjoy_input_id:
-            if old_device is not None:
-                self.set_button_used(self._vjoy_input_id, False)
+        if value != self._vjoy_id and self._input_type == InputType.JoystickButton and self._vjoy_input_id and old_device is not None:
+            self.set_button_used(self._vjoy_input_id, False)
         self._vjoy_id = value
         self._virtual_device = gremlin.joystick_handling.get_virtual_device(value)
         if self._input_type == InputType.JoystickButton and self._vjoy_input_id and self._virtual_device is not None:
@@ -634,16 +595,10 @@ Use Vjoy Remap instead."""
         if mapped_input_type in (InputType.JoystickButton, InputType.Keyboard):
             return False
         elif self.is_axis:
-            if self.input_type == InputType.JoystickAxis:
-                return False
-            else:
-                # button or hat requires a virtual button setup
-                return True
+            # button or hat requires a virtual button setup
+            return self.input_type != InputType.JoystickAxis
         elif mapped_input_type == InputType.JoystickHat:
-            if self.input_type == InputType.JoystickHat:
-                return False
-            else:
-                return True
+            return self.input_type != InputType.JoystickHat
 
     def _parse_xml(self, node, data=None, extra_data=None):
         """Populates the data storage with data from the XML node.

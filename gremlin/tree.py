@@ -18,7 +18,7 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from typing import Any, Callable  # noqa: UP035
+from typing import Any, Callable
 
 from gremlin import error
 

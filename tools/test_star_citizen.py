@@ -1,11 +1,11 @@
 """Regression tests for the Star Citizen telemetry input transitions."""
 
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from google.protobuf import descriptor_pb2
@@ -87,7 +87,12 @@ class StarCitizenSchemaTests(unittest.TestCase):
                 read_executable(path)
 
     def test_binding_schemas_follow_the_selected_archive(self):
-        from gremlin.ui.star_citizen.bindings import DefaultBinding, load_mapping_schema, read_default_bindings, save_mapping_schema
+        from gremlin.ui.star_citizen.bindings import (
+            DefaultBinding,
+            load_mapping_schema,
+            read_default_bindings,
+            save_mapping_schema,
+        )
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -668,8 +673,8 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_gear_rows_show_live_input_state_with_profile_stopped(self):
         from gremlin import shared_state
         from gremlin.config import Configuration
-        from gremlin.types import VerboseMode
         from gremlin.telemetry.star_citizen import StarCitizenClient
+        from gremlin.types import VerboseMode
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
         from gremlin.ui.ui_common import QButtonStateWidget
 
@@ -731,8 +736,8 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_removed_row_ignores_telemetry_and_config_changes(self):
         from gremlin import util
         from gremlin.config import Configuration
-        from gremlin.types import VerboseMode
         from gremlin.telemetry.star_citizen import StarCitizenClient
+        from gremlin.types import VerboseMode
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
 
         with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
@@ -803,8 +808,8 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_verbose_telemetry_logs_state_changes_without_repeating_frames(self):
         from gremlin.config import Configuration
-        from gremlin.types import VerboseMode
         from gremlin.telemetry.star_citizen import StarCitizenClient
+        from gremlin.types import VerboseMode
 
         config = Configuration()
         for verbose in (True, False):
@@ -898,11 +903,11 @@ class StarCitizenInputTests(unittest.TestCase):
         self.assertEqual(received, [(app_thread, initial), (app_thread, changed), (app_thread, initial)])
 
     def test_client_connects_after_service_starts_and_reconnects_after_restart(self):
-        from concurrent.futures import ThreadPoolExecutor
-        from contextlib import ExitStack
         import socket
         import threading
         import time
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import ExitStack
 
         import grpc
         from PySide6.QtTest import QTest

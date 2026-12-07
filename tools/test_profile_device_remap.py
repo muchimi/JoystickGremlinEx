@@ -21,12 +21,13 @@ import ast
 import importlib.util
 import logging
 import os
-from pathlib import Path
 import sys
 import tempfile
-from types import ModuleType, SimpleNamespace as NS
-from typing import Callable
 import unittest
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from lxml import etree
@@ -48,7 +49,9 @@ OTHER = "f1d73a0058e311f08004444553540000"
 
 
 def profile(target_mapped=False):
-    root = etree.fromstring(f'<profile><devices><device type="joystick" name="LEFT VPC Stick WarBRD" device-guid="{OLD}"><mode name="Default"><axis id="1"><container id="kept"/></axis></mode></device></devices><condition device-guid="{{C8D925A0-58E3-11F0-8002-444553540000}}"/><merge-axis><lower device-guid="{OLD}"/></merge-axis><start><devices><device device-guid="{OLD}"><axis id="1" value="0.5"/></device></devices></start></profile>')
+    root = etree.fromstring(
+        f'<profile><devices><device type="joystick" name="LEFT VPC Stick WarBRD" device-guid="{OLD}"><mode name="Default"><axis id="1"><container id="kept"/></axis></mode></device></devices><condition device-guid="{{C8D925A0-58E3-11F0-8002-444553540000}}"/><merge-axis><lower device-guid="{OLD}"/></merge-axis><start><devices><device device-guid="{OLD}"><axis id="1" value="0.5"/></device></devices></start></profile>'
+    )
     target = etree.SubElement(root.find("devices"), "device", {"device-guid": NEW, "name": "L-VPC Stick WarBRD", "type": "joystick"})
     if target_mapped:
         etree.SubElement(target, "container", id="existing")
@@ -58,18 +61,18 @@ def profile(target_mapped=False):
 class GuidNormalizationChecks(unittest.TestCase):
     def test_supported_guid_formats_and_non_guid_xml_values_do_not_raise(self):
         exceptions = []
+
         def trace(frame, event, arg):
             if frame.f_code.co_filename == remap.__file__ and event == "exception":
                 exceptions.append((frame.f_code.co_name, arg[0].__name__))
             return trace
+
         previous = sys.gettrace()
         sys.settrace(trace)
         try:
-            for value in (OLD, OLD.upper(), "{C8D925A0-58E3-11F0-8002-444553540000}",
-                          "urn:uuid:c8d925a0-58e3-11f0-8002-444553540000"):
+            for value in (OLD, OLD.upper(), "{C8D925A0-58E3-11F0-8002-444553540000}", "urn:uuid:c8d925a0-58e3-11f0-8002-444553540000"):
                 self.assertEqual(remap.guid_key(value), OLD)
-            for value in (None, "", "True", "Default", "0.00000000", "1", 1,
-                          "x" * 32, "-" * 36, "gex-1"):
+            for value in (None, "", "True", "Default", "0.00000000", "1", 1, "x" * 32, "-" * 36, "gex-1"):
                 self.assertIsNone(remap.guid_key(value))
             for value in (None, "not-a-device", "+-1", "--2", NEW):
                 self.assertIsNone(remap._vjoy_source_id(value, {}))
@@ -138,8 +141,7 @@ class RemapChecks(unittest.TestCase):
 
 
 def maestro(slot=7, **kwargs):
-    values = dict(name="gex-1", device_guid=NEW, connected=True, is_virtual=True,
-                  device_type=NS(name="Maestro"), virtual_id=slot, data={})
+    values = dict(name="gex-1", device_guid=NEW, connected=True, is_virtual=True, device_type=NS(name="Maestro"), virtual_id=slot, data={})
     values.update(kwargs)
     return NS(**values)
 
@@ -194,7 +196,9 @@ class OutputRemapChecks(unittest.TestCase):
         self.assertEqual(result[0].get("virtual-id"), "7")
 
     def test_modern_outputs_use_stable_identity_and_actual_slot(self):
-        root = etree.fromstring('<profile><vjoyremap device-type="VJoy" virtual-id="1" axis="3"/><vjoyremap device-type="Maestro" virtual-id="2" button="5"/></profile>')
+        root = etree.fromstring(
+            '<profile><vjoyremap device-type="VJoy" virtual-id="1" axis="3"/><vjoyremap device-type="Maestro" virtual-id="2" button="5"/></profile>'
+        )
         original = etree.tostring(root)
         result, changes = remap.remap_vjoy_outputs(root, [maestro()])
         self.assertEqual(result[0].attrib, {"device-type": "Maestro", "virtual-id": "7", "axis": "3"})
@@ -203,7 +207,9 @@ class OutputRemapChecks(unittest.TestCase):
         self.assertEqual(etree.tostring(root), original)
 
     def test_legacy_outputs_use_guids_and_preserve_input_numbers(self):
-        root = etree.fromstring('<profile><vjoyremap vjoy="1" hat="2"/><remap vjoy="1" button="8"/><split-axis device-low-vjoy-id="1" device-high-vjoy-id="1" device-low-axis="2"/><macro><actions><vjoy vjoy-id="1" input-type="button" input-id="6"/></actions></macro><merge-axis><vjoy vjoy-id="1" axis="4"/></merge-axis></profile>')
+        root = etree.fromstring(
+            '<profile><vjoyremap vjoy="1" hat="2"/><remap vjoy="1" button="8"/><split-axis device-low-vjoy-id="1" device-high-vjoy-id="1" device-low-axis="2"/><macro><actions><vjoy vjoy-id="1" input-type="button" input-id="6"/></actions></macro><merge-axis><vjoy vjoy-id="1" axis="4"/></merge-axis></profile>'
+        )
         result, changes = remap.remap_vjoy_outputs(root, [maestro()])
         self.assertEqual(result[0].get("device-type"), "Maestro")
         self.assertNotIn("vjoy", result[0].attrib)
@@ -219,9 +225,14 @@ class OutputRemapChecks(unittest.TestCase):
 
     def test_missing_ambiguous_or_unavailable_equivalents_reject_conversion(self):
         root = etree.fromstring('<profile><vjoyremap virtual-id="1"/></profile>')
-        for devices in ([], [maestro(), maestro()], [maestro(connected=False)],
-                        [maestro(virtual_id=-1)], [maestro(disabled=True)],
-                        [maestro(data={"maestro_hid_order_valid": False})]):
+        for devices in (
+            [],
+            [maestro(), maestro()],
+            [maestro(connected=False)],
+            [maestro(virtual_id=-1)],
+            [maestro(disabled=True)],
+            [maestro(data={"maestro_hid_order_valid": False})],
+        ):
             with self.subTest(devices=devices), self.assertRaisesRegex(ValueError, "Maestro equivalent"):
                 remap.remap_vjoy_outputs(root, devices)
         self.assertIsNone(root[0].get("device-type"))
@@ -242,7 +253,9 @@ class OutputRemapChecks(unittest.TestCase):
         self.assertEqual(len(changes), 1)
 
     def test_existing_maestro_guids_are_unchanged(self):
-        root = etree.fromstring(f'<profile><remap vjoy="{NEW}"/><macro><actions><vjoy vjoy-id="1" device-guid="{NEW}" input-type="button"/></actions></macro></profile>')
+        root = etree.fromstring(
+            f'<profile><remap vjoy="{NEW}"/><macro><actions><vjoy vjoy-id="1" device-guid="{NEW}" input-type="button"/></actions></macro></profile>'
+        )
         result, changes = remap.remap_vjoy_outputs(root, [maestro()])
         self.assertEqual(etree.tostring(result), etree.tostring(root))
         self.assertEqual(changes, [])
@@ -250,7 +263,9 @@ class OutputRemapChecks(unittest.TestCase):
 
 class SelectedOutputRemapChecks(unittest.TestCase):
     def test_unchecked_outputs_and_their_startup_values_remain_unchanged(self):
-        root = etree.fromstring('<profile><vjoyremap virtual-id="1" axis="2"/><vjoyremap virtual-id="2" button="3"/><settings><vjoy id="1"><axis id="2" value="0.4" enabled="True"/></vjoy><vjoy id="2"><axis id="3" value="0.7" enabled="True"/></vjoy></settings></profile>')
+        root = etree.fromstring(
+            '<profile><vjoyremap virtual-id="1" axis="2"/><vjoyremap virtual-id="2" button="3"/><settings><vjoy id="1"><axis id="2" value="0.4" enabled="True"/></vjoy><vjoy id="2"><axis id="3" value="0.7" enabled="True"/></vjoy></settings></profile>'
+        )
         target = maestro(name="gex-3", slot=9)
         result, changes = remap.remap_output_devices(root, [target], {1: target})
         self.assertEqual(result[0].get("virtual-id"), "9")
@@ -263,7 +278,9 @@ class SelectedOutputRemapChecks(unittest.TestCase):
         self.assertEqual(changes, ["vJoy 1 -> gex-3"])
 
     def test_unchecked_native_declarations_are_preserved(self):
-        root = etree.fromstring(f'<profile><devices><device type="vjoy" name="vJoy (1)" device-guid="{OLD}" virtual-id="1"/><device type="vjoy" name="vJoy (2)" device-guid="{OTHER}" virtual-id="2"/></devices><remap vjoy="{OTHER}"/></profile>')
+        root = etree.fromstring(
+            f'<profile><devices><device type="vjoy" name="vJoy (1)" device-guid="{OLD}" virtual-id="1"/><device type="vjoy" name="vJoy (2)" device-guid="{OTHER}" virtual-id="2"/></devices><remap vjoy="{OTHER}"/></profile>'
+        )
         result, _ = remap.remap_output_devices(root, [maestro()], {1: maestro()})
         self.assertEqual(etree.tostring(result.find("./devices/device[2]")), etree.tostring(root.find("./devices/device[2]")))
         self.assertEqual(result.find("remap").get("vjoy"), OTHER)
@@ -271,7 +288,9 @@ class SelectedOutputRemapChecks(unittest.TestCase):
     def test_existing_maestro_actions_and_startup_can_change_target(self):
         source = maestro()
         target = maestro(name="gex-2", slot=11, device_guid=OTHER)
-        root = etree.fromstring(f'<profile><vjoyremap device-type="Maestro" virtual-id="7" axis="3"/><remap vjoy="{NEW}" button="2"/><start><devices><device device-guid="{NEW}"><axis id="3" value="-0.5" enabled="True"/></device></devices></start></profile>')
+        root = etree.fromstring(
+            f'<profile><vjoyremap device-type="Maestro" virtual-id="7" axis="3"/><remap vjoy="{NEW}" button="2"/><start><devices><device device-guid="{NEW}"><axis id="3" value="-0.5" enabled="True"/></device></devices></start></profile>'
+        )
         rows = remap.output_device_sources(root, [source, target])
         self.assertEqual(len(rows), 1)
         result, _ = remap.remap_output_devices(root, [source, target], {NEW: target})
@@ -284,7 +303,9 @@ class SelectedOutputRemapChecks(unittest.TestCase):
     def test_output_swaps_use_original_slots_and_guids(self):
         first = maestro()
         second = maestro(name="gex-2", slot=11, device_guid=OTHER)
-        root = etree.fromstring(f'<profile><vjoyremap device-type="Maestro" virtual-id="7"/><vjoyremap device-type="Maestro" virtual-id="11"/><remap vjoy="{NEW}"/><remap vjoy="{OTHER}"/></profile>')
+        root = etree.fromstring(
+            f'<profile><vjoyremap device-type="Maestro" virtual-id="7"/><vjoyremap device-type="Maestro" virtual-id="11"/><remap vjoy="{NEW}"/><remap vjoy="{OTHER}"/></profile>'
+        )
         result, _ = remap.remap_output_devices(root, [first, second], {NEW: second, OTHER: first})
         self.assertEqual([n.get("virtual-id") for n in result.findall("vjoyremap")], ["11", "7"])
         self.assertEqual([n.get("vjoy") for n in result.findall("remap")], [OTHER, NEW])
@@ -298,7 +319,9 @@ class SelectedOutputRemapChecks(unittest.TestCase):
     def test_existing_mapped_maestro_destination_is_protected(self):
         first = maestro()
         second = maestro(name="gex-2", slot=11, device_guid=OTHER)
-        root = etree.fromstring(f'<profile><devices><device type="maestro" device-guid="{NEW}" virtual-id="7"><mode><axis><container/></axis></mode></device><device type="maestro" device-guid="{OTHER}" virtual-id="11"><mode><axis><container/></axis></mode></device></devices><vjoyremap device-type="Maestro" virtual-id="7"/></profile>')
+        root = etree.fromstring(
+            f'<profile><devices><device type="maestro" device-guid="{NEW}" virtual-id="7"><mode><axis><container/></axis></mode></device><device type="maestro" device-guid="{OTHER}" virtual-id="11"><mode><axis><container/></axis></mode></device></devices><vjoyremap device-type="Maestro" virtual-id="7"/></profile>'
+        )
         with self.assertRaisesRegex(ValueError, "already has mappings"):
             remap.remap_output_devices(root, [first, second], {NEW: second})
         self.assertEqual(root.find("./devices/device").get("device-guid"), NEW)
@@ -325,8 +348,9 @@ class ProfileFailoverReloadChecks(unittest.TestCase):
         method = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == "_configure_vjoy_failover")
         config = NS(vjoy_failover=True, vjoy_installed=installed)
         handling = NS(clearVjoyDevices=Mock(), configure_vjoy_failover=Mock())
-        namespace = dict(gremlin=NS(config=NS(Configuration=lambda: config), joystick_handling=handling),
-                         parse_guid=lambda value: value, syslog=logging.getLogger(__name__))
+        namespace = dict(
+            gremlin=NS(config=NS(Configuration=lambda: config), joystick_handling=handling), parse_guid=lambda value: value, syslog=logging.getLogger(__name__)
+        )
         exec(compile(ast.Module(body=[method], type_ignores=[]), "base_profile.py", "exec"), namespace)
         with patch.dict(sys.modules, {"gremlin.device_remap": remap}):
             namespace[method.name](None, root)
@@ -409,14 +433,18 @@ class ProfileFailoverReloadChecks(unittest.TestCase):
         self.assertFalse(self.configure(root)[0].vjoy_failover)
 
     def test_visibility_filters_do_not_enable_failover_or_require_targets(self):
-        root = etree.fromstring(f'<profile><settings><input-filter><device name="VJoy 8/128/0 (5)" device="{OLD}"/></input-filter></settings><vjoyremap device-type="Maestro" virtual-id="0"/></profile>')
+        root = etree.fromstring(
+            f'<profile><settings><input-filter><device name="VJoy 8/128/0 (5)" device="{OLD}"/></input-filter></settings><vjoyremap device-type="Maestro" virtual-id="0"/></profile>'
+        )
         self.assertFalse(self.configure(root)[0].vjoy_failover)
         result, changes = remap.remap_vjoy_outputs(root, [])
         self.assertEqual(etree.tostring(result), etree.tostring(root))
         self.assertEqual(changes, [])
 
     def test_filter_guid_can_identify_a_legacy_output_without_driver(self):
-        root = etree.fromstring(f'<profile><settings><input-filter><device name="VJoy 8/128/0 (1)" device="{OLD}"/></input-filter></settings><remap vjoy="{OLD}"/></profile>')
+        root = etree.fromstring(
+            f'<profile><settings><input-filter><device name="VJoy 8/128/0 (1)" device="{OLD}"/></input-filter></settings><remap vjoy="{OLD}"/></profile>'
+        )
         self.assertTrue(self.configure(root)[0].vjoy_failover)
         result, changes = remap.remap_vjoy_outputs(root, [maestro()])
         self.assertEqual(result.find("remap").get("vjoy"), NEW)
@@ -429,7 +457,9 @@ class ProfileFailoverReloadChecks(unittest.TestCase):
         handling.configure_vjoy_failover.assert_not_called()
 
     def test_mapped_maestro_declaration_is_not_overwritten(self):
-        root = etree.fromstring(f'<profile><devices><device type="vjoy" name="vJoy Device (1)" device-guid="{OLD}"><mode><axis><container/></axis></mode></device><device type="maestro" device-guid="{NEW}"><mode><axis><container/></axis></mode></device></devices></profile>')
+        root = etree.fromstring(
+            f'<profile><devices><device type="vjoy" name="vJoy Device (1)" device-guid="{OLD}"><mode><axis><container/></axis></mode></device><device type="maestro" device-guid="{NEW}"><mode><axis><container/></axis></mode></device></devices></profile>'
+        )
         with self.assertRaisesRegex(ValueError, "already has mappings"):
             remap.remap_vjoy_outputs(root, [maestro()])
 
@@ -439,33 +469,41 @@ class DialogChecks(unittest.TestCase):
     def setUpClass(cls):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6 import QtCore, QtGui, QtWidgets
+
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         # Load the actual UI controls without importing the joystick drivers.
         tree = ast.parse((ROOT / "gremlin/ui/ui_common.py").read_bytes())
         names = {"QDataComboBox", "HtmlItemDelegate", "QHtmlDataComboBox", "QRoundedGroupBox"}
-        widgets = ast.Module(body=[node for node in tree.body if getattr(node, "name", None) in names],
-                             type_ignores=[])
+        widgets = ast.Module(body=[node for node in tree.body if getattr(node, "name", None) in names], type_ignores=[])
         combo_namespace = dict(
-            QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, Qt=QtCore.Qt, QSize=QtCore.QSize, Callable=Callable,
-            QTextDocument=QtGui.QTextDocument, QComboBox=QtWidgets.QComboBox,
-            QStyledItemDelegate=QtWidgets.QStyledItemDelegate, Buttons=NS(_default_parent=None),
-            gremlin=NS(config=NS(Configuration=lambda: NS(dropdown_use_mouse_wheel=True)),
-                       shared_state=NS(is_dark_theme=True)),
+            QtCore=QtCore,
+            QtGui=QtGui,
+            QtWidgets=QtWidgets,
+            Qt=QtCore.Qt,
+            QSize=QtCore.QSize,
+            Callable=Callable,
+            QTextDocument=QtGui.QTextDocument,
+            QComboBox=QtWidgets.QComboBox,
+            QStyledItemDelegate=QtWidgets.QStyledItemDelegate,
+            Buttons=NS(_default_parent=None),
+            gremlin=NS(config=NS(Configuration=lambda: NS(dropdown_use_mouse_wheel=True)), shared_state=NS(is_dark_theme=True)),
         )
-        colors = NS(groupBoxGreenColor=lambda: "#0f8633", groupBoxBlueColor=lambda: "#78c5ff",
-                    groupBoxGrayColor=lambda: "#808080")
+        colors = NS(groupBoxGreenColor=lambda: "#0f8633", groupBoxBlueColor=lambda: "#78c5ff", groupBoxGrayColor=lambda: "#808080")
         combo_namespace["Color"] = lambda: colors
         exec(compile(widgets, "gremlin/ui/ui_common.py", "exec"), combo_namespace)
         common = ModuleType("gremlin.ui.ui_common")
+
         class RememberDialog(QtWidgets.QDialog):
             def __init__(self, name, parent=None, width=None, height=None):
                 super().__init__(parent)
+
         def container(widgets, **kwargs):
             result = QtWidgets.QWidget()
             layout = QtWidgets.QHBoxLayout(result)
             for widget in widgets:
                 layout.addWidget(widget)
             return result
+
         common.QInfoBox = QtWidgets.QLabel
         common.Color = combo_namespace["Color"]
         common.MessageBoxYesNo = Mock()
@@ -481,8 +519,9 @@ class DialogChecks(unittest.TestCase):
         services = ModuleType("gremlin")
         services.__path__ = []
         services.shared_state = NS(is_dark_theme=True)
-        with patch.dict(sys.modules, {"gremlin": services, "gremlin.shared_state": services.shared_state,
-                                      "gremlin.device_remap": remap, "gremlin.ui.ui_common": common}):
+        with patch.dict(
+            sys.modules, {"gremlin": services, "gremlin.shared_state": services.shared_state, "gremlin.device_remap": remap, "gremlin.ui.ui_common": common}
+        ):
             cls.dialog_type = load("device_remap_dialog_checks", ROOT / "gremlin/ui/device_remap.py").ProfileDeviceRemapDialog
 
     def setUp(self):
@@ -533,10 +572,10 @@ class DialogChecks(unittest.TestCase):
         self.assertEqual(self.apply.call_args.args[0][0].get("vjoy"), NEW)
 
     def test_gex_output_is_automatically_checked_for_only_one_suggested_row(self):
-        root = etree.fromstring('''<profile>
+        root = etree.fromstring("""<profile>
             <vjoyremap virtual-id="1" button="2"/>
             <remap vjoy="dde8a0111f5251cca3315b66849e9991" axis="3"/>
-        </profile>''')
+        </profile>""")
         target = maestro(data={"maestro_key": "maestro://127.0.0.1:8010/gex-1"})
         dialog = self.dialog_type(etree.tostring(root), [target], self.apply)
         self.addCleanup(dialog.close)
@@ -623,26 +662,33 @@ class DialogChecks(unittest.TestCase):
         root = profile()
         devices = root.find("devices")
         etree.SubElement(devices, "device", type="joystick", name="Other stick", **{"device-guid": unknown_input})
-        etree.SubElement(devices, "device", type="maestro", name="Panel", **{
-            "device-guid": old_maestro, "virtual-id": "18",
-        })
+        etree.SubElement(
+            devices,
+            "device",
+            type="maestro",
+            name="Panel",
+            **{
+                "device-guid": old_maestro,
+                "virtual-id": "18",
+            },
+        )
         etree.SubElement(root, "vjoyremap", **{"device-type": "Maestro", "virtual-id": "18", "button": "2"})
         etree.SubElement(root, "vjoyremap", **{"device-type": "VJoy", "virtual-id": "1", "button": "3"})
         etree.SubElement(root, "remap", vjoy=unknown_output, axis="1")
         stick = NS(name="L-VPC Stick WarBRD", device_guid=NEW, connected=True, is_virtual=False)
-        native = NS(name="vJoy 1", device_guid=native_guid, device_type=NS(name="VJoy"), connected=True,
-                    is_virtual=True, vjoy_id=1, virtual_id=1, data={})
+        native = NS(name="vJoy 1", device_guid=native_guid, device_type=NS(name="VJoy"), connected=True, is_virtual=True, vjoy_id=1, virtual_id=1, data={})
         panel = maestro(name="Panel", device_guid=OTHER, slot=18)
         expected = {
             "inputDevices": {NEW: ("Connected", NEW), OLD: ("Suggested", NEW), unknown_input: ("Manual", None)},
             "outputDevices": {
-                1: ("Connected", native_guid), old_maestro: ("Suggested", OTHER), unknown_output: ("Manual", None),
+                1: ("Connected", native_guid),
+                old_maestro: ("Suggested", OTHER),
+                unknown_output: ("Manual", None),
             },
         }
         for startup_missing in (None, ()):
             with self.subTest(startup=startup_missing is not None):
-                dialog = self.dialog_type(etree.tostring(root), [stick, native, panel], self.apply,
-                                          startup_missing=startup_missing, saved_root=root)
+                dialog = self.dialog_type(etree.tostring(root), [stick, native, panel], self.apply, startup_missing=startup_missing, saved_root=root)
                 self.addCleanup(dialog.close)
                 for section_name, rows in (("inputDevices", dialog._rows), ("outputDevices", dialog._output_rows)):
                     grid = dialog.findChild(QtWidgets.QGroupBox, section_name).layout()
@@ -700,6 +746,7 @@ class DialogChecks(unittest.TestCase):
         self.assertTrue(dialog._apply_button.isEnabled())
         self.assertEqual(dialog._replacement_root().find("vjoyremap").get("virtual-id"), "11")
         from PySide6 import QtWidgets
+
         titles = {section.title() for section in dialog.findChildren(QtWidgets.QGroupBox)}
         self.assertEqual(titles, {"Input devices", "Output devices"})
         self.assertTrue(dialog.findChild(QtWidgets.QGroupBox, "outputDevices").styleSheet())
@@ -712,10 +759,12 @@ class DialogChecks(unittest.TestCase):
         ]
         raised = []
         filename = self.dialog_type._validate.__code__.co_filename
+
         def trace(frame, event, arg):
             if frame.f_code.co_filename == filename and event == "exception" and arg[0] is ValueError:
                 raised.append(str(arg[1]))
             return trace
+
         previous_trace = sys.gettrace()
         sys.settrace(trace)
         try:
@@ -781,16 +830,13 @@ class DialogChecks(unittest.TestCase):
             <vjoyremap device-type="Maestro" virtual-id="4" axis="3"/>
             <start><devices><device device-guid="{OLD}"><button id="2" value="true"/></device></devices></start>
         </profile>""")
-        native = NS(name="vJoy 1", device_guid=NEW, device_type=NS(name="VJoy"), connected=True,
-                    is_virtual=True, vjoy_id=1, virtual_id=1, data={})
+        native = NS(name="vJoy 1", device_guid=NEW, device_type=NS(name="VJoy"), connected=True, is_virtual=True, vjoy_id=1, virtual_id=1, data={})
         panel = maestro(name="Panel", device_guid=OTHER, slot=8, data={"maestro_hid_order_valid": False})
-        dialog = self.dialog_type(etree.tostring(current), [native, panel], self.apply, startup_missing=(),
-                                  saved_root=saved)
+        dialog = self.dialog_type(etree.tostring(current), [native, panel], self.apply, startup_missing=(), saved_root=saved)
         self.addCleanup(dialog.close)
         self.assertTrue(dialog.has_matches)
         self.assertTrue(dialog._apply_button.isEnabled())
-        self.assertEqual({combo.currentData().device_guid for _, check, combo in dialog._output_rows
-                          if check.isChecked()}, {NEW, OTHER})
+        self.assertEqual({combo.currentData().device_guid for _, check, combo in dialog._output_rows if check.isChecked()}, {NEW, OTHER})
         changed = dialog._replacement_root()
         self.assertEqual([node.get("virtual-id") for node in changed.findall("vjoyremap")], ["1", "8"])
         self.assertEqual(changed.find("./start/devices/device").get("device-guid"), NEW)
@@ -819,6 +865,7 @@ class DialogChecks(unittest.TestCase):
 
     def test_declining_confirmation_leaves_dialog_open_without_writing(self):
         from PySide6 import QtWidgets
+
         message = self.dialog._apply_confirmation.__globals__["MessageBoxYesNo"]
         message.reset_mock()
         self.dialog._apply_confirmation()
@@ -828,16 +875,20 @@ class DialogChecks(unittest.TestCase):
 
     def test_startup_apply_backs_up_and_reloads_the_edited_profile(self):
         from PySide6 import QtWidgets
+
         method = next(
-            node for node in ast.walk(ast.parse((ROOT / "gremlinEx.py").read_bytes()))
+            node
+            for node in ast.walk(ast.parse((ROOT / "gremlinEx.py").read_bytes()))
             if isinstance(node, ast.FunctionDef) and node.name == "_show_profile_device_remap"
         )
         panel = NS(name="L-VPC Stick WarBRD", device_guid=NEW, connected=True, is_virtual=False)
         sidecar = Mock()
-        gremlin = NS(joystick_handling=NS(all_joystick_devices=lambda: [panel], virtual_devices=list),
-                     event_handler=NS(EventListener=lambda: NS(update_sidecar=sidecar)),
-                     profile=NS(parse_profile_xml=etree.parse),
-                     util=NS(centerDialog=Mock()))
+        gremlin = NS(
+            joystick_handling=NS(all_joystick_devices=lambda: [panel], virtual_devices=list),
+            event_handler=NS(EventListener=lambda: NS(update_sidecar=sidecar)),
+            profile=NS(parse_profile_xml=etree.parse),
+            util=NS(centerDialog=Mock()),
+        )
         namespace = dict(os=os, gremlin=gremlin, QtWidgets=QtWidgets, syslog=logging.getLogger(__name__))
         exec(compile(ast.Module(body=[method], type_ignores=[]), "gremlinEx.py", "exec"), namespace)
         window = NS(_do_load_profile=Mock())
@@ -860,8 +911,7 @@ class DialogChecks(unittest.TestCase):
             edited = profile()
             edited.set("unsaved-edit", "kept")
             model = NS(profile_file=path, to_xml=lambda: etree.tostring(edited))
-            with patch.dict(sys.modules, {"gremlin.device_remap": remap,
-                                          "gremlin.ui.device_remap": NS(ProfileDeviceRemapDialog=StartupDialog)}):
+            with patch.dict(sys.modules, {"gremlin.device_remap": remap, "gremlin.ui.device_remap": NS(ProfileDeviceRemapDialog=StartupDialog)}):
                 self.assertFalse(namespace["_show_profile_device_remap"](window, model, ()))
                 self.assertEqual(list(path.parent.glob("*.xml")), [path])
                 self.assertEqual(path.read_bytes(), original)
@@ -870,7 +920,7 @@ class DialogChecks(unittest.TestCase):
 
                 apply_on_exec = True
                 self.assertTrue(namespace["_show_profile_device_remap"](window, model, ()))
-            backup, = path.parent.glob("*.guid-remap-*.xml")
+            (backup,) = path.parent.glob("*.guid-remap-*.xml")
             self.assertEqual(backup.read_bytes(), original)
             self.assertEqual(etree.parse(path).getroot().get("unsaved-edit"), "kept")
             self.assertEqual(etree.parse(path).find("./devices/device").get("device-guid"), NEW)

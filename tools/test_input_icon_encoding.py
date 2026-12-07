@@ -18,11 +18,11 @@
 """Hardware-free Unicode and icon font checks: python tools/test_input_icon_encoding.py."""
 
 import ast
-from pathlib import Path
 import unittest
+from pathlib import Path
 
-from PySide6 import QtGui, QtWidgets
 import qtawesome as qta
+from PySide6 import QtGui, QtWidgets
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([

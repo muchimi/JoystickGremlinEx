@@ -21,17 +21,16 @@ import logging
 
 """Profile device identity replacement """
 
-from copy import deepcopy
-from datetime import datetime
 import os
-from pathlib import Path
 import re
 import shutil
 import tempfile
 import uuid
+from copy import deepcopy
+from datetime import datetime
+from pathlib import Path
 
 from lxml import etree
-
 
 syslog = logging.getLogger("system")
 

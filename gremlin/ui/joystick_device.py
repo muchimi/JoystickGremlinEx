@@ -19,8 +19,8 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import logging
+from collections.abc import Callable
 from copy import deepcopy
-from typing import Callable
 
 from psygnal import Signal
 from PySide6 import QtCore, QtWidgets
@@ -79,7 +79,7 @@ from gremlin.ui.ui_common import (
     getVContainer,
     synchronize_grids,
 )
-from gremlin.util import load_icon, parse_bool, parse_guid, safe_format, safe_read, write_guid
+from gremlin.util import load_icon, parse_guid, safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -94,7 +94,7 @@ class BaseJoystickCondition(BaseAbstractCondition):
     This condition is based on the state of a joystick axis, button, or hat.
     """
 
-    def __init__(self, extra_data: dict = None, target: AbstractContainer | AbstractAction = None):
+    def __init__(self, extra_data: dict | None = None, target: AbstractContainer | AbstractAction = None):
         """Creates a new instance."""
         super().__init__(extra_data, target=target)
         self.device_guid = 0  # use this as the invalid GUID
@@ -186,13 +186,13 @@ class BaseJoystickCondition(BaseAbstractCondition):
 class JoystickConditionWidget(AbstractConditionWidget):
     """Widget allowing the configuration of a joystick based condition."""
 
-    def __init__(self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable = None, extra_data: dict = None, parent=None):
+    def __init__(self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable | None = None, extra_data: dict | None = None, parent=None):
 
         super().__init__(condition, remove_callback=remove_callback, extra_data=extra_data, parent=parent)
         self.input_event = None
         self.setTitle("Joystick Condition")
 
-    def _create_ui(self, extra_data: dict = None):
+    def _create_ui(self, extra_data: dict | None = None):
         """Creates the configuration UI for this widget."""
         if not Shiboken.isValid(self):
             return
@@ -208,13 +208,13 @@ class JoystickConditionWidget(AbstractConditionWidget):
             tooltip="Delete condition",
         )
 
-        widgets, layout = getHContainer(
+        widgets = getHContainer(
             [
                 self.copy_widget,
                 self.paste_widget,
                 self.record_button_widget,
                 self.delete_button_widget,
-            ]
+            ], widget_only=True
         )
 
         self.delay_widget = None
@@ -225,7 +225,6 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.device_selector_widget.currentIndexChanged.connect(self._device_selected)
         self.input_selector_widget = QLimitedComboBox()
         self.input_selector_widget.currentIndexChanged.connect(self._input_selected)
-
 
         self.use_calibrated_input_widget = QtWidgets.QCheckBox("Use calibrated input")
         self.use_calibrated_input_widget.setToolTip(
@@ -240,7 +239,6 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.selector_container_layout.addWidget(self.device_selector_widget, 0, 1)
         self.selector_container_layout.addWidget(QtWidgets.QLabel("Input:"), 1, 0)
         self.selector_container_layout.addWidget(self.input_selector_widget, 1, 1)
-
 
         self.selector_container_layout.addWidget(QtWidgets.QWidget(), 0, 2)  # spacer column
 
@@ -294,21 +292,20 @@ class JoystickConditionWidget(AbstractConditionWidget):
         current_index = None
         with QtCore.QSignalBlocker(self.device_selector_widget):
             self.device_selector_widget.clear()
-            index = 0
             device: gremlin.joystick_handling.DeviceSummary
             devices = gremlin.joystick_handling.physical_devices()
             loopback = gremlin.joystick_handling.active_loopback()
             if loopback and (any(loopback.controls.values()) or loopback.device.device_guid == device_guid):
                 devices.append(loopback.device)
-            for device in devices:
+            for index, device in enumerate(devices):
                 self.device_selector_widget.addItem(device.name, device)
                 if current_index is None and device_guid and device.device_guid == device_guid:
                     current_index = index
-                index += 1
 
             if current_index is None and device_guid:
                 self.device_selector_widget.addItem(
-                    self.condition.device_name or str(device_guid), None,
+                    self.condition.device_name or str(device_guid),
+                    None,
                 )
                 current_index = self.device_selector_widget.count() - 1
             if current_index is not None:
@@ -723,9 +720,9 @@ class JoystickInputItemModel(gremlin.input_item.InputItemListModel):
         profile: gremlin.base_profile.Profile,
         device_guid: str,
         mode: str,
-        custom_load_handler: Callable = None,
-        custom_remove_handler: Callable = None,
-        custom_filter_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_remove_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
         show_filtered_only=False,
     ):
         """creates a new model for the input items of a joystick device
@@ -780,7 +777,7 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
         ):
             try:
                 signal.disconnect(slot)
-            except (RuntimeError, TypeError):
+            except RuntimeError, TypeError:
                 pass
         self.curve_update_handler.clear()
         super()._cleanup_ui()
@@ -853,7 +850,7 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
     def _handle_curve_update(self, event: gremlin.event_handler.Event):
         if not event.is_axis:
             return
-        if not event.device_guid == self.device_guid:
+        if event.device_guid != self.device_guid:
             return
         if self._curve_update_handler:
             self._curve_update_handler(event.value)
@@ -882,7 +879,6 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
                 self._update_curve_icon(index, input_item)
 
         MessageBoxYesNo(prompt="Delete this input curve?", callback=on_message_box_result)
-
 
     def _update_input_value_changed_cb(self, index: int, value: float):
         if index in self.curve_update_handler and self.curve_update_handler[index] is not None:
@@ -944,7 +940,6 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
         self.device_profile = profile.getDeviceNode(self.device_guid)
 
         profile = gremlin.shared_state.current_profile
-
 
         self.last_item_data_key = None
         self._last_selected_index = _index = 0
@@ -1320,7 +1315,7 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
         ):
             try:
                 signal.disconnect(slot)
-            except (RuntimeError, TypeError):
+            except RuntimeError, TypeError:
                 pass
 
     def unhook(self):

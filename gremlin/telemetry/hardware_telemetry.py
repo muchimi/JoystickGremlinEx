@@ -256,7 +256,7 @@ class _WindowsSensors:
                 (str(row.Name), row.UtilizationPercentage)
                 for row in wmi.ExecQuery("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine")
             ]
-        except Exception:  # noqa: BLE001
+        except Exception:
             return {}
         return _windows_gpu_readings(rows, self._adapter_slots)
 
@@ -513,18 +513,18 @@ def _rtss_fps() -> float | None:
         if fg is not None:
             return fg
         return best
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     finally:
         try:
             if view:
                 kernel32.UnmapViewOfFile(view)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             if mapping:
                 kernel32.CloseHandle(mapping)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
 
@@ -539,5 +539,5 @@ def _foreground_pid() -> int:
         pid = wintypes.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         return int(pid.value)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return 0

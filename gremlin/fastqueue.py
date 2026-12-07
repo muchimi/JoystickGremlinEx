@@ -39,7 +39,6 @@ from collections.abc import Callable, Iterator
 from itertools import filterfalse
 from typing import Generic, TypeVar
 
-
 T = TypeVar("T")
 K = TypeVar("K")
 

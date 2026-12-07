@@ -21,10 +21,10 @@ Run: python tools/test_device_change_suppression.py
 """
 
 import ast
-from pathlib import Path
 import threading
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 

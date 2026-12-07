@@ -18,36 +18,34 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from PySide6 import QtWidgets
-
-
-import gremlin.config
-import gremlin.event_handler
-from typing import Callable
-from gremlin.types import DeviceType
-from gremlin.input_types import InputType
-import gremlin.shared_state
-import gremlin.ui.joystick_device
-import gremlin.input_item
-from gremlin.util import read_guid, safe_format, safe_read, write_guid
 import enum
-import gremlin.util
-import gremlin.base_profile
-from shiboken6 import Shiboken
-from lxml import etree as ElementTree
 import html
 import logging
+from collections.abc import Callable
+
+from lxml import etree as ElementTree
+from PySide6 import QtWidgets
+from shiboken6 import Shiboken
+
 import dinput
-from gremlin.ui.ui_common import Ansi
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.shared_state
+import gremlin.ui.joystick_device
+import gremlin.util
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     QDataLineEdit,
     QIconLabel,
     QInputLockWidget,
+    get_text_width,
     getGridContainer,
     getHContainer,
-    get_text_width,
     synchronize_grids,
 )
+from gremlin.util import read_guid, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -55,7 +53,7 @@ syslog = logging.getLogger("system")
 class ModeInputModeType(enum.IntEnum):
     """possible input modes"""
 
-    NotSet = 0 # not set
+    NotSet = 0  # not set
     ModeExit = 1  # executes on mode exit
     ModeGlobalEnter = 2  # executes on any mode change (activate)
     ModeGlobalExit = 3  # executes on any mode change (deactivate)
@@ -167,9 +165,9 @@ class ModeInputItemModel(gremlin.input_item.InputItemListModel):
         self,
         profile: gremlin.base_profile.Profile,
         mode: str,
-        custom_load_handler: Callable = None,
-        custom_remove_handler: Callable = None,
-        custom_filter_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_remove_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
     ):
         """creates a new model for mode input items
 
@@ -195,16 +193,16 @@ class ModeInputItem(gremlin.input_item.InputItem):
         self,
         mode_node: gremlin.base_profile.ProfileModeNode,
         input_id: ModeInputModeType = ModeInputModeType.DelayLoad,
-        description: str = None,
-        description_readonly: bool = None,
-        tooltip: str = None,
+        description: str | None = None,
+        description_readonly: bool | None = None,
+        tooltip: str | None = None,
     ):
 
         assert mode_node is not None, "mode must be provided"
         assert mode_node.device_guid is not None, "mode node must have a valid device ID"
         assert isinstance(input_id, ModeInputModeType), "invalid input id"
 
-        self._value : bool = False
+        self._value: bool = False
 
         if input_id == ModeInputModeType.NotSet:
             # if not set, use the appropriate default
@@ -221,8 +219,6 @@ class ModeInputItem(gremlin.input_item.InputItem):
             override_input_type=InputType.JoystickButton,
         )  # parent is the mode object this input belongs to
 
-
-
     @property
     def value(self) -> bool:
         """gets the current value of the input"""
@@ -234,7 +230,7 @@ class ModeInputItem(gremlin.input_item.InputItem):
         if self._value != new_value:
             self._value = new_value
 
-    def from_xml(self, node, data=None, extra_data: dict = None):
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
         # mode data
         # for child in node:
         #     if child.tag in ("modecontrol","mode-control"):
@@ -250,7 +246,7 @@ class ModeInputItem(gremlin.input_item.InputItem):
 
         self.setInputIdReadOnly(True)  # ensure it cannot be changed
 
-    def parse_xml(self, node: ElementTree.Element, data=None, extra_data: dict = None):
+    def parse_xml(self, node: ElementTree.Element, data=None, extra_data: dict | None = None):
         """reads an input item from xml"""
         match node.tag:
             case "modecontrol":
@@ -322,7 +318,6 @@ def ensureModeInputItems(profile: gremlin.base_profile.Profile, mode: str):
         mode_node.addInputItem(input_item)
 
 
-
 class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
     """Widget used to configure mode change actions"""
 
@@ -344,7 +339,6 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         assert profile is not None, "Profile cannot be None"
         assert isinstance(profile, gremlin.base_profile.Profile), "Invalid profile type"
         assert mode is not None and mode != "", "Mode cannot be None or empty"
-
 
         device = gremlin.joystick_handling.getDevice(self.device_guid)
         super().__init__(
@@ -411,7 +405,7 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
             (el.edit_mode_changed, self._handle_profile_mode_changed),
             (el.mode_name_changed, self._mode_name_changed),
             (el.lock_inputs, self._handle_lock_inputs),
-            (el.unlock_inputs, self._handle_unlock_inputs)
+            (el.unlock_inputs, self._handle_unlock_inputs),
         ):
             try:
                 signal.disconnect(slot)
@@ -419,7 +413,6 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
                 pass
 
         super()._cleanup_ui()
-
 
     def _handle_new_profile(self):
         gremlin.util.InvokeUiMethod(self._handle_new_profile_ui)
@@ -589,11 +582,11 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         input_type: InputType,
         input_id,
         override_input_type: InputType = None,
-        custom_name_handler: Callable = None,
-        custom_mode_name_handler: Callable = None,
-        description: str = None,
-        description_readonly: bool = None,
-        tooltip: str = None,
+        custom_name_handler: Callable | None = None,
+        custom_mode_name_handler: Callable | None = None,
+        description: str | None = None,
+        description_readonly: bool | None = None,
+        tooltip: str | None = None,
     ) -> ModeInputItem:
         """creates the input item when it does not exist"""
         mode_node = self.profile.getModeNode(device_guid=device_guid, mode=mode_name)
@@ -611,7 +604,6 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         """refreshes input list"""
         # syslog.info(f"refresh: mode {self.current_mode}")
         self.inputItemListModel.refresh()
-
 
     def display_name(self, input_id):
         """returns the name for the given input ID"""
@@ -674,7 +666,6 @@ class ModeDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
     def _update_input_widget(self, input_widget, container_widget):
         """called when the widget has to update itself on a data change"""
-        pass
 
     def _populate_input_widget_ui(self, input_widget, container_widget, data):
         """called when a button is created for custom content"""

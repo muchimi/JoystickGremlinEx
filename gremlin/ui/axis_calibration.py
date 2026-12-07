@@ -17,26 +17,25 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-from PySide6 import QtWidgets, QtCore, QtGui
-import gremlin.config
-import gremlin.joystick_handling
-import gremlin.util
-from gremlin.util import parse_guid, safe_read, safe_format
-from . import ui_common
-from gremlin.input_types import InputType
 
-import gremlin.event_handler
-import gremlin.shared_state
-
-from gremlin.ui.qsliderwidget import QSliderWidget
-from PySide6.QtGui import QColor
-from lxml import etree
-import os
 import logging
+import os
 import threading
+
+from lxml import etree
+from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtGui import QColor
+from shiboken6 import Shiboken
+
+import gremlin.config
+import gremlin.event_handler
+import gremlin.joystick_handling
+import gremlin.shared_state
 import gremlin.singleton_decorator
 import gremlin.ui.ui_common
-from shiboken6 import Shiboken
+import gremlin.util
+from gremlin.input_types import InputType
+from gremlin.ui.qsliderwidget import QSliderWidget
 from gremlin.ui.ui_common import (
     BaseDialogUi,
     Buttons,
@@ -47,10 +46,10 @@ from gremlin.ui.ui_common import (
     QDataPushButton,
     QFloatLineEdit,
     QTimedLabel,
-    getHContainer,
     clear_layout,
+    getHContainer,
 )
-
+from gremlin.util import parse_guid, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -269,10 +268,8 @@ class AxisCalibrationWidget(QtWidgets.QWidget):
             return
         self._current_value = value
         self.slider.setValue(value)
-        if value > self.limits[2]:
-            self.limits[2] = value
-        if value < self.limits[0]:
-            self.limits[0] = value
+        self.limits[2] = max(self.limits[2], value)
+        self.limits[0] = min(self.limits[0], value)
         self._update_labels()
 
     def centered(self):
@@ -293,21 +290,21 @@ class AxisCalibrationWidget(QtWidgets.QWidget):
 
 class CalibrationData:
     __slots__ = [
-        "device_guid",
-        "input_id",
-        "_is_centered",
-        "_calibrated_min",
-        "_calibrated_max",
         "_calibrated_center",
-        "_deadzone_min",
-        "_deadzone_max",
-        "_deadzone_center_min",
+        "_calibrated_max",
+        "_calibrated_min",
+        "_calibrating",
         "_deadzone_center_max",
+        "_deadzone_center_min",
+        "_deadzone_max",
+        "_deadzone_min",
+        "_inverted",
+        "_is_centered",
+        "_last_value",
         "_trigger_threshold",
         "_trigger_threshold_enabled",
-        "_last_value",
-        "_inverted",
-        "_calibrating",
+        "device_guid",
+        "input_id",
     ]
 
     def __init__(self, source=None):
@@ -339,7 +336,7 @@ class CalibrationData:
         self._last_value = None  # last value (normalized)
         self._calibrating = False
 
-    def copyFrom(self, other: CalibrationData):  # noqa: F821
+    def copyFrom(self, other: CalibrationData):
         self._is_centered = other._is_centered
         self._calibrated_min = other._calibrated_min
         self._calibrated_max = other._calibrated_max
@@ -392,13 +389,13 @@ class CalibrationData:
         el = gremlin.event_handler.EventListener()
         el.calibration_changed.emit(self)
 
-    def compare(self, other: CalibrationData) -> bool:  # noqa: F821
+    def compare(self, other: CalibrationData) -> bool:
         """compares two calibration objects to see if they map to the same object"""
         if other is None:
             return False
         return gremlin.util.compare_guid(self.device_guid, other.device_guid) and self.input_id == other.input_id
 
-    def __eq__(self, other: CalibrationData):  # noqa: F821
+    def __eq__(self, other: CalibrationData):
         if not isinstance(other, CalibrationData):
             return NotImplemented
         d1 = gremlin.util.normalize_guid(self.device_guid)
@@ -423,9 +420,7 @@ class CalibrationData:
             return False
         if self._calibrated_min != other._calibrated_min:
             return False
-        if self._inverted != other._inverted:
-            return False
-        return True
+        return self._inverted == other._inverted
 
     @property
     def inverted(self) -> bool:
@@ -767,15 +762,14 @@ class CalibrationManager:
         device_guid = data.device_guid
         input_id = data.input_id
         device_guid = gremlin.util.normalize_guid(device_guid)
-        if device_guid in self.calibration_map:
-            if input_id in self.calibration_map[device_guid]:
-                calibration = self.calibration_map[device_guid][input_id]
-                calibration.reset()
-                del self.calibration_map[device_guid][input_id]
+        if device_guid in self.calibration_map and input_id in self.calibration_map[device_guid]:
+            calibration = self.calibration_map[device_guid][input_id]
+            calibration.reset()
+            del self.calibration_map[device_guid][input_id]
 
-                self._save(to_global, to_local)
-                el = gremlin.event_handler.EventListener()
-                el.calibration_changed.emit(calibration)
+            self._save(to_global, to_local)
+            el = gremlin.event_handler.EventListener()
+            el.calibration_changed.emit(calibration)
 
     def _load(self, device_guid=None, input_id=None):
         """loads calibration data
@@ -1000,19 +994,16 @@ class CalibrationListenerWidget(QtWidgets.QFrame):
                 return
             if event.event_type == InputType.JoystickButton:
                 self.accept()
-            if event.event_type == InputType.JoystickHat:
-                if event.value != (0, 0):
-                    # not centered
-                    self.accept()
+            if event.event_type == InputType.JoystickHat and event.value != (0, 0):
+                # not centered
+                self.accept()
             return
 
         if event.identifier != self.input_id:
             return
         value = event.value
-        if value < self.calibrationMin:
-            self.calibrationMin = value
-        if value > self.calibrationMax:
-            self.calibrationMax = value
+        self.calibrationMin = min(self.calibrationMin, value)
+        self.calibrationMax = max(self.calibrationMax, value)
 
 
 class CalibrationDialogEx(QtWidgets.QDialog):
@@ -1569,10 +1560,8 @@ class CalibrationDialogEx(QtWidgets.QDialog):
 
         # calibration mode = push the calibration to min/max
         if auto_calibrate:
-            if raw_value < self.action_data.calibrated_min:
-                self.action_data.calibrated_min = raw_value
-            if raw_value > self.action_data.calibrated_max:
-                self.action_data.calibrated_max = raw_value
+            self.action_data.calibrated_min = min(self.action_data.calibrated_min, raw_value)
+            self.action_data.calibrated_max = max(self.action_data.calibrated_max, raw_value)
 
         calibrated_value = self.action_data.getValue(raw_value, normalize=False)
 

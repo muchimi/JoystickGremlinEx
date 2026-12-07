@@ -18,8 +18,8 @@
 
 
 import collections
-import gremlin.util
 
+import gremlin.util
 
 # Named tuple to facilitate working with 2D coordinates
 TPoint2D = collections.namedtuple("TPoint2D", ["x", "y"])

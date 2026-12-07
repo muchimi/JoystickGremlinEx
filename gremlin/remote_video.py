@@ -320,8 +320,9 @@ class _H264Encoder:
 
     def _open(self, width: int, height: int, fps: int, quality: int, preference: str) -> bool:
         try:
-            import av
             from fractions import Fraction
+
+            import av
         except Exception as err:
             syslog.warning(f"REMOTE VIDEO: PyAV unavailable for H.264: {err}")
             self._failed = True

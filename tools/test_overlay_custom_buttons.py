@@ -1,9 +1,9 @@
 """Exercise the custom button editor, runtime gestures, and portable artwork."""
 
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 

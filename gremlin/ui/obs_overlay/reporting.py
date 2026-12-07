@@ -1,7 +1,7 @@
 """Read-only Overlay/Web summaries for the Graphviz profile report."""
 
-from collections import defaultdict
 import html
+from collections import defaultdict
 from textwrap import wrap
 
 from lxml import etree
@@ -13,15 +13,34 @@ from gremlin.types import DeviceType
 
 from . import OverlayManager
 from .bindings import (
-    binding_description, binding_for_axis, binding_is_active_in_editor, binding_source, visibility_binding,
-    visibility_condition_configured, widget_needs_xy, widget_needs_xyz,
+    binding_description,
+    binding_for_axis,
+    binding_is_active_in_editor,
+    binding_source,
+    visibility_binding,
+    visibility_condition_configured,
+    widget_needs_xy,
+    widget_needs_xyz,
 )
 from .blink import blink_is_armed
 from .custom_button import POSITION_KEYS
 from .model import (
-    NO_BINDING_WIDGET_TYPES, OUTER_ROTARY_SELECTORS, SELECTOR_KNOB_TYPES, SWITCH_POSITION_TITLES, OverlayScene,
-    button_appearance_mode, led_input_slots, normalize_background_mode, ocr_rule_input_id, push_button_indicator,
-    selector_labels, switch_binding, switch_positions, web_button_target, widget_display_name, widget_is_switch,
+    NO_BINDING_WIDGET_TYPES,
+    OUTER_ROTARY_SELECTORS,
+    SELECTOR_KNOB_TYPES,
+    SWITCH_POSITION_TITLES,
+    OverlayScene,
+    button_appearance_mode,
+    led_input_slots,
+    normalize_background_mode,
+    ocr_rule_input_id,
+    push_button_indicator,
+    selector_labels,
+    switch_binding,
+    switch_positions,
+    web_button_target,
+    widget_display_name,
+    widget_is_switch,
 )
 from .selection_pane import widget_type_title
 from .widget_outputs import PRIMARY, trigger_id, widget_triggers

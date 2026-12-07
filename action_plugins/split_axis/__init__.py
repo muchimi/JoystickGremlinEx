@@ -19,20 +19,22 @@
 
 import logging
 import os
-from PySide6 import QtCore, QtWidgets
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
-from gremlin.input_types import InputType
-from gremlin.util import safe_read, safe_format
-from gremlin import util
-import gremlin.ui.ui_common
 import gremlin.input_item
-from shiboken6 import Shiboken
+import gremlin.ui.ui_common
+from gremlin import util
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     DynamicDoubleSpinBox,
     VJoySelector,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -174,12 +176,12 @@ For advanced axis splitting options, please use Gated Axis instead."""
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
     # override default allowed inputs here
-    input_types = [InputType.JoystickAxis]
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickAxis]
 
     functor = SplitAxisFunctor
     widget = SplitAxisWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.center_point = 0.0

@@ -16,10 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Callable
+from math import isfinite
 from time import perf_counter_ns
 
-from math import isfinite
-from typing import Callable
 
 class EMAFilter:
     __slots__ = (
@@ -53,7 +53,6 @@ class EMAFilter:
         input_max=32767.0,
         large_jump_ratio=0.015,
         clamp_input=False,
-
     ):
         """
         Initializes the axis input filter.
@@ -103,50 +102,32 @@ class EMAFilter:
         large_jump_ratio = float(large_jump_ratio)
 
         if not 0.0 < alpha <= 1.0:
-            raise ValueError(
-                "smoothing_factor must be in the range (0, 1]"
-            )
+            raise ValueError("smoothing_factor must be in the range (0, 1]")
 
         if input_max <= input_min:
-            raise ValueError(
-                "input_max must be greater than input_min"
-            )
+            raise ValueError("input_max must be greater than input_min")
 
         if change_threshold < 0.0:
-            raise ValueError(
-                "change_threshold cannot be negative"
-            )
+            raise ValueError("change_threshold cannot be negative")
 
         if min_interval_ms < 0.0:
-            raise ValueError(
-                "min_interval_ms cannot be negative"
-            )
+            raise ValueError("min_interval_ms cannot be negative")
 
         if settle_interval_ms < 0.0:
-            raise ValueError(
-                "settle_interval_ms cannot be negative"
-            )
+            raise ValueError("settle_interval_ms cannot be negative")
 
         if settle_tolerance < 0.0:
-            raise ValueError(
-                "settle_tolerance cannot be negative"
-            )
+            raise ValueError("settle_tolerance cannot be negative")
 
         if not 0.0 <= large_jump_ratio <= 1.0:
-            raise ValueError(
-                "large_jump_ratio must be between 0 and 1"
-            )
+            raise ValueError("large_jump_ratio must be between 0 and 1")
 
         input_range = input_max - input_min
 
         self.alpha = alpha
         self.inverse_alpha = 1.0 - alpha
 
-        self.threshold = (
-            change_threshold * input_range
-            if change_threshold <= 1.0
-            else change_threshold
-        )
+        self.threshold = change_threshold * input_range if change_threshold <= 1.0 else change_threshold
 
         self.large_jump_threshold = large_jump_ratio * input_range
         self.min_interval_ns = int(min_interval_ms * 1_000_000)
@@ -193,22 +174,13 @@ class EMAFilter:
         self.last_raw_value = value
 
         # Zero disables large-jump handling instead of matching every sample.
-        if (
-            jump_threshold > 0.0
-            and (
-                abs(value - last_raw) >= jump_threshold
-                or abs(value - last_sent) >= jump_threshold
-            )
-        ):
+        if jump_threshold > 0.0 and (abs(value - last_raw) >= jump_threshold or abs(value - last_sent) >= jump_threshold):
             self.smoothed_value = value
             self.last_sent_value = value
             self.last_process_time_ns = now_ns
             return value
 
-        smoothed = (
-            self.alpha * value
-            + self.inverse_alpha * smoothed
-        )
+        smoothed = self.alpha * value + self.inverse_alpha * smoothed
         self.smoothed_value = smoothed
 
         # Using <= prevents unchanged values from passing when the configured

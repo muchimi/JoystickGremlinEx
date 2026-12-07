@@ -38,10 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.singleton_decorator import SingletonDecorator  # noqa: E402
-from gremlin.types import Interactions, SyncMode  # noqa: E402
-
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.types import Interactions, SyncMode
 
 value_node = next(node for node in ast.parse((ROOT / "gremlin/actions.py").read_bytes()).body
                   if getattr(node, "name", None) == "Value")

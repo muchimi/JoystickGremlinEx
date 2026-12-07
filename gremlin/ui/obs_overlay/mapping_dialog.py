@@ -27,7 +27,11 @@ from gremlin.ui.ui_common import Color, QDataPushButton, QDataTab, QRememberDial
 
 from .model import ocr_rule_input_id, widget_display_name
 from .overlay_input import (
-    OverlayInputItem, ensure_overlay_input, find_overlay_input, overlay_input_has_mappings, remove_overlay_input,
+    OverlayInputItem,
+    ensure_overlay_input,
+    find_overlay_input,
+    overlay_input_has_mappings,
+    remove_overlay_input,
 )
 from .widget_outputs import trigger_id, trigger_title, widget_output_is_mapped
 

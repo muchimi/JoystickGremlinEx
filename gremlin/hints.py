@@ -20,6 +20,7 @@
 
 import csv
 import os
+
 from gremlin.util import resource_path
 
 # Stores the hints and allows Gremlin to grab the ones it needs for display

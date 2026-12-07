@@ -17,60 +17,53 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import enum
+import logging
 import math
 import os
 import re
-from lxml import etree as ElementTree
-from PySide6 import QtWidgets, QtCore, QtGui  # QtWebEngineWidgets
-import traceback
-import gremlin.base_profile
-import gremlin.config
-import gremlin.event_handler
 import time
+import traceback
 
-import gremlin.joystick_handling
-import gremlin.shared_state
-from gremlin.ui import ui_common
-import gremlin.ui.ui_common
+import numpy as np
+from lxml import etree
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets  # QtWebEngineWidgets
+from shiboken6 import Shiboken
 
-import gremlin.util
-from gremlin.util import float_to_xml, safe_format, safe_read
+import gremlin.base_profile
 
 # from gremlin.types import
 import gremlin.clipboard
-
-import gremlin.util
+import gremlin.config
+import gremlin.event_handler
+import gremlin.joystick_handling
+import gremlin.shared_state
 import gremlin.singleton_decorator
-import gremlin.util
-
-
-import enum
-from lxml import etree
-from gremlin.ui.deadzone import DeadzonePreset, DeadzoneWidget
-from psygnal import Signal
 import gremlin.ui.ui_common
-
-import numpy as np
-from shiboken6 import Shiboken
-
-import logging
+import gremlin.util
+from gremlin.ui import ui_common
+from gremlin.ui.deadzone import DeadzonePreset, DeadzoneWidget
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
+    MarkdownDialog,
     MessageBox,
-    QDataLabel,
     QAxisRepeaterProgressbar,
     QDataCheckbox,
     QDataComboBox,
+    QDataLabel,
     QDataPushButton,
     QFloatLineEdit,
     QIntLineEdit,
     QRememberDialog,
     clear_layout,
-    getHContainer,
     get_text_width,
-    MarkdownDialog,
+    getHContainer,
 )
+from gremlin.util import float_to_xml, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -89,7 +82,7 @@ class CurvePreset(enum.IntEnum):
     Reset = 5
 
     @staticmethod
-    def to_display(value: CurvePreset) -> str:  # noqa: F821
+    def to_display(value: CurvePreset) -> str:
         return _curve_preset_string_lookup[value]
 
 
@@ -320,15 +313,15 @@ class CurveType(enum.Enum):
     FullAxis = 2
 
     @staticmethod
-    def to_string(value: CurveType) -> str:  # noqa: F821
+    def to_string(value: CurveType) -> str:
         return _curve_type_to_string_lookup[value]
 
     @staticmethod
-    def to_enum(value: str) -> CurveType:  # noqa: F821
+    def to_enum(value: str) -> CurveType:
         return _curve_type_to_enum_lookup[value]
 
     @staticmethod
-    def to_display(value: CurveType) -> str:  # noqa: F821
+    def to_display(value: CurveType) -> str:
         return _curve_type_to_display_name[value]
 
 
@@ -2028,7 +2021,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
     )
     _undo_limit = 20
 
-    def __init__(self, curve_data: AxisCurveData, parent=None):  # noqa: F821
+    def __init__(self, curve_data: AxisCurveData, parent=None):
         """Creates a new instance.
 
         :param curve_data: the curve configuration data

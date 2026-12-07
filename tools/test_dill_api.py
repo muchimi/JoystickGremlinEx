@@ -20,16 +20,17 @@
 import ast
 import copy
 import ctypes
-from ctypes import wintypes as ctwt
 import logging
 import os
-from pathlib import Path
 import sys
 import threading
-from types import ModuleType, SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock, patch
 import uuid
+from ctypes import wintypes as ctwt
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 

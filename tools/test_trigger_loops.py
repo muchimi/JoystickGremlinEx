@@ -1,15 +1,14 @@
 """Startup feedback analysis for built execution graph mappings."""
 
 import sys
-from types import SimpleNamespace as NS
 import unittest
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 import gremlin
 from gremlin.input_types import InputType
-from gremlin.types import DeviceType, VjoyAction
 from gremlin.trigger_loops import find_trigger_loops
-
+from gremlin.types import DeviceType, VjoyAction
 
 DEVICE = "{39e9447b-52e6-4660-813d-21fe2f047bd3}"
 VIRTUAL_DEVICE = "{f563cd70-9328-4348-8df2-08f88de259b6}"

@@ -23,19 +23,19 @@ Run: python -m pytest tools/test_ffmpeg.py tools/test_audio_devices.py -q
 import ast
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin import ffmpeg  # noqa: E402
+from gremlin import ffmpeg
 
 
 class FFmpegTests(unittest.TestCase):

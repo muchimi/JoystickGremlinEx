@@ -17,18 +17,18 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
+import logging
 import threading
 import time
+from collections.abc import Callable
 
 from PySide6 import QtCore
 
 import gremlin.config
 import gremlin.event_handler
-from typing import Callable
 from gremlin.singleton_decorator import SingletonDecorator
-from . import common, event_handler, input_devices, joystick_handling
-import logging
 
+from . import common, event_handler, input_devices, joystick_handling
 
 syslog = logging.getLogger("system")
 
@@ -198,7 +198,6 @@ class Repeater(QtCore.QObject):
         self._update_func("Waiting for input")
 
 
-
 class PulseWorker:
     """helper object to schedule repeated triggers (callback) at a given interval until the object is stopped."""
 
@@ -207,10 +206,10 @@ class PulseWorker:
         pulse_duration: float,
         repeat_interval: float,
         on_callback: Callable,
-        off_callback: Callable = None,
-        iteration_callback: Callable = None,
+        off_callback: Callable | None = None,
+        iteration_callback: Callable | None = None,
         data=None,
-        count: int = None,
+        count: int | None = None,
     ):
         """Creates a new instance.
 
@@ -233,7 +232,6 @@ class PulseWorker:
         self._data = data  # any data
         self._repeat_count = count
         self._abort_event = threading.Event()
-
 
         self._state_lock = threading.RLock()
         self._signals_connected = False
@@ -264,7 +262,9 @@ class PulseWorker:
                 el.shutdown.connect(self.stop)
                 self._signals_connected = True
             self._thread = threading.Thread(
-                target=self._run, daemon=False, args=(self._abort_event,),
+                target=self._run,
+                daemon=False,
+                args=(self._abort_event,),
                 name="PulseRepeater",
             )
             self._thread.start()
@@ -334,7 +334,7 @@ class PulseWorker:
                         for signal in (el.profile_stop, el.shutdown):
                             try:
                                 signal.disconnect(self.stop)
-                            except (RuntimeError, TypeError):
+                            except RuntimeError, TypeError:
                                 pass
                         self._signals_connected = False
 
@@ -477,7 +477,7 @@ class AcceleratedEncoder:
 
             self.filtered_frequency = frequency
 
-                # self.filtered_frequency += self.frequency_filter * (frequency - self.filtered_frequency)
+            # self.filtered_frequency += self.frequency_filter * (frequency - self.filtered_frequency)
 
         elif self.last_direction is not None and direction != self.last_direction:
             self.filtered_frequency *= self.direction_change_speed_retention
@@ -490,7 +490,6 @@ class AcceleratedEncoder:
         step = self.min_step + accel * self._step_range
 
         # syslog.info(f"dt: {dt if dt is not None else 0:0.4f}, filtered_frequency {self.filtered_frequency:0.4f}, accel: {accel:0.4f}, step: {step:0.4f}")
-
 
         value = self.value + direction * step
 

@@ -18,6 +18,7 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import logging
+from typing import ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
@@ -349,7 +350,7 @@ class Control(gremlin.input_item.AbstractAction):
     functor = ControlFunctor
     widget = ControlWidget
 
-    input_types = [InputType.JoystickButton, InputType.JoystickHat]  # noqa: RUF012
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickButton, InputType.JoystickHat]
 
     def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)

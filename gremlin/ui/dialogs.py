@@ -24,14 +24,15 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from html import escape
-from typing import Callable
 
 from lxml import etree
 from psygnal import Signal
 from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QLabel, QListWidget, QListWidgetItem
+from shiboken6 import Shiboken
 
 import dinput
 import gremlin
@@ -78,7 +79,6 @@ from gremlin.ui.ui_common import (
     QDataLineEdit,
     QDataPushButton,
     QDataRadioButton,
-    QDataRadioButtonGroup,
     QDelayWidget,
     QFloatLineEdit,
     QGroupBoxV,
@@ -90,7 +90,6 @@ from gremlin.ui.ui_common import (
     QOperationDialog,
     QPathLineItem,
     QRememberDialog,
-    QRoundedGroupBox,
     QScrollableWidget,
     QWarningWidget,
     clear_layout,
@@ -212,15 +211,13 @@ class ProfileOptionsUi(QRememberDialog):
             self.profile.set_start_mode(default_mode)
 
         mode_list = get_mode_list(gremlin.shared_state.current_profile)
-        index = 0
         current_index = 0
         self.mode_list = []
-        for display_name, mode_name in mode_list:
+        for index, (display_name, mode_name) in enumerate(mode_list):
             self.start_mode_selector.addItem(display_name, mode_name)
             if mode_name == start_mode:
                 current_index = index
             self.mode_list.append(mode_name)
-            index += 1
 
         self.start_mode_selector.setCurrentIndex(current_index)
 
@@ -316,7 +313,7 @@ def _network_computer_browse_button(dialog, select_address, *, target="server", 
 class HostIpDialog(QOperationDialog):
     """Select a local interface or enter the address of a network host."""
 
-    def __init__(self, host_ip: str = None, parent=None, *, browse_network=False):
+    def __init__(self, host_ip: str | None = None, parent=None, *, browse_network=False):
         """
         :param host_ip: current host IP to display (optional)"""
         super().__init__(self.__class__.__name__, parent=parent)
@@ -485,12 +482,17 @@ class RemoteClientsDialog(QOperationDialog):
         self.button_layout.addStretch()
         self.button_layout.addWidget(self._close)
 
-        gremlin.event_handler.EventListener().remote_control_client_change.connect(self._refresh_catalog)
+        catalog_changed = gremlin.event_handler.EventListener().remote_control_client_change
+        refresh = self._refresh_catalog
+        catalog_changed.connect(refresh)
+        self._catalog.getLayout().destroyed.connect(lambda: catalog_changed.disconnect(refresh))
         self._refresh_catalog()
         self._update_ui()
 
     @QtCore.Slot()
     def _refresh_catalog(self):
+        if not Shiboken.isValid(self) or not Shiboken.isValid(self._catalog.getLayout()):
+            return
         from gremlin.remote import remote_client_row_label
 
         clients = self._control.getKnownClients()
@@ -1078,8 +1080,8 @@ class OptionsDialog(BaseDialogUi):
 
         grid_widget, grid_layout = getGridContainer()
         col1_widget, col1_layout = getVContainer()
-        col2_widget, col2_layout = getVContainer()
-        col3_widget, col3_layout = getVContainer()
+        col2_widget, _col2_layout = getVContainer()
+        col3_widget, _col3_layout = getVContainer()
 
         bottom_widget = getVContainer(widget_only=True)
 
@@ -3145,8 +3147,8 @@ Enabled modules may not show until the device filter is updated.
                 raise ValueError(f"Unknown module: {data}")
 
     def _handle_verbose_all_off(self, widget):
-        for widget in self._verbose_mode_widgets.values():
-            widget.setChecked(False)
+        for verbose_widget in self._verbose_mode_widgets.values():
+            verbose_widget.setChecked(False)
 
     @QtCore.Slot(bool)
     def _handle_osc_no_arg_autorelease_changed(self, checked: bool):
@@ -3579,7 +3581,7 @@ Enabled modules may not show until the device filter is updated.
                 streamdeck_ui.ensure_bridge_started()
             else:
                 streamdeck_ui.StreamDeckBridge().stop()
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"STREAMDECK: enable toggle error: {err}")
 
     @QtCore.Slot()
@@ -3591,7 +3593,7 @@ Enabled modules may not show until the device filter is updated.
             if self.config.streamdeck_enabled:
                 streamdeck_ui.StreamDeckBridge().stop()
                 streamdeck_ui.ensure_bridge_started()
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"STREAMDECK: port change error: {err}")
 
     @QtCore.Slot()
@@ -3903,13 +3905,13 @@ Enabled modules may not show until the device filter is updated.
             from gremlin.remote_video import sync_publisher_with_runtime
 
             sync_publisher_with_runtime()
-        except Exception:  # noqa: S110, BLE001
+        except Exception:
             pass
         try:
             import gremlin.remote
 
             gremlin.remote.remote_client.requestIdentify()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _sync_remote_video_controls(self):
@@ -4010,7 +4012,7 @@ Enabled modules may not show until the device filter is updated.
             from gremlin.remote_video import sync_publisher_with_runtime
 
             sync_publisher_with_runtime()
-        except Exception:  # noqa: S110, BLE001
+        except Exception:
             pass
 
     @QtCore.Slot(bool)
@@ -4557,7 +4559,7 @@ class ProcessWindow(BaseDialogUi):
         if not text and self._current_selection_qindex is not None:
             try:
                 text = self.list_model.itemData(self._current_selection_qindex)[0]
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         if text and os.path.isfile(text):
@@ -4668,7 +4670,8 @@ class AboutUi(BaseDialogUi):
         self.ui = ui_about.Ui_About()
         self.ui.setupUi(self)
 
-        self.ui.jg_license.setHtml(open(gremlin.util.resource_path("about/joystick_gremlin.html")).read())  # noqa: SIM115
+        with open(gremlin.util.resource_path("about/joystick_gremlin.html")) as license_file:
+            self.ui.jg_license.setHtml(license_file.read())
 
         license_list = [
             "about/third_party_licenses.html",
@@ -4681,7 +4684,8 @@ class AboutUi(BaseDialogUi):
         ]
         third_party_licenses = ""
         for fname in license_list:
-            third_party_licenses += open(gremlin.util.resource_path(fname)).read()  # noqa: SIM115
+            with open(gremlin.util.resource_path(fname)) as license_file:
+                third_party_licenses += license_file.read()
             third_party_licenses += "<hr>"
         self.ui.third_party_licenses.setHtml(third_party_licenses)
 
@@ -5678,7 +5682,7 @@ class SubstituteDialog(QRememberDialog):
 
             try:
                 shutil.copyfile(xml_file, backup_file)
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"Error backing up profile to :{backup_file}\n{err}")
                 self.ok_message_box("Error backing up the profile")
                 return
@@ -5707,7 +5711,7 @@ class SubstituteDialog(QRememberDialog):
                 # dirname, basename = os.path.split(xml_file)
                 # out_file = os.path.join(dirname, f"sub_{basename}")
                 tree.write(out_file, pretty_print=True, xml_declaration=True, encoding="utf-8")
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"Error writing updated profile: {out_file}\n{err}")
                 self.ok_message_box("Error writing new profile")
                 return
@@ -6075,7 +6079,7 @@ class DeviceDisplayDialog(QRememberDialog):
                     with open(fname, "w", encoding="utf-8") as h:
                         h.write(data)
                         h.flush()
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     MessageBoxWarning("Error", f"Unable to save: {err}")
                     syslog.error(err)
 
@@ -6153,7 +6157,7 @@ class DeviceDisplayDialog(QRememberDialog):
                 self._populate_list_widget(rows)
 
                 self.config.last_reorder_file = fname
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 MessageBoxWarning("Error", f"Unable to read file: {err}")
                 syslog.error(err)
 

@@ -18,18 +18,16 @@
 """Hardware-free cache and Device Information checks: python tools/test_maestro_cache.py."""
 
 import ast
+import unittest
+import uuid
 from pathlib import Path
 from types import SimpleNamespace as NS
-import unittest
 from unittest.mock import Mock, patch
-import uuid
-
-from PySide6 import QtCore, QtGui, QtWidgets
 
 import test_maestro_identity as identity
-from test_maestro_osc import MAESTRO, GREMLIN, CONFIG, source_definitions
+from PySide6 import QtCore, QtGui, QtWidgets
+from test_maestro_osc import CONFIG, GREMLIN, MAESTRO, source_definitions
 from test_qt_marshalling import flush_deletes
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DeviceType = GREMLIN.types.DeviceType

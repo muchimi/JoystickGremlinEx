@@ -19,13 +19,13 @@
 
 import ast
 import os
-from pathlib import Path
 import re
 import shutil
 import sys
 import tempfile
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from PySide6 import QtCore, QtWidgets

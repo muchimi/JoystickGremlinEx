@@ -15,18 +15,18 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import gremlin
-import time
 import atexit
-from gremlin.macro import Macro, MacroManager
-import gremlin.remote
-from configuration import *  # load constants defining the devices connected to this PC
-from util import *
-from hardware import *
 import threading
+import time
 
+from configuration import *  # load constants defining the devices connected to this PC
+from hardware import *
+from util import *
+
+import gremlin
 import gremlin.input_devices
-
+import gremlin.remote
+from gremlin.macro import Macro, MacroManager
 
 # class RemoteState():
 #     is_remote = False

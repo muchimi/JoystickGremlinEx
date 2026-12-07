@@ -16,23 +16,23 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-from PySide6 import QtWidgets, QtCore, QtGui
+import datetime
+import logging
+import threading
+import time
+
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
 import gremlin.keyboard
 import gremlin.shared_state
 import gremlin.util
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.keyboard import Key
-from gremlin.util import load_icon
-import logging
-import datetime
-import time
-from psygnal import Signal
-import threading
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -44,6 +44,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import load_icon
 
 syslog = logging.getLogger("system")
 
@@ -98,8 +99,7 @@ class QKeyWidget(QtWidgets.QPushButton):
         self._update_style()
 
     def setBorderRadius(self, radius: int):
-        if radius < 2:
-            radius = 2
+        radius = max(radius, 2)
         self._border_radius = radius
         gremlin.util.InvokeUiMethod(self._update_style)
 
@@ -128,8 +128,7 @@ class QKeyWidget(QtWidgets.QPushButton):
 
     def setAutoReleaseDelay(self, value: float):
         """autorelease delay in seconds"""
-        if value < 0:
-            value = 0
+        value = max(value, 0)
         self._auto_release_delay = value
 
     def autoReleaseDelay(self) -> float:
@@ -597,7 +596,7 @@ class QKeyboardWidget(QtWidgets.QWidget):
                     row_span = 1
 
                 if key:
-                    if key in shifted_map.keys():
+                    if key in shifted_map:
                         shifted = shifted_map[key] if not key_complex else key
                     else:
                         shifted = None
@@ -662,7 +661,7 @@ class QKeyboardWidget(QtWidgets.QWidget):
                     self._key_map[(action_key.scan_code, action_key.is_extended)] = key_name
                     self._key_widget_map[(action_key.scan_code, action_key.is_extended)] = widget
 
-                    assert key_name not in self._key_widget_map.keys(), f"duplicate key in keyboard map found: {key_name}"
+                    assert key_name not in self._key_widget_map, f"duplicate key in keyboard map found: {key_name}"
 
                     self._key_widget_map[key_name] = widget
 
@@ -808,7 +807,7 @@ class QKeyboardWidget(QtWidgets.QWidget):
             if map_key is not None:
                 if map_key not in self._key_widget_map:
                     # see if a translation is needed
-                    map_key, vk = gremlin.keyboard.KeyMap.translate(map_key)
+                    map_key, _vk = gremlin.keyboard.KeyMap.translate(map_key)
                 if map_key in self._key_widget_map:
                     widget = self._key_widget_map[map_key]
                     is_pressed = event.is_pressed
@@ -874,7 +873,6 @@ class QKeyboardWidget(QtWidgets.QWidget):
         """adds a key to the repeater"""
 
         now = datetime.datetime.now()
-        self._last_event
 
         timestamp = now.strftime(f"%H:%M:%S.{now.microsecond // 1000:03d}")
         interval = None
@@ -1151,8 +1149,8 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         :param key the new key to add, either a single key or a combo-key
 
         """
-        import gremlin.windows_event_hook
         import gremlin.keyboard
+        import gremlin.windows_event_hook
 
         if isinstance(data, gremlin.windows_event_hook.MouseEvent):
             if not data.is_pressed:
@@ -1532,7 +1530,7 @@ class InputKeyboardDialog(QShowAtCursorDialog):
                     row_span = 1
 
                 if key:
-                    if key in shifted_map.keys():
+                    if key in shifted_map:
                         shifted = shifted_map[key] if not key_complex else key
                     else:
                         shifted = None
@@ -1606,7 +1604,7 @@ class InputKeyboardDialog(QShowAtCursorDialog):
                     widget.hover.connect(self._key_hover_cb)
                     # syslog.info(f"{key_name}: {key} {shifted}")
                     self._key_map[(action_key.scan_code, action_key.is_extended)] = key_name
-                    assert key_name not in self._key_widget_map.keys(), f"duplicate key in keyboard map found: {key_name}"
+                    assert key_name not in self._key_widget_map, f"duplicate key in keyboard map found: {key_name}"
 
                     self._key_widget_map[key_name] = widget
                     key_widgets.append(widget)

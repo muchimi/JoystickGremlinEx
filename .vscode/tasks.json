@@ -21,6 +21,72 @@
             "presentation": {
                 "reveal": "silent"
             }
+        },
+        {
+            "label": "Ruff: Sort Imports (I001) on project",
+            "type": "shell",
+            "command": "ruff",
+            "args": [
+                "check",
+                "--select",
+                "I001",
+                "--fix",
+                 "${workspaceFolder}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "silent"
+            }
+        },
+        {
+            "label": "Ruff:Remove unused noqua on project",
+            "type": "shell",
+            "command": "ruff",
+            "args": [
+                "check",
+                "--select",
+                "RUF100",
+                "--fix",
+                 "${workspaceFolder}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "silent"
+         }
+        }
+        ,
+        {
+            "label": "Ruff: Convert to T : | None (RUF013) on project",
+            "type": "shell",
+            "command": "ruff",
+            "args": [
+                "check",
+                "--select",
+                "RUF013",
+                "--fix",
+                "--unsafe-fixes",
+                 "${workspaceFolder}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "silent"
+         }
+        },
+        {
+            "label": "Ruff:Remove pass statement (PIE790) on project",
+            "type": "shell",
+            "command": "ruff",
+            "args": [
+                "check",
+                "--select",
+                "PIE790",
+                "--fix",
+                 "${workspaceFolder}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "silent"
+         }
         }
     ]
 }

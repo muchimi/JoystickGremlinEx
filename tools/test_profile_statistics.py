@@ -6,13 +6,20 @@ import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gremlin.input_types import InputType
-from gremlin.types import ActivationRule, ButtonOutputMode, DeviceType, GamePadOutput, HatDirection, PlayMode, VjoyAction
+from gremlin.types import (
+    ActivationRule,
+    ButtonOutputMode,
+    DeviceType,
+    GamePadOutput,
+    HatDirection,
+    PlayMode,
+    VjoyAction,
+)
 
 
 class StateCondition(SimpleNamespace):

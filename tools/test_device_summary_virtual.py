@@ -18,15 +18,15 @@
 """Hardware-free classification checks: python tools/test_device_summary_virtual.py."""
 
 import ast
-from enum import IntEnum
 import logging
-from pathlib import Path
 import sys
-from types import ModuleType, SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
 import uuid
-
+from enum import IntEnum
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 

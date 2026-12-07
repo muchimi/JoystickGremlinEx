@@ -29,8 +29,8 @@ import time
 import uuid
 from typing import Any
 
-from PySide6 import QtCore
 from psygnal import Signal
+from PySide6 import QtCore
 
 import gremlin.config
 import gremlin.event_handler
@@ -3762,7 +3762,12 @@ class OverlayScene(QtCore.QObject):
         else:
             item["stats"] = []
         if widget_type == "input_display":
-            from .input_display import DEFAULT_PRESET, default_widget_keys, normalize_input_preset, normalize_mouse_graphic
+            from .input_display import (
+                DEFAULT_PRESET,
+                default_widget_keys,
+                normalize_input_preset,
+                normalize_mouse_graphic,
+            )
 
             item["keys"] = normalize_overlay_keys(raw.get("keys") if "keys" in raw else item.get("keys") or default_widget_keys())
             style["input_preset"] = normalize_input_preset(style.get("input_preset") or DEFAULT_PRESET)

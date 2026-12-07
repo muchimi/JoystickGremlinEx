@@ -17,29 +17,29 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtCore
+import logging
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.event_handler
 import gremlin.execution_graph
-from gremlin.input_types import InputType
-import gremlin.shared_state
 import gremlin.input_item
+import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.util
-import gremlin.shared_state
-import logging
-from shiboken6 import Shiboken
-from gremlin.util import safe_format, safe_read
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     QDataComboBox,
     QExecuteWidget,
     QWarningWidget,
-    getHContainer,
     get_mode_list,
+    getHContainer,
 )
-
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -198,8 +198,8 @@ class SwitchModeFunctor(gremlin.base_profile.AbstractFunctor):
         self._last_mode = None
 
     def process_event(self, event, value, extra_data=None):
-        import gremlin.control_action
         import gremlin.config
+        import gremlin.control_action
 
         trigger = (event.is_pressed and self.action_data.exec_on_press) or (not event.is_pressed and self.action_data.exec_on_release)
         if trigger:
@@ -247,12 +247,12 @@ To change the mode temporarily, use the temporary mode switch action."""
     functor = SwitchModeFunctor
     widget = SwitchModeWidget
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
 
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent

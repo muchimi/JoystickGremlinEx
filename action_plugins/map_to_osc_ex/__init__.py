@@ -18,27 +18,27 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import html
 import logging
-from lxml import etree as ElementTree
 import sys
 
-from PySide6 import QtCore, QtWidgets, QtGui
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.actions
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
+import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.util import safe_read, safe_format
-import gremlin.util
 import gremlin.ui.ui_common
-import gremlin.input_item
+import gremlin.util
+from gremlin.input_types import InputType
 from gremlin.ui.osc_device import OscInterface
-from psygnal import Signal
-from shiboken6 import Shiboken
-import html
 from gremlin.ui.ui_common import (
     Color,
     ConfirmBox,
@@ -59,6 +59,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -68,7 +69,7 @@ class OscArg(QtCore.QObject):
 
     valueChanged = Signal(object)  # fires when the value changes
 
-    def __init__(self, index: int, value=0.0, device_id: str = None, input_id=None, enabled: bool = True):
+    def __init__(self, index: int, value=0.0, device_id: str | None = None, input_id=None, enabled: bool = True):
         super().__init__()
         self._id = gremlin.util.get_guid()
         self._index = index  # index of the arg starting at 0
@@ -1331,7 +1332,7 @@ class MapToOscEx(gremlin.input_item.AbstractAction):
     functor = MapToOscExFunctor
     widget = MapToOscExWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

@@ -16,26 +16,21 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-from abc import abstractmethod, ABCMeta
 import logging
+import time
+from abc import ABCMeta, abstractmethod
 
 import dinput
-
 import gremlin.base_profile
 import gremlin.config
-from gremlin.input_types import InputType
-from gremlin.types import AxisButtonDirection
-from gremlin.input_item import AbstractCondition, AbstractContainer, AbstractAction, ansiResult
-from gremlin.util import ansiPass, ansiFail, ansiResult
-
+import gremlin.fsm
 import gremlin.input_types
 import gremlin.joystick_handling
-
 import gremlin.shared_state
 import gremlin.util
-import gremlin.fsm
-import time
-
+from gremlin.input_item import AbstractAction, AbstractCondition, AbstractContainer
+from gremlin.input_types import InputType
+from gremlin.types import AxisButtonDirection
 
 syslog = logging.getLogger("system")
 
@@ -43,7 +38,7 @@ syslog = logging.getLogger("system")
 class Value:
     """Represents an input value, keeping track of raw and "seen" value."""
 
-    def __init__(self, value: float = 0.0, raw: float = None, is_pressed: bool = None):
+    def __init__(self, value: float = 0.0, raw: float | None = None, is_pressed: bool | None = None):
         """Creates a new value and initializes it.
 
         :param raw the initial raw data
@@ -166,7 +161,7 @@ class KeyboardCondition(AbstractCondition):
 
         if verbose:
             syslog.info(
-                f"{logtabs}KeyboardCondition: key: {self.input_item.display_name} pressed {key_pressed} - condition return state: {ansiResult(state)}"
+                f"{logtabs}KeyboardCondition: key: {self.input_item.display_name} pressed {key_pressed} - condition return state: {gremlin.util.ansiResult(state)}"
             )
         return state
 
@@ -259,20 +254,16 @@ class StateCondition(AbstractCondition):
         if value is None:
             # success if the state is not found
             if verbose:
-                syslog.info(f"{logtabs}{state_stub} - condition return state: {ansiPass()}")
+                syslog.info(f"{logtabs}{state_stub} - condition return state: {gremlin.util.ansiPass()}")
             return True
 
         state = False
 
-        if not event.is_pressed and not value and self.ignore_release:
-            state = True
-        elif self.comparison == "pressed" and value:
-            state = True
-        elif self.comparison == "released" and not value:
+        if not event.is_pressed and not value and self.ignore_release or self.comparison == "pressed" and value or self.comparison == "released" and not value:
             state = True
 
         if verbose:
-            syslog.info(f"{logtabs}{state_stub} - condition return state: {ansiResult(state)}")
+            syslog.info(f"{logtabs}{state_stub} - condition return state: {gremlin.util.ansiResult(state)}")
         return state
 
     def condition_name(self) -> str:
@@ -318,7 +309,7 @@ class ModeCondition(AbstractCondition):
         if current_mode is None:
             # success if the mode is not found
             if verbose:
-                syslog.info(f"{logtabs}ModeCondition: key: [N/A] condition return state: {ansiPass()}")
+                syslog.info(f"{logtabs}ModeCondition: key: [N/A] condition return state: {gremlin.util.ansiPass()}")
             return True
 
         state = False
@@ -332,7 +323,7 @@ class ModeCondition(AbstractCondition):
 
         if verbose:
             syslog.info(
-                f"{logtabs}ModeCondition: pressed {value} current mode [{current_mode}] test mode: [{self.mode}] - condition return state: {ansiResult(state)}"
+                f"{logtabs}ModeCondition: pressed {value} current mode [{current_mode}] test mode: [{self.mode}] - condition return state: {gremlin.util.ansiResult(state)}"
             )
         return state
 
@@ -422,7 +413,7 @@ class JoystickCondition(AbstractCondition):
                 retval = in_range if self.comparison == "inside" else not in_range
             if verbose:
                 syslog.info(
-                    f"{logtabs}JoystickCondition: Axis range comparison: [{self.comparison}]: device {info.name} input: {self.input_id} range: {self.condition.range[0]:0.3f} to {self.condition.range[1]:0.3f} read value: {joy.axis(self.input_id).value:0.3f} return: {ansiResult(retval)}"
+                    f"{logtabs}JoystickCondition: Axis range comparison: [{self.comparison}]: device {info.name} input: {self.input_id} range: {self.condition.range[0]:0.3f} to {self.condition.range[1]:0.3f} read value: {joy.axis(self.input_id).value:0.3f} return: {gremlin.util.ansiResult(retval)}"
                 )
             return retval
 
@@ -465,7 +456,7 @@ class JoystickCondition(AbstractCondition):
                     return False
             if verbose:
                 syslog.info(
-                    f"{logtabs}JoystickCondition: Button {self.comparison}: device {info.name} input: {self.input_id} pressed: {is_pressed} return: {ansiResult(retval)}"
+                    f"{logtabs}JoystickCondition: Button {self.comparison}: device {info.name} input: {self.input_id} pressed: {is_pressed} return: {gremlin.util.ansiResult(retval)}"
                 )
             return retval
 
@@ -475,14 +466,14 @@ class JoystickCondition(AbstractCondition):
                 # succeed on release
                 if verbose:
                     syslog.info(
-                        f"{logtabs}JoystickCondition: Hat {self.comparison}: device {info.name} input: {self.input_id} direction: {direction} return: {ansiPass()} (ignore release mode enabled)"
+                        f"{logtabs}JoystickCondition: Hat {self.comparison}: device {info.name} input: {self.input_id} direction: {direction} return: {gremlin.util.ansiPass()} (ignore release mode enabled)"
                     )
                 return True
 
             retval = direction == gremlin.util.hat_direction_to_tuple(self.comparison)
             if verbose:
                 syslog.info(
-                    f"{logtabs}JoystickCondition: Hat Device {info.name} input: {self.input_id} comparison: {self.comparison} direction: {direction} return: {ansiResult(retval)}"
+                    f"{logtabs}JoystickCondition: Hat Device {info.name} input: {self.input_id} comparison: {self.comparison} direction: {direction} return: {gremlin.util.ansiResult(retval)}"
                 )
             return retval
         else:
@@ -596,7 +587,7 @@ class VJoyCondition(AbstractCondition):
                 retval = in_range if self.comparison == "inside" else not in_range
             if verbose:
                 syslog.info(
-                    f"{logtabs}VjoyCondition: Axis {self.comparison}: device {info.name} input: {self.input_id} range: {self.condition.range[0]:0.3f} to {self.condition.range[1]:0.3f} read value: {joy.axis(self.input_id).value:0.3f} return: {ansiResult(retval)}"
+                    f"{logtabs}VjoyCondition: Axis {self.comparison}: device {info.name} input: {self.input_id} range: {self.condition.range[0]:0.3f} to {self.condition.range[1]:0.3f} read value: {joy.axis(self.input_id).value:0.3f} return: {gremlin.util.ansiResult(retval)}"
                 )
             return retval
 
@@ -606,7 +597,7 @@ class VJoyCondition(AbstractCondition):
                 # succeed on release
                 if verbose:
                     syslog.info(
-                        f"{logtabs}VjoyCondition: Button {self.comparison}: device {info.name} input: {self.input_id} pressed: {is_pressed} return: {ansiPass()} (ignore release mode enabled)"
+                        f"{logtabs}VjoyCondition: Button {self.comparison}: device {info.name} input: {self.input_id} pressed: {is_pressed} return: {gremlin.util.ansiPass()} (ignore release mode enabled)"
                     )
                 return True
 
@@ -621,7 +612,7 @@ class VJoyCondition(AbstractCondition):
 
             if verbose:
                 syslog.info(
-                    f"{logtabs}VjoyCondition: Button {self.comparison}: device {info.name} input: {self.input_id} return: {ansiResult(retval)}"
+                    f"{logtabs}VjoyCondition: Button {self.comparison}: device {info.name} input: {self.input_id} return: {gremlin.util.ansiResult(retval)}"
                 )
 
             return retval
@@ -632,14 +623,14 @@ class VJoyCondition(AbstractCondition):
                 # succeed on release
                 if verbose:
                     syslog.info(
-                        f"{logtabs}VjoyCondition: Hat {self.comparison}: device {info.name} input: {self.input_id} direction: {direction} return: {ansiPass()} (ignore release mode enabled)"
+                        f"{logtabs}VjoyCondition: Hat {self.comparison}: device {info.name} input: {self.input_id} direction: {direction} return: {gremlin.util.ansiPass()} (ignore release mode enabled)"
                     )
                 return True
 
             retval = direction == gremlin.util.hat_direction_to_tuple(self.comparison)
             if verbose:
                 syslog.info(
-                    f"{logtabs}VjoyCondition: Hat Device {info.name} input: {self.input_id} comparison: {self.comparison} direction: {direction} return: {ansiResult(retval)}"
+                    f"{logtabs}VjoyCondition: Hat Device {info.name} input: {self.input_id} comparison: {self.comparison} direction: {direction} return: {gremlin.util.ansiResult(retval)}"
                 )
             return retval
         else:
@@ -668,11 +659,11 @@ class VirtualButtonCondition(AbstractCondition):
         else:
             self.virtual_button = data
 
-    def __call__(self, event, value, extra_data: dict = None):
+    def __call__(self, event, value, extra_data: dict | None = None):
         # default call
         return self.process_event(event, value, extra_data)
 
-    def process_event(self, event, value, extra_data: dict = None):
+    def process_event(self, event, value, extra_data: dict | None = None):
         if extra_data is None:
             extra_data = {}
         extra_data["virtual_button"] = self.virtual_button
@@ -763,7 +754,7 @@ class InputActionCondition(AbstractCondition):
 
         if verbose:
             logtabs = gremlin.shared_state.logTabs(True)
-            syslog.info(f"{logtabs}InputActionCondition: comparison {self.comparison}: return: {ansiResult(retval)}")
+            syslog.info(f"{logtabs}InputActionCondition: comparison {self.comparison}: return: {gremlin.util.ansiResult(retval)}")
         return retval
 
     def condition_name(self) -> str:
@@ -819,7 +810,6 @@ class VirtualButton(metaclass=ABCMeta):
         :param event the input event that is used to decide on the state
         :return True if a state transition occurred, False otherwise
         """
-        pass
 
     @property
     def is_pressed(self) -> bool:
@@ -906,9 +896,7 @@ class AxisButton(VirtualButton):
             # Check if we moved over the activation region between two
             # consecutive measurements
 
-            if last_value < v1 and v >= v2:
-                crossed = True
-            elif last_value > v2 and v < v1:
+            if last_value < v1 and v >= v2 or last_value > v2 and v < v1:
                 crossed = True
 
             # Determine direction in which the axis is moving
@@ -939,9 +927,7 @@ class AxisButton(VirtualButton):
             if direction != AxisButtonDirection.Anywhere and self._direction != AxisButtonDirection.Anywhere:
                 # Ensure we can only press a button by moving in the desired
                 # direction, however, allow releasing in any direction
-                if inside_range and direction != self._direction:
-                    pass
-                elif crossed and direction != self._direction:
+                if inside_range and direction != self._direction or crossed and direction != self._direction:
                     pass
                 else:
                     result = False
@@ -956,7 +942,7 @@ class AxisButton(VirtualButton):
         verbose = gremlin.config.Configuration().verbose_mode_condition
         if verbose:
             syslog.info(
-                f"Virtual button: range: {v1:0.3f} {v2:0.3f} crossed: {crossed} in range: {inside_range} last value: {last_value:0.3f} current value: {v:0.3f} pressed: {is_pressed} direction: {direction} result: {ansiResult(result)}"
+                f"Virtual button: range: {v1:0.3f} {v2:0.3f} crossed: {crossed} in range: {inside_range} last value: {last_value:0.3f} current value: {v:0.3f} pressed: {is_pressed} direction: {direction} result: {gremlin.util.ansiResult(result)}"
             )
         return result
 
@@ -991,11 +977,10 @@ class HatButton(VirtualButton):
 
 def convert_condition(condition):
     """converts a base condition to an action condition"""
-    import gremlin.ui.keyboard_device
-    import gremlin.ui.joystick_device
-    import gremlin.ui.state_device
-    import gremlin.actions
     import gremlin.input_item
+    import gremlin.ui.joystick_device
+    import gremlin.ui.keyboard_device
+    import gremlin.ui.state_device
 
     # Already a runtime condition (e.g. VirtualButtonCondition created during
     # tree build) — converting again would fail the type checks below.
@@ -1003,20 +988,20 @@ def convert_condition(condition):
         return condition
 
     if isinstance(condition, gremlin.ui.keyboard_device.BaseKeyboardCondition):
-        return gremlin.actions.KeyboardCondition(
+        return KeyboardCondition(
             condition.scan_code, condition.is_extended, condition.comparison, input_item=condition.input_item, target=condition.target
         )
 
     elif isinstance(condition, gremlin.ui.joystick_device.BaseJoystickCondition):
-        return gremlin.actions.JoystickCondition(condition, target=condition.target)
+        return JoystickCondition(condition, target=condition.target)
 
     elif isinstance(condition, gremlin.input_item.BaseVJoyCondition):
-        return gremlin.actions.VJoyCondition(condition, target=condition.target)
+        return VJoyCondition(condition, target=condition.target)
 
     elif isinstance(condition, gremlin.input_item.BaseInputActionCondition):
-        return gremlin.actions.InputActionCondition(condition.comparison, target=condition.target)
+        return InputActionCondition(condition.comparison, target=condition.target)
     elif isinstance(condition, gremlin.ui.state_device.BaseStateCondition):
-        return gremlin.actions.StateCondition(condition, target=condition.target)
+        return StateCondition(condition, target=condition.target)
     elif isinstance(condition, gremlin.input_item.BaseModeCondition):
         return gremlin.actions.ModeCondition(condition, target=condition.target)
     elif isinstance(condition, gremlin.input_item.BaseTelemetryCondition):

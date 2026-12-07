@@ -17,23 +17,22 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtCore, QtWidgets
+import html
+import logging
+from typing import ClassVar
+
 from lxml import etree as ElementTree
-
+from PySide6 import QtCore, QtWidgets
 from PySide6.QtCore import QModelIndex
-
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.shared_state
 import gremlin.input_item
+import gremlin.shared_state
 import gremlin.ui.ui_common
-from shiboken6 import Shiboken
 import gremlin.util
-import html
-
-import logging
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Buttons,
     Icons,
@@ -279,20 +278,12 @@ on a round robin sequence."""
     default_button_activation = (True, False)
 
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard,
-
-    # ]
-
-    input_types = [InputType.JoystickButton, InputType.JoystickHat]
+    input_types: ClassVar[list[InputType]]  = [InputType.JoystickButton, InputType.JoystickHat]
 
     functor = CycleModesFunctor
     widget = CycleModesWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.mode_list = []

@@ -17,7 +17,6 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from functools import partial
 
 from psygnal import Signal
 from PySide6 import QtCore, QtWidgets
@@ -31,7 +30,6 @@ import gremlin.shared_state
 import gremlin.tabstate
 import gremlin.ui.ui_common
 import gremlin.util
-from dinput import DeviceSummary
 from gremlin.remote import RemoteClientOptionsWidget
 from gremlin.types import DeviceType
 from gremlin.ui.qdatawidget import QDataWidget
@@ -42,7 +40,6 @@ from gremlin.ui.ui_common import (
     QDataCheckbox,
     QDataLineEdit,
     QDataPushButton,
-    QDataWidget,
     QDelayWidget,
     QFailoverWidget,
     QFloatLineEdit,
@@ -556,14 +553,13 @@ class VJoyAxisDefaultsWidget(QtWidgets.QWidget):
             return
         vjoy_proxy = gremlin.joystick_handling.VJoyProxy()
         self._spin_boxes.clear()
-        row = 0
         vjoy_id = self.device.vjoy_id
 
         self._state.clear()
         self._grid_widgets.clear()
         self._grid_enabled.clear()
         gremlin.util.clear_layout(self.grid_layout)
-        for input_id in self.device.axis_index_list():
+        for row, input_id in enumerate(self.device.axis_index_list()):
             axis_name = self.device.get_axis_name(input_id)
             self.grid_layout.addWidget(QtWidgets.QLabel(axis_name), row, 0)
 
@@ -606,7 +602,7 @@ class VJoyAxisDefaultsWidget(QtWidgets.QWidget):
 
             # self.grid_layout.addWidget(frame, row, 1)
             self.grid_layout.addWidget(container_widget, row, 2)
-            row += 1
+
         self.grid_layout.addWidget(QtWidgets.QWidget(), 0, 3)
         self.grid_layout.setColumnStretch(3, 2)
         vjoy_proxy.reset()

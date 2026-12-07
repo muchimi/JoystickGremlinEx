@@ -16,29 +16,28 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import logging
+from typing import ClassVar
+
 from lxml import etree as ElementTree
-
-from PySide6 import QtWidgets
-
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
-import gremlin.ui.ui_common
-from gremlin.input_types import InputType
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
-from gremlin.base_profile import AbstractTriggerFunctor
 import gremlin.base_classes
 import gremlin.execution_graph
-from gremlin.util import safe_format, safe_read, write_guid
-import logging
-from shiboken6 import Shiboken
+import gremlin.ui.ui_common
 import vjoy.vjoy
-from PySide6 import QtCore
+from gremlin.base_profile import AbstractTriggerFunctor
+from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
+from gremlin.input_types import InputType
 from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     QHorizontalLine,
     clear_layout,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -58,7 +57,7 @@ _eight_names = ["North", "North East", "East", "South East", "South", "South Wes
 class HatButtonsContainerWidget(AbstractContainerWidget):
     """Basic container which holds a single action."""
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : "HatButtonsContainer", parent=None):  # noqa: F821
+    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : "HatButtonsContainer", parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -82,7 +81,7 @@ class HatButtonsContainerWidget(AbstractContainerWidget):
 
         clear_layout(self.action_layout)
 
-        
+
         self._widget_map = {} # map of position to action widget
 
         self.four_way = QtWidgets.QRadioButton("4 Way")
@@ -196,7 +195,6 @@ class HatButtonsContainerWidget(AbstractContainerWidget):
         :param widget the action widget on which an action was invoked
         :param action the type of action being invoked
         """
-        pass
 
     def _get_window_title(self):
         """Returns the title to use for this container.
@@ -318,10 +316,10 @@ class HatButtonsContainer(AbstractContainer):
     functor = HatButtonsContainerFunctor
     widget = HatButtonsContainerWidget
     # override default allowed inputs here
-    input_types = [InputType.JoystickHat]
+    input_types: ClassVar[list[InputType]] = [InputType.JoystickHat]
     interaction_types = []
 
-    def __init__(self, container=None, node=None, extra_data: dict = None):
+    def __init__(self, container=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to
@@ -390,7 +388,6 @@ class HatButtonsContainer(AbstractContainer):
                 self._parse_action_xml(as_node, action_set, input_item, extra_data, description)
 
         self.dumpActionSets(self.action_sets)
-        pass
 
     def _generate_xml(self):
         """Returns an XML node representing this container's data.

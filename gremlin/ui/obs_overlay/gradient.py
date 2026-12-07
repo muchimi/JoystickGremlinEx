@@ -26,14 +26,15 @@ from typing import Any
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import gremlin.ui.ui_common
-from gremlin.ui.ui_common import Color, QDataRadioButtonGroup
-
-from .widgets import qcolor
 from gremlin.ui.ui_common import (
     Buttons,
+    Color,
+    QDataRadioButtonGroup,
     QRememberDialog,
     getHContainer,
 )
+
+from .widgets import qcolor
 
 MAX_STOPS = 6
 GRADIENT_TYPE = "gradient"

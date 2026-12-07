@@ -60,6 +60,23 @@ WATERMARK_PATH = Path(__file__).resolve().parents[3] / "docs" / "assets" / "made
 FRAME_CAP_FPS = 30.0
 JPEG_QUALITY = 70
 INPUT_METRIC_WINDOW = 64
+_http_get_mounts = {}
+
+
+def register_http_get_mount(prefix, handler, *, page_name=None, post_handler=None):
+    """Mount an extension and optionally list it in the web page index."""
+    segment = prefix[1:-1]
+    if prefix != f"/{segment}/" or not segment or not all(
+        char.isalnum() or char in "-_" for char in segment
+    ):
+        raise ValueError("An overlay HTTP mount needs one directory segment")
+    _http_get_mounts[prefix] = (handler, page_name, post_handler)
+
+
+def unregister_http_get_mount(prefix, handler):
+    registration = _http_get_mounts.get(prefix)
+    if registration is not None and registration[0] is handler:
+        _http_get_mounts.pop(prefix)
 
 
 def lan_ipv4_addresses() -> list[str]:
@@ -71,7 +88,7 @@ def lan_ipv4_addresses() -> list[str]:
             addr = info[4][0]
             if addr and not addr.startswith("127.") and addr not in found:
                 found.append(addr)
-    except Exception: # noqa: BLE001, S110
+    except Exception:
         pass
     try:
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -82,7 +99,7 @@ def lan_ipv4_addresses() -> list[str]:
                 found.insert(0, addr)
         finally:
             probe.close()
-    except Exception: # noqa: BLE001, S110
+    except Exception:
         pass
     return found or ["127.0.0.1"]
 
@@ -130,8 +147,11 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             return str(WATERMARK_PATH)
         return super().translate_path(path)
 
-    def log_message(self, format: str, *args):  # noqa: A003 — stdlib API
+    def log_message(self, format: str, *args):
         # Frame polling hits ~30/s — keep those out of syslog.
+        verbose = gremlin.config.Configuration().verbose_mode_overlay
+        if verbose:
+            syslog.debug("OBS OVERLAY WS HTTP: " + (format % args))
         try:
             path = urlparse(self.path).path
         except Exception:
@@ -140,32 +160,54 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             return
         if path in ("/api/input", "/api/input/", "/api/hit", "/api/hit/"):
             return
-        syslog.debug("OBS OVERLAY WS HTTP: " + (format % args))
 
-    def _send_bytes(self, code: int, body: bytes, content_type: str):
+
+    def _send_bytes(self, code: int, body: bytes, content_type: str, *, extension=False):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if extension:
+            self.send_header("X-Content-Type-Options", "nosniff")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
-    def do_OPTIONS(self):  # noqa: N802
+    def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
-    def do_GET(self):  # noqa: N802
+    def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if _http_get_mounts:
+            segment, separator, relative_path = path[1:].partition("/")
+            mount = f"/{segment}/"
+            registration = _http_get_mounts.get(mount) if separator else None
+            if registration is not None:
+                self._extension_request = True
+                try:
+                    code, body, content_type = registration[0](relative_path)
+                except Exception:
+                    syslog.exception("Overlay HTTP mount failed: %s", mount)
+                    code, body, content_type = 500, b"Overlay extension error", "text/plain; charset=utf-8"
+                self._send_bytes(code, body, content_type, extension=True)
+                return
         qs = parse_qs(parsed.query)
         page_id = qs.get("page", [None])[0]
         owner = self.listener.page_session(page_id)
         info = self.listener.session_info(owner)
         if path in ("/api/session", "/api/session/"):
+            mounted_pages = [
+                {"id": f"mount:{prefix}", "name": name, "href": prefix}
+                for prefix, (_, name, _) in _http_get_mounts.copy().items() if name
+            ]
+            if mounted_pages:
+                info = {**info, "pages": [*info.get("pages", []), *mounted_pages]}
             body = json.dumps(info).encode("utf-8")
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
@@ -174,7 +216,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
                 x = float((qs.get("x") or ["0"])[0])
                 y = float((qs.get("y") or ["0"])[0])
                 start = (float(qs["start_x"][0]), float(qs["start_y"][0])) if "start_x" in qs or "start_y" in qs else None
-            except (KeyError, TypeError, ValueError):
+            except KeyError, TypeError, ValueError:
                 self._send_bytes(400, b'{"empty":true}', "application/json")
                 return
             if start is None:
@@ -210,7 +252,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("X-Gex-Design-Mode", "1" if info.get("design_mode") else "0")
             self.end_headers()
             try:
-                self.wfile.write(jpeg) # @IgnoreException
+                self.wfile.write(jpeg)  # @IgnoreException
             except ConnectionError:
                 # A browser can leave this page while a frame is being sent.
                 pass
@@ -219,8 +261,13 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         return SimpleHTTPRequestHandler.do_GET(self)
 
-    def do_POST(self):  # noqa: N802
+    def do_POST(self):
         parsed = urlparse(self.path)
+        segment, separator, relative_path = parsed.path[1:].partition("/")
+        registration = _http_get_mounts.get(f"/{segment}/") if separator else None
+        if registration is not None and registration[2] is not None:
+            self._post_to_mount(registration[2], relative_path)
+            return
         show = parsed.path == "/api/show"
         if not show and parsed.path not in ("/api/input", "/api/input/"):
             self.send_error(404)
@@ -270,8 +317,37 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         owner.queue_input(data)
         self._send_bytes(200, b'{"ok":true}', "application/json")
 
+    def _post_to_mount(self, handler, path):
+        self._extension_request = True
+        content_type = "application/json; charset=utf-8"
+        host = self.headers.get("Host", "").casefold()
+        origin = self.headers.get("Origin", "").casefold()
+        if not host or origin not in (f"http://{host}", f"https://{host}"):
+            self._send_bytes(403, b'{"error":"Same-origin request required."}', content_type, extension=True)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._send_bytes(415, b'{"error":"JSON request required."}', content_type, extension=True)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 65536:
+                raise ValueError
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError
+        except (ValueError, RecursionError):
+            self._send_bytes(400, b'{"error":"Invalid JSON request."}', content_type, extension=True)
+            return
+        try:
+            code, body, content_type = handler(path, payload)
+        except Exception:
+            syslog.exception("Overlay HTTP mount POST failed: %s", path)
+            code, body = 500, b'{"error":"Overlay extension error."}'
+        self._send_bytes(code, body, content_type, extension=True)
+
     def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if not getattr(self, "_extension_request", False):
+            self.send_header("Access-Control-Allow-Origin", "*")
         # Keep the shell fresh so Home Screen / Safari pick up Apple meta + manifest.
         try:
             path = urlparse(self.path).path
@@ -281,6 +357,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             "/",
             "/index.html",
             "/manifest.webmanifest",
+            "/branding.css",
             "/styles.css",
             "/app.js",
         ):
@@ -334,10 +411,11 @@ def _try_listen_pair(
     try:
         ws = _try_listen_ws(http_port + 1)
     except (OSError, RuntimeError) as err:
-        syslog.warning(f"OBS OVERLAY WS: using HTTP only: {err}")
+        syslog.warning(f"WEB: using HTTP only: {err}")
         ws = None
     ws_port = (http_port + 1) if ws is not None else 0
     return http, ws, http_port, ws_port
+
 
 class OverlayWebListener:
     """Share one fixed HTTP/WebSocket listener between pages using the same port."""
@@ -373,12 +451,11 @@ class OverlayWebListener:
         self._http.shutdown()
         self._http.server_close()
         self._http_thread.join()
-        syslog.info(f"OBS OVERLAY WS: listener on port {self.http_port} stopped")
+        syslog.info(f"WEB: listener on port {self.http_port} stopped")
 
     def page_session(self, page_id: str | None) -> OverlayWebsocketSession | None:
         return next(
-            (session for session in self._sessions if session.running and session.page_id
-             and (page_id is None or session.page_id == page_id)),
+            (session for session in self._sessions if session.running and session.page_id and (page_id is None or session.page_id == page_id)),
             None,
         )
 
@@ -495,7 +572,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             nonlocal result
             try:
                 result = probe()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 result = default
             finally:
                 done.set()
@@ -601,7 +678,7 @@ class OverlayWebsocketSession(QtCore.QObject):
                 listener = OverlayWebListener(port)
             except (OSError, RuntimeError) as err:
                 self._last_error = str(err)
-                syslog.error(f"OBS OVERLAY WS: {self._last_error}")
+                syslog.error(f"WEB: {self._last_error}")
                 self.status_changed.emit()
                 return False
 
@@ -614,7 +691,9 @@ class OverlayWebsocketSession(QtCore.QObject):
         listener.attach(self)
         if visible:
             self.set_visible(True)
-        syslog.info(f"OBS OVERLAY WS: page {self.page_id} listening on HTTP :{self._http_port} (WS :{self._ws_port})")
+        verbose = gremlin.config.Configuration().verbose_mode_overlay
+        if verbose:
+            syslog.info(f"WEB: page {self.page_id} starting on HTTP :{self._http_port} (WS :{self._ws_port})")
         self.status_changed.emit()
         self.clients_changed.emit(0)
         return True
@@ -645,6 +724,7 @@ class OverlayWebsocketSession(QtCore.QObject):
     def stop(self):
         if not self._running and self._view is None and self.listener is None:
             return
+        verbose = gremlin.config.Configuration().verbose_mode_overlay
         self._running = False
         self._frame_timer.stop()
         for sock in list(self._clients):
@@ -659,7 +739,8 @@ class OverlayWebsocketSession(QtCore.QObject):
         self._ws_port = 0
         self._last_jpeg = None
         self._last_frame_key = None
-        syslog.info(f"OBS OVERLAY WS: page {self.page_id} stopped")
+        if verbose:
+            syslog.info(f"WEB: page {self.page_id} stopped")
         self.clients_changed.emit(0)
         self.status_changed.emit()
 
@@ -670,9 +751,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         cw = max(64, int(canvas.get("width") or 1280))
         ch = max(64, int(canvas.get("height") or 720))
         page_query = f"?{urlencode({'page': self.page_id})}" if self.page_id else ""
-        widgets = self._view.page_widgets if self._view is not None else (
-            self.scene.widgets_for(self.page_id) if self.page_id else ()
-        )
+        widgets = self._view.page_widgets if self._view is not None else (self.scene.widgets_for(self.page_id) if self.page_id else ())
         self.session_info = {
             "page_id": self.page_id,
             "http_port": self._http_port,
@@ -686,10 +765,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             "device_preset": str(canvas.get("ws_device_preset") or "custom"),
             "visible": self.visible,
             "interactive": self.visible and is_interactive_overlay(canvas),
-            "page_links": bool(self.page_id) and (
-                bool(canvas.get("custom_module_path"))
-                or any(web_button_target(item) for item in widgets)
-            ),
+            "page_links": bool(self.page_id) and (bool(canvas.get("custom_module_path")) or any(web_button_target(item) for item in widgets)),
             "design_mode": self._design_mode,
             "pages": self._pages,
             "urls": self.urls,
@@ -704,21 +780,21 @@ class OverlayWebsocketSession(QtCore.QObject):
             return
         try:
             view.detach_from_scene()
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             gremlin.util.delete_widget(view)
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
 
     def accept_client(self, sock: QtWebSockets.QWebSocket):
-        sock.textMessageReceived.connect(
-            lambda msg, s=sock: self._on_text_message(s, msg)
-        )
+        sock.textMessageReceived.connect(lambda msg, s=sock: self._on_text_message(s, msg))
         sock.disconnected.connect(lambda s=sock: self._on_disconnected(s))
         self._clients.append(sock)
         peer = sock.peerAddress().toString()
-        syslog.info(f"OBS OVERLAY WS: client connected from {peer} (n={len(self._clients)})")
+        verbose = gremlin.config.Configuration().verbose_mode_overlay
+        if verbose:
+            syslog.info(f"WEB: client connected from {peer} (n={len(self._clients)})")
         self._send_json(
             sock,
             {
@@ -739,17 +815,17 @@ class OverlayWebsocketSession(QtCore.QObject):
         """Close a client without letting it call back into this session."""
         try:
             sock.blockSignals(True)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         for signal in (sock.disconnected, sock.textMessageReceived):
             try:
                 signal.disconnect()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         try:
             sock.close()
             sock.deleteLater()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _on_disconnected(self, sock: QtWebSockets.QWebSocket):
@@ -759,13 +835,16 @@ class OverlayWebsocketSession(QtCore.QObject):
             self._clients.remove(sock)
         try:
             sock.deleteLater()
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
-        syslog.info(f"OBS OVERLAY WS: client disconnected (n={len(self._clients)})")
+
+        verbose = gremlin.config.Configuration().verbose_mode_overlay
+        if verbose:
+            syslog.info(f"WEB: client disconnected (n={len(self._clients)})")
         if self._view is not None and self._view._touch is not None:
             try:
                 self._view._touch.release_gesture_source(("ws", id(sock)))
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
         try:
             self.clients_changed.emit(len(self._clients))
@@ -776,7 +855,7 @@ class OverlayWebsocketSession(QtCore.QObject):
     def _send_json(self, sock: QtWebSockets.QWebSocket, payload: dict):
         try:
             sock.sendTextMessage(json.dumps(payload, separators=(",", ":")))
-        except Exception as err: # noqa: BLE001
+        except Exception as err:
             self._last_error = str(err)
 
     def _broadcast_json(self, payload: dict):
@@ -784,7 +863,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         for sock in list(self._clients):
             try:
                 sock.sendTextMessage(raw)
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def _broadcast_binary(self, data: bytes):
@@ -792,13 +871,13 @@ class OverlayWebsocketSession(QtCore.QObject):
         for sock in list(self._clients):
             try:
                 sock.sendBinaryMessage(ba)
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def _on_text_message(self, sock: QtWebSockets.QWebSocket, message: str):
         try:
             payload = json.loads(message)
-        except Exception: # noqa: BLE001
+        except Exception:
             return
         if not isinstance(payload, dict):
             return
@@ -810,9 +889,7 @@ class OverlayWebsocketSession(QtCore.QObject):
                 {
                     "type": "ready",
                     "interactive": is_interactive_overlay(self.scene.canvas_for(self.page_id)),
-                    "fit": normalize_ws_fit_mode(
-                        self.scene.canvas_for(self.page_id).get("ws_fit_mode")
-                    ),
+                    "fit": normalize_ws_fit_mode(self.scene.canvas_for(self.page_id).get("ws_fit_mode")),
                 },
             )
             return
@@ -831,12 +908,18 @@ class OverlayWebsocketSession(QtCore.QObject):
         try:
             x = float(payload.get("x"))
             y = float(payload.get("y"))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         pointer_id = payload.get("pointerId", payload.get("pointer_id", "ws0"))
         client_id = payload.get("clientId")
-        source = ("ws", id(sock)) if sock is not None else (
-            "http", payload.get("_http_input_source"), client_id if isinstance(client_id, str) else "",
+        source = (
+            ("ws", id(sock))
+            if sock is not None
+            else (
+                "http",
+                payload.get("_http_input_source"),
+                client_id if isinstance(client_id, str) else "",
+            )
         )
         pointer = (source, str(pointer_id))
         pos = QtCore.QPointF(x, y)
@@ -866,9 +949,14 @@ class OverlayWebsocketSession(QtCore.QObject):
         token = browser_navigation.set(navigate)
         try:
             if event in ("down", "press", "pointerdown"):
-                handled = bool(view._touch.press(
-                    pointer, pos, pull=payload.get("button") == 2, gesture_source=source,
-                ))
+                handled = bool(
+                    view._touch.press(
+                        pointer,
+                        pos,
+                        pull=payload.get("button") == 2,
+                        gesture_source=source,
+                    )
+                )
             elif event in ("move", "pointermove"):
                 handled = bool(view._touch.move(pointer, pos))
             elif event == "wheel":
@@ -879,9 +967,9 @@ class OverlayWebsocketSession(QtCore.QObject):
                 handled = bool(view._touch.release(pointer, pos))
             elif event in ("cancel", "pointercancel"):
                 handled = bool(view._touch.release(pointer))
-        except Exception as err: # noqa: BLE001
+        except Exception as err:
             self._last_error = f"input: {err}"
-            syslog.debug(f"OBS OVERLAY WS: input error: {err}")
+            syslog.debug(f"WEB: input error: {err}")
             return
         finally:
             browser_navigation.reset(token)
@@ -894,10 +982,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         if len(self._input_ms_samples) > INPUT_METRIC_WINDOW:
             self._input_ms_samples = self._input_ms_samples[-INPUT_METRIC_WINDOW:]
         if self._verbose or elapsed_ms >= 15.0:
-            syslog.info(
-                f"OBS OVERLAY WS: input {event} handled={handled} {elapsed_ms:.2f}ms "
-                f"(p50={statistics.median(self._input_ms_samples):.2f})"
-            )
+            syslog.info(f"WEB: input {event} handled={handled} {elapsed_ms:.2f}ms (p50={statistics.median(self._input_ms_samples):.2f})")
         if sock is not None:
             ack = {
                 "type": "input_ack",
@@ -916,28 +1001,19 @@ class OverlayWebsocketSession(QtCore.QObject):
         view = self._view
         if view is None or not Shiboken.isValid(view):
             return
-        frame_interval = (
-            NEEDLE_FRAME_MS
-            if view.bus.gauges_animating(item["id"] for item in view.page_widgets)
-            else int(1000.0 / FRAME_CAP_FPS)
-        )
+        frame_interval = NEEDLE_FRAME_MS if view.bus.gauges_animating(item["id"] for item in view.page_widgets) else int(1000.0 / FRAME_CAP_FPS)
         if self._frame_timer.interval() != frame_interval:
             self._frame_timer.setInterval(frame_interval)
         self._refresh_session_info()
         dirty = getattr(view, "_dirty_body_ids", None)
-        if (
-            not force
-            and self._last_jpeg is not None
-            and dirty is not None
-            and len(dirty) == 0
-        ):
+        if not force and self._last_jpeg is not None and dirty is not None and len(dirty) == 0:
             return
         t0 = time.perf_counter()
         try:
             frame = view._ensure_frame_pm()
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             self._last_error = f"frame: {err}"
-            syslog.warning(f"OBS OVERLAY WS: frame encode failed: {err}")
+            syslog.warning(f"WEB: frame encode failed: {err}")
             return
         if frame is None or frame.isNull():
             self._last_error = "frame: empty pixmap"
@@ -989,10 +1065,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             self._broadcast_binary(jpeg)
         if self._verbose and self._frames_sent % 60 == 0:
             snap = self.metrics_snapshot()
-            syslog.info(
-                f"OBS OVERLAY WS: metrics clients={snap['clients']} "
-                f"encode_p50={snap['encode_ms_p50']} input_p95={snap['input_ms_p95']}"
-            )
+            syslog.info(f"WEB: metrics clients={snap['clients']} encode_p50={snap['encode_ms_p50']} input_p95={snap['input_ms_p95']}")
 
 
 # Silence unused mimetypes import warning by ensuring common types are registered.

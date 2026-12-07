@@ -18,7 +18,6 @@
 
 import gremlin
 
-
 '''
 2019-03-16 13:48:37      DEBUG Added: name=T-Rudder windows_id=11 hardware_id=72332921
 2019-03-16 13:48:37      DEBUG Added: name=vJoy Device windows_id=10 hardware_id=305446573

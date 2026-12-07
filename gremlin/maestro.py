@@ -467,8 +467,8 @@ from shiboken6 import Shiboken
 import dinput
 import gremlin.config
 import gremlin.joystick_handling
-from gremlin.axis_bump import output_lock
 from dinput import GEX_MAX_DEVICES, GEX_PID_BASE, DeviceSummary
+from gremlin.axis_bump import output_lock
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.ui.ui_common import (
@@ -1722,6 +1722,7 @@ class Maestro:
     def offerProfileDevices(self, filename, parent=None) -> tuple[int, ...]:
         """Offer to provision the missing bridge targets before profile parsing."""
         from lxml import etree
+
         from gremlin import profile
         from gremlin.device_remap import maestro_profile_slots, vjoy_references
 
@@ -3941,7 +3942,7 @@ class MaestroDialog(QRememberDialog):
             try:
                 wm.pushCursor()
                 result = operation()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 syslog.exception("MAESTRO: dialog operation failed")
                 error = str(exc)
             finally:
@@ -3950,7 +3951,7 @@ class MaestroDialog(QRememberDialog):
 
         try:
             threading.Thread(target=run, name="Maestro dialog request", daemon=True).start()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._completed(None, str(exc))
 
     @QtCore.Slot(object, object)

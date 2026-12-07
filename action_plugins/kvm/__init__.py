@@ -21,25 +21,25 @@
 
 import logging
 import threading
-from lxml import etree as ElementTree
+from typing import ClassVar
 
+import win32api
+import win32con
+from lxml import etree as ElementTree
 from PySide6 import QtCore
 
 import gremlin.base_profile
-from gremlin.input_types import InputType
-from gremlin.util import hat_tuple_to_direction, safe_read, safe_format
-import gremlin.ui.ui_common
-import gremlin.input_item
-import gremlin.remote
-import gremlin.keyboard
-import gremlin.windows_event_hook
-import win32con
-import win32api
-from gremlin.types import SyncMode
-import gremlin.joystick_handling
 import gremlin.event_handler
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.keyboard
 import gremlin.raw_input
+import gremlin.remote
+import gremlin.ui.ui_common
+import gremlin.windows_event_hook
+from gremlin.input_types import InputType
 from gremlin.remote import RemoteClientWidget
+from gremlin.types import SyncMode
 from gremlin.ui.ui_common import (
     QDataCheckbox,
     QInfoBox,
@@ -47,7 +47,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
-
+from gremlin.util import hat_tuple_to_direction, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -160,7 +160,6 @@ class KVMWidget(gremlin.input_item.AbstractActionWidget):
 
     def _populate_ui(self):
         """Populates the UI components."""
-        pass
 
 
 class KVMFunctor(gremlin.base_profile.AbstractFunctor):
@@ -456,7 +455,7 @@ class KVM(gremlin.input_item.AbstractAction):
 
     default_button_activation = (True, True)
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -464,7 +463,7 @@ class KVM(gremlin.input_item.AbstractAction):
     functor = KVMFunctor
     widget = KVMWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         # Flag whether or not this is mouse motion or button press

@@ -24,20 +24,18 @@ import ast
 import gc
 import logging
 import os
-from pathlib import Path
 import queue
 import sys
 import threading
 import time
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from PySide6 import QtCore, QtWidgets
 from sounddevice import PortAudioError
-
 from test_qt_marshalling import APP, flush_deletes
-
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGGER = logging.getLogger("audio-device-checks")

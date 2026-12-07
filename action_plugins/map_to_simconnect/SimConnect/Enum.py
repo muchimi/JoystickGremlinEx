@@ -15,12 +15,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-from enum import IntEnum, IntFlag, auto
-from ctypes.wintypes import *
-from ctypes import *
-from .Constants import *
-
 import logging
+from ctypes import *
+from ctypes.wintypes import *
+from enum import IntEnum, IntFlag, auto
+
+from .Constants import *
 
 syslog = logging.getLogger(__name__)
 
@@ -410,7 +410,6 @@ class SIMCONNECT_CLIENT_EVENT_ID(AutoName):  # client-defined client event ID
 	EVENT_SIM_REQUEST_ENUMERATE_SIM_OBJECTS_AND_LIVERIES = auto()
 	EVENT_SIM_FLIGHT_SAVED = auto()
 	
-	pass
 
 
 class SIMCONNECT_CLIENT_DATA_ID(AutoName):  # client-defined client data ID

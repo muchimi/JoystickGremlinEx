@@ -15,12 +15,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-from .Enum import *
-from .Constants import *
 from ctypes import *
 from ctypes import _CFuncPtr
 from ctypes.wintypes import *
 
+from .Constants import *
+from .Enum import *
 
 # class Sequence():
 # 	def __init__(self, start = 0):

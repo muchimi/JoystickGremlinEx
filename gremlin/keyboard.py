@@ -34,23 +34,25 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import ctypes
-from collections.abc import Iterable
+import enum
 import logging
 import threading
+import time
+from collections.abc import Iterable
 from ctypes import wintypes
-import enum
+
 import win32api
 import win32con
-import gremlin.sendinput
 import win32gui
 import win32process
-import time
 from lxml import etree
-from gremlin.util import parse_bool, safe_format, safe_read
+
+import gremlin.sendinput
 
 # from gremlin.base_classes import TraceableList
-
 from gremlin.types import MouseButton
+from gremlin.util import parse_bool, safe_format, safe_read
+
 # from gremlin.singleton_decorator import SingletonDecorator
 
 user32 = ctypes.WinDLL("user32")
@@ -101,7 +103,7 @@ class Key:
 
     """
 
-    def __init__(self, name=None, scan_code: int = None, is_extended: bool = None, virtual_code: int = None, is_mouse: bool = False):
+    def __init__(self, name=None, scan_code: int | None = None, is_extended: bool | None = None, virtual_code: int | None = None, is_mouse: bool = False):
         """Creates a new Key instance.
 
         :param name the name used to refer to this key
@@ -768,7 +770,7 @@ def _set_focus(hwnd):
         win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)  # Alt key down
         win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)  # Alt key up
         win32gui.SetForegroundWindow(hwnd)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         syslog.error(f"SETFOCUS: error: {e}")
         return False
     return True
@@ -1005,7 +1007,7 @@ def key_from_name(name, validate=False) -> Key:
     :param name the name of the key to return
     :return Key instance or None
     """
-    global g_scan_code_to_key, g_name_to_key  # noqa: PLW0602
+    global g_scan_code_to_key, g_name_to_key
     from gremlin import error
 
     # see if it's a mouse key

@@ -22,16 +22,15 @@ import ctypes
 import importlib.util
 import logging
 import math
-from pathlib import Path
 import sys
+import unittest
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import Mock, call, patch
 
 from lxml import etree
 from PySide6 import QtCore
-
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

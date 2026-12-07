@@ -8,7 +8,6 @@
   --warn: #fbbc04;
   --bad: #ea4335;
   --accent: #8ab4f8;
-  --watermark-width: clamp(94px, 14vw, 132px);
   --vv-top: 0px;
   --vv-left: 0px;
   --vv-width: 100%;
@@ -190,20 +189,6 @@ html, body {
   color: #ff9a91;
 }
 
-#design-mode {
-  position: absolute;
-  z-index: 7;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  padding: 5px 9px;
-  border: 1px solid #977841;
-  border-radius: 6px;
-  background: #2e2415;
-  color: #ffd88c;
-  font-weight: 600;
-  pointer-events: none;
-}
-
 .offline-glow {
   position: absolute;
   width: min(520px, 80vw);
@@ -278,17 +263,6 @@ html, body {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   z-index: 5;
-}
-
-.gex-watermark {
-  position: absolute;
-  z-index: 8;
-  right: calc(10px + env(safe-area-inset-right, 0px));
-  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-  width: var(--watermark-width);
-  height: auto;
-  opacity: 0.72;
-  pointer-events: none;
 }
 
 #toolbar button,

@@ -18,7 +18,6 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-import collections
 import copy
 import enum
 import inspect
@@ -30,7 +29,8 @@ import tempfile
 import threading
 import time
 import traceback
-from typing import Any, Callable, ClassVar, Iterable
+from collections.abc import Callable, Iterable
+from typing import Any, ClassVar
 
 import anytree
 import qtawesome as qta
@@ -67,7 +67,6 @@ from PySide6.QtGui import (
     QPalette,
     QPen,
     QPixmap,
-    QResizeEvent,
     QTextDocument,
     QWheelEvent,
 )
@@ -75,8 +74,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
-    QLayout,
-    QLayoutItem,
     QMainWindow,
     QProxyStyle,
     QPushButton,
@@ -84,8 +81,6 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleFactory,
-    QStyleOptionTabBarBase,
-    QStylePainter,
     QTabBar,
     QVBoxLayout,
     QWidget,
@@ -581,7 +576,7 @@ class Color:
             return value
         if isinstance(default, dict):
             if not isinstance(value, dict):
-                raise ValueError("expected a color dictionary")  # noqa: TRY004
+                raise TypeError("expected a color dictionary")
             # JSON object keys are strings; restore integer keys such as PenColors.
             return {key: self._decode_theme_color(value.get(str(key), value.get(key, item)), item) for key, item in default.items()}
         if isinstance(default, (list, tuple)):
@@ -605,9 +600,9 @@ class Color:
                 with open(self._theme_path, "r", encoding="utf-8") as theme_file:
                     colors = json.load(theme_file)
                 if not isinstance(colors, dict):
-                    raise ValueError("theme.json must contain an object of named colors")  # noqa: TRY004
+                    raise TypeError("theme.json must contain an object of named colors")
                 return False
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         for name, default in defaults.items():
@@ -2234,7 +2229,7 @@ class Buttons:
         button = Buttons._template(
             label=label,
             icon_source="ri.add-box-fill",
-            color = color,
+            color=color,
             tooltip=tooltip,
             callback=callback,
             no_keyboard=no_keyboard,
@@ -2968,7 +2963,7 @@ class StateTracker:
         try:
             if Shiboken.isValid(widget) and widget.enabled and hasattr(widget, "_update_value"):
                 widget._update_value(value)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             # discarded by QT - ignore
             pass
 
@@ -3171,7 +3166,7 @@ class QFloatLineEdit(QWidget):
         value = self._widget.text()
         try:
             value = float(value)
-        except Exception:  # noqa: BLE001
+        except Exception:
             value = self.value()
         self.setValue(value)
 
@@ -3251,7 +3246,7 @@ class QFloatLineEdit(QWidget):
                 value = float(text)
                 self.setValue(value)
                 return True
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         return super().keyPressEvent(event)
@@ -3283,7 +3278,7 @@ class QFloatLineEdit(QWidget):
             value = float(text)
             self._update_value(value, format=False)
             return True
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False
 
     def setValue(self, value: float, emit: bool = True):
@@ -3299,7 +3294,7 @@ class QFloatLineEdit(QWidget):
                 value = float(text)
             else:
                 return None
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
 
         if value < self._min_range:
@@ -3522,7 +3517,7 @@ class QFloatLineEditEx(QWidget):
             if text:
                 v = float(text)
                 return v
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         return None
 
@@ -3610,7 +3605,7 @@ class IntValidator(QtGui.QValidator):
 
         try:
             _value = int(input_str)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return (QtGui.QValidator.Invalid, input_str, pos)
 
         return (QtGui.QValidator.Acceptable, input_str, pos)
@@ -3811,7 +3806,7 @@ class QIntLineEdit(QtWidgets.QLineEdit):
             if text:
                 value = int(self.text())
                 return value
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         return None
 
@@ -3927,7 +3922,7 @@ class DynamicDoubleSpinBox_legacy(QtWidgets.QDoubleSpinBox):
 
             try:
                 value_string = format_string.format(float(value_string))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return False
 
             # Use decimal place separator dictated by the locale settings
@@ -4146,7 +4141,7 @@ class AbstractInputSelector(QWidget):
             if len(self.input_item_dropdowns) > 0:
                 self.input_item_dropdowns[0].setVisible(True)
 
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             syslog.error("InputSelector: Failed to create input dropdown")
             syslog.error(f"Device list: count: [{len(self.device_list)}]")
             for index, device in enumerate(self.device_list):
@@ -4465,7 +4460,7 @@ class ModeWidget(QWidget):
             else:
                 el.profile_start.disconnect(self._profile_start_cb)
                 el.profile_stop.disconnect(self._profile_stop_cb)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     @QtCore.Slot()
@@ -4875,11 +4870,11 @@ class InputListenerWidget(QBoxFrame):
         el = gremlin.event_handler.EventListener()
         try:
             el.keyboard_event.disconnect(self._kb_event_cb)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             el.joystick_event_ui.disconnect(self._joy_event_cb)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
         if self._listen_mouse:
@@ -4916,7 +4911,7 @@ class InputListenerWidget(QBoxFrame):
         if self._abort_timer:
             try:
                 self._abort_timer.cancel()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         self.close()
 
@@ -5003,7 +4998,7 @@ class InputListenerWidget(QBoxFrame):
                 if self._abort_timer:
                     try:
                         self._abort_timer.cancel()
-                    except Exception:  # noqa: BLE001, S110
+                    except Exception:
                         pass
                     self._abort_timer = threading.Timer(1.0, self._abort_request)
             return
@@ -5122,7 +5117,7 @@ class InputListenerWidget(QBoxFrame):
         if self._abort_timer:
             try:
                 self._abort_timer.cancel()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         self.unhook()
         gremlin.shared_state.pop_suspend_highlighting()
@@ -5521,7 +5516,7 @@ class QIconLabel(QWidget):
                             pixmap = qta.icon(icon_or_path, color=color).pixmap(self._icon_size)
                         else:
                             pixmap = qta.icon(icon_or_path).pixmap(self._icon_size)
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         icon = gremlin.util.get_generic_icon()
                         pixmap = icon.pixmap(self._icon_size)
                         syslog.error(f"ICON: (setIcon) QTA reported load error for [{icon_or_path}] color [{color}], using generic icon")
@@ -6306,7 +6301,7 @@ class QIconPushButton(QDataPushButton):
             self._icon_pressed = QIcon(offset_pixmap)
 
             self._icon_default = icon
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             import traceback
 
             syslog.error(f"Error setting icon: {icon}")
@@ -6466,13 +6461,13 @@ class QDataLineEdit(QtWidgets.QLineEdit):
 
     def __init__(
         self,
-        text: str = None,
+        text: str | None = None,
         data=None,
         parent=None,
         width: int = 200,
-        callback: Callable = None,
-        callbackEx: Callable = None,
-        tooltip: str = None,
+        callback: Callable | None = None,
+        callbackEx: Callable | None = None,
+        tooltip: str | None = None,
     ):
         super().__init__(parent=parent)
         assert callbackEx is None or isinstance(callbackEx, Callable), "callbackEx must be callable"
@@ -7101,7 +7096,7 @@ class QPathLineItem(QWidget):
                         pixmap = qta.icon(icon_path, color=color).pixmap(self.IconSize)
                     else:
                         pixmap = qta.icon(icon_path).pixmap(self.IconSize)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     icon = gremlin.util.get_generic_icon()
                     pixmap = icon.pixmap(self.IconSize)
                     syslog.error(f"ICON: (QpathLineItem _setIcon) QTA reported load error for [{icon_path}] color [{color}], using generic icon")
@@ -7408,7 +7403,7 @@ class QProgressBar(QWidget):
         self._background_color = value
         try:
             self.update()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     @property
@@ -7420,7 +7415,7 @@ class QProgressBar(QWidget):
         self._border_color = value
         try:
             self.update()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     @property
@@ -11311,7 +11306,7 @@ class WidgetCacheTracker:
                 try:
                     widget.expired.emit(key, widget)
                     gremlin.util.delete_widget(widget)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass  # C++ exception might occur here
 
     def contains(self, key) -> bool:
@@ -11342,7 +11337,7 @@ class WidgetCacheTracker:
                     assert len(data) == 3, "expected 3 elements in the parameter tuple (instance_type, key, params)"
                     instance_type, _, params = data
 
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     syslog.error(f"WidgetCache: failed to get parameters for key [{key}]")
                     syslog.error(f"\treturned params: {self.getParams(key)}")
                     syslog.error(f"\texception: {e}")
@@ -11355,7 +11350,7 @@ class WidgetCacheTracker:
                     widget.fromParams(params)
                     self.addWidget(key, widget)  # update the cache
                     created = True
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     syslog.error(f"WidgetCache: failed to create widget for key [{key}]")
                     syslog.error(f"\tparams: {params}")
                     syslog.error(f"\texception: {e}")
@@ -11989,11 +11984,11 @@ class QSplitTabWidget(QDataWidget):
             input_id = tuple(input_id)  # convert to hashable type
         try:
             _h = hash(input_id)
-        except Exception:  # noqa: BLE001
+        except Exception:
             input_id = tuple(input_id)
             try:
                 _h = hash(input_id)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.error(f"Failed to hash input_id after converting to tuple: {input_id} - {e}")
 
         key = (gremlin.shared_state.edit_mode, self._device_id, input_type, input_id)
@@ -12001,7 +11996,7 @@ class QSplitTabWidget(QDataWidget):
             # ensure key is hashable
             try:
                 _h = hash(key)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.error(f"Failed to hash widget key: {key} - {e}")
         return key
 
@@ -12093,7 +12088,7 @@ class QSplitTabWidget(QDataWidget):
         """removes a widget from the right panel"""
         try:
             self._right_container_layout.removeWidget(widget)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             # not found
             pass
 
@@ -12332,7 +12327,7 @@ class QRememberDialog(QtWidgets.QDialog):
             if window_location and window_location[0] is not None and window_location[1] is not None:
                 self.move(*window_location)
                 restored_location = True
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
         if restored_location:
@@ -12348,11 +12343,14 @@ class QRememberDialog(QtWidgets.QDialog):
         main_window = getattr(getattr(gremlin, "shared_state", None), "ui", None)
         parent = self.parentWidget()
         parent_window = parent.window() if parent else None
-        anchor = next((
-            window for window in (main_window, parent_window)
-            if isinstance(window, QtWidgets.QWidget) and window is not self
-            and window.isVisible() and not window.isMinimized()
-        ), None)
+        anchor = next(
+            (
+                window
+                for window in (main_window, parent_window)
+                if isinstance(window, QtWidgets.QWidget) and window is not self and window.isVisible() and not window.isMinimized()
+            ),
+            None,
+        )
         screen = anchor.screen() if anchor is not None else self.screen()
         if screen not in QtWidgets.QApplication.screens():
             screen = QtWidgets.QApplication.primaryScreen()
@@ -12861,7 +12859,7 @@ def getLayoutWidgetHeight(layout, max_height=None):
 
 def getHContainer(
     widget_or_list=None,
-    label: str = None,
+    label: str | None = None,
     parent=None,
     left_stretch: bool = False,
     right_stretch: bool = True,
@@ -12869,7 +12867,7 @@ def getHContainer(
     set_alignment: bool = True,
     min_height=None,
     use_vcontainers=False,
-    font: str = None,
+    font: str | None = None,
     left_margin: int = 0,
     right_margin: int = 0,
     top_margin: int = 0,
@@ -12878,7 +12876,7 @@ def getHContainer(
     widget_only: bool = False,
     align_top: bool = False,
     auto_size: bool = False,
-    tooltip: str = None,
+    tooltip: str | None = None,
 ):
     """gets a qt H container widget
 
@@ -13087,14 +13085,13 @@ def getFlowContainer(widget_or_list=None, label=None, widget_only=False):
         elif not isinstance(widget_or_list, list):
             widget_or_list = [widget_or_list]
 
-        if label:
-            if isinstance(label, str):
-                if label == "|":
-                    # separator
-                    item = QHorizontalSeparator()
-                else:
-                    item = QtWidgets.QLabel(label)
-                widget_or_list.insert(0, item)
+        if label and isinstance(label, str):
+            if label == "|":
+                # separator
+                item = QHorizontalSeparator()
+            else:
+                item = QtWidgets.QLabel(label)
+            widget_or_list.insert(0, item)
 
         for item in widget_or_list:
             if isinstance(item, str):
@@ -13156,14 +13153,13 @@ def getGridContainer(
         elif not isinstance(widget_or_list, list):
             widget_or_list = [widget_or_list]
 
-        if label:
-            if isinstance(label, str):
-                if label == "|":
-                    # separator
-                    item = QHorizontalSeparator()
-                else:
-                    item = QtWidgets.QLabel(label)
-                widget_or_list.insert(0, item)
+        if label and isinstance(label, str):
+            if label == "|":
+                # separator
+                item = QHorizontalSeparator()
+            else:
+                item = QtWidgets.QLabel(label)
+            widget_or_list.insert(0, item)
 
         for item in widget_or_list:
             if isinstance(item, str):
@@ -13218,10 +13214,9 @@ def synchronize_grids(grid_widget_list: list, fill_buttons=True):
                     widget_item = g.itemAtPosition(row, col)
                     if widget_item is not None:
                         widget = widget_item.wid
-                        if fill_buttons:
-                            if isinstance(widget, QtWidgets.QPushButton) and widget.text():
-                                # push button with text
-                                widgets.append(widget)
+                        if fill_buttons and isinstance(widget, QtWidgets.QPushButton) and widget.text():
+                            # push button with text
+                            widgets.append(widget)
                         width = max(width, widget_item.minimumSize().width())
                         # width = max(width, widget.sizeHint().width())
 
@@ -13248,7 +13243,7 @@ def getGroupContainer(widget_or_list=None, label=None, alignment=None, parent=No
 
         stretch = True
     if widget_or_list:
-        if isinstance(widget_or_list, list) or isinstance(widget_or_list, tuple):
+        if isinstance(widget_or_list, (list, tuple)):
             for item in widget_or_list:
                 layout.addWidget(item)
         else:
@@ -13881,7 +13876,7 @@ class QJoystickRangeWidget(QWidget):
             with QtCore.QSignalBlocker(self._invert_output_widget):
                 self._invert_output_widget.setChecked(value)
 
-    def setLimits(self, value: float, max_value: float = None):
+    def setLimits(self, value: float, max_value: float | None = None):
         """sets the overall max values for command range and output values"""
         if value == max_value:
             # syslog = logging.getLogger("system")
@@ -13927,7 +13922,7 @@ class QJoystickRangeWidget(QWidget):
 
         self._update_from_command(None, False)
 
-    def setPercent(self, percent: float, max_percent: float = None):
+    def setPercent(self, percent: float, max_percent: float | None = None):
         """updates based on percentage"""
         percent = gremlin.util.clamp(percent, 0, 100)
         with QtCore.QSignalBlocker(self._percent_min_widget):
@@ -13940,7 +13935,7 @@ class QJoystickRangeWidget(QWidget):
                 self._percent_max_widget.setValue(max_percent)
         self._update_from_percent(None, False)
 
-    def setNormalized(self, norm: float, max_norm: float = None):
+    def setNormalized(self, norm: float, max_norm: float | None = None):
         """updates range from normalized values (-1 to +1)"""
         norm = gremlin.util.clamp(norm, -1, 1)
         with QtCore.QSignalBlocker(self._normalized_min_widget):
@@ -13954,7 +13949,7 @@ class QJoystickRangeWidget(QWidget):
 
         self._update_from_normalized(False)
 
-    def setValue(self, value: float, max_value: float = None):
+    def setValue(self, value: float, max_value: float | None = None):
         """updates normalized value"""
         self.setNormalized(value, max_value)
 
@@ -14101,8 +14096,7 @@ class QPaginator(QWidget):
 
     def setPageNumber(self, page_number: int, emit=True):
         """set page 1 to n"""
-        if page_number < 1:
-            page_number = 1
+        page_number = max(page_number, 1)
         self._current_page = page_number
         self._update_data(emit)
 
@@ -14355,14 +14349,14 @@ class QTypeSelectorWidget(QWidget):
 
     def __init__(
         self,
-        allowed_types=[str, bool, int, float],
+        allowed_types=None,
         label="Datatype:",
         data_type=None,
         parent=None,
     ):
         super().__init__(parent)
 
-        self._allowed_types = allowed_types
+        self._allowed_types = allowed_types if allowed_types is not None else [str, bool, int, float]
         self._data_type = data_type
         self._label = label
         self._widgets = None
@@ -14441,7 +14435,7 @@ class QOnOffWidget(QWidget):
 
         self._value = value
 
-        widget, layout = getHContainer([self._on_widget, self._off_widget], label=label)
+        _widget, layout = getHContainer([self._on_widget, self._off_widget], label=label)
         self.setLayout(layout)
 
     @QtCore.Slot()
@@ -14500,7 +14494,7 @@ class QAxisSourceSelector(QWidget):
         widgets.append(self._axis_selector_widget)
         widgets.append(self._refresh_widget)
 
-        widget, layout = getHContainer(widgets)
+        widget = getHContainer(widgets, widget_only=True)
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
 
@@ -14802,7 +14796,7 @@ class QExecuteWidget(QWidget):
 # adapted from GitHub example https://github.com/cameel/auto-resizing-text-edit/tree/master
 class QAutoResizingTextEdit(QtWidgets.QTextEdit):
     def __init__(self, parent=None):
-        super(QAutoResizingTextEdit, self).__init__(parent)
+        super().__init__(parent)
 
         # This seems to have no effect. I have expected that it will cause self.hasHeightForWidth()
         # to start returning True, but it hasn't - that's why I hardcoded it to True there anyway.
@@ -14837,7 +14831,7 @@ class QAutoResizingTextEdit(QtWidgets.QTextEdit):
         return margins.top() + document.size().height() + margins.bottom()
 
     def sizeHint(self):
-        original_hint = super(QAutoResizingTextEdit, self).sizeHint()
+        original_hint = super().sizeHint()
         return QSize(original_hint.width(), self.heightForWidth(original_hint.width()))
 
     def lineCountToWidgetHeight(self, num_lines):
@@ -14856,7 +14850,7 @@ class QAutoResizingTextEdit(QtWidgets.QTextEdit):
 class QFrameBox(QWidget):
     """widget for information text"""
 
-    def __init__(self, text=None, css: str = None, wrap=False, parent=None):
+    def __init__(self, text=None, css: str | None = None, wrap=False, parent=None):
         super().__init__(parent=parent)
         self._label_widget = QtWidgets.QLabel(text)
         layout = QtWidgets.QVBoxLayout(self)
@@ -14936,7 +14930,7 @@ class GridClickWidget(QWidget):
     clicked = QtCore.Signal()
 
     def __init__(self, vjoy_id, input_type, vjoy_input_id, parent=None):
-        super(GridClickWidget, self).__init__(parent=parent)
+        super().__init__(parent=parent)
         self.vjoy_id = vjoy_id
         self.input_type = input_type
         self.vjoy_input_id = vjoy_input_id
@@ -14965,8 +14959,6 @@ class QButtonGrid(QWidget):
         """init"""
 
         super().__init__(parent)
-        from dinput import DeviceSummary
-
         self._state = {}  # map of button number to state [id:int] = bool
         self._device: DeviceSummary = device
         self._device_guid = device.device_guid
@@ -15165,9 +15157,8 @@ class QModeSelector(QWidget):
         try:
             with QtCore.QSignalBlocker(self.dropdown):
                 self.dropdown.setCurrentIndex(index)
-        except Exception: #  # noqa: BLE001
+        except Exception:
             syslog.error(f"MODE SELECTOR: invalid index: [{index}]")
-
 
 
 class QInputDialog(QRememberDialog):
@@ -16407,17 +16398,13 @@ class QJoystickSelectorWidget(QWidget):
             self.select(selected_device, selected_input_type, selected_input_id, emit=True)
 
         else:
-            syslog.warning(f"INPUT SELECTION: received an invalid event with no input type: {str(event)}")
+            syslog.warning(f"INPUT SELECTION: received an invalid event with no input type: {event!s}")
 
 
 class QJoystickSelectorDialog(QShowAtCursorDialog):
     def __init__(
         self,
-        input_types=[
-            InputType.JoystickAxis,
-            InputType.JoystickButton,
-            InputType.JoystickHat,
-        ],
+        input_types=None,
         default_device=None,
         default_input_type=None,
         default_input_id=None,
@@ -16436,6 +16423,12 @@ class QJoystickSelectorDialog(QShowAtCursorDialog):
                 default_input_id = config.last_selected_joystick_input_id
 
         self._selected_data = (default_device, default_input_type, default_input_id)
+        if input_types is None:
+            input_types = [
+                InputType.JoystickAxis,
+                InputType.JoystickButton,
+                InputType.JoystickHat,
+            ]
         self._input_types = input_types
         self._selected_device = default_device
         self._selected_input_type = default_input_type
@@ -16515,7 +16508,7 @@ class QJoystickSelectorDialog(QShowAtCursorDialog):
                 self._selected_input_id,
             )
         else:
-            syslog.warning(f"INPUT SELECTION: received an invalid event with no input type: {str(event)}")
+            syslog.warning(f"INPUT SELECTION: received an invalid event with no input type: {event!s}")
 
     @QtCore.Slot()
     def _close_cb(self):
@@ -16557,7 +16550,7 @@ class QBorderWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
-        border_color = Color().borderColor()
+        # border_color = Color().borderColor()
 
         # self.setFrameShape(QtWidgets.QFrame.Box)
 
@@ -16605,7 +16598,7 @@ class QTimedLabel(QWidget):
         self._timer = None
         self.main_layout.addWidget(self._label_widget)
 
-    def setText(self, text: str = None):
+    def setText(self, text: str | None = None):
         gremlin.util.InvokeUiMethod(self._set_text_ui, text)
 
     def _set_text_ui(self, text: str):
@@ -16633,7 +16626,7 @@ class QTimedLabel(QWidget):
 class QUrlLabel(QtWidgets.QLabel):
     """URL label"""
 
-    def __init__(self, url: str, caption: str = None, parent=None):
+    def __init__(self, url: str, caption: str | None = None, parent=None):
         super().__init__(parent=parent)
         self.setText(f"<a href='{url}'>{caption if caption else url}</a>")
         self.setOpenExternalLinks(True)
@@ -16760,7 +16753,7 @@ class QProcessSelectorWidget(QWidget):
     def __init__(
         self,
         path: str,
-        args: str = None,
+        args: str | None = None,
         enable_autostart: bool = False,
         autostart: bool = False,
         timeout: float = 5,
@@ -17008,10 +17001,9 @@ class QNoWheelPlainTextEdit(QtWidgets.QPlainTextEdit):
             self._hover = False
         elif t == QtCore.QEvent.Type.Enter:
             self._hover = True
-        elif t == QtCore.QEvent.Type.Wheel:
-            if self._hover:
-                # blitz wheel
-                return True
+        elif t == QtCore.QEvent.Type.Wheel and self._hover:
+            # blitz wheel
+            return True
 
         return False
 
@@ -17242,7 +17234,7 @@ class QEmptyContainerWidget(QWidget):
 class QArrowPairWidget(QWidget):
     """widget showing a prefix and suffix separately with an arrow in between"""
 
-    def __init__(self, direction="right", prefix: str = None, suffix: str = None, parent=None, size=24, qta_color=None):
+    def __init__(self, direction="right", prefix: str | None = None, suffix: str | None = None, parent=None, size=24, qta_color=None):
         super().__init__(parent=parent)
 
         icon = Icons.arrowIcon(direction, qta_color=qta_color if qta_color is not None else Color().normalColor())
@@ -17638,7 +17630,7 @@ class ResizingStackedWidget(QtWidgets.QStackedWidget):
 class AutohideContainer(QtWidgets.QWidget):
     """autohide container widget - shows its content if set, otherwise hides the widget"""
 
-    def __init__(self, widget: QtWidgets.QWidget = None, name: str = None, parent=None):
+    def __init__(self, widget: QtWidgets.QWidget = None, name: str | None = None, parent=None):
         super().__init__(parent=parent)
         self._content_widget = None
         self._main_layout = QtWidgets.QVBoxLayout(self)
@@ -17677,7 +17669,7 @@ class AutohideContainer(QtWidgets.QWidget):
 class AutohideContainerIdWidget(AutohideContainer):
     """shows content based on the container id configuration property"""
 
-    def __init__(self, widget: QtWidgets.QWidget = None, name: str = None, parent=None):
+    def __init__(self, widget: QtWidgets.QWidget = None, name: str | None = None, parent=None):
         super().__init__(widget=widget, name=name, parent=parent)
         config = gremlin.config.Configuration()
         config.changed.connect(self._config_changed)
@@ -17701,11 +17693,11 @@ class AutoHideIconTextWidget(QtWidgets.QStackedWidget):
 
     def __init__(
         self,
-        text: str = None,
+        text: str | None = None,
         icon: QtGui.QIcon = None,
         size: int = 16,
-        style: str = None,
-        tooltip: str = None,
+        style: str | None = None,
+        tooltip: str | None = None,
         data=None,
         parent=None,
     ):
@@ -17741,7 +17733,7 @@ class AutoHideIconTextWidget(QtWidgets.QStackedWidget):
     def text(self):
         return self._widget.text() if self._widget is not None else None
 
-    def setText(self, text: str, icon: QtGui.QIcon = None, size: int = 16, style: str = None):
+    def setText(self, text: str, icon: QtGui.QIcon = None, size: int = 16, style: str | None = None):
         self._text = text
         self._icon = icon
         self._size = size
@@ -17822,8 +17814,7 @@ class QScrollLayout(QtWidgets.QLayout):
                 hint = item.sizeHint()
                 h = hint.height()
                 w = hint.width()  # + mx + mr  # use the hint width for the item
-                if w < rw:
-                    w = rw  # minimum width
+                w = max(w, rw)  # minimum width
                 item_rect = QtCore.QRect(x, y, w, h)
                 item.setGeometry(item_rect)
                 # syslog.info(f"QScrollLayout: setting geometry for item [{index}] to {item_rect} rw: {rw}")
@@ -17872,14 +17863,13 @@ class GexAppStyle(QProxyStyle):
 
     def drawComplexControl(self, control, option, painter, widget=None):
         # Target only toolbar buttons (QToolButton)
-        if control == QStyle.ComplexControl.CC_ToolButton:
-            # Check if the button is currently being pressed down
-            if option.state & QStyle.StateFlag.State_Sunken:
-                painter.save()
-                painter.translate(1, 1)  # offset button on press
-                super().drawComplexControl(control, option, painter, widget)
-                painter.restore()
-                return
+        # Check if the button is currently being pressed down
+        if control == QStyle.ComplexControl.CC_ToolButton and option.state & QStyle.StateFlag.State_Sunken:
+            painter.save()
+            painter.translate(1, 1)  # offset button on press
+            super().drawComplexControl(control, option, painter, widget)
+            painter.restore()
+            return
 
         # default style
         super().drawComplexControl(control, option, painter, widget)
@@ -17896,8 +17886,8 @@ class QInteractWidget(QtWidgets.QWidget):
         max_index: int = 0,
         data: Any = None,
         size: int = 24,
-        allowed_interactions: list[Interactions] = None,
-        callback: Callable[[Interactions, int, Any], None] = None,
+        allowed_interactions: list[Interactions] | None = None,
+        callback: Callable[[Interactions, int, Any], None] | None = None,
         auto_disable: bool = False,
         parent=None,
     ):
@@ -18035,7 +18025,7 @@ class QStepTile(QtWidgets.QWidget):
 
     def __init__(
         self,
-        label: str = None,
+        label: str | None = None,
         icon=None,
         font_size=14,
         foreground_color=None,
@@ -18072,7 +18062,7 @@ class QStepTile(QtWidgets.QWidget):
 class QScrollAreaResizeCallback(QtWidgets.QScrollArea):
     """scroll area widget that reports its size when the current widget changes"""
 
-    def __init__(self, callback: Callable[[QtCore.QSize, QtCore.QSize], None] = None, parent=None):
+    def __init__(self, callback: Callable[[QtCore.QSize, QtCore.QSize], None] | None = None, parent=None):
         super().__init__(parent)
         self._resize_callback = callback
 
@@ -18129,7 +18119,7 @@ class QAutoResizeStackedWidget(QtWidgets.QStackedWidget):
 class QSideBarContainer(QWidget):
     """A custom widget that features a colored vertical bar on its left side."""
 
-    def __init__(self, widget=None, bar_width=5, bar_color=Color().selectColor(), left_margin=8, spacing=8, parent=None):
+    def __init__(self, widget=None, bar_width=5, bar_color=None, left_margin=8, spacing=8, parent=None):
         """constructor
         :param widget: The main content widget to be placed inside the sidebar container.
         :param bar_width: The width of the vertical bar on the left side.
@@ -18138,6 +18128,9 @@ class QSideBarContainer(QWidget):
         :param parent: The parent widget of this container.
         """
         super().__init__(parent)
+
+        if bar_color is None:
+            bar_color = Color().selectColor()
 
         # Main horizontal layout to place the bar and content side-by-side
         self.main_layout = QHBoxLayout(self)
@@ -18185,7 +18178,7 @@ class QSideBarContainer(QWidget):
 class QKeyboardKeysWidget(QWidget):
     """widget that displays keyboard keys"""
 
-    def __init__(self, keys: list[gremlin.keyboard.Key] = None, parent=None):
+    def __init__(self, keys: list[gremlin.keyboard.Key] | None = None, parent=None):
         super().__init__(parent)
         self.layout = QHBoxLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
@@ -18425,7 +18418,7 @@ class QVolumeKnob(QWidget):
     _START_ANGLE = 225.0
     _SWEEP_ANGLE = 270.0
 
-    def __init__(self, value: float = 50, callback: Callable[[int], None] = None, parent: QWidget | None = None) -> None:
+    def __init__(self, value: float = 50, callback: Callable[[int], None] | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._value = value
         self._muted = False
@@ -18490,12 +18483,12 @@ class QVolumeKnob(QWidget):
         """Return the audible volume (zero while muted)."""
         return 0 if self._muted else self._value
 
-    def sizeHint(self):  # noqa: N802 - Qt API naming
+    def sizeHint(self):
         from PySide6.QtCore import QSize
 
         return QSize(150, 170)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -18520,12 +18513,12 @@ class QVolumeKnob(QWidget):
         arc_pen = QPen(QColor("#566171"), max(4.0, side * 0.055), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
         painter.setPen(arc_pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawArc(ring, int(-45 * 16), int(-self._SWEEP_ANGLE * 16))
+        painter.drawArc(ring, -45 * 16, int(-self._SWEEP_ANGLE * 16))
 
         shown_value = self.effectiveValue()
         active_color = QColor("#77808c") if self._muted else QColor("#35c6f4")
         painter.setPen(QPen(active_color, arc_pen.widthF(), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawArc(ring, int(-45 * 16), int(-self._SWEEP_ANGLE * shown_value / 100 * 16))
+        painter.drawArc(ring, -45 * 16, int(-self._SWEEP_ANGLE * shown_value / 100 * 16))
 
         # Indicator line.
         angle = math.radians(self._START_ANGLE - self._SWEEP_ANGLE * shown_value / 100)
@@ -18549,7 +18542,7 @@ class QVolumeKnob(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 6, 6)
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._dragging = True
             self._drag_origin = event.position()
@@ -18559,7 +18552,7 @@ class QVolumeKnob(QWidget):
             return
         super().mousePressEvent(event)
 
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._dragging:
             delta = (self._drag_origin.y() - event.position().y()) + (event.position().x() - self._drag_origin.x())
             value = self._drag_value + round(delta * 100 / self._drag_pixels_per_full_range)
@@ -18568,21 +18561,21 @@ class QVolumeKnob(QWidget):
             return
         super().mouseMoveEvent(event)
 
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._dragging:
             self._dragging = False
             event.accept()
             return
         super().mouseReleaseEvent(event)
 
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self.toggleMuted()
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
 
-    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
+    def wheelEvent(self, event: QWheelEvent) -> None:
         degrees = event.angleDelta().y() / 120
         if degrees:
             self.setValue(self._value + round(degrees * self._step))
@@ -18590,7 +18583,7 @@ class QVolumeKnob(QWidget):
             return
         super().wheelEvent(event)
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+    def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
         if key in (Qt.Key.Key_Up, Qt.Key.Key_Right):
             self.setValue(self._value + self._step)
@@ -18613,7 +18606,7 @@ class QVolumeKnob(QWidget):
 
 
 class QDataRepeaterWidget(QtWidgets.QWidget):
-    def __init__(self, value: float = 0.0, decimals: int = 0, prefix: str = None, suffix: str = None, parent=None):
+    def __init__(self, value: float = 0.0, decimals: int = 0, prefix: str | None = None, suffix: str | None = None, parent=None):
         super().__init__(parent)
         self._prefix = prefix
         self._suffix = suffix
@@ -18889,7 +18882,6 @@ class QOperationDialog(BaseDialogUi):
         self.content_layout = QtWidgets.QVBoxLayout()
         self.main_layout.addLayout(self.content_layout)
 
-
         self.status_widget = QDataLabel()
         self.status_widget.setWordWrap(True)
         self.status_widget.setTextFormat(QtCore.Qt.TextFormat.PlainText)
@@ -18897,8 +18889,6 @@ class QOperationDialog(BaseDialogUi):
 
         self.button_layout = QtWidgets.QHBoxLayout()
         self.main_layout.addLayout(self.button_layout)
-
-
 
     def _submit(self, operation, complete, message, *, suppress_device_changes=False, request_name: str | None = None):
         from gremlin.worker import WorkManager
@@ -18921,7 +18911,7 @@ class QOperationDialog(BaseDialogUi):
             try:
                 wm.pushCursor()
                 result = operation()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 syslog.exception("Dialog operation failed")
                 error = str(exc)
             finally:
@@ -18930,7 +18920,7 @@ class QOperationDialog(BaseDialogUi):
 
         try:
             threading.Thread(target=run, name=request_name or "dialog operation", daemon=True).start()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._completed(None, str(exc))
 
     @QtCore.Slot(object, object)

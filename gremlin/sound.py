@@ -17,54 +17,50 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-import hashlib
-import os
-import html
-import sys
-import gc
 
-from lxml import etree
-from PySide6 import QtCore, QtMultimedia, QtWidgets
-import gremlin.util
-from gremlin.util import hashString, safe_format, safe_read, TimedRandomInt, hashString
-import gremlin.event_handler
 import asyncio
-
-from typing import Any, Dict, List, Callable
-import io
-import os
-import shutil
-import gremlin.config
+import enum
+import gc
+import hashlib
+import html
 import importlib.util
+import io
 import json
-import random
-import gremlin.ui.ui_common
-import threading
-import pycountry
-import edge_tts
-import traceback
-
 import logging
+import os
+import random
+import shutil
+import sys
+import threading
+import time
+import traceback
+from fractions import Fraction
+from typing import Any, Callable, Dict, List
 
+import edge_tts
+import pycountry
+from lxml import etree
+from psygnal import Signal
+from PySide6 import QtCore, QtMultimedia, QtWidgets
+from PySide6.QtMultimedia import QAudioOutput, QMediaDevices
+
+import gremlin.config
+import gremlin.event_handler
 import gremlin.singleton_decorator
+import gremlin.ui.ui_common
+import gremlin.util
 
 # import queue
 from gremlin.fastqueue import FastQueue
 from gremlin.ffmpeg import configure_ffmpeg
-import enum
-import time
-from psygnal import Signal
 from gremlin.types import PlaybackMode, PlayMode
-from fractions import Fraction
-
-from PySide6.QtMultimedia import QMediaDevices, QAudioOutput
 from gremlin.ui.ui_common import (
     QDataCheckbox,
     QDataPushButton,
     getHContainer,
     getVContainer,
 )
-
+from gremlin.util import TimedRandomInt, hashString, safe_format, safe_read
 
 # EDataFlow enumeration
 E_RENDER = 0  # Playback
@@ -92,11 +88,12 @@ if USE_PG:
 
 
 if USE_SD:
+    import concurrent.futures  # for thread pool of concurrent playback
+
+    import numpy as np  # for sound device library
+    import pyrubberband as pyrb  # for sound sample rate modification
     import sounddevice as sd  # for sound playback
     import soundfile as sf  # for reading sound files as numpy data
-    import numpy as np  # for sound device library
-    import concurrent.futures  # for thread pool of concurrent playback
-    import pyrubberband as pyrb  # for sound sample rate modification
 
     # pydub resolves its converter during import; make bundled tools visible first.
     _audio_data_path = getattr(getattr(gremlin, "shared_state", None), "data_path", None)
@@ -123,15 +120,15 @@ class PlaybackOptions:
     def __init__(
         self,
         key: Any,
-        sound_file: str = None,
-        device: str = None,
+        sound_file: str | None = None,
+        device: str | None = None,
         loops: int = 1,
-        volume: float = None,
+        volume: float | None = None,
         playback_ms: int = 0,
         fadein_ms: int = 0,
         fadeout_ms: int = 0,
         stop_previous: bool = False,
-        rate: float = None,
+        rate: float | None = None,
         timed_random: TimedRandomInt = TimedRandomInt(),
         blocking: bool = False,
         trim_all: bool = True,
@@ -184,7 +181,7 @@ class PlaybackOptions:
 class SoundEvent:
     """single commands for the queue"""
 
-    def __init__(self, action: SoundAction, key: str = None, data=None):
+    def __init__(self, action: SoundAction, key: str | None = None, data=None):
         self.key = key
         self.data = data
         self.action = action
@@ -195,7 +192,7 @@ class SoundEvent:
         sound_file: str,
         device: str,
         loops: int = 1,
-        volume: float = None,
+        volume: float | None = None,
         playback_ms: int = 0,
         fadein_ms: int = 0,
         fadeout_ms: int = 0,
@@ -278,11 +275,11 @@ class PhraseData:
         self,
         text: str,
         engine: PlayMode = None,
-        voice: str = None,
+        voice: str | None = None,
         rate: float = 1.0,
         pitch: int = 0,
         volume: float = 1.0,
-        sound_file: str = None,
+        sound_file: str | None = None,
         temporary: bool = False,
         generated: bool = True,
     ):
@@ -367,7 +364,7 @@ class PhraseData:
                 value = value[len(folder) :]
         return value
 
-    def sound_file_full_path(self, sound_file_stub: str = None) -> str:
+    def sound_file_full_path(self, sound_file_stub: str | None = None) -> str:
         value = sound_file_stub
         if value:
             value = value.casefold()
@@ -1950,11 +1947,11 @@ class Sound:
     def registerPhrase(
         self,
         text: str,
-        voice: str = None,
+        voice: str | None = None,
         rate: float = 1.0,
         pitch: int = 0,
         volume: float = 1.0,
-        sound_file: str = None,
+        sound_file: str | None = None,
         temporary: bool = False,
     ) -> dict:
         """returns a map of key -> PhraseData for the given text, new phrases are registered as needed"""
@@ -1974,11 +1971,11 @@ class Sound:
         self,
         text: str,
         engine: PlayMode = None,
-        voice: str = None,
+        voice: str | None = None,
         rate: float = 1.0,
         pitch: int = 0,
         volume: float = 1.0,
-        sound_file: str = None,
+        sound_file: str | None = None,
         temporary: bool = False,
         register: bool = True,
     ):
@@ -2026,9 +2023,9 @@ class Sound:
     def playPyTTS(
         self,
         text: str,
-        voice: str = None,
+        voice: str | None = None,
         rate: float = 1.0,
-        audio_device: str = None,
+        audio_device: str | None = None,
         timed_random: TimedRandomInt = None,
         suppress_duplicate: bool = False,
         cooldown_seconds: float = 0,
@@ -2056,15 +2053,15 @@ class Sound:
         self,
         text: str,
         mode: PlayMode = PlayMode.EdgeAI,
-        voice: str = None,
+        voice: str | None = None,
         randomize_sound_file: bool = False,
         rate: float = 0,
         pitch: int = 0,
         volume: float = 1.0,
         playback_mode: PlaybackMode = PlaybackMode.RoundRobin,
         timed_random: TimedRandomInt = None,
-        sound_file: str = None,  # single sound file
-        sound_files: list[str] = None,  # pick list of sound files
+        sound_file: str | None = None,  # single sound file
+        sound_files: list[str] | None = None,  # pick list of sound files
         as_map: bool = False,
         force: bool = False,
     ) -> PhraseData | dict:
@@ -2200,7 +2197,7 @@ class Sound:
         phrase = self.pickPhrase(phrase_map, mode=mode, playback_mode=playback_mode, timed_random=timed_random)
         return phrase
 
-    def scanFolder(self, sound_file: str = None):
+    def scanFolder(self, sound_file: str | None = None):
         """scans the file folder for valid audio files"""
         if sound_file and os.path.isfile(sound_file):
             sound_files = []
@@ -2499,10 +2496,10 @@ class Sound:
 
         Returns the path to ffmpeg.exe on success, else None.
         """
-        import urllib.request
         import hashlib
-        import zipfile
         import tempfile
+        import urllib.request
+        import zipfile
 
         try:
             target_dir = self._ffmpeg_download_dir()
@@ -2599,9 +2596,9 @@ class Sound:
 
         """
 
-        from pydub import AudioSegment
-        import soundfile as sf
         import pyrubberband as pyrb
+        import soundfile as sf
+        from pydub import AudioSegment
 
         if tts_speed == 1.0:
             return True  # nothing to do
@@ -2839,7 +2836,7 @@ class EdgeTTS:
         return True
 
     def generateActionWav(
-        self, phrase: PhraseData, voice: str = None, rate: int = 0, pitch: int = 0, volume: int = 0
+        self, phrase: PhraseData, voice: str | None = None, rate: int = 0, pitch: int = 0, volume: int = 0
     ) -> bool:
         """generates a wave file for the given action
         :param phrase: the phrase data containing text, rate, pitch, and sound file
@@ -3004,7 +3001,7 @@ class EdgeTTS:
         except Exception as e:
             syslog.error(f"Sound: ETTS: unable to load voice list: {str(e)}")
 
-    def getLocales(self, gender: str = None) -> list[(str, str)]:
+    def getLocales(self, gender: str | None = None) -> list[(str, str)]:
         """gets a list of all available locales (friendly_locale, locale)"""
         voices = self.getVoiceList()
         if gender:
@@ -3018,7 +3015,7 @@ class EdgeTTS:
         genders = sorted(set(v.gender for v in voices.values()))
         return genders
 
-    def getFilteredVoices(self, locale: str = None, gender: str = None) -> dict[str, EdgeTTSVoice]:
+    def getFilteredVoices(self, locale: str | None = None, gender: str | None = None) -> dict[str, EdgeTTSVoice]:
         """gets a list of filtered voices by locale and gender"""
         voices = self.getVoiceList()
         if locale:

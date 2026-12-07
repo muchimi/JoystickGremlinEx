@@ -21,20 +21,18 @@ Run: python -m pytest tools/test_ocr_cancellation.py -q -p no:cacheprovider
 """
 
 import ast
-from collections import deque
 import logging
-from pathlib import Path
 import threading
 import time
+import unittest
+from collections import deque
+from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any, Callable
-import unittest
 from unittest.mock import Mock
 
 from PySide6 import QtCore, QtGui, QtWidgets
-
 from test_qt_marshalling import APP, UTIL, flush_deletes, invoke, pump_until
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,6 +85,7 @@ class OcrCancellationTests(unittest.TestCase):
             normalize_ocr_rules=lambda rules: rules or [],
             binding_is_configured=lambda binding: True,
             read_toggle_active=lambda binding: binding.get("active", False),
+            widget_is_enabled=lambda item: item.get("_runtime_enabled", True),
             rule_match_result=lambda text, rule: (text == "HELMET", None, "Helmet"),
             _resolve_rule_runtime=lambda rule, extra: {},
             ocr_rule_input_id=lambda widget_id, rule_id: f"{widget_id}:{rule_id}",

@@ -32,23 +32,23 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from __future__ import annotations
+
 import logging
+import os
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
 import gremlin.actions
 import gremlin.config
-from gremlin.input_types import InputType
-import gremlin.joystick_handling
-from gremlin.util import get_guid
-from gremlin.util import safe_format, safe_read
-import gremlin.ui.ui_common
 import gremlin.input_item
-import os
+import gremlin.joystick_handling
+import gremlin.ui.ui_common
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
-from PySide6 import QtCore, QtWidgets
+from gremlin.input_types import InputType
 from gremlin.types import ContainerViewTypes, Interactions
-
-import gremlin.config
-from shiboken6 import Shiboken
 from gremlin.ui.ui_common import (
     Buttons,
     DynamicDoubleSpinBox,
@@ -56,6 +56,7 @@ from gremlin.ui.ui_common import (
     QDataRadioButton,
     QIntLineEdit,
 )
+from gremlin.util import get_guid, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -63,7 +64,7 @@ syslog = logging.getLogger("system")
 class RangeContainerWidget(AbstractContainerWidget):
     """Range container for a ranged action"""
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : RangeContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : RangeContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -683,10 +684,10 @@ For more advanced axis splitting capability, look at the Gated Axis action.
     """
 
     # this container only works with axis inputs
-    input_types = [InputType.JoystickAxis]
+    input_types: ClassVar[list[InputType]] = [InputType.JoystickAxis]
 
     # allowed interactions with this container
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         Interactions.Up,
         Interactions.Down,
         Interactions.Delete,
@@ -697,7 +698,7 @@ For more advanced axis splitting capability, look at the Gated Axis action.
     functor = RangeContainerFunctor
     widget = RangeContainerWidget
 
-    def __init__(self, parent, node=None, extra_data: dict = None):
+    def __init__(self, parent, node=None, extra_data: dict | None = None):
         """' creates a new instance
         :parent the InputItem which is the parent to this action
         """

@@ -19,16 +19,16 @@
 
 import ast
 import copy
-from enum import Enum, auto
 import html
-from itertools import pairwise
 import logging
 import math
 import sys
 import threading
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
+from collections.abc import Callable
+from enum import Enum, auto
+from itertools import pairwise
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -74,6 +74,7 @@ class DataButton(QtWidgets.QPushButton):
 
 class InputItem:
     """Only container serialization is stubbed; range/gate XML is production code."""
+
     def __init__(self):
         self.containers = []
 
@@ -107,27 +108,57 @@ class Slider(QtWidgets.QWidget):
 
 
 LISTENER = Listener()
-CONFIG = NS(verbose_mode_gate=False, verbose_mode_extra=False, verbose_mode_details=False,
-            verbose=False, gated_axis_display_events=True, verbose_mode_exec=False)
+CONFIG = NS(
+    verbose_mode_gate=False, verbose_mode_extra=False, verbose_mode_details=False, verbose=False, gated_axis_display_events=True, verbose_mode_exec=False
+)
 COLOR = NS(inactiveColor=lambda: "#888888", activeContentColor=lambda: "#ffffff", recordColor=lambda: "#ff0000")
-GREMLIN = NS(config=NS(Configuration=lambda: CONFIG), util=NS(
-    InvokeUiMethod=invoke, assert_ui_thread=lambda: None, clear_layout=clear_layout,
-    delete_widget=delete_widget, clamp=lambda value, low, high: max(low, min(high, value)),
-    is_close=math.isclose, valueInRange=lambda value, low, high, strict: low < value < high if strict else low <= value <= high,
-    load_icon=lambda *args, **kwargs: QtGui.QIcon(),
-    get_guid=lambda: str(uuid4()), ansiText=str,
-), ui=NS(ui_common=NS(QDataPushButton=DataButton, Color=lambda: COLOR, MessageBox=Mock(),
-                     Icons=NS(gearIcon=lambda **kwargs: QtGui.QIcon()))),
-    event_handler=NS(EventListener=lambda: LISTENER), shared_state=NS(char_width=8, is_running=True),
-    singleton_decorator=NS(SingletonDecorator=lambda cls: cls))
-UI = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, QWidget=QtWidgets.QWidget,
-          QSize=QtCore.QSize, Shiboken=Shiboken, gremlin=GREMLIN, threading=threading,
-          syslog=logging.getLogger("system"), Signal=Signal,
-          Enum=Enum, auto=auto, html=html, logging=logging, math=math, copy=copy,
-          ElementTree=ElementTree, MAX_UNDO=20, InputType=NS(JoystickAxis=1, JoystickButton=2), pairwise=pairwise,
-          QDataPushButton=DataButton, Color=lambda: COLOR, Icons=GREMLIN.ui.ui_common.Icons, MessageBox=lambda **kwargs: GREMLIN.ui.ui_common.MessageBox(**kwargs),
-          load_icon=GREMLIN.util.load_icon,
-          get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text))
+GREMLIN = NS(
+    config=NS(Configuration=lambda: CONFIG),
+    util=NS(
+        InvokeUiMethod=invoke,
+        assert_ui_thread=lambda: None,
+        clear_layout=clear_layout,
+        delete_widget=delete_widget,
+        clamp=lambda value, low, high: max(low, min(high, value)),
+        is_close=math.isclose,
+        valueInRange=lambda value, low, high, strict: low < value < high if strict else low <= value <= high,
+        load_icon=lambda *args, **kwargs: QtGui.QIcon(),
+        get_guid=lambda: str(uuid4()),
+        ansiText=str,
+    ),
+    ui=NS(ui_common=NS(QDataPushButton=DataButton, Color=lambda: COLOR, MessageBox=Mock(), Icons=NS(gearIcon=lambda **kwargs: QtGui.QIcon()))),
+    event_handler=NS(EventListener=lambda: LISTENER),
+    shared_state=NS(char_width=8, is_running=True),
+    singleton_decorator=NS(SingletonDecorator=lambda cls: cls),
+)
+UI = dict(
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    QWidget=QtWidgets.QWidget,
+    QSize=QtCore.QSize,
+    Shiboken=Shiboken,
+    gremlin=GREMLIN,
+    threading=threading,
+    syslog=logging.getLogger("system"),
+    Signal=Signal,
+    Enum=Enum,
+    auto=auto,
+    html=html,
+    logging=logging,
+    math=math,
+    copy=copy,
+    ElementTree=ElementTree,
+    MAX_UNDO=20,
+    InputType=NS(JoystickAxis=1, JoystickButton=2),
+    pairwise=pairwise,
+    QDataPushButton=DataButton,
+    Color=lambda: COLOR,
+    Icons=GREMLIN.ui.ui_common.Icons,
+    MessageBox=lambda **kwargs: GREMLIN.ui.ui_common.MessageBox(**kwargs),
+    load_icon=GREMLIN.util.load_icon,
+    get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text),
+)
 load("gremlin/util.py", {"scale_to_range", "safe_format", "safe_read", "get_xml_child", "isNumeric", "is_close", "triplets"}, UI)
 for name in ("scale_to_range", "safe_format", "safe_read", "get_xml_child", "is_close", "triplets"):
     setattr(GREMLIN.util, name, UI[name])
@@ -136,13 +167,36 @@ load("gremlin/ui/ui_common.py", {"QDataWidget", "QDataLabel", "QLineEdit", "QFlo
 GREMLIN.ui.ui_common.QDataWidget = UI["QDataWidget"]
 GREMLIN.ui.ui_common.QDataLabel = UI["QDataLabel"]
 GREMLIN.ui.ui_common.QFloatLineEdit = UI["QFloatLineEdit"]
-load("gremlin/gated_handler.py", {
-    "DisplayMode", "GateConditionType", "GateRangeOutputMode", "TriggerMode", "GateInfo", "RangeInfo",
-    "GateInfoWidget", "RangeInfoWidget", "GateData", "GateEventHandler", "TriggerData", "TriggerTracking", "RangeTracking", "_decimals", "_single_step",
-    "_display_mode_to_string", "_display_mode_to_enum", "_gate_condition_to_name", "_gate_condition_to_enum",
-    "_gate_range_to_string", "_gate_range_to_enum", "_trigger_mode_to_string",
-    "_gate_condition_to_display_name", "_gate_range_to_display_name",
-}, UI)
+load(
+    "gremlin/gated_handler.py",
+    {
+        "DisplayMode",
+        "GateConditionType",
+        "GateRangeOutputMode",
+        "TriggerMode",
+        "GateInfo",
+        "RangeInfo",
+        "GateInfoWidget",
+        "RangeInfoWidget",
+        "GateData",
+        "GateEventHandler",
+        "TriggerData",
+        "TriggerTracking",
+        "RangeTracking",
+        "_decimals",
+        "_single_step",
+        "_display_mode_to_string",
+        "_display_mode_to_enum",
+        "_gate_condition_to_name",
+        "_gate_condition_to_enum",
+        "_gate_range_to_string",
+        "_gate_range_to_enum",
+        "_trigger_mode_to_string",
+        "_gate_condition_to_display_name",
+        "_gate_range_to_display_name",
+    },
+    UI,
+)
 EVENTS = UI["GateEventHandler"]()
 UI["GateEventHandler"] = lambda: EVENTS
 load("action_plugins/gated_axis/__init__.py", {"QGatedAxisWidget"}, UI)
@@ -168,8 +222,7 @@ class GateDataFixture(UI["GateData"]):
         self.display_mode = UI["DisplayMode"].Normal
         self.range_min = self.display_range_min = -1.0
         self.range_max = self.display_range_max = 1.0
-        self._gates = [UI["GateInfo"](id=f"{id(self)}-{index}", value=value, parent=self, used=True)
-                       for index, value in enumerate(values)]
+        self._gates = [UI["GateInfo"](id=f"{id(self)}-{index}", value=value, parent=self, used=True) for index, value in enumerate(values)]
         self._update()
 
     def _find_input_item(self):
@@ -626,8 +679,10 @@ class GateHookTests(unittest.TestCase):
                 joysticks = NS(getDevice=Mock(return_value=device), get_axis=Mock(return_value=0.75))
                 listener = NS(joystick_event=Mock())
                 action = NS(
-                    hardware_device_guid="test-device", hardware_input_id=input_id,
-                    get_mode=lambda: "Default", input_is_hardware=lambda: is_hardware,
+                    hardware_device_guid="test-device",
+                    hardware_input_id=input_id,
+                    get_mode=lambda: "Default",
+                    input_is_hardware=lambda: is_hardware,
                 )
                 gate = GateDataFixture(action_data=action)
                 gate._device_guid = action.hardware_device_guid
@@ -745,6 +800,7 @@ class GateCreationTests(unittest.TestCase):
             triggers = model.process_triggers(value)
             self.assertEqual([trigger.value for trigger in triggers if trigger.condition == condition], expected_outputs)
 
+
 class GateConditionEditorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -752,12 +808,19 @@ class GateConditionEditorTests(unittest.TestCase):
         load("gremlin/ui/ui_common.py", {"QDataLineEdit"}, namespace)
         source = definitions("gremlin/gated_handler.py", {"GateConditionEditorDialog"})[0]
         source.bases = [ast.parse("QtWidgets.QDialog", mode="eval").body]
-        source.body = [node for node in source.body if getattr(node, "name", None) in {
-            "unhook", "closeEvent", "_range_description_changed", "_gate_description_changed",
-        }]
+        source.body = [
+            node
+            for node in source.body
+            if getattr(node, "name", None)
+            in {
+                "unhook",
+                "closeEvent",
+                "_range_description_changed",
+                "_gate_description_changed",
+            }
+        ]
         future = ast.parse("from __future__ import annotations").body
-        exec(compile(ast.fix_missing_locations(ast.Module(body=[*future, source], type_ignores=[])),
-                     "gremlin/gated_handler.py", "exec"), namespace)
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[*future, source], type_ignores=[])), "gremlin/gated_handler.py", "exec"), namespace)
         cls.Editor = namespace["GateConditionEditorDialog"]
         cls.LineEdit = namespace["QDataLineEdit"]
 

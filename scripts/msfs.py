@@ -15,19 +15,18 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import gremlin
-from gremlin.spline import CubicSpline
-from configuration import * # load constants defining the devices connected to this PC
-from util import *
+from configuration import *  # load constants defining the devices connected to this PC
 from hardware import *
+from util import *
+
+import gremlin
 from gremlin.macro import Macro
+from gremlin.spline import CubicSpline
 from gremlin.util import parse_guid
 
 gremlin.util.log("Custom MSFS module enabled")
 
 from util import register_handler, unregister_handler
-
-
 
 MODE_CHART = "chart"
 

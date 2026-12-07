@@ -18,18 +18,17 @@
 
 import logging
 
-from PySide6 import QtWidgets, QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 import gremlin
 import gremlin.types
 from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     BaseDialogUi,
-    VJoySelector,
     JoystickSelector,
     ModeWidget,
-
     QDataComboBox,
+    VJoySelector,
 )
 
 syslog = logging.getLogger("system")

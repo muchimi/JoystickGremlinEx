@@ -19,24 +19,23 @@
 
 import ast
 import logging
-from pathlib import Path
 import sys
 import threading
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 from test_qt_marshalling import APP, flush_deletes
 
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.types import SyncMode, VjoyAction  # noqa: E402
+from gremlin.input_types import InputType
+from gremlin.types import SyncMode, VjoyAction
 
 
 def load(path, names, namespace, methods=None, base=None):

@@ -17,24 +17,26 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtWidgets, QtCore
+import logging
+import time
+from enum import IntEnum
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.actions
 import gremlin.base_profile
 import gremlin.event_handler
-from gremlin.input_types import InputType
 import gremlin.input_item
-from enum import IntEnum
-from gremlin.util import safe_read
 import gremlin.ui.ui_common
-import time
-import logging
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     QDataRadioButton,
     QDelayWidget,
 )
+from gremlin.util import safe_read
 
 syslog = logging.getLogger("system")
 
@@ -142,14 +144,8 @@ do not pause even if the profile is paused."""
     default_button_activation = (True, False)
 
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -157,7 +153,7 @@ do not pause even if the profile is paused."""
     functor = PauseActionFunctor
     widget = PauseActionWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.mode = PauseMode.Delay  # delay mode is the default

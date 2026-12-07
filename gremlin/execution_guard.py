@@ -29,10 +29,9 @@ is propagated correctly and that appropriate cleanup or logging occurs.
 
 """
 
-from functools import wraps
 import logging
 import threading
-
+from functools import wraps
 
 syslog = logging.getLogger("system")
 _context = threading.local()

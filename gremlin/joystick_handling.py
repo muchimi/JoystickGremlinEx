@@ -112,7 +112,7 @@ def _maestro_output_summary(device):
 
 def set_maestro_devices(devices, *, known_devices=None):
     """Replace the Maestro service list and rebuild all virtual device maps."""
-    global _maestro_service_devices, _maestro_excluded_native_guids, _maestro_failover_map  # noqa: PLW0602
+    global _maestro_service_devices, _maestro_excluded_native_guids, _maestro_failover_map
     native_devices = None
     if getattr(dinput.DILL, "initialized", True):
         native_devices = {device.device_guid: device for device in dinput.DILL.getDevices()}
@@ -439,20 +439,20 @@ def display_devices(profile=None, *, refresh=False):
 
 def getAllDevicesMap():
     """gets a map of all devices"""
-    global _all_devices_map  # noqa: PLW0602
+    global _all_devices_map
     return _all_devices_map
 
 
 def getAllDevices() -> list:
     """gets a list of all devices"""
-    global _all_devices_map  # noqa: PLW0602
+    global _all_devices_map
     # with _device_registry_lock:
     return list(_all_devices_map.values())
 
 
 def dumpDevices():
     """dumps the list of all devices to the log"""
-    global _all_devices_map  # noqa: PLW0602
+    global _all_devices_map
     with _device_registry_lock:
         device_list = list(_all_devices_map.values())
     device_list.sort(key=lambda d: d.name.casefold())
@@ -537,7 +537,7 @@ def joystick_devices() -> list[DeviceSummary]:
 
 def all_joystick_devices(include_disabled=True, *, refresh=False):
     """Return registered joysticks, optionally refreshing native and bridge data."""
-    global _all_joystick_devices, _joystick_devices  # noqa: PLW0602
+    global _all_joystick_devices, _joystick_devices
     if refresh:
         refresh_device_inventory()
     with _device_registry_lock:
@@ -553,7 +553,7 @@ def all_vjoy_devices() -> list[DeviceSummary]:
 
 def all_maestro_devices() -> list[DeviceSummary]:
     """gets connected Maestro devices"""
-    global _maestro_devices  # noqa: PLW0602
+    global _maestro_devices
     # with _device_registry_lock:
     return list(_maestro_devices)
 
@@ -602,7 +602,7 @@ def virtual_input_devices() -> list[DeviceSummary]:
 
 def axis_input_devices() -> list[DeviceSummary]:
     """returns the list of devices that has axes"""
-    global _all_joystick_devices  # noqa: PLW0602
+    global _all_joystick_devices
     devices = [dev for dev in _all_joystick_devices if dev.axis_count and dev.enabled and not dev.is_virtual]
     devices.extend(dev for dev in virtual_input_devices() if dev.axis_count)
     return devices
@@ -610,7 +610,7 @@ def axis_input_devices() -> list[DeviceSummary]:
 
 def button_input_devices() -> list[DeviceSummary]:
     """returns the list of devices that have buttons"""
-    global _all_joystick_devices  # noqa: PLW0602
+    global _all_joystick_devices
     devices = [dev for dev in _all_joystick_devices if dev.button_count and dev.enabled and not dev.is_virtual]
     devices.extend(dev for dev in virtual_input_devices() if dev.button_count)
     return devices
@@ -618,7 +618,7 @@ def button_input_devices() -> list[DeviceSummary]:
 
 def hat_input_devices() -> list[DeviceSummary]:
     """returns the list of devices that define hats"""
-    global _all_joystick_devices  # noqa: PLW0602
+    global _all_joystick_devices
     devices = [dev for dev in _all_joystick_devices if dev.hat_count and dev.enabled and not dev.is_virtual]
     devices.extend(dev for dev in virtual_input_devices() if dev.hat_count)
     loopback = active_loopback()
@@ -708,7 +708,7 @@ def maestro_devices(connected_only=True) -> list:
     :param connected_only: if set, filters Maestro devices that are detected only, if not, returns all devices
     :return list of [DeviceSummary] holding the device configuration for every Maestro device
     """
-    global _maestro_devices_map, _maestro_devices_map  # noqa: PLW0602
+    global _maestro_devices_map, _maestro_devices_map
     # with _device_registry_lock:
     if connected_only:
         device_list = list(_maestro_devices_map.values())
@@ -720,7 +720,7 @@ def maestro_devices(connected_only=True) -> list:
 
 def configure_vjoy_failover(vjoy_id: int, device_guid=None):
     """Configures a single vJoy failover device based on its ID and marks it as a failover device"""
-    global _vjoy_devices_map, _joystick_device_guid_map, _joystick_devices, _vjoy_devices, _all_joystick_devices, _all_vjoy_devices_map  # noqa: PLW0602
+    global _vjoy_devices_map, _joystick_device_guid_map, _joystick_devices, _vjoy_devices, _all_joystick_devices, _all_vjoy_devices_map
     # Failover metadata must retain the requested vJoy identity, not its backend.
     device = _vjoy_devices_map.get(vjoy_id)
     if not device:
@@ -746,7 +746,7 @@ def configure_vjoy_failover(vjoy_id: int, device_guid=None):
 
 def clearVjoyDevices():
     """Clears all configured vJoy devices from the internal mappings."""
-    global _vjoy_devices_map, _joystick_device_guid_map, _joystick_devices, _vjoy_devices, _all_joystick_devices, _all_virtual_devices_map  # noqa: PLW0602
+    global _vjoy_devices_map, _joystick_device_guid_map, _joystick_devices, _vjoy_devices, _all_joystick_devices, _all_virtual_devices_map
     for vjoy_id, device in list(_vjoy_devices_map.items()):
         if device.data.get("failover", False):
             if _all_vjoy_devices_map.get(vjoy_id) is device:
@@ -1100,7 +1100,7 @@ def get_button(device_guid: str | dinput.GUID | int | DeviceSummary, input_id: i
                     if device.device_type == DeviceType.VJoy and 1 <= vid <= 16:
                         try:
                             button = VJoyProxy()[vid].button(input_id)
-                        except Exception as exc:  # noqa: BLE001
+                        except Exception as exc:
                             syslog.warning(
                                 "GetButton(): vjoy [%s] button [%s] unavailable: %s",
                                 vid,
@@ -1457,7 +1457,7 @@ def physical_devices():
 
     :return list of physical devices
     """
-    global _all_devices_map  # noqa: PLW0602
+    global _all_devices_map
     # with _device_registry_lock:
     return [dev for dev in _all_devices_map.values() if not dev.is_virtual]
 
@@ -1799,7 +1799,7 @@ def getVjoyDeviceName(vid: int, axis_count: int, button_count: int, hat_count: i
 
 def getDeviceFromVjoyId(vid: int, native=False) -> DeviceSummary | None:
     """Get the resolved output, retaining configured metadata if unavailable."""
-    global _raw_vjoy_target_map  # noqa: PLW0602
+    global _raw_vjoy_target_map
     if native:
         # native vjoy device requested - not failover
         return _native_vjoy_devices.get(vid)
@@ -1886,7 +1886,7 @@ def maestro_info_from_index(mid_id: int, connected_only=True):
     :param connected_only: true to filter by connected maestros only
     """
 
-    global _maestro_devices_map, _maestro_devices_map  # noqa: PLW0602
+    global _maestro_devices_map, _maestro_devices_map
     if connected_only:
         if mid_id in _maestro_devices_map:
             return _maestro_devices_map[mid_id]
@@ -1926,14 +1926,14 @@ def vjoy_device_map(connected_only=False) -> dict[int, DeviceSummary]:
 
 def maestro_device_map() -> dict[int, DeviceSummary]:
     """returns all maestro devices indexed by maestro_id -> device"""
-    global _maestro_devices_map  # noqa: PLW0602
+    global _maestro_devices_map
     # with _device_registry_lock:
     return _maestro_devices_map.copy()
 
 
 def virtual_device_map() -> dict[DeviceType, dict[int, DeviceSummary]]:
     """returns all virtual input devices indexed by device_type:DeviceType, contains [virtual_id:int] -> device: DeviceSummary"""
-    global _all_virtual_devices_map  # noqa: PLW0602
+    global _all_virtual_devices_map
     # with _device_registry_lock:
     devices = _all_virtual_devices_map.copy()
     loopback = active_loopback()
@@ -2182,13 +2182,13 @@ def registerSpecialDevices():
             from gremlin.ui import streamdeck_device as streamdeck_ui
 
             streamdeck_ui.resync_streamdeck_special_devices()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
 
 def getSpecialDevices() -> list:
     """gets all special devices"""
-    global _special_devices  # noqa: PLW0602
+    global _special_devices
     # with _device_registry_lock:
     loopback = active_loopback()
     return [loopback.device if loopback and device.device_type == DeviceType.Loopback else device for device in _special_devices]
@@ -2196,7 +2196,7 @@ def getSpecialDevices() -> list:
 
 def isSpecialDevice(device_guid: str) -> bool:
     """checks if a device is a special device"""
-    global _special_devices  # noqa: PLW0602
+    global _special_devices
     device_guid = gremlin.util.normalize_guid(device_guid)
     for device in _special_devices:
         if device.device_guid == device_guid:
@@ -2206,7 +2206,7 @@ def isSpecialDevice(device_guid: str) -> bool:
 
 def getConfigDevices() -> list:
     """gets all configuration devices"""
-    global _config_devices  # noqa: PLW0602
+    global _config_devices
     # with _device_registry_lock:
     return list(_config_devices)
 
@@ -2283,7 +2283,7 @@ def _create_vjoy_device(vid: int):
 
 def invalidDeviceGuid():
     """invalid device guid placeholder as a dinput.GUID"""
-    global _invalid_device_guid  # noqa: PLW0602
+    global _invalid_device_guid
     import gremlin.util
 
     return gremlin.util.parse_guid(_invalid_device_guid)
@@ -2291,7 +2291,7 @@ def invalidDeviceGuid():
 
 def getInvalidDevice() -> DeviceSummary:
     """returns the invalid device object"""
-    global _invalid_device_guid, _invalid_device  # noqa: PLW0602
+    global _invalid_device_guid, _invalid_device
     if _invalid_device is None:
         dev = DeviceSummary()
         dev.device_id = _invalid_device_guid
@@ -2307,7 +2307,7 @@ def getInvalidDevice() -> DeviceSummary:
 
 def invalidDeviceId() -> str:
     """invalid device guid placeholder as a string"""
-    global _invalid_device_guid  # noqa: PLW0602
+    global _invalid_device_guid
     return _invalid_device_guid
 
 
@@ -2381,7 +2381,7 @@ def joystick_devices_initialization(force: bool = True) -> bool:
             if _device_list_signature() == _last_device_signature:
                 syslog.info("INIT: Device list unchanged - skipping joystick re-initialization")
                 return False
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass  # fall through to a full initialization
 
     # Discover into local maps. Driver calls, logging and device constructors
@@ -2507,7 +2507,7 @@ def joystick_devices_initialization(force: bool = True) -> bool:
                         real_count += 1
 
                 syslog.info(f"INIT: Found {real_count} hardware devices and {virtual_count} virtual devices")
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:
                 syslog.error(f"INIT: Error while initializing devices: {ex}")
                 syslog.error(traceback.format_exc())
 
@@ -2625,7 +2625,7 @@ def joystick_devices_initialization(force: bool = True) -> bool:
             registerSpecialDevices()
             try:
                 signature = _device_list_signature(native_devices)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 signature = None
             published = _publish_joystick_devices(discovered_devices, configured_vjoy_devices, native_vjoy_devices, signature)
             if _vjoy_devices_map:
@@ -2678,7 +2678,7 @@ def get_failover_from_name(name):
 
 def _update_joystick_device_maps():
     """updates all device maps from the master device map"""
-    global _all_joystick_devices, _all_devices_map, _vjoy_devices_map, _disconnected_devices, _maestro_devices_map, _maestro_devices, _joystick_devices, _disconnected_devices_map, _vjoy_devices, _all_virtual_devices_map, _all_vjoy_devices_map, _maestro_failover_map  # noqa: PLW0602
+    global _all_joystick_devices, _all_devices_map, _vjoy_devices_map, _disconnected_devices, _maestro_devices_map, _maestro_devices, _joystick_devices, _disconnected_devices_map, _vjoy_devices, _all_virtual_devices_map, _all_vjoy_devices_map, _maestro_failover_map
 
     with _device_registry_lock:
         _apply_maestro_service_devices()
@@ -2716,14 +2716,14 @@ def _update_joystick_device_maps():
 
 
 def _update_virtual_map():
-    global _all_virtual_devices_map, _maestro_devices_map, _all_vjoy_devices_map  # noqa: PLW0602
+    global _all_virtual_devices_map, _maestro_devices_map, _all_vjoy_devices_map
     with _device_registry_lock:
         _all_virtual_devices_map[DeviceType.VJoy] = _all_vjoy_devices_map
         _all_virtual_devices_map[DeviceType.Maestro] = _maestro_devices_map
 
 
 def joystick_initialized():
-    global _joystick_initialized  # noqa: PLW0602
+    global _joystick_initialized
     return _joystick_initialized
 
 

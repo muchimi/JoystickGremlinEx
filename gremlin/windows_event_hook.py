@@ -18,14 +18,13 @@
 
 
 import ctypes
-from ctypes import wintypes
 import logging
 import queue
 import threading
+from ctypes import wintypes
 from time import monotonic
 
 import gremlin.singleton_decorator
-
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 

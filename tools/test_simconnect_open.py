@@ -5,8 +5,8 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-import gremlin.base_classes  # noqa: F401  # Match the application's import order.
-import gremlin.base_profile  # noqa: F401
+import gremlin.base_classes  # Match the application's import order.
+import gremlin.base_profile
 from action_plugins.map_to_simconnect.SimConnect.Enum import SIMCONNECT_RECV, SIMCONNECT_RECV_ID
 from action_plugins.map_to_simconnect.SimConnect.SimConnect import SimConnect
 

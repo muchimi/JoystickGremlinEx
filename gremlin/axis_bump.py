@@ -20,6 +20,7 @@
 """Pulse virtual axes without overwriting a newer output."""
 
 import threading
+from typing import ClassVar
 
 # Output providers hold this during a write and its history update, so pulse
 # restoration can compare the write identity and restore in one operation.
@@ -27,7 +28,7 @@ output_lock = threading.RLock()
 
 
 class AxisBump:
-    _active = {}
+    _active: ClassVar[dict] = {}
 
     @classmethod
     def start(cls, key, read_output, write_output, fallback, offset, delay_ms):

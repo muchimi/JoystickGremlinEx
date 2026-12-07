@@ -18,42 +18,36 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-from abc import abstractmethod, ABC
 import copy
 import logging
 import time
 import traceback
+from abc import ABC, abstractmethod
+from enum import Enum, auto
+from threading import Event
 
+import anytree
+from psygnal import Signal
+from PySide6 import QtCore
 
+import gremlin.actions
 import gremlin.base_buttons
-import gremlin.input_item
 import gremlin.base_profile
 import gremlin.config
-from gremlin import execution_guard
-import gremlin.event_handler
-
-from gremlin.input_types import InputType
-import gremlin.actions
 import gremlin.error
+import gremlin.event_handler
+import gremlin.gated_handler
+import gremlin.input_item
 import gremlin.input_types
 import gremlin.joystick_handling
 import gremlin.plugin_manager
-import gremlin.input_item
-from gremlin.input_item import InputItem
 import gremlin.shared_state
-from gremlin.types import ActivationRule
-import anytree
-from enum import Enum, auto
-
-from gremlin.singleton_decorator import SingletonDecorator
-from PySide6 import QtCore
-from threading import Event
-from gremlin.types import DeviceType
-
-import gremlin.gated_handler
-from psygnal import Signal
+from gremlin import execution_guard
 from gremlin.input_item import InputItem
-from gremlin.util import ansiResult, ansiFail, ansiOk
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.types import ActivationRule, DeviceType
+from gremlin.util import ansiFail, ansiOk, ansiResult
 
 syslog = logging.getLogger("system")
 
@@ -83,7 +77,7 @@ class ExecutionGraphNodeType(Enum):
 class ExecutionModeNode(anytree.NodeMixin):
     """holds a mode node"""
 
-    def __init__(self, mode: str = None):
+    def __init__(self, mode: str | None = None):
         super().__init__()
         self.mode = mode  # mode name
         self._display = None  # display name for the mode
@@ -224,7 +218,7 @@ class ExecutionGraphDeviceNode(ExecutionGraphNode):
 class ExecutionGraphModeNode(ExecutionGraphNode):
     """holds a mode in the execution graph"""
 
-    def __init__(self, mode: str = None):
+    def __init__(self, mode: str | None = None):
         super().__init__(ExecutionGraphNodeType.Mode)
         self.mode = mode
 
@@ -351,7 +345,7 @@ class ExecutionGraphFunctorNode(ExecutionGraphNode):
 class ExecutionGraphActionSetNode(ExecutionGraphNode):
     """holds an input item in the execution graph"""
 
-    def __init__(self, action_set: list = None):
+    def __init__(self, action_set: list | None = None):
         super().__init__(ExecutionGraphNodeType.ActionSet)
         self.action_set = action_set
 
@@ -762,7 +756,6 @@ class ExecutionContext:
 
     def _profile_started(self):
         """after profile start occurs"""
-        pass
 
     def _profile_stopped(self):
         """unhook registered functors"""
@@ -1400,7 +1393,7 @@ class ExecutionContext:
         functor: gremlin.base_profile.AbstractFunctor = container.functor(container, node)
         return functor
 
-    def _get_action_functor(self, action, node, container_condition_node, action_condition_node, extra_data: dict = None):
+    def _get_action_functor(self, action, node, container_condition_node, action_condition_node, extra_data: dict | None = None):
         """creates a functor instance for an action"""
         import gremlin.keyboard
 
@@ -1487,9 +1480,9 @@ class ExecutionContext:
     def _build_container_tree(self, container, parent_group, mode_name, device_node, input_item, m_input_node) -> ExecutionGraphNode:
         """builds a tree branch for the given container"""
 
+        import gremlin.config
         import gremlin.gated_handler
         import gremlin.shared_state
-        import gremlin.config
 
         gremlin.shared_state.pushLog()
         try:
@@ -1951,7 +1944,6 @@ class ExecutionContext:
         if verbose:
             # output the execution tree to the log
             self.dump()
-            pass
 
         return not self._build_error
 
@@ -2017,7 +2009,7 @@ class ExecutionContext:
             syslog.info(f"\t{item}")
 
     @execution_guard.guarded
-    def process_functor(self, functor, event, value, extra_data: dict = None, manual=False) -> bool:
+    def process_functor(self, functor, event, value, extra_data: dict | None = None, manual=False) -> bool:
         """processes a single functor or a list of functors  - first one to fail fails the group"""
         if isinstance(functor, list):
             for item in functor:
@@ -2067,7 +2059,7 @@ class ExecutionContext:
             _node = self.graph_input_map[key]
 
     @execution_guard.guarded
-    def execute_node(self, node: ExecutionGraphNode, event, value, extra_data: dict = None, manual=False, visited=None) -> bool:
+    def execute_node(self, node: ExecutionGraphNode, event, value, extra_data: dict | None = None, manual=False, visited=None) -> bool:
         """executes a single node
 
         :param node: the graph node to execute
@@ -2285,7 +2277,7 @@ class ExecutionContext:
                         # any one condition failed failes the whole stack
                         return result
 
-    def execute_functor_id(self, id, event, value, extra_data: dict = None, manual=False) -> bool:
+    def execute_functor_id(self, id, event, value, extra_data: dict | None = None, manual=False) -> bool:
         """executes a functor chain
 
         id = id of the node to execute, the id is also the id of the action or container
@@ -2354,7 +2346,7 @@ class ContainerCallback:
     def id(self) -> str:
         return self.container.id
 
-    def __call__(self, event, value=None, extra_data: dict = None):
+    def __call__(self, event, value=None, extra_data: dict | None = None):
         """Executes the callback based on the event's content.
 
         Creates a Value object from the event and passes the two through the
@@ -2450,7 +2442,7 @@ class VirtualButtonCallback(ContainerCallback):
         super().__init__(container, parent)
         # self._execution_graph = ContainerExecutionGraph(container, parent)
 
-    def __call__(self, event, value=None, extra_data: dict = None):
+    def __call__(self, event, value=None, extra_data: dict | None = None):
         if value is None:
             value = gremlin.actions.Value(event.is_pressed)
 
@@ -2546,7 +2538,7 @@ class AbstractExecutionGraph(QtCore.QObject):
         # abort if running
         self.run_event.set()
 
-    def process_event(self, event, value, extra_data: dict = None):
+    def process_event(self, event, value, extra_data: dict | None = None):
         return True
 
     def _build_graph(self, instance, parent_node=None):
@@ -2554,7 +2546,6 @@ class AbstractExecutionGraph(QtCore.QObject):
 
         :param instance the object to use in order to generate the graph
         """
-        pass
 
     def _convert_condition(self, condition):
         """converts a base condition to an action condition"""
@@ -2764,7 +2755,6 @@ class ActionSetExecutionGraph(AbstractExecutionGraph):
                     input_id = input_item.input_id
                     input_stub = str(input_id)
                     syslog.info(f"\t{index}: input type: {input_item.input_type} {input_stub} action: {type(action)}  data: {action!s} ")
-                pass
 
         # Create functors
         for action in ordered_action_set:

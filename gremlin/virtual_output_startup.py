@@ -21,12 +21,13 @@
 
 import logging
 import os
-from pathlib import Path
 import re
 import winreg
+from pathlib import Path
 
 import psutil
 from PySide6 import QtCore, QtWidgets
+
 from vjoy.vjoy_interface import VJoyInterface, VJoyState
 
 syslog = logging.getLogger("system")

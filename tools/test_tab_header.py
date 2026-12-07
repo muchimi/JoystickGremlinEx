@@ -24,13 +24,12 @@ Checks use the real stylesheet, palettes, icon engines and Qt tab painting.
 import ast
 import copy
 import enum
+import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
-import unittest
 
-from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 import qtawesome as qta
-
+from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([

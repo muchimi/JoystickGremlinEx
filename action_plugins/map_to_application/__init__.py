@@ -39,6 +39,7 @@ import logging
 import math
 import time
 from pathlib import Path
+from typing import ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -112,7 +113,7 @@ try:
     syslog.info(f"{core.TAG}: optional custom presets from {Path(core.gex_user_folder()) / USER_PRESETS_FILENAME}")
     if PLUGIN_PRESETS_FOLDER.is_dir():
         syslog.info(f"{core.TAG}: additional presets from {PLUGIN_PRESETS_FOLDER}")
-except Exception as e:  # noqa: BLE001
+except Exception as e:
     syslog.warning(f"{core.TAG}: presets folder not determined: {e}")
 
 DELIVERY = [("window", "Window (no focus change)"), ("focus", "Focus and return")]
@@ -244,7 +245,7 @@ def key_from_item(item):
             if k is None or getattr(k, "virtual_code", vk) != vk:
                 k = km.find_virtual(vk) or k
             key = k
-    except Exception:  # noqa: BLE001
+    except Exception:
         key = None
     if key is not None and getattr(key, "name", None):
         _KEY_CACHE[item] = key
@@ -258,7 +259,7 @@ def item_label(item):
     key = key_from_item(item)
     try:
         name = gremlin.keyboard.KeyMap.get_name(key) if key is not None else ""
-    except Exception:  # noqa: BLE001
+    except Exception:
         name = ""
     return name or core.items_to_text([item])
 
@@ -466,7 +467,7 @@ class MapToApplicationWidget(gremlin.input_item.AbstractActionWidget):
     def _modified(self):
         try:
             self.action_modified.emit()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     # ------------------------------------------------------------------ application / presets
@@ -602,7 +603,7 @@ class MapToApplicationWidget(gremlin.input_item.AbstractActionWidget):
         def job():
             try:
                 names = core.uia_names(program, title)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.warning(f"{core.TAG}: List elements: {e}")
                 names = []
             gremlin.util.InvokeUiMethod(self._show_elements, names)
@@ -789,7 +790,7 @@ class MapToApplicationWidget(gremlin.input_item.AbstractActionWidget):
                 tooltip = gremlin.keyboard.KeyMap.get_description(key)
                 if tooltip:
                     widget.setToolTip(tooltip)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         widget.setText(item_label(item))
         widget.keySize = 2
@@ -825,7 +826,7 @@ class MapToApplicationWidget(gremlin.input_item.AbstractActionWidget):
         keys = [k for k in keys if k is not None]
         try:
             keys = sort_keys(keys)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         items = []
         for k in keys:
@@ -1298,7 +1299,7 @@ without a focus change (Window) or with a brief focus change (Focus and return).
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
 
-    input_types = [  # noqa: RUF012
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -1425,7 +1426,7 @@ without a focus change (Window) or with a brief focus change (Focus and return).
             self.autorepeat_delay = _num(node, "interval", int, 250)
         try:
             self.sync_mode = SyncMode(_num(node, "sync-mode", int, 0))
-        except Exception:  # noqa: BLE001
+        except Exception:
             self.sync_mode = SyncMode.Ignore
         self.exec_on_press = _bool(node, "exec_on_press", True)
         self.exec_on_release = _bool(node, "exec_on_release", False)

@@ -19,28 +19,25 @@
 
 import ast
 import logging
-from pathlib import Path
 import sys
 import threading
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 import numpy as np
-from PySide6 import QtCore, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import definitions, flush_deletes, invoke, pump_until
-
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.types import DeviceType, VjoyAction  # noqa: E402
-
+from gremlin.input_types import InputType
+from gremlin.types import DeviceType, VjoyAction
 
 SERVICES = NS()
 source = definitions("action_plugins/map_to_vjoy/__init__.py", {"VJoyRemapWidget"})[0]

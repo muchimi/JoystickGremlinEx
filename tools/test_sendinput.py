@@ -36,8 +36,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import gremlin  # noqa: E402
-from gremlin.types import MouseButton  # noqa: E402
+import gremlin
+from gremlin.types import MouseButton
 
 
 def load_sendinput(source=None):
@@ -56,6 +56,54 @@ def load_sendinput(source=None):
 
 
 sendinput = load_sendinput()
+
+
+class ProfileOutputWindowChecks(unittest.TestCase):
+    def test_process_lookup_skips_denied_and_unreadable_windows(self):
+        from gremlin import process
+
+        target_path = r"C:\Games\StarCitizen.exe"
+        unreadable_handle = 123
+        target_handle = 456
+
+        def enumerate_windows(callback, extra):
+            for hwnd in (10, 20, 30):
+                self.assertTrue(callback(hwnd, extra))
+
+        def query_path(handle, flags, buffer, size):
+            if handle == target_handle:
+                buffer.value = target_path
+                return True
+            return False
+
+        api = SimpleNamespace(
+            OpenProcess=Mock(side_effect=lambda access, inherit, pid: {
+                100: None, 200: unreadable_handle, 300: target_handle,
+            }[pid]),
+            QueryFullProcessImageNameW=Mock(side_effect=query_path),
+            CloseHandle=Mock(),
+        )
+        gui = SimpleNamespace(
+            EnumWindows=enumerate_windows,
+            GetForegroundWindow=lambda: 10,
+            IsWindow=lambda hwnd: True,
+            IsWindowVisible=lambda hwnd: True,
+            GetWindowText=lambda hwnd: f"Window {hwnd}",
+            GetClassName=lambda hwnd: "TestWindow",
+            error=process.win32gui.error,
+        )
+        profile = SimpleNamespace(settings=SimpleNamespace(output_process=target_path))
+        with (
+            patch.object(process, "_process_api", api),
+            patch.object(process, "win32gui", gui),
+            patch.object(process.win32process, "GetWindowThreadProcessId", side_effect=lambda hwnd: (1, hwnd * 10)),
+            patch.object(process.gremlin.shared_state, "current_profile", profile),
+        ):
+            process._find_output_window.cache_clear()
+            self.addCleanup(process._find_output_window.cache_clear)
+            self.assertEqual(process.profile_output_window(), 30)
+
+        self.assertEqual(api.CloseHandle.call_args_list, [call(unreadable_handle), call(target_handle)])
 
 
 class InputChecks(unittest.TestCase):

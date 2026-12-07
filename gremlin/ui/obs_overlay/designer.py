@@ -2029,20 +2029,20 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             self.scene.save_later()
         try:
             self.scene.changed.disconnect(self._on_scene_ui)
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             self.scene.selection_changed.disconnect(self._refresh_action_banner)
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
         if self._overlay_manager is not None:
             try:
                 self._overlay_manager.visibility_changed.disconnect(self._refresh_overlay_button)
                 try:
                     self._overlay_manager.websocket_status_changed.disconnect(self._refresh_overlay_button)
-                except Exception: # noqa: BLE001, S110
+                except Exception:
                     pass
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
         if getattr(self, "_profile_hooks", False):
             try:
@@ -2051,24 +2051,24 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                 el.profile_unloaded.disconnect(self.refresh_profile_title)
                 el.profile_start.disconnect(self._on_profile_runtime_changed)
                 el.profile_stopped.disconnect(self._on_profile_runtime_changed)
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
             self._profile_hooks = False
         canvas = getattr(self, "canvas", None)
         if canvas is not None and alive(canvas):
             try:
                 canvas.detach_from_scene()
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
             try:
                 canvas.detach_bus()
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
         inspector = getattr(self, "inspector", None)
         if inspector is not None and alive(inspector):
             try:
                 inspector._detach_scene()
-            except Exception: # noqa: BLE001, S110
+            except Exception:
                 pass
 
     @property
@@ -2479,7 +2479,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         try:
             rect = QtCore.QRectF(canvas._content_rect())
             canvas.center_on_scene_rect(rect)
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _initial_layout_pass(self):
@@ -2797,7 +2797,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             device_id = bridge.resolve_overlay_device_id("")
             info = bridge.devices.get(device_id, {}) if device_id else {}
             return streamdeck_preferred_size((info or {}).get("type"))
-        except Exception: # noqa: BLE001
+        except Exception:
             return DEFAULT_SIZES.get("streamdeck", (320, 208))
 
     def _viewport_add_origin(self, width: int, height: int) -> tuple[int, int]:
@@ -2854,7 +2854,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         try:
             update_user_template(filename, self.scene.widgets)
-        except Exception as err: # noqa: BLE001
+        except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not update template:\n{err}")
             return
         self._refresh_user_templates()
@@ -2863,7 +2863,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
     def _delete_template(self, filename: str, title: str):
         try:
             delete_user_template(filename)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not delete template:\n{err}")
             return
         self._refresh_user_templates()
@@ -2878,7 +2878,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             return
         try:
             path = save_user_template(str(name).strip(), self.scene.widgets)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not save template:\n{err}")
             return
         self._refresh_user_templates()
@@ -2955,7 +2955,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                 else:
                     button.setToolTip("Web server is live (waiting for LAN clients).")
                 return
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         button.setToolTip(base_tip)
 
@@ -3015,7 +3015,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                     path += ".overlay.json"
                 if not self.scene.save(path):
                     raise OSError(path)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not export overlay:\n{err}")
             return
         QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"Exported {os.path.basename(path)}", self)
@@ -3048,7 +3048,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
                     )
             elif not self.scene.load(path, replace=replace):
                 raise ValueError("The overlay JSON could not be loaded.")
-        except Exception as err: # noqa: BLE001
+        except Exception as err:
             QtWidgets.QMessageBox.warning(self, "Overlay/Web", f"Could not import overlay:\n{err}")
             return
         self.refresh_profile_title()

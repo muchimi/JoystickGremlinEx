@@ -42,8 +42,6 @@ stacks to hang.log when Qt stops servicing its timer.
 
 from __future__ import annotations
 
-from gremlin.util import debug_only
-
 import ctypes
 import faulthandler
 import logging
@@ -54,6 +52,8 @@ import time
 import traceback
 import winreg
 from collections import deque
+
+from gremlin.util import debug_only
 
 syslog = logging.getLogger("system")
 

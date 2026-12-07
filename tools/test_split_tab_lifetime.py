@@ -18,14 +18,13 @@
 """Real Qt splitter lifetime checks: python tools/test_split_tab_lifetime.py."""
 
 import ast
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
+from collections.abc import Callable
+from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, definitions, flush_deletes
 
 
@@ -46,20 +45,55 @@ def clear_layout(layout):
 
 
 UTIL = dict(QtWidgets=QtWidgets)
-exec(compile(ast.Module(body=definitions("gremlin/util.py", {
-    "clear_widget_references",
-}), type_ignores=[]), "gremlin/util.py", "exec"), UTIL)
+exec(
+    compile(
+        ast.Module(
+            body=definitions(
+                "gremlin/util.py",
+                {
+                    "clear_widget_references",
+                },
+            ),
+            type_ignores=[],
+        ),
+        "gremlin/util.py",
+        "exec",
+    ),
+    UTIL,
+)
 SERVICES = NS(
-    util=NS(get_guid=lambda: "tab", normalize_guid=str, clear_layout=clear_layout,
-            clear_widget_references=UTIL["clear_widget_references"]),
+    util=NS(get_guid=lambda: "tab", normalize_guid=str, clear_layout=clear_layout, clear_widget_references=UTIL["clear_widget_references"]),
     ui=NS(ui_common=NS(Color=lambda: NS(cssTabContent=lambda: ""))),
 )
-NAMESPACE = dict(QtCore=QtCore, QtWidgets=QtWidgets, QWidget=QtWidgets.QWidget,
-                 Shiboken=Shiboken, Callable=Callable, gremlin=SERVICES,
-                 getVContainer=vertical_container, QEmptyWidget=QtWidgets.QWidget)
-exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {
-    "QDataWidget", "QContentWidget", "QSplitTabWidget",
-}), type_ignores=[]), "gremlin/ui/ui_common.py", "exec"), NAMESPACE)
+NAMESPACE = dict(
+    QtCore=QtCore,
+    QtWidgets=QtWidgets,
+    QWidget=QtWidgets.QWidget,
+    Shiboken=Shiboken,
+    Callable=Callable,
+    gremlin=SERVICES,
+    getVContainer=vertical_container,
+    QEmptyWidget=QtWidgets.QWidget,
+    Color=SERVICES.ui.ui_common.Color,
+)
+exec(
+    compile(
+        ast.Module(
+            body=definitions(
+                "gremlin/ui/ui_common.py",
+                {
+                    "QDataWidget",
+                    "QContentWidget",
+                    "QSplitTabWidget",
+                },
+            ),
+            type_ignores=[],
+        ),
+        "gremlin/ui/ui_common.py",
+        "exec",
+    ),
+    NAMESPACE,
+)
 
 
 class SplitTab(NAMESPACE["QSplitTabWidget"]):

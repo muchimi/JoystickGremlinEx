@@ -18,26 +18,24 @@
 
 import ctypes
 import ctypes.wintypes
+import logging
 import os
-import time
 import threading
+import time
 from functools import lru_cache
 
-from PySide6 import QtCore
-from gremlin.singleton_decorator import SingletonDecorator
+import psutil
+import win32api
+import win32con
 import win32gui
 import win32process
-import logging
+from psygnal import Signal
+from PySide6 import QtCore
+
 import gremlin.config
 import gremlin.event_handler
 import gremlin.shared_state
-from psygnal import Signal
-import win32api
-import win32con
-import win32event
-import psutil
-from typing import overload
-
+from gremlin.singleton_decorator import SingletonDecorator
 
 # Definition of the flags for limited information queries
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -45,6 +43,17 @@ PROCESS_TERMINATE = 0x0001
 SYNCHRONIZE = 0x00100000
 WAIT_OBJECT_0 = 0x00000000
 MAX_PATH = 260
+
+_process_api = ctypes.WinDLL("kernel32")
+_process_api.OpenProcess.argtypes = (ctypes.wintypes.DWORD, ctypes.wintypes.BOOL, ctypes.wintypes.DWORD)
+_process_api.OpenProcess.restype = ctypes.wintypes.HANDLE
+_process_api.QueryFullProcessImageNameW.argtypes = (
+    ctypes.wintypes.HANDLE, ctypes.wintypes.DWORD, ctypes.wintypes.LPWSTR,
+    ctypes.POINTER(ctypes.wintypes.DWORD),
+)
+_process_api.QueryFullProcessImageNameW.restype = ctypes.wintypes.BOOL
+_process_api.CloseHandle.argtypes = (ctypes.wintypes.HANDLE,)
+_process_api.CloseHandle.restype = ctypes.wintypes.BOOL
 
 syslog = logging.getLogger("system")
 
@@ -192,8 +201,8 @@ class ProcessMonitor(QtCore.QObject):
         process_list = self.list_current_processes()
         for item in process_list:
             _, exe = os.path.split(item)
-            for process_name in process_names:
-                if exe.casefold() == process_name:
+            for candidate_name in process_names:
+                if exe.casefold() == candidate_name:
                     return True
         return False
 
@@ -263,30 +272,30 @@ class ProcessHelper:
         return hwnd
 
     def getWindows(self):
-        """
-        Enumerates all visible top-level windows and returns a list of
-        (hwnd, title) tuples.
-        """
+        """List titled, visible top-level windows with queryable executables."""
         windows = []
 
         def callback(hwnd, extra):
-            if win32gui.IsWindowVisible(hwnd):
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return True
                 window_title = win32gui.GetWindowText(hwnd)
+                if not window_title:
+                    return True
                 window_class = win32gui.GetClassName(hwnd)
-                process_data = self.getProcessFromHwnd(hwnd)
-                process_name = process_data["process_path"] if process_data else None
-                process_path = process_data["process_path"] if process_data else None
-                hwnd = process_data["hwnd"] if process_data else None
-
-                if window_title:  # Only include windows with a non-empty title
-                    data = {
-                        "hwnd": hwnd,
-                        "process_path": process_path,
-                        "process_name": process_name,
-                        "window_title": window_title,
-                        "window_class": window_class,
-                    }
-                    windows.append(data)
+            except win32gui.error:
+                # The window can close during enumeration.
+                return True
+            process_data = self.getProcessFromHwnd(hwnd)
+            if process_data:
+                path = process_data["process_path"]
+                windows.append({
+                    "hwnd": hwnd,
+                    "process_path": path,
+                    "process_name": path,
+                    "window_title": window_title,
+                    "window_class": window_class,
+                })
             return True  # Continue enumeration
 
         win32gui.EnumWindows(callback, None)
@@ -342,65 +351,38 @@ class ProcessHelper:
         return None
 
     def getProcessFromHwnd(self, hwnd):
-        """
-        Retrieves the process ID and a process handle from a window handle.
-
-        Args:
-            hwnd (int): The window handle (HWND).
-
-        Returns:
-            dict: A dictionary containing the thread ID, process ID, process handle,
-                and process name. Returns None if the process cannot be opened.
-        """
+        """Return process identity for a window, or None if it cannot be queried."""
         try:
-            # 1. Get the Thread ID and Process ID from the window handle
-            # The function returns the thread ID, and the second argument (pid)
-            # is filled with the process ID.
             thread_id, process_id = win32process.GetWindowThreadProcessId(hwnd)
-
-            # 2. Open the process to get a process handle
-            # PROCESS_QUERY_LIMITED_INFORMATION (0x1000) is a required access right
-            # False means inherit handle is not set.
-            try:
-                PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-                process_handle = win32api.OpenProcess(
-                    PROCESS_QUERY_LIMITED_INFORMATION, False, process_id
-                )
-            except Exception:
-                # access denied
-                return None
-            process_path = None
-            process_name = None
-
-            # 3. Use psutil to get the process name (optional but helpful)
-            try:
-                process_name = psutil.Process(process_id).name()
-
-                process = psutil.Process(process_id)
-                process_name = process.name()
-                process_path = process.exe()
-
-            except psutil.NoSuchProcess:
-                process_name = "N/A (Process not found)"
-
-            return {
-                "hwnd": hwnd,
-                "thread_id": thread_id,
-                "process_id": process_id,
-                "process_handle": process_handle,
-                "process_name": process_name,
-                "process_path": process_path,
-            }
-
-        except Exception as e:
-            print(f"Error getting process info for HWND {hwnd}: {e}")
+        except win32process.error:
             return None
+
+        # Windows can deny access to protected processes on the same desktop.
+        # The native API reports that by returning a null handle.
+        handle = _process_api.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process_id)
+        if not handle:
+            return None
+        try:
+            buffer = ctypes.create_unicode_buffer(32768)
+            size = ctypes.wintypes.DWORD(len(buffer))
+            if not _process_api.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                return None
+            path = buffer.value
+        finally:
+            _process_api.CloseHandle(handle)
+        return {
+            "hwnd": hwnd,
+            "thread_id": thread_id,
+            "process_id": process_id,
+            "process_name": os.path.basename(path),
+            "process_path": path,
+        }
 
     def executeProcess(
         self,
         path: str,
         callback,
-        args: str = None,
+        args: str | None = None,
         timeout: float = 5,
         setfocus: bool = False,
     ):

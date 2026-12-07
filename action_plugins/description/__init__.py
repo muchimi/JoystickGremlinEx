@@ -18,15 +18,15 @@
 
 
 
-from lxml import etree as ElementTree
+import html
+import logging
 
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.config
 import gremlin.input_item
-from PySide6 import QtCore, QtWidgets
-import logging
-from shiboken6 import Shiboken
-import html
 
 syslog = logging.getLogger("system")
 
@@ -90,12 +90,6 @@ class DescriptionAction(gremlin.input_item.AbstractAction):
     default_button_activation = (True, False)
 
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
 
     functor = DescriptionActionFunctor
     widget = DescriptionActionWidget
@@ -104,7 +98,7 @@ Adds a description to profiles.
 Also see notes on actions and containers.
 """
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.description = ""
         self.parent = parent

@@ -34,8 +34,12 @@ from gremlin.ui.ui_common import (
 )
 
 from .bindings import (
-    OverlayValueBus, widget_accepts_touch, widget_conditions_match, widget_is_enabled,
-    widget_is_live_visible, widget_visibility_input_active,
+    OverlayValueBus,
+    widget_accepts_touch,
+    widget_conditions_match,
+    widget_is_enabled,
+    widget_is_live_visible,
+    widget_visibility_input_active,
 )
 from .model import (
     DEFAULT_GUIDE_COLOR,
@@ -118,7 +122,7 @@ def _screen_point_from_lparam(lparam) -> QtCore.QPoint:
         pos = QtGui.QCursor.pos()
         if pos is not None:
             return QtCore.QPoint(int(pos.x()), int(pos.y()))
-    except Exception:  # noqa: BLE001, S110
+    except Exception:
         pass
     import ctypes
 
@@ -202,7 +206,7 @@ def _handle_nchittest(widget: QtWidgets.QWidget, eventType, message):
             return None
         if _nchittest_passthrough(widget, msg.lParam):
             return True, -1
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     return None
 
@@ -230,7 +234,7 @@ def _extend_frame_into_client(widget: QtWidgets.QWidget):
 
         margins = _Margins(-1, -1, -1, -1)
         ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
-    except Exception:  # noqa: BLE001, S110
+    except Exception:
         pass
 
 
@@ -368,7 +372,7 @@ class OverlayView(QtWidgets.QWidget):
         self.scene.module_widgets_changed.connect(self._on_module_widgets_changed)
         try:
             self.scene.geometry_changed.connect(self._on_geometry_changed)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         self._scene_connected = True
         try:
@@ -376,7 +380,7 @@ class OverlayView(QtWidgets.QWidget):
             self.scene.control_target_changed.connect(self._on_selection_or_target_changed)
             self.scene.control_highlight_changed.connect(self._on_selection_or_target_changed)
             self._selection_hooks = True
-        except Exception:  # noqa: BLE001
+        except Exception:
             self._selection_hooks = False
         self._bus_connected = False
         self._scene_queued = False
@@ -433,25 +437,25 @@ class OverlayView(QtWidgets.QWidget):
             try:
                 self.scene.changed.disconnect(self._on_scene_changed)
                 self.scene.module_widgets_changed.disconnect(self._on_module_widgets_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             try:
                 self.scene.geometry_changed.disconnect(self._on_geometry_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             self._scene_connected = False
         if getattr(self, "_selection_hooks", False):
             try:
                 self.scene.selection_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             try:
                 self.scene.control_target_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             try:
                 self.scene.control_highlight_changed.disconnect(self._on_selection_or_target_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             self._selection_hooks = False
         self._end_reposition_drag()
@@ -554,7 +558,7 @@ class OverlayView(QtWidgets.QWidget):
             return
         try:
             self.bus.values_changed.disconnect(self._on_values_changed)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         self._bus_connected = False
         self.bus.detach(source=self)
@@ -691,13 +695,13 @@ class OverlayView(QtWidgets.QWidget):
             from .browser_host import sync_browser_surfaces
 
             sync_browser_surfaces(self)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             from .efb_host import sync_efb_surfaces
 
             sync_efb_surfaces(self)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _sync_paint_mode(self):
@@ -1468,7 +1472,7 @@ class OverlayView(QtWidgets.QWidget):
                 # Clicking a widget selects it as the control target, then drags.
                 try:
                     self.scene.set_control_target("widget", hit.get("id"))
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 self._begin_reposition_drag(scene)
                 event.accept()
@@ -1523,7 +1527,7 @@ class OverlayView(QtWidgets.QWidget):
         self._reposition_last = QtCore.QPointF(scene)
         try:
             self.scene.set_control_highlight(True)
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
         self.setCursor(QtCore.Qt.SizeAllCursor)
         self.setMouseTracking(True)
@@ -1536,7 +1540,7 @@ class OverlayView(QtWidgets.QWidget):
         try:
             if QtWidgets.QWidget.mouseGrabber() is self:
                 self.releaseMouse()
-        except Exception: # noqa: BLE001, S110
+        except Exception:
             pass
         self.unsetCursor()
 
@@ -1622,7 +1626,7 @@ class OverlayWindow(QtWidgets.QWidget):
         self._scene_connected = True
         try:
             self.scene.mouse_reposition_changed.connect(self._on_mouse_reposition_changed)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         self._apply_window_flags()
         self.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -1638,11 +1642,11 @@ class OverlayWindow(QtWidgets.QWidget):
         if view is not None and Shiboken.isValid(view):
             try:
                 view._end_reposition_drag()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 view._reposition_last = None
                 try:
                     view.releaseMouse()
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 view.unsetCursor()
             view.release_touch()
@@ -1652,7 +1656,7 @@ class OverlayWindow(QtWidgets.QWidget):
             # Rebuild frame so layered hit-pads appear/disappear with the toggle.
             try:
                 view._invalidate_static_layer()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 view._frame_pm = None
                 view._dirty_body_ids = None
         self._apply_window_flags()
@@ -1734,7 +1738,7 @@ class OverlayWindow(QtWidgets.QWidget):
         if self._scene_connected:
             try:
                 self.scene.changed.disconnect(self._on_scene_changed)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             self._scene_connected = False
         view = getattr(self, "view", None)
@@ -1751,7 +1755,7 @@ class OverlayWindow(QtWidgets.QWidget):
         if view is not None and Shiboken.isValid(view):
             try:
                 view._end_reposition_drag()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             view.release_touch()
             view.detach_bus()
@@ -1817,7 +1821,7 @@ class OverlayWindow(QtWidgets.QWidget):
             from gremlin.ui.obs_overlay import OverlayManager
 
             OverlayManager().open_control_panel(parent=self)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.warning(f"OBS OVERLAY: open control panel failed: {err}")
 
     def _restore_or_center(self):
@@ -1885,7 +1889,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     view.setVisible(True)
                 try:
                     view.attach_bus()
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 view.repaint()
             if sys.platform == "win32":
@@ -1896,7 +1900,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     if hwnd:
                         apply_noactivate_exstyle(hwnd)
                         _redraw_overlay_hwnd(hwnd)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
         finally:
             self._share_concealed = previous_conceal
@@ -1919,7 +1923,7 @@ class OverlayWindow(QtWidgets.QWidget):
                 hwnd = int(self.winId() or 0)
                 if hwnd:
                     apply_noactivate_exstyle(hwnd)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
     def _apply_window_flags(self):
@@ -2069,7 +2073,7 @@ class OverlayWindow(QtWidgets.QWidget):
                     style = (style | (ws_ex_noactivate | ws_ex_toolwindow)) & ~ws_ex_transparent
                 user32.SetWindowLongW(hwnd, gwl_exstyle, style)
             user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020 | 0x0010)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.warning(f"OBS OVERLAY: click-through style failed: {err}")
 
     def _start_host_follow(self):
@@ -2173,7 +2177,7 @@ class OverlayWindow(QtWidgets.QWidget):
                         activate_host=activate_host,
                         hide_window=hide_window,
                     )
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.warning(f"OBS OVERLAY: host detach failed: {err}")
         self._host_attached = False
         self._host_hwnd = 0
@@ -2191,7 +2195,7 @@ class OverlayWindow(QtWidgets.QWidget):
                 self._reposition_last = QtCore.QPointF(scene)
                 try:
                     self.scene.set_control_highlight(True)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 self.setCursor(QtCore.Qt.SizeAllCursor)
                 event.accept()

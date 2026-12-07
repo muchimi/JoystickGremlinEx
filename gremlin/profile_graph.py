@@ -31,77 +31,63 @@ Root
 
 from __future__ import annotations  # deprecated with python 3.14+
 
-
+import enum
+import html
 import logging
 import os
-
-
-import gremlin.joystick_handling
-import dinput
-import enum
+from abc import ABC, abstractmethod
 from enum import Enum, auto
+
 import anytree
 from anytree import NodeMixin
-
-import gremlin.plugin_manager
-import gremlin.types
-import gremlin.ui.ui_common
-import gremlin.util
-import gremlin.base_profile
-import gremlin.config
-import gremlin.event_handler
-import gremlin.shared_state
-from gremlin.reporting import ReportTable
-
-
-from OdenGraphQt import NodeGraph, BaseNode, NodeBaseWidget
-from OdenGraphQt.constants import LayoutDirectionEnum
-
-from gremlin.ui.ui_common import getVContainer, getHContainer, getGridContainer, synchronize_grids
-from gremlin.ui.state_device import StateInputItem
-from gremlin.ui.voice_device import VoiceInputItem
-from gremlin.ui.keyboard_device import KeyboardInputItem
-# import networkx as nx
-
-
-from PySide6 import QtCore, QtWidgets, QtGui
-
-# from gremlin.util import *
-from gremlin.types import DeviceType
-from gremlin.input_types import InputType
-import gremlin.util
-from gremlin.util import safe_read
-from gremlin.ui import ui_common
-# from gremlin.input_types import InputType
-
-from dinput import DeviceSummary
-import gremlin.base_profile
-import gremlin.event_handler
-import gremlin.shared_state
-
-import gremlin.config
-from gremlin.util import parse_guid, safe_format, get_guid, write_guid, read_bool
-
-from gremlin.input_item import InputItem, AbstractContainer, AbstractAction, ActionSet
 
 # from xml.dom import minidom
 from lxml import etree
 from lxml.etree import _Element as Element
+from OdenGraphQt import BaseNode, NodeBaseWidget, NodeGraph
+from OdenGraphQt.constants import LayoutDirectionEnum
 
-from abc import ABC, abstractmethod
-import html
+# import networkx as nx
+from PySide6 import QtCore, QtGui, QtWidgets
+
+import dinput
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.joystick_handling
+import gremlin.plugin_manager
+import gremlin.shared_state
+import gremlin.types
+import gremlin.ui.ui_common
+import gremlin.util
+
+# from gremlin.input_types import InputType
+from dinput import DeviceSummary
+from gremlin.input_item import AbstractAction, AbstractContainer, ActionSet, InputItem
+from gremlin.input_types import InputType
+from gremlin.reporting import ReportTable
+
+# from gremlin.util import *
+from gremlin.types import DeviceType
+from gremlin.ui import ui_common
+from gremlin.ui.keyboard_device import KeyboardInputItem
+from gremlin.ui.state_device import StateInputItem
 from gremlin.ui.ui_common import (
-    QDataComboBox,
-    QWarningWidget,
     BaseDialogUi,
+    QDataCheckbox,
+    QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
     QShowAtCursorDialog,
+    QWarningWidget,
+    clear_layout,
+    getGridContainer,
     getHContainer,
     getVContainer,
-    QDataPushButton,
-    QDataCheckbox,
-    QDataLineEdit,
-    clear_layout,
+    synchronize_grids,
 )
+from gremlin.ui.voice_device import VoiceInputItem
+from gremlin.util import get_guid, parse_guid, read_bool, safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -132,12 +118,10 @@ class ProfileBaseNode(ABC, NodeMixin):
     @abstractmethod
     def from_xml(self, node, data=None, extra_data=None):
         """ """
-        pass
 
     @abstractmethod
     def to_xml(self):
         """returns a XML node"""
-        pass
 
     @property
     def description(self):
@@ -151,7 +135,7 @@ class ProfileBaseNode(ABC, NodeMixin):
 class ProfileRootNode(ProfileBaseNode):
     """profile root node"""
 
-    def __init__(self, source_xml: str = None):
+    def __init__(self, source_xml: str | None = None):
         super().__init__(ProfileNodeType.Profile)
         self.start_mode = None  # profile start mode
         self.default_start_mode = None  # profile default start mode
@@ -291,7 +275,7 @@ class GraphConnectionDirection(Enum):
 class GraphConnectionPoint:
     """represents a connection between nodes in the profile tree"""
 
-    def __init__(self, direction: GraphConnectionDirection, name: str = None, multi: bool = False, index: int = None):
+    def __init__(self, direction: GraphConnectionDirection, name: str | None = None, multi: bool = False, index: int | None = None):
         self.id = gremlin.util.get_guid()
         self.direction = direction
         self.name = name
@@ -643,7 +627,7 @@ class GraphBaseNode(GraphTableNode):
 
     def __init__(
         self,
-        name: str = None,
+        name: str | None = None,
         inputs: GraphConnectionPoint | list[GraphConnectionPoint] = None,
         outputs: GraphConnectionPoint | list[GraphConnectionPoint] = None,
     ):
@@ -705,7 +689,6 @@ class GraphBaseNode(GraphTableNode):
 
     def load(self, data: ProfileBaseNode):
         """implemented by derived nodes based on what they need to show"""
-        pass
 
     def ensure_input(self, input_index: int):
         """Ensures that the input port at the specified index exists, adding any that are missing."""
@@ -1428,7 +1411,7 @@ class DeviceCopyDialogUI(QShowAtCursorDialog):
 class DeviceRemapDialogUI(BaseDialogUi):
     """dialog box to handle a profile remap between like devices"""
 
-    def __init__(self, graph: ProfileGraph, parent=None, device_guid=None):  # noqa: F821
+    def __init__(self, graph: ProfileGraph, parent=None, device_guid=None):
         super().__init__(self.__class__.__name__, parent=parent)
 
         self._remap_map = {}  # map of profile device node ID to RemapData object holding the configured mapping information
@@ -1664,7 +1647,7 @@ class DeviceRemapDialogUI(BaseDialogUi):
         for device in device_nodes:
             device.enabled = False
 
-    def _enable_change_cb(self, device_node: ProfileDeviceNode):  # noqa: F821
+    def _enable_change_cb(self, device_node: ProfileDeviceNode):
         """callback when the device changes"""
         widget = self._enabled_widget_map[device_node]
         with QtCore.QSignalBlocker(widget):
@@ -1677,7 +1660,7 @@ class DeviceRemapDialogUI(BaseDialogUi):
         node = widget.data
         node.enabled = checked
 
-    def _populate_devices(self, widget: QtWidgets.QComboBox, device_node: ProfileDeviceNode):  # noqa: F821
+    def _populate_devices(self, widget: QtWidgets.QComboBox, device_node: ProfileDeviceNode):
         """populates available devices to map to"""
         widget.clear()
         selected_index = None
@@ -2239,8 +2222,8 @@ class ProfileInputItemNode(ProfileBaseNode):
 
         input_entry = None
         if self.input_type in (InputType.KeyboardLatched, InputType.Keyboard):
-            from gremlin.ui.keyboard_device import KeyboardInputItem
             from gremlin.keyboard import Key
+            from gremlin.ui.keyboard_device import KeyboardInputItem
 
             input_entry = KeyboardInputItem(mode_object)
 

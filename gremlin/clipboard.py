@@ -15,21 +15,21 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-import dill
 import base64
-import os
 import logging
-from PySide6 import QtCore
-from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QClipboard
-from psygnal import Signal
+import os
 
 # import jsonpickle
 # import importlib
 # import msgpack
 from enum import IntEnum
-import win32clipboard
 
+import dill
+import win32clipboard
+from psygnal import Signal
+from PySide6 import QtCore
+from PySide6.QtGui import QClipboard
+from PySide6.QtWidgets import QApplication
 
 from gremlin.singleton_decorator import SingletonDecorator
 
@@ -88,8 +88,8 @@ class Clipboard(QtCore.QObject):
     clipboard_changed = Signal(QtCore.QObject)
 
     def __init__(self):
-        from gremlin.util import userprofile_path
         from gremlin.config import Configuration
+        from gremlin.util import userprofile_path
 
         super().__init__()
         self._data = None
@@ -117,7 +117,7 @@ class Clipboard(QtCore.QObject):
 
     def _decode(self):
         # external clipboard
-        from gremlin.input_item import AbstractContainer, AbstractAction
+        from gremlin.input_item import AbstractAction, AbstractContainer
 
         data = None
         if self._persist_to_file:
@@ -149,7 +149,6 @@ class Clipboard(QtCore.QObject):
             except Exception:
                 # bad data - just ignore
                 self.set_windows_clipboard_text(None)
-                pass
 
         if isinstance(data, (AbstractContainer, AbstractAction, ObjectEncoder)):
             self._data = data

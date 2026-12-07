@@ -17,17 +17,18 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-import threading
+import logging
 import sys
-import uuid
+import threading
 import time
+import uuid
+
+from PySide6 import QtCore
 
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.types import DeviceType
-import logging
-from PySide6 import QtCore
 import gremlin.util
+from gremlin.types import DeviceType
 
 syslog = logging.getLogger("system")
 
@@ -554,9 +555,9 @@ _icon_path_cache = {}
 
 def _get_root_path():
     ''' gets the root path of the application '''
-    import sys
-    import pathlib
     import os
+    import pathlib
+    import sys
 
     if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
         # as exe via pyinstallaler

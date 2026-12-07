@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 import PyInstaller.archive.readers
+
 # Path to your generated .exe or binary file
 reader = PyInstaller.archive.readers.CArchiveReader("dist/gremlinEx/gremlinEx.exe")
 

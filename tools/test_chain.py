@@ -24,21 +24,20 @@ Production definitions run with real models, XML and offscreen Qt widgets.
 import ast
 import collections
 import collections.abc as _collections_abc
-from enum import IntEnum
 import html
 import logging
+import unittest
+import uuid
+from collections.abc import Callable
+from enum import IntEnum
 from pathlib import Path
 from types import SimpleNamespace as NS
-from typing import Callable
-import unittest
 from unittest.mock import Mock, call
-import uuid
 
 import lxml.etree
-from PySide6 import QtCore, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, flush_deletes
 from test_sequence import InputType, Interactions, Value, load_sequence
 
@@ -51,17 +50,20 @@ class ServiceImports(ast.NodeTransformer):
 
 
 def load(namespace, path, name, methods=None, base=None):
-    node = next(node for node in ast.parse((ROOT / path).read_bytes()).body
-                if getattr(node, "name", None) == name)
+    node = next(node for node in ast.parse((ROOT / path).read_bytes()).body if getattr(node, "name", None) == name)
     if isinstance(node, ast.ClassDef):
         node.decorator_list = []
         if methods is not None:
             node.body = [method for method in node.body if getattr(method, "name", None) in methods]
         if base is not None:
             node.bases = [ast.Name(id=base, ctx=ast.Load())]
-    module = ast.Module(body=[
-        ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), node,
-    ], type_ignores=[])
+    module = ast.Module(
+        body=[
+            ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0),
+            node,
+        ],
+        type_ignores=[],
+    )
     exec(compile(ast.fix_missing_locations(ServiceImports().visit(module)), path, "exec"), namespace)
     return namespace[name]
 
@@ -99,11 +101,15 @@ class WidgetBase(QtWidgets.QWidget):
 
 
 def environment():
-    config = NS(verbose_mode_ui_level=lambda level: False, verbose_mode_container=False,
-                verbose_mode_execution=False, convert_response_curve=False, convert_vjoy_remap=False,
-                pause_action_default_pause_value=.25)
-    plugins = NS(get_class=lambda name: StubAction,
-                 duplicate_for_paste=lambda action, container: StubAction(container), tag_map={})
+    config = NS(
+        verbose_mode_ui_level=lambda level: False,
+        verbose_mode_container=False,
+        verbose_mode_execution=False,
+        convert_response_curve=False,
+        convert_vjoy_remap=False,
+        pause_action_default_pause_value=0.25,
+    )
+    plugins = NS(get_class=lambda name: StubAction, duplicate_for_paste=lambda action, container: StubAction(container), tag_map={})
     services = NS(
         config=NS(Configuration=lambda: config),
         shared_state=NS(is_running=False),
@@ -112,17 +118,37 @@ def environment():
         util=NS(delete_widget=lambda widget: widget.deleteLater()),
         input_item=NS(BaseInputActionCondition=type("InputCondition", (), {})),
         base_profile=NS(AbstractFunctor=StubFunctor),
-        actions=NS(Value=Value), control_action=NS(pause=Mock()),
+        actions=NS(Value=Value),
+        control_action=NS(pause=Mock()),
     )
     ns = dict(
-        gremlin=services, QtCore=QtCore, QtWidgets=QtWidgets, Shiboken=Shiboken, Signal=Signal,
-        Callable=Callable, uuid=uuid, collections=collections, _collections_abc=_collections_abc,
-        logging=logging, syslog=logging.getLogger("chain-checks"), html=html,
-        lxml=lxml, ElementTree=lxml.etree, AbstractAction=StubAction, InputItem=type("InputItem", (), {}),
-        StubFunctor=StubFunctor, WidgetBase=WidgetBase, InputType=InputType, Interactions=Interactions,
-        ContainerViewTypes=NS(Action=0), IntEnum=IntEnum, PauseActionWidget=object,
-        ActionPlugins=lambda: plugins, time=NS(monotonic=Mock(return_value=1), sleep=Mock()),
-        isNumeric=lambda value: value.replace(".", "", 1).isdigit(), write_guid=str,
+        gremlin=services,
+        QtCore=QtCore,
+        QtWidgets=QtWidgets,
+        Shiboken=Shiboken,
+        Signal=Signal,
+        Callable=Callable,
+        uuid=uuid,
+        collections=collections,
+        _collections_abc=_collections_abc,
+        logging=logging,
+        syslog=logging.getLogger("chain-checks"),
+        html=html,
+        lxml=lxml,
+        ElementTree=lxml.etree,
+        AbstractAction=StubAction,
+        InputItem=type("InputItem", (), {}),
+        StubFunctor=StubFunctor,
+        WidgetBase=WidgetBase,
+        InputType=InputType,
+        Interactions=Interactions,
+        ContainerViewTypes=NS(Action=0),
+        IntEnum=IntEnum,
+        PauseActionWidget=object,
+        ActionPlugins=lambda: plugins,
+        time=NS(monotonic=Mock(return_value=1), sleep=Mock()),
+        isNumeric=lambda value: value.replace(".", "", 1).isdigit(),
+        write_guid=str,
     )
     for name in ("TriggerDict", "safe_read", "read_guid"):
         load(ns, "gremlin/util.py", name)
@@ -139,9 +165,20 @@ def environment():
             ns["AbstractAction"] = StubAction
             services.input_item.AbstractAction = StubAction
         load(ns, "action_plugins/pause/__init__.py", name)
-    load(ns, "container_plugins/chain/__init__.py", "ChainContainerWidget", {
-        "_create", "_add_action", "_paste_action", "_new_step_index", "_handle_interaction", "_update_action_sets",
-    }, base="WidgetBase")
+    load(
+        ns,
+        "container_plugins/chain/__init__.py",
+        "ChainContainerWidget",
+        {
+            "_create",
+            "_add_action",
+            "_paste_action",
+            "_new_step_index",
+            "_handle_interaction",
+            "_update_action_sets",
+        },
+        base="WidgetBase",
+    )
     load(ns, "container_plugins/chain/__init__.py", "ChainContainerFunctor")
     load(ns, "container_plugins/chain/__init__.py", "ChainContainer")
     load(ns, "container_plugins/sequence/__init__.py", "SequenceContainer", {"_parse_steps_xml"}, base="object")
@@ -318,8 +355,7 @@ class ChainChecks(unittest.TestCase):
 
     def test_profile_restart_rebuilds_filtered_nodes_and_resets_position(self):
         graph_types = NS(Container="container", ActionSet="action-set")
-        nodes = [NS(nodeType="action-set", action_set=step, has_actions=bool(step))
-                 for step in [[], ["A"], [], ["B"]]]
+        nodes = [NS(nodeType="action-set", action_set=step, has_actions=bool(step)) for step in [[], ["A"], [], ["B"]]]
         context = NS(find=lambda *args: NS(nodeType="container", children=[NS(children=nodes)]), execute_node=Mock())
         self.services.execution_graph = NS(ExecutionContext=lambda: context, ExecutionGraphNodeType=graph_types)
         functor = self.functor()
@@ -369,16 +405,16 @@ class ChainChecks(unittest.TestCase):
     def test_remap_conversion_loads_all_sequence_steps_and_sibling_tags(self):
         self.config.convert_vjoy_remap = True
         self.config.convert_response_curve = True
-        self.plugins.tag_map = {tag: type(f"Plugin_{tag}", (StubAction,), {"plugin_tag": tag})
-                               for tag in ("pause", "remap", "vjoyremap", "response-curve", "response-curve-ex")}
-        xml = lxml.etree.fromstring(b'''<container>
+        self.plugins.tag_map = {
+            tag: type(f"Plugin_{tag}", (StubAction,), {"plugin_tag": tag}) for tag in ("pause", "remap", "vjoyremap", "response-curve", "response-curve-ex")
+        }
+        xml = lxml.etree.fromstring(b"""<container>
           <action-set><pause/><remap/><pause/><response-curve/><remap/></action-set>
           <action-set><pause/></action-set>
-        </container>''')
+        </container>""")
         self.ns["SequenceContainer"]._parse_steps_xml(self.container, xml)
         self.assertEqual([len(step) for step in self.container.action_sets], [5, 1])
-        self.assertEqual([action.plugin_tag for action in self.container.action_sets[0]],
-                         ["pause", "vjoyremap", "pause", "response-curve-ex", "vjoyremap"])
+        self.assertEqual([action.plugin_tag for action in self.container.action_sets[0]], ["pause", "vjoyremap", "pause", "response-curve-ex", "vjoyremap"])
         saved = lxml.etree.Element("container")
         for step in self.container.action_sets:
             saved.append(step.to_xml())
@@ -389,7 +425,7 @@ class ChainChecks(unittest.TestCase):
         self.config.convert_response_curve = True
         self.plugins.tag_map = {tag: StubAction for tag in ("pause", "remap", "response-curve")}
         step = self.ns["ActionSet"]()
-        step.from_xml(lxml.etree.fromstring(b'<action-set><remap/><pause/><response-curve/></action-set>'), self.container)
+        step.from_xml(lxml.etree.fromstring(b"<action-set><remap/><pause/><response-curve/></action-set>"), self.container)
         self.assertEqual([action.tag for action in step], ["remap", "pause", "response-curve"])
 
     def test_saved_pause_modes_round_trip_and_legacy_pause_still_pauses(self):

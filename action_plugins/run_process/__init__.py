@@ -17,23 +17,26 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
+import logging
 import os
-from PySide6 import QtWidgets, QtCore
+import subprocess
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
 import gremlin.base_profile
-from gremlin.input_types import InputType
-import gremlin.ui.dialogs
 import gremlin.input_item
+import gremlin.ui.dialogs
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.util import safe_read
-import subprocess
-import logging
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Color,
     QPathLineItem,
 )
+from gremlin.util import safe_read
 
 syslog = logging.getLogger("system")
 
@@ -193,13 +196,9 @@ class RunProcess(gremlin.input_item.AbstractAction):
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, False)
     # override default allowed inputs here
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-    input_types = [
+
+
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -207,7 +206,7 @@ class RunProcess(gremlin.input_item.AbstractAction):
     functor = RunProcessFunctor
     widget = RunProcessWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.process = ""  # process to run
@@ -266,8 +265,9 @@ class RunProcess(gremlin.input_item.AbstractAction):
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""
-        from gremlin.reporting import ReportTable
         import html
+
+        from gremlin.reporting import ReportTable
 
         table = ReportTable(cellpadding=4)
         table.addField("Process", html.escape(self.process))

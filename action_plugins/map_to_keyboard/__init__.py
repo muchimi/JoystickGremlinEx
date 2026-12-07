@@ -18,20 +18,19 @@
 
 
 
+import html
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
-from PySide6 import QtWidgets, QtGui, QtCore
 import gremlin.base_profile
-
-from gremlin.input_types import InputType
-from gremlin.input_devices import CallbackActions
-import gremlin.ui.ui_common
 import gremlin.input_item
 import gremlin.keyboard
-from gremlin.util import safe_format
+import gremlin.ui.ui_common
 import gremlin.util
-from shiboken6 import Shiboken
-import html
+from gremlin.input_devices import CallbackActions
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -39,6 +38,7 @@ from gremlin.ui.ui_common import (
     QIconLabel,
     getHContainer,
 )
+from gremlin.util import safe_format
 
 
 class MapToKeyboardWidget(gremlin.input_item.AbstractActionWidget):
@@ -161,17 +161,11 @@ class MapToKeyboard(gremlin.input_item.AbstractAction):
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
     # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
 
     functor = MapToKeyboardFunctor
     widget = MapToKeyboardWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

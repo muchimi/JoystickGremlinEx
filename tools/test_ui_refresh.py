@@ -22,25 +22,23 @@ Production methods are loaded without starting Gremlin or accessing hardware.
 """
 
 import ast
-from enum import IntEnum
 import logging
 import os
-from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
-import sys
 import traceback
-from types import SimpleNamespace as NS
 import unittest
+from enum import IntEnum
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
+from psygnal import Signal
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
-from psygnal import Signal
-
 from test_qt_marshalling import APP, UTIL, flush_deletes, invoke, pump_until
-
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = NS(verbose_mode_ui_level=lambda level: False)

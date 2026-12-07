@@ -48,20 +48,13 @@ import threading
 import time
 import uuid
 from asyncio import BaseEventLoop
-from collections.abc import Iterable
+from collections.abc import Callable, Coroutine, Iterable, Iterator
 from datetime import datetime, timedelta
 from math import isfinite
 from socket import socket as _socket
 from typing import (
     Any,
-    Callable,
-    Coroutine,
-    Iterator,
-    List,
     NamedTuple,
-    Optional,
-    Tuple,
-    Union,
     cast,
     overload,
 )
@@ -81,7 +74,7 @@ import gremlin.ui.ui_common
 
 # from gremlin.base_classes import AbstractInputItem
 import gremlin.util
-from gremlin.input_item import BaseDeviceTabWidget, InputIdentifier, InputItem, InputItemListView, InputItemWidget
+from gremlin.input_item import BaseDeviceTabWidget, InputIdentifier, InputItem
 from gremlin.input_types import InputType
 from gremlin.osc_triggers import (
     CONDITIONS,
@@ -163,19 +156,13 @@ _NTP_EPOCH = datetime(1900, 1, 1)
 _NTP_DELTA = (_SYSTEM_EPOCH - _NTP_EPOCH).days * 24 * 3600
 
 
-Timestamp = NamedTuple(
-    "Timestamp",
-    [
-        ("seconds", int),
-        ("fraction", int),
-    ],
-)
+class Timestamp(NamedTuple):
+    seconds: int
+    fraction: int
 
 
 class NtpError(Exception):
     """Base class for ntp module errors."""
-
-    pass
 
 
 def parse_timestamp(timestamp: int) -> Timestamp:
@@ -213,7 +200,7 @@ def system_time_to_ntp_epoch(seconds: float) -> float:
     return seconds + _NTP_DELTA
 
 
-MidiPacket = Tuple[int, int, int, int]
+MidiPacket = tuple[int, int, int, int]
 
 
 class OscParseError(Exception):
@@ -245,13 +232,13 @@ def write_string(val: str) -> bytes:
     try:
         dgram = val.encode("utf-8")  # Default, but better be explicit.
     except (UnicodeEncodeError, AttributeError) as e:
-        raise OscBuildError("Incorrect string, could not encode {}".format(e))
+        raise OscBuildError(f"Incorrect string, could not encode {e}")
     diff = _STRING_DGRAM_PAD - (len(dgram) % _STRING_DGRAM_PAD)
     dgram += b"\x00" * diff
     return dgram
 
 
-def get_string(dgram: bytes, start_index: int) -> Tuple[str, int]:
+def get_string(dgram: bytes, start_index: int) -> tuple[str, int]:
     """Get a python string from the datagram, starting at pos start_index.
 
     According to the specifications, a string is:
@@ -306,7 +293,7 @@ def write_int(val: int) -> bytes:
         raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_int(dgram: bytes, start_index: int) -> Tuple[int, int]:
+def get_int(dgram: bytes, start_index: int) -> tuple[int, int]:
     """Get a 32-bit big-endian two's complement integer from the datagram.
 
     Args:
@@ -342,7 +329,7 @@ def write_int64(val: int) -> bytes:
         raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_int64(dgram: bytes, start_index: int) -> Tuple[int, int]:
+def get_int64(dgram: bytes, start_index: int) -> tuple[int, int]:
     """Get a 64-bit big-endian signed integer from the datagram.
 
     Args:
@@ -366,7 +353,7 @@ def get_int64(dgram: bytes, start_index: int) -> Tuple[int, int]:
         raise OscParseError(f"Could not parse datagram {e}")
 
 
-def get_uint64(dgram: bytes, start_index: int) -> Tuple[int, int]:
+def get_uint64(dgram: bytes, start_index: int) -> tuple[int, int]:
     """Get a 64-bit big-endian unsigned integer from the datagram.
 
     Args:
@@ -390,7 +377,7 @@ def get_uint64(dgram: bytes, start_index: int) -> Tuple[int, int]:
         raise OscParseError(f"Could not parse datagram {e}")
 
 
-def get_timetag(dgram: bytes, start_index: int) -> Tuple[Tuple[datetime, int], int]:
+def get_timetag(dgram: bytes, start_index: int) -> tuple[tuple[datetime, int], int]:
     """Get a 64-bit OSC time tag from the datagram.
 
     Args:
@@ -433,7 +420,7 @@ def write_float(val: float) -> bytes:
         raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_float(dgram: bytes, start_index: int) -> Tuple[float, int]:
+def get_float(dgram: bytes, start_index: int) -> tuple[float, int]:
     """Get a 32-bit big-endian IEEE 754 floating point number from the datagram.
 
     Args:
@@ -472,7 +459,7 @@ def write_double(val: float) -> bytes:
         raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_double(dgram: bytes, start_index: int) -> Tuple[float, int]:
+def get_double(dgram: bytes, start_index: int) -> tuple[float, int]:
     """Get a 64-bit big-endian IEEE 754 floating point number from the datagram.
 
     Args:
@@ -493,10 +480,10 @@ def get_double(dgram: bytes, start_index: int) -> Tuple[float, int]:
             start_index + _DOUBLE_DGRAM_LEN,
         )
     except (struct.error, TypeError) as e:
-        raise OscParseError("Could not parse datagram {}".format(e))
+        raise OscParseError(f"Could not parse datagram {e}")
 
 
-def get_blob(dgram: bytes, start_index: int) -> Tuple[bytes, int]:
+def get_blob(dgram: bytes, start_index: int) -> tuple[bytes, int]:
     """Get a blob from the datagram.
 
     According to the specifications, a blob is made of
@@ -538,7 +525,7 @@ def write_blob(val: bytes) -> bytes:
     return dgram
 
 
-def get_date(dgram: bytes, start_index: int) -> Tuple[float, int]:
+def get_date(dgram: bytes, start_index: int) -> tuple[float, int]:
     """Get a 64-bit big-endian fixed-point time tag as a date from the datagram.
 
     According to the specifications, a date is represented as is:
@@ -567,7 +554,7 @@ def get_date(dgram: bytes, start_index: int) -> Tuple[float, int]:
     return ntp_time_to_system_epoch(seconds), start_index
 
 
-def write_date(system_time: Union[int, float]) -> bytes:
+def write_date(system_time: float) -> bytes:
     if system_time == IMMEDIATELY:
         return IMMEDIATELY
 
@@ -586,10 +573,10 @@ def write_rgba(val: bytes) -> bytes:
     try:
         return struct.pack(">I", val)
     except struct.error as e:
-        raise OscBuildError("Wrong argument value passed: {}".format(e))
+        raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_rgba(dgram: bytes, start_index: int) -> Tuple[bytes, int]:
+def get_rgba(dgram: bytes, start_index: int) -> tuple[bytes, int]:
     """Get an rgba32 integer from the datagram.
 
     Args:
@@ -628,10 +615,10 @@ def write_midi(val: MidiPacket) -> bytes:
         value = sum((value & 0xFF) << 8 * (3 - pos) for pos, value in enumerate(val))
         return struct.pack(">I", value)
     except struct.error as e:
-        raise OscBuildError("Wrong argument value passed: {}".format(e))
+        raise OscBuildError(f"Wrong argument value passed: {e}")
 
 
-def get_midi(dgram: bytes, start_index: int) -> Tuple[MidiPacket, int]:
+def get_midi(dgram: bytes, start_index: int) -> tuple[MidiPacket, int]:
     """Get a MIDI message (port id, status byte, data1, data2) from the datagram.
 
     Args:
@@ -659,7 +646,7 @@ def get_midi(dgram: bytes, start_index: int) -> Tuple[MidiPacket, int]:
 """Representation of an OSC message in a pythonesque way."""
 
 
-class OscMessage(object):
+class OscMessage:
     """Representation of a parsed datagram representing an OSC message.
 
     An OSC message consists of an OSC Address Pattern followed by an OSC
@@ -668,7 +655,7 @@ class OscMessage(object):
 
     def __init__(self, dgram: bytes) -> None:
         self._dgram = dgram
-        self._parameters = []  # type: List[Any]
+        self._parameters = []  # type: list[Any]
         self._parse_datagram()
 
     def _parse_datagram(self) -> None:
@@ -680,10 +667,9 @@ class OscMessage(object):
 
             # Get the parameters types.
             type_tag, index = get_string(self._dgram, index)
-            if type_tag.startswith(","):
-                type_tag = type_tag[1:]
+            type_tag = type_tag.removeprefix(",")
 
-            params = []  # type: List[Any]
+            params = []  # type: list[Any]
             param_stack = [params]
             # Parse each parameter given its type.
             for param in type_tag:
@@ -713,7 +699,7 @@ class OscMessage(object):
                 elif param == "N":  # Nil.
                     val = None
                 elif param == "[":  # Array start.
-                    array = []  # type: List[Any]
+                    array = []  # type: list[Any]
                     param_stack[-1].append(array)
                     param_stack.append(array)
                 elif param == "]":  # Array stop.
@@ -727,7 +713,7 @@ class OscMessage(object):
                 if param not in "[]":
                     param_stack[-1].append(val)
             if len(param_stack) != 1:
-                raise OscParseError("Missing closing bracket in type tag: {0}".format(type_tag))
+                raise OscParseError(f"Missing closing bracket in type tag: {type_tag}")
             self._parameters = params
         except OscParseError as pe:
             raise OscParseError("Found incorrect datagram, ignoring it", pe)
@@ -753,7 +739,7 @@ class OscMessage(object):
         return self._dgram
 
     @property
-    def params(self) -> List[Any]:
+    def params(self) -> list[Any]:
         """Convenience method for list(self) to get the list of parameters."""
         return list(self)
 
@@ -774,16 +760,12 @@ It lets you access easily to OscMessage and OscBundle instances in the packet.
 # 1) the system time at which the message should be executed
 #    in seconds since the epoch.
 # 2) the actual message.
-TimedMessage = NamedTuple(
-    "TimedMessage",
-    [
-        ("time", float),
-        ("message", OscMessage),
-    ],
-)
+class TimedMessage(NamedTuple):
+    time: float
+    message: OscMessage
 
 
-def _timed_msg_of_bundle(bundle, now: float) -> List[TimedMessage]:
+def _timed_msg_of_bundle(bundle, now: float) -> list[TimedMessage]:
     """Returns messages contained in nested bundles as a list of TimedMessage."""
     msgs = []
     for content in bundle:
@@ -797,7 +779,7 @@ def _timed_msg_of_bundle(bundle, now: float) -> List[TimedMessage]:
     return msgs
 
 
-class OscPacket(object):
+class OscPacket:
     """Unit of transmission of the OSC protocol.
 
     Any application that sends OSC Packets is an OSC Client.
@@ -822,11 +804,11 @@ class OscPacket(object):
             else:
                 # Empty packet, should not happen as per the spec but heh, UDP...
                 raise OscParseError("OSC Packet should at least contain an OscMessage or an OscBundle.")
-        except (OscParseError, OscParseError) as e:
+        except OscParseError as e:
             raise OscParseError(f"Could not parse packet {e}")
 
     @property
-    def messages(self) -> List:
+    def messages(self) -> list:
         """Returns asc-time-sorted TimedMessages of the messages in this packet."""
         return self._messages
 
@@ -837,7 +819,7 @@ class OscPacket(object):
 _BUNDLE_PREFIX = b"#bundle\x00"
 
 
-class OscBundle(object):
+class OscBundle:
     """Bundles elements that should be triggered at the same time.
 
     An element can be another OscBundle or an OscMessage.
@@ -863,7 +845,7 @@ class OscBundle(object):
         self._contents = self._parse_contents(index)
 
     def _parse_contents(self, index: int) -> list:
-        contents = []  # type: List[Union[OscBundle, OscMessage]]
+        contents = []  # type: list[OscBundle | OscMessage]
 
         try:
             # An OSC Bundle Element consists of its size and its contents.
@@ -883,8 +865,8 @@ class OscBundle(object):
                 elif OscMessage.dgram_is_message(content_dgram):
                     contents.append(OscMessage(content_dgram))
                 else:
-                    logging.warning(f"Could not identify content type of dgram {content_dgram}")
-        except (OscParseError, OscParseError, IndexError) as e:
+                    syslog.warning(f"Could not identify content type of dgram {content_dgram}")
+        except (OscParseError, IndexError) as e:
             raise OscParseError(f"Could not parse a content datagram: {e}")
 
         return contents
@@ -931,7 +913,7 @@ class OscBundle(object):
 # Shortcut to specify an immediate execution of messages in the bundle.
 
 
-class OscBundleBuilder(object):
+class OscBundleBuilder:
     """Builds arbitrary OscBundle instances."""
 
     def __init__(self, timestamp: int) -> None:
@@ -942,7 +924,7 @@ class OscBundleBuilder(object):
                     seconds since the epoch in UTC or IMMEDIATELY.
         """
         self._timestamp = timestamp
-        self._contents = []  # type: List[OscBundle]
+        self._contents = []  # type: list[OscBundle]
 
     def add_content(self, content) -> None:
         """Add a new content to this bundle.
@@ -968,7 +950,7 @@ class OscBundleBuilder(object):
                     dgram += write_int(size)
                     dgram += content.dgram
                 else:
-                    raise OscBuildError("Content must be either OscBundle or OscMessagefound {}".format(type(content)))
+                    raise OscBuildError(f"Content must be either OscBundle or OscMessagefound {type(content)}")
             return OscBundle(dgram)
         except OscBuildError as be:
             raise OscBuildError(f"Could not build the bundle {be}")
@@ -979,14 +961,14 @@ class OscBundleBuilder(object):
 """Build OSC messages for client applications."""
 
 
-ArgValue = Union[str, bytes, bool, int, float, MidiPacket, list]
+ArgValue = str | bytes | bool | int | float | MidiPacket | list
 
 
 class OscBuildError(Exception):
     """Error raised when an incomplete message is trying to be built."""
 
 
-class OscMessageBuilder(object):
+class OscMessageBuilder:
     """Builds arbitrary OscMessage instances."""
 
     ARG_TYPE_FLOAT = "f"
@@ -1018,22 +1000,22 @@ class OscMessageBuilder(object):
         ARG_TYPE_NIL,
     )
 
-    def __init__(self, address: Optional[str] = None) -> None:
+    def __init__(self, address: str | None = None) -> None:
         """Initialize a new builder for a message.
 
         Args:
         - address: The osc address to send this message to.
         """
         self._address = address
-        self._args = []  # type: List[Tuple[str, Union[ArgValue, None]]]
+        self._args = []  # type: list[tuple[str, ArgValue | None]]
 
     @property
-    def address(self) -> Optional[str]:
+    def address(self) -> str | None:
         """Returns the OSC address this message will be sent to."""
         return self._address
 
     @address.setter
-    def address(self, value: str) -> None:
+    def address(self, value: str | None) -> None:
         """Sets the OSC address this message will be sent to."""
         self._address = value
 
@@ -1052,7 +1034,7 @@ class OscMessageBuilder(object):
             return True
         return False
 
-    def add_arg(self, arg_value, arg_type: Optional[str] = None) -> None:
+    def add_arg(self, arg_value, arg_type: str | None = None) -> None:
         """Add a typed argument to this message.
 
         Args:
@@ -1063,7 +1045,7 @@ class OscMessageBuilder(object):
         - ValueError: if the type is not supported.
         """
         if arg_type and not self._valid_type(arg_type):
-            raise ValueError("arg_type must be one of {}, or an array of valid types".format(self._SUPPORTED_ARG_TYPES))
+            raise ValueError(f"arg_type must be one of {self._SUPPORTED_ARG_TYPES}, or an array of valid types")
         if not arg_type:
             arg_type = self._get_arg_type(arg_value)
         if isinstance(arg_type, list):
@@ -1076,7 +1058,7 @@ class OscMessageBuilder(object):
 
     # The return type here is actually Union[str, List[<self>]], however there
     # is no annotation for a recursive type like this.
-    def _get_arg_type(self, arg_value) -> Union[str, Any]:
+    def _get_arg_type(self, arg_value) -> str | Any:
         """Guess the type of a value.
 
         Args:
@@ -1085,7 +1067,7 @@ class OscMessageBuilder(object):
         - ValueError: if the type is not supported.
         """
         if isinstance(arg_value, str):
-            arg_type = self.ARG_TYPE_STRING  # type: Union[str, Any]
+            arg_type = self.ARG_TYPE_STRING  # type: str | Any
         elif isinstance(arg_value, bytes):
             arg_type = self.ARG_TYPE_BLOB
         elif arg_value is True:
@@ -1170,7 +1152,7 @@ class OscMessageBuilder(object):
 """
 
 
-class Handler(object):
+class Handler:
     """Wrapper for a callback function that will be called when an OSC message is sent to the right address.
 
     Represents a handler callback function that will be called whenever an OSC message is sent to the address this
@@ -1181,7 +1163,7 @@ class Handler(object):
     def __init__(
         self,
         _callback: Callable,
-        _args: Union[Any, List[Any]],
+        _args: Any | list[Any],
         _needs_reply_address: bool = False,
     ) -> None:
         """
@@ -1195,12 +1177,12 @@ class Handler(object):
         self.needs_reply_address = _needs_reply_address
 
     # needed for test module
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         return (
             type(self) is type(other) and self.callback == other.callback and self.args == other.args and self.needs_reply_address == other.needs_reply_address
         )
 
-    def invoke(self, client_address: Tuple[str, int], message) -> None:
+    def invoke(self, client_address: tuple[str, int], message) -> None:
         """Invokes the associated callback function
 
         Args:
@@ -1219,7 +1201,7 @@ class Handler(object):
                 self.callback(message.address, *message)
 
 
-class OscDispatcher(object):
+class OscDispatcher:
     """Maps Handlers to OSC addresses and dispatches messages to the handler on matched addresses
 
     Maps OSC addresses to handler functions and invokes the correct handler when a message comes in.
@@ -1233,7 +1215,7 @@ class OscDispatcher(object):
         self,
         address: str,
         handler: Callable,
-        *args: Union[Any, List[Any]],
+        *args: Any | list[Any],
         needs_reply_address: bool = False,
     ):
         """Map an address to a handler
@@ -1272,14 +1254,13 @@ class OscDispatcher(object):
             address (str): Address to be unmapped
             handler (Handler): A Handler object as returned from map().
         """
-        pass
 
     @overload
     def unmap(
         self,
         address: str,
         handler: Callable,
-        *args: Union[Any, List[Any]],
+        *args: Any | list[Any],
         needs_reply_address: bool = False,
     ) -> None:
         """Remove an already mapped handler from an address
@@ -1293,7 +1274,6 @@ class OscDispatcher(object):
             needs_reply_address: True if the handler function needs the
                 originating client address passed (as the first argument).
         """
-        pass
 
     def unmap(self, address, handler, *args, needs_reply_address=False):
         try:
@@ -1336,10 +1316,10 @@ class OscDispatcher(object):
                 matched = True
 
         if not matched and self._default_handler:
-            logging.debug("No handler matched but default handler present, added it.")
+            syslog.debug("No handler matched but default handler present, added it.")
             yield self._default_handler
 
-    def call_handlers_for_packet(self, data: bytes, client_address: Tuple[str, int]) -> None:
+    def call_handlers_for_packet(self, data: bytes, client_address: tuple[str, int]) -> None:
         """Invoke handlers for all messages in OSC packet
 
         The incoming OSC Packet is decoded and the handlers for each included message is found and invoked.
@@ -1383,8 +1363,8 @@ class OscDispatcher(object):
 """
 
 
-_RequestType = Union[_socket, Tuple[bytes, _socket]]
-_AddressType = Union[Tuple[str, int], str]
+_RequestType = _socket | tuple[bytes, _socket]
+_AddressType = tuple[str, int] | str
 
 
 class _UDPHandler(socketserver.BaseRequestHandler):
@@ -1418,7 +1398,7 @@ class OSCUDPServer(socketserver.UDPServer):
 
     def __init__(
         self,
-        server_address: Tuple[str, int],
+        server_address: tuple[str, int],
         dispatcher,
         bind_and_activate: bool = True,
     ) -> None:
@@ -1483,7 +1463,7 @@ class AsyncIOOSCUDPServer:
     An asynchronous OSC Server using UDP. It creates a datagram endpoint that runs in an event loop.
     """
 
-    def __init__(self, server_address: Tuple[str, int], dispatcher, loop: BaseEventLoop) -> None:
+    def __init__(self, server_address: tuple[str, int], dispatcher, loop: BaseEventLoop) -> None:
         """Initialize
 
         Args:
@@ -1503,7 +1483,7 @@ class AsyncIOOSCUDPServer:
         def __init__(self, dispatcher) -> None:
             self.dispatcher = dispatcher
 
-        def datagram_received(self, data: bytes, client_address: Tuple[str, int]) -> None:
+        def datagram_received(self, data: bytes, client_address: tuple[str, int]) -> None:
             self.dispatcher.call_handlers_for_packet(data, client_address)
 
     def serve(self) -> None:
@@ -1516,7 +1496,7 @@ class AsyncIOOSCUDPServer:
 
     def create_serve_endpoint(
         self,
-    ) -> Coroutine[Any, Any, Tuple[asyncio.transports.BaseTransport, asyncio.DatagramProtocol]]:
+    ) -> Coroutine[Any, Any, tuple[asyncio.transports.BaseTransport, asyncio.DatagramProtocol]]:
         """Creates a datagram endpoint and registers it with event loop as coroutine.
 
         Returns:
@@ -1537,7 +1517,7 @@ class AsyncIOOSCUDPServer:
 """UDP Clients for sending OSC messages to an OSC server"""
 
 
-class UDPClient(object):
+class UDPClient:
     """OSC client to send :class:`OscMessage` or :class:`OscBundle` via UDP"""
 
     def __init__(
@@ -1560,7 +1540,7 @@ class UDPClient(object):
         """
 
         for addr in socket.getaddrinfo(address, port, type=socket.SOCK_DGRAM, family=family):
-            af, socktype, protocol, canonname, sa = addr
+            af, socktype, _protocol, _canonname, _sa = addr
 
             try:
                 self._sock = socket.socket(af, socktype)
@@ -1628,7 +1608,7 @@ class OscClient:
     def setPort(self, port):
         self._output_port = port
 
-    def setHost(self, host: str, output_port: int = None):
+    def setHost(self, host: str, output_port: int | None = None):
         self._server_ip = host
         if output_port is not None:
             self._output_port = output_port
@@ -1762,7 +1742,7 @@ class OscClient:
         arg_count = 0
         if args:
             for arg in args:
-                if isinstance(arg, list) or isinstance(arg, tuple):
+                if isinstance(arg, (list, tuple)):
                     for a in arg:
                         arg_count += 1
                         self.add_arg(builder, a)
@@ -1788,6 +1768,7 @@ class OscClient:
 
     def _send(self, content):
         self._client.send(content)
+
 
 @SingletonDecorator
 class OscServer:
@@ -1909,7 +1890,7 @@ class OscInterface(QtCore.QObject):
 
     osc_message = Signal(str, object)  # signal on receiving an osc message
 
-    def __init__(self, host_ip: str = None):
+    def __init__(self, host_ip: str | None = None):
         super().__init__()
 
         self._host_ip = host_ip
@@ -2078,7 +2059,7 @@ class OscInterface(QtCore.QObject):
             syslog.info(f"OSC: output host changed to: {value}")
         self.target_server = value
 
-    def getClient(self, client_id: str, server: str, port: int, name: str = None) -> OscClient:
+    def getClient(self, client_id: str, server: str, port: int, name: str | None = None) -> OscClient:
         """gets the client for that server/port"""
         config = gremlin.config.Configuration()
         if not config.startup_osc_enabled:
@@ -2496,7 +2477,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
 
     @data.setter
     def data(self, value):
-        assert isinstance(value, tuple) or isinstance(value, list)
+        assert isinstance(value, (tuple, list))
         self._message_data = value
         self._message_data_string = list_to_csv(value)
         self._update()
@@ -2677,8 +2658,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
     def _make_message_key(self):
         data = (self._message_data or []) if self._command_mode == OscInputItem.CommandMode.Data else None
         if self.is_telemetry or self.mode == self.InputMode.Trigger:
-            return self.trigger_key(self.message, self._source_index, self._mode, self.is_telemetry, self.triggers,
-                                    self._min_range, self._max_range, data)
+            return self.trigger_key(self.message, self._source_index, self._mode, self.is_telemetry, self.triggers, self._min_range, self._max_range, data)
         args = data if data is not None else self._source_index
         return OscInputItem.toMessageKey(self._command_mode, self.message, args)
 
@@ -2692,7 +2672,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
 
         self._update_display_name()
 
-    def from_xml(self, node, data=None, extra_data: dict = None):
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
         # OSC data
 
         for child in node:
@@ -2707,7 +2687,7 @@ class OscInputItem(gremlin.input_item.InputItemMessage):
             self.setOverrideInputType(InputType.JoystickButton)
         super().from_xml(node, data, extra_data)
 
-    def parse_xml(self, node, data=None, extra_data: dict = None):
+    def parse_xml(self, node, data=None, extra_data: dict | None = None):
         """reads an input item from xml"""
 
         if node.tag == "input":
@@ -3112,11 +3092,15 @@ class OscTriggerDialog(QRememberDialog):
                 return
             try:
                 rule = OscTrigger(
-                    parameter.value() - 1, condition.currentData(),
-                    target.text() if target.isEnabled() else "", upper.text() if upper.isEnabled() else "",
+                    parameter.value() - 1,
+                    condition.currentData(),
+                    target.text() if target.isEnabled() else "",
+                    upper.text() if upper.isEnabled() else "",
                     float(offset.text()) if offset.isEnabled() else 0.0,
-                    output.currentData(), float(number.text()) if number.isEnabled() else 0.0,
-                    timing.property("delay_ms"), timing.property("interval_ms"),
+                    output.currentData(),
+                    float(number.text()) if number.isEnabled() else 0.0,
+                    timing.property("delay_ms"),
+                    timing.property("interval_ms"),
                 )
                 error = rule.validate()
             except ValueError:
@@ -3132,7 +3116,7 @@ class OscTriggerDialog(QRememberDialog):
 class OscInputConfigDialog(QShowAtCursorDialog):
     """dialog showing the OSC input configuration options"""
 
-    def __init__(self, current_mode, input_item: OscInputItem, extra_data: dict = {}, parent=None):
+    def __init__(self, current_mode, input_item: OscInputItem, extra_data: dict | None = None, parent=None):
         """
         :param index - the input item index zero based
         :param identifier - the input item identifier
@@ -3197,7 +3181,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         form.addRow("Default argument", self._telemetry_arg)
         self._triggers_button = Buttons.getEditWidget(label="Triggers…", callback=self._edit_triggers)
         self._advanced_output_widget = QDataCheckbox(
-            "Advanced output", checked=input_item.advanced_output,
+            "Advanced output",
+            checked=input_item.advanced_output,
             tooltip="Show output and pulse timing controls. Saved outputs stay active when these controls are hidden.",
         )
         self._advanced_output_widget.toggled.connect(self._update_display)
@@ -3398,8 +3383,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                 source_index = self.source_index
                 data = (self._command_data or []) if not self.is_telemetry and self._command_mode == OscInputItem.CommandMode.Data else None
                 if self.is_telemetry or custom:
-                    key = OscInputItem.trigger_key(message, source_index, self._mode, self.is_telemetry,
-                                                   self.triggers, self._min_range, self._max_range, data)
+                    key = OscInputItem.trigger_key(message, source_index, self._mode, self.is_telemetry, self.triggers, self._min_range, self._max_range, data)
                 else:
                     key = OscInputItem.toMessageKey(self._command_mode, message, data if data is not None else source_index)
                 visible_indices = model.getFilteredIndices()
@@ -3457,7 +3441,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                     if not self._command_data:
                         self._command_data = [0]
                     arg = self._command_data[0]
-                    if not (isinstance(arg, int) or isinstance(arg, float)):
+                    if not (isinstance(arg, (int, float))):
                         self._validation_message_widget.setText("First data item must be a number for axis input")
                         warning_color = Color().warningColor()
                         icon_color = QtGui.QColor(warning_color)
@@ -3493,9 +3477,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
             return "Configure at least one custom trigger."
         rules = self.triggers if custom else (default_trigger(self._mode.name, self.source_index),)
         for rule in rules:
-            if rule.output == "scaled" and not (
-                isfinite(self._min_range) and isfinite(self._max_range) and self._min_range < self._max_range
-            ):
+            if rule.output == "scaled" and not (isfinite(self._min_range) and isfinite(self._max_range) and self._min_range < self._max_range):
                 return "Scaled output requires a finite minimum below the maximum."
             if command and command.arguments and (rule.condition != "received" or rule.output in ("raw", "scaled")):
                 index = 0 if command.repeated_argument else rule.parameter
@@ -3503,7 +3485,8 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                     return "The command does not define a selected argument."
                 kind = command.arguments[index].kind
                 numeric = (
-                    rule.condition in RANGE_CONDITIONS or rule.condition in ("above", "below", "changed")
+                    rule.condition in RANGE_CONDITIONS
+                    or rule.condition in ("above", "below", "changed")
                     or rule.output == "scaled"
                     or (self._mode == OscInputItem.InputMode.Axis and rule.output == "raw")
                 )
@@ -3653,7 +3636,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         """clears paramters UI"""
         if not Shiboken.isValid(self):
             return
-        for index in self._data_widgets.keys():
+        for index in self._data_widgets:
             self._label_widgets[index].setVisible(False)
             self._select_widgets[index].setVisible(False)
             self._data_widgets[index].setVisible(False)
@@ -3667,7 +3650,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                 self._set_parameter(index, value)
 
     def _command_parameters(self) -> list:
-        index_list = [index for index in self._data_widgets.keys()]
+        index_list = [index for index in self._data_widgets]
         index_list.sort()
         values = [self._data_widgets[index].value() for index in index_list]
         return values
@@ -4116,10 +4099,10 @@ class OscInputItemModel(gremlin.input_item.InputItemListModel):
         self,
         profile: gremlin.base_profile.Profile,
         mode: str,
-        custom_load_handler: Callable = None,
-        custom_remove_handler: Callable = None,
-        custom_filter_handler: Callable = None,
-        custom_change_handler: Callable = None,
+        custom_load_handler: Callable | None = None,
+        custom_remove_handler: Callable | None = None,
+        custom_filter_handler: Callable | None = None,
+        custom_change_handler: Callable | None = None,
     ):
         """initializes the model
         :param profile: the profile containing the data
@@ -4147,12 +4130,13 @@ class OscInputItemModel(gremlin.input_item.InputItemListModel):
         if self.custom_change_handler:
             self.custom_change_handler(model, index, new_item, old_item, operation)
 
+
 @SingletonDecorator
-class OscData():
+class OscData:
     def __init__(self):
         self.model = None
 
-    def setModel(self, model : OscInputItemModel):
+    def setModel(self, model: OscInputItemModel):
         self.model = model
 
     def clearModel(self, model):
@@ -4277,8 +4261,7 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         # Key add button
         add_button = Buttons.getAddWidget(label="Add", tooltip="Add a user-defined OSC input", callback=self._add_input_cb)
         button_container_layout.addWidget(add_button)
-        add_telemetry = Buttons.getAddWidget(label="Add Telemetry", tooltip="Add an input from a game telemetry module",
-                                             callback=self._add_telemetry_cb)
+        add_telemetry = Buttons.getAddWidget(label="Add Telemetry", tooltip="Add an input from a game telemetry module", callback=self._add_telemetry_cb)
         button_container_layout.addWidget(add_telemetry)
         telemetry_settings = Buttons.getEditWidget(tooltip="Profile telemetry settings", callback=self._show_telemetry_settings)
         button_container_layout.addWidget(telemetry_settings)
@@ -4648,7 +4631,6 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
 
     def _refresh_mappings(self, item):
         """called when the mappings should be refreshed due to input change"""
-        pass
 
     def getWidgetKey(self, input_type, input_id):
         """gets the content widget compound key for the item / input combination"""
@@ -4834,7 +4816,7 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         extra_data = {"input_item": input_item, "operation": "edit", "widget": widget, "index": index}
         self._handle_item_changed(input_item, extra_data=extra_data)
 
-    def _handle_item_changed(self, input_item: OscInputItem, extra_data: dict = None):
+    def _handle_item_changed(self, input_item: OscInputItem, extra_data: dict | None = None):
         """called when the edit button is clicked"""
         current_mode = gremlin.shared_state.edit_mode
         self.pushSuspended()
@@ -5061,8 +5043,9 @@ class InputOscClient(QtCore.QObject):
                 if emit_release and state is not None and state.last_button_output is not None:
                     telemetry = getattr(item, "is_telemetry", False)
                     value = 0 if state.pressing_pulses else False
-                    self._emit_trigger_event(item, OscTriggerEvent(state.last_button_output, None, value, False),
-                                             telemetry=telemetry, sample=state.last_button_sample)
+                    self._emit_trigger_event(
+                        item, OscTriggerEvent(state.last_button_output, None, value, False), telemetry=telemetry, sample=state.last_button_sample
+                    )
                     self._state_data.pop(item.message_key, None)
                 else:
                     item.setButtonValue(False)
@@ -5097,9 +5080,7 @@ class InputOscClient(QtCore.QObject):
             rules = (default_trigger(item.mode.name, item.source_index),)
         legacy_button = not telemetry and item.mode == OscInputItem.InputMode.Button
         implicit_change = item.mode == OscInputItem.InputMode.OnChange
-        autorelease = legacy_button and (
-            item.autoRelease or (not args and gremlin.config.Configuration().osc_no_arg_autorelease)
-        )
+        autorelease = legacy_button and (item.autoRelease or (not args and gremlin.config.Configuration().osc_no_arg_autorelease))
         if legacy_button and not args:
             # Existing argument-free OSC button commands act as a press.
             args = (0,) * item.source_index + (True,)
@@ -5113,21 +5094,18 @@ class InputOscClient(QtCore.QObject):
             # Legacy OSC Change inputs press for each numeric message.
             state.previous.clear()
         priming_telemetry = implicit_change and telemetry and not state.previous
-        results = state.update(rules, args, minimum, maximum, repeat_press=autorelease,
-                               message_received=sample is not None)
+        results = state.update(rules, args, minimum, maximum, repeat_press=autorelease, message_received=sample is not None)
         for result in results if not priming_telemetry else ():
             if isinstance(result, OscPulse):
                 self._update_trigger_pulse(item, state, result, telemetry, sample)
                 continue
-            if item.mode == OscInputItem.InputMode.Axis:
-                if not is_number(result.value):
-                    continue
+            if item.mode == OscInputItem.InputMode.Axis and not is_number(result.value):
+                continue
             self._emit_trigger_event(item, result, telemetry=telemetry, sample=sample)
             if legacy_button and not result.pressed and getattr(item, "autorelease_timer", None) is not None:
                 item.autorelease_timer = None
             if autorelease and result.pressed:
-                timer = threading.Timer(item.autorelease_delay / 1000, self._autorelease_callback,
-                                        args=(item, state, result.parameter, sample))
+                timer = threading.Timer(item.autorelease_delay / 1000, self._autorelease_callback, args=(item, state, result.parameter, sample))
                 timer.daemon = True
                 item.autorelease_timer = timer
                 timer.start()
@@ -5152,8 +5130,10 @@ class InputOscClient(QtCore.QObject):
             current_sample = None
 
         worker = PulseWorker(
-            pulse.delay_ms / 1000, interval,
-            press, release,
+            pulse.delay_ms / 1000,
+            interval,
+            press,
+            release,
         )
         state.pulses[pulse.rule_index] = (pulse, worker)
         worker.start()
@@ -5167,8 +5147,7 @@ class InputOscClient(QtCore.QObject):
                 state.pressing_pulses.add(pulse.rule_index)
                 if sample is not None:
                     state.pulse_samples[pulse.rule_index] = sample
-                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 1, True),
-                                         telemetry=telemetry, sample=sample)
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 1, True), telemetry=telemetry, sample=sample)
             else:
                 if pulse.interval_ms is None:
                     del state.pulses[pulse.rule_index]
@@ -5179,8 +5158,7 @@ class InputOscClient(QtCore.QObject):
         if pulse.rule_index in state.pressing_pulses:
             state.pressing_pulses.remove(pulse.rule_index)
             if not state.held and not state.pressing_pulses:
-                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 0, False),
-                                         telemetry=telemetry, sample=sample)
+                self._emit_trigger_event(item, OscTriggerEvent(pulse.parameter, pulse.raw, 0, False), telemetry=telemetry, sample=sample)
 
     def _emit_trigger_event(self, item, result, *, telemetry, sample=None):
         is_axis = item.mode == OscInputItem.InputMode.Axis
@@ -5319,9 +5297,7 @@ class InputOscClient(QtCore.QObject):
 
         with self._trigger_lock:
             state = self._trigger_states.get(message_key)
-            if state is not None and state.pulses and (
-                last_mapping or input_item.profile_mode == gremlin.shared_state.current_mode
-            ):
+            if state is not None and state.pulses and (last_mapping or input_item.profile_mode == gremlin.shared_state.current_mode):
                 self._clear_trigger_state(input_item, emit_release=True)
         if verbose:
             syslog.info(f"OSC: unregister trigger on: {input_item.display_name} mode: {input_item.mode_string} key: {message_key}")
@@ -5394,9 +5370,8 @@ class InputOscClient(QtCore.QObject):
         return self._started
 
     def getData(self, address: str):
-        if self._started:
-            if address in self._state_data:
-                return self._state_data[address]
+        if self._started and address in self._state_data:
+            return self._state_data[address]
         return None
 
     def sendData(self, address: str, v1=None, v2=None):
@@ -5407,7 +5382,8 @@ class InputOscClient(QtCore.QObject):
         """Route UDP OSC through the same rule evaluator as game telemetry."""
         sample = self._record_condition_message("osc", message, args)
         matching = [
-            item for item in self._mapped_inputs(message, telemetry=False)
+            item
+            for item in self._mapped_inputs(message, telemetry=False)
             if getattr(item, "command_mode", None) != OscInputItem.CommandMode.Data or tuple(item.data or ()) == tuple(args)
         ]
         for item in matching:
@@ -5420,13 +5396,16 @@ class InputOscClient(QtCore.QObject):
             mapped_keys = {item.message_key for item in matching}
             for template in callbacks.get(device, {}).get(mode, ()):
                 item = template.identifier
-                if (item.message == message and not getattr(item, "is_telemetry", False)
-                        and item.mode != OscInputItem.InputMode.Trigger
-                        and item.message_key not in mapped_keys and item.source_index < len(args)):
+                if (
+                    item.message == message
+                    and not getattr(item, "is_telemetry", False)
+                    and item.mode != OscInputItem.InputMode.Trigger
+                    and item.message_key not in mapped_keys
+                    and item.source_index < len(args)
+                ):
                     event = template.clone()
                     event.value = event.raw_value = args[item.source_index]
-                    event.data = [gremlin.util.scale_to_range(value, source_min=0, source_max=1)
-                                  if is_number(value) else value for value in args]
+                    event.data = [gremlin.util.scale_to_range(value, source_min=0, source_max=1) if is_number(value) else value for value in args]
                     event.set_extra_data("message_condition_sample", sample)
                     self._event_listener.osc_event.emit(event)
 
@@ -5435,8 +5414,7 @@ class InputOscClient(QtCore.QObject):
             if self._trigger_states.get(item.message_key) is state and item.autorelease_timer is threading.current_thread():
                 item.autorelease_timer = None
                 self._trigger_states.pop(item.message_key, None)
-                self._emit_trigger_event(item, OscTriggerEvent(parameter, None, False, False),
-                                         telemetry=False, sample=sample)
+                self._emit_trigger_event(item, OscTriggerEvent(parameter, None, False, False), telemetry=False, sample=sample)
 
 
 # listen to OSC input

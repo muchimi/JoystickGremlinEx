@@ -148,14 +148,14 @@ class AxisButtonDirection(Enum):
     Above = (3,)
 
     @staticmethod
-    def to_string(value: AxisButtonDirection) -> str:  # noqa: F821
+    def to_string(value: AxisButtonDirection) -> str:
         try:
             return _AxisButtonDirection_to_string_lookup[value]
         except KeyError:
             raise gremlin.error.GremlinError(f"Invalid AxisButtonDirection lookup, {value}")
 
     @staticmethod
-    def to_enum(value: str) -> AxisButtonDirection:  # noqa: F821
+    def to_enum(value: str) -> AxisButtonDirection:
         try:
             return _AxisButtonDirection_to_enum_lookup[value]
         except KeyError:
@@ -1117,6 +1117,7 @@ class VerboseMode(IntFlag):
     StarCitizen = auto() # star citizen telemetry server on the game
     SpaceMouse = auto()  # space mouse
     Tobii = auto()  # tobii eye tracker
+    Overlay = auto()
     All = (
         Keyboard
         | Joystick
@@ -1166,6 +1167,7 @@ class VerboseMode(IntFlag):
         | StarCitizen
         | SpaceMouse
         | Tobii
+        | Overlay
     )
 
     def __contains__(self, item):
@@ -1722,7 +1724,7 @@ class PlayMode(enum.Enum):
                 return "stop"
 
     @staticmethod
-    def from_string(value) -> PlayMode:  # noqa: F821
+    def from_string(value) -> PlayMode:
         match value:
             case "blank":
                 return PlayMode.Blank

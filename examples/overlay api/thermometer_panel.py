@@ -25,7 +25,6 @@ The fader supplies a simulated temperature. No sensor or virtual device is neede
 
 from gremlin.overlay_api import on_start, on_widget_change, on_widget_click
 
-
 celsius = 25.0
 fahrenheit = False
 numeric_view = False

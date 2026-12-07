@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, ClassVar
 
 from lxml import etree as ElementTree
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -202,7 +202,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
                     continue
                 try:
                     paint_widget(painter, item, None, draw_shadow=False)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     continue
             return pm
 
@@ -217,7 +217,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
             paint_items.append(forced)
             try:
                 dirty = widget_dirty_rect(forced)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 dirty = QtCore.QRect(
                     int(item.get("x") or 0),
                     int(item.get("y") or 0),
@@ -238,7 +238,7 @@ def _render_thumbnail(kind: str, target_id: str, size: int) -> QtGui.QPixmap:
         for item in paint_items:
             try:
                 paint_widget(painter, item, None, draw_shadow=False)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 continue
     finally:
         painter.end()
@@ -692,10 +692,10 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
         data = self.action_data
         with QtCore.QSignalBlocker(self._action_box):
             idx = self._action_box.findData(data.overlay_action)
-            self._action_box.setCurrentIndex(idx if idx >= 0 else 0)
+            self._action_box.setCurrentIndex(max(idx, 0))
         with QtCore.QSignalBlocker(self._mode_box):
             idx = self._mode_box.findData(data.button_mode)
-            self._mode_box.setCurrentIndex(idx if idx >= 0 else 0)
+            self._mode_box.setCurrentIndex(max(idx, 0))
         with QtCore.QSignalBlocker(self._pulse_widget):
             self._pulse_widget.setValue(int(data.pulse_delay or 250))
         with QtCore.QSignalBlocker(self._bypass):
@@ -709,7 +709,7 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
         self._refresh_variable_combo()
         with QtCore.QSignalBlocker(self._write_mode_box):
             idx = self._write_mode_box.findData(data.variable_write)
-            self._write_mode_box.setCurrentIndex(idx if idx >= 0 else 0)
+            self._write_mode_box.setCurrentIndex(max(idx, 0))
         with QtCore.QSignalBlocker(self._use_detection):
             self._use_detection.setChecked(bool(data.use_detection_label))
         with QtCore.QSignalBlocker(self._press_empty):
@@ -750,7 +750,7 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
             if current and current not in names:
                 self._variable_combo.addItem(f"%{current}%", current)
             idx = self._variable_combo.findData(current)
-            self._variable_combo.setCurrentIndex(idx if idx >= 0 else 0)
+            self._variable_combo.setCurrentIndex(max(idx, 0))
 
     def _set_top_row_visible(self, field: QtWidgets.QWidget, visible: bool):
         """Show/hide a QFormLayout row including its label (setVisible alone leaves the label)."""
@@ -999,7 +999,7 @@ def _rebuild_contributed_value(variable_id: str) -> str:
     return ", ".join(out)
 
 
-def _apply_citizen_lookup(action_data: "MapToOverlay", is_pressed: bool, event=None):
+def _apply_citizen_lookup(action_data: MapToOverlay, is_pressed: bool, event=None):
     from gremlin.ui.obs_overlay.ocr_lookup import citizen_lookup
 
     extra = getattr(event, "extra_data", None) or {} if event is not None else {}
@@ -1015,11 +1015,11 @@ def _apply_citizen_lookup(action_data: "MapToOverlay", is_pressed: bool, event=N
         citizen_lookup().clear()
 
 
-def _apply_set_image(action_data: "MapToOverlay", is_pressed: bool, event=None):
+def _apply_set_image(action_data: MapToOverlay, is_pressed: bool, event=None):
     import threading
 
     try:
-        from gremlin.ui.obs_overlay.ocr_images import fetch_chart_to_cache, set_named_image_path_runtime
+        from gremlin.ui.obs_overlay.ocr_images import fetch_chart_to_cache, set_named_image_path_runtime  # type: ignore
     except Exception:
         syslog.warning("OBS OVERLAY: SC EFB chart images are not available in this build.")
         return
@@ -1061,7 +1061,7 @@ def _apply_set_image(action_data: "MapToOverlay", is_pressed: bool, event=None):
     threading.Thread(target=_fetch, name="GexOverlayChartFetch", daemon=True).start()
 
 
-def _apply_set_variable(action_data: "MapToOverlay", is_pressed: bool, event=None):
+def _apply_set_variable(action_data: MapToOverlay, is_pressed: bool, event=None):
     scene = _overlay_scene()
     if scene is None:
         syslog.warning("OBS OVERLAY VAR: Map to Overlay set_variable — no scene")
@@ -1517,14 +1517,14 @@ class MapToOverlay(gremlin.input_item.AbstractAction):
     functor = MapToOverlayFunctor
     widget = MapToOverlayWidget
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.OverlayButton,
         InputType.Keyboard,
         InputType.KeyboardLatched,
     ]
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.overlay_action = "visibility"

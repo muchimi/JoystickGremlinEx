@@ -24,11 +24,11 @@ import logging
 import os
 import shutil
 import threading
-import time
 import uuid
-from typing import Any, Optional
 
-from PySide6 import QtCore, QtWidgets, QtWebSockets, QtNetwork
+from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtNetwork, QtWebSockets, QtWidgets
 from shiboken6 import Shiboken
 
 import dinput
@@ -43,13 +43,11 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import DeviceCategory, DeviceType, EventSourceType
-from gremlin.util import compare_guid
-from lxml import etree as ElementTree
-from psygnal import Signal
 from gremlin.ui.ui_common import (
     QIconLabel,
     QInfoBox,
 )
+from gremlin.util import compare_guid
 
 syslog = logging.getLogger("system")
 
@@ -59,7 +57,7 @@ STREAMDECK_PAGES_CONFIG_KEY = "streamdeck_pages"
 STREAMDECK_PLUGIN_FOLDER = "com.joystickgremlin.ex.sdPlugin"
 
 
-def default_streamdeck_plugins_dir() -> Optional[str]:
+def default_streamdeck_plugins_dir() -> str | None:
     """Return the usual Elgato Plugins folder when it (or its parent) exists.
 
     Typical path: ``%AppData%\\Elgato\\StreamDeck\\Plugins``
@@ -82,7 +80,7 @@ def streamdeck_plugins_dir_hint() -> str:
     return os.path.join(appdata, "Elgato", "StreamDeck", "Plugins")
 
 
-def streamdeck_plugin_source_dir() -> Optional[str]:
+def streamdeck_plugin_source_dir() -> str | None:
     """Bundled / source-tree plugin folder next to the GEX install."""
     root = gremlin.util.get_root_folder()
     candidates = [
@@ -163,7 +161,7 @@ def _is_weak_streamdeck_name(name: str, device_id: str = "") -> bool:
     return False
 
 
-def friendly_streamdeck_name(name: str = None, device_type=None, device_id: str = "") -> str:
+def friendly_streamdeck_name(name: str | None = None, device_type=None, device_id: str = "") -> str:
     """Prefer Elgato's user-facing device name; else type label; else short id."""
     if not _is_weak_streamdeck_name(name, device_id):
         return str(name).strip()
@@ -336,7 +334,7 @@ def _same_physical_streamdeck_key(a, b) -> bool:
     return _same_live_slot(a, b)
 
 
-def ensure_streamdeck_special_device(device_id: str, name: str = None, device_type=None):
+def ensure_streamdeck_special_device(device_id: str, name: str | None = None, device_type=None):
     """Ensure a special DeviceType.StreamDeck exists for this Elgato deviceId."""
     if not device_id:
         return None
@@ -345,9 +343,8 @@ def ensure_streamdeck_special_device(device_id: str, name: str = None, device_ty
     # Profile XML / empty plugin updates often call this with only a device_id.
     # Never replace a good tab name ("Stream Deck XL") with "Stream Deck (b1772166)".
     existing = gremlin.joystick_handling.getDevice(guid)
-    if existing is not None and existing.name:
-        if _is_weak_streamdeck_name(label, device_id) and not _is_weak_streamdeck_name(existing.name, device_id):
-            label = existing.name
+    if existing is not None and existing.name and _is_weak_streamdeck_name(label, device_id) and not _is_weak_streamdeck_name(existing.name, device_id):
+        label = existing.name
     device = dinput.DeviceSummary()
     device.name = label
     device.device_guid = guid
@@ -592,7 +589,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
             page = int(self._linked_page or 0)
         except TypeError, ValueError:
             return 0
-        return page if page > 0 else 0
+        return max(0, page)
 
     @linked_page.setter
     def linked_page(self, value):
@@ -600,7 +597,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
             page = int(value or 0)
         except TypeError, ValueError:
             page = 0
-        self._linked_page = page if page > 0 else 0
+        self._linked_page = max(0, page)
 
     @property
     def is_linked(self) -> bool:
@@ -1034,7 +1031,7 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     def parse_xml(self, node, data=None, extra_data=None):
         if node.tag != "input":
             return
-        from gremlin.util import safe_read, read_guid
+        from gremlin.util import read_guid, safe_read
 
         if node.get("guid"):
             self.setId(read_guid(node, "guid"))
@@ -1247,7 +1244,7 @@ class StreamDeckBridge(QtCore.QObject):
         el = gremlin.event_handler.EventListener()
         el.update_sidecar.connect(self._persist_page_metadata)
 
-        self._server: Optional[QtWebSockets.QWebSocketServer] = None
+        self._server: QtWebSockets.QWebSocketServer | None = None
         self._clients: list[QtWebSockets.QWebSocket] = []
         self._lock = threading.RLock()
         self._started = False
@@ -1419,7 +1416,7 @@ class StreamDeckBridge(QtCore.QObject):
                 pass
         return cols
 
-    def start(self, port: int = None):
+    def start(self, port: int | None = None):
         config = gremlin.config.Configuration()
         if not config.startup_streamdeck_enabled:
             return
@@ -1563,7 +1560,7 @@ class StreamDeckBridge(QtCore.QObject):
         except Exception:
             all_live = []
         # Orphans = sidecar keys that are not any currently connected deck.
-        orphans = [sid for sid in self._page_names.keys() if sid and sid not in all_live]
+        orphans = [sid for sid in self._page_names if sid and sid not in all_live]
         if not orphans:
             return
         targets = list(live_ids) if live_ids is not None else list(all_live)
@@ -1579,7 +1576,7 @@ class StreamDeckBridge(QtCore.QObject):
         for live_id in targets:
             if not live_id:
                 continue
-            live_custom, live_richness = _custom_score(live_id)
+            live_custom, _live_richness = _custom_score(live_id)
             # Skip only when this live deck already has real custom names.
             # Generic "Page N" placeholders must still adopt richer orphans.
             if live_custom > 0:
@@ -1600,11 +1597,12 @@ class StreamDeckBridge(QtCore.QObject):
             if best is None:
                 continue
             # Require either page overlap with profile inputs, or a uniquely rich orphan.
-            if best_score[0] <= 0 and not (len(orphans) == 1 and best_score[1] > 0):
-                if len(all_live) != 1 or len(orphans) != 1:
-                    # Still allow upgrade when live is empty/generic and orphan is rich.
-                    if best_score[1] <= live_custom:
-                        continue
+            # Still allow upgrade when live is empty/generic and orphan is rich.
+            if (best_score[0] <= 0
+                    and not (len(orphans) == 1 and best_score[1] > 0)
+                    and (len(all_live) != 1 or len(orphans) != 1)
+                    and best_score[1] <= live_custom):
+                continue
             self._page_names[live_id] = dict(self._page_names.get(best) or {})
             if best in self._page_order:
                 self._page_order[live_id] = list(self._page_order[best])
@@ -1657,7 +1655,7 @@ class StreamDeckBridge(QtCore.QObject):
             except Exception:
                 pass
 
-    def _persist_page_metadata(self, device_id: str = None):
+    def _persist_page_metadata(self, device_id: str | None = None):
         """Save page names/order into the profile sidecar JSON."""
         profile = gremlin.shared_state.current_profile
         if profile is None or not hasattr(profile, "_setConfig"):
@@ -1833,8 +1831,7 @@ class StreamDeckBridge(QtCore.QObject):
             page_i = int(page)
         except TypeError, ValueError:
             page_i = 0
-        if page_i < 0:
-            page_i = 0
+        page_i = max(page_i, 0)
         return self.set_virtual_page(device_id or "", page_i + 1)
 
     def list_pages(self, device_id: str) -> list[int]:
@@ -1856,7 +1853,7 @@ class StreamDeckBridge(QtCore.QObject):
         page = normalize_page(page)
         device_id = device_id or ""
         names = self._page_names.get(device_id) or {}
-        if page in names and names[page]:
+        if names.get(page):
             return names[page]
         return f"Page {page}"
 
@@ -2268,7 +2265,11 @@ class StreamDeckBridge(QtCore.QObject):
 
     def _paint_pressed_appearance(self, item, device_id: str, context: str = ""):
         """Push pressed/ON icon/title/style for one key (hold-driven only)."""
-        from gremlin.ui.streamdeck_surface import appearance_follows_state, compose_pressed_image, resolved_pressed_title
+        from gremlin.ui.streamdeck_surface import (
+            appearance_follows_state,
+            compose_pressed_image,
+            resolved_pressed_title,
+        )
 
         if item is not None and getattr(item, "is_linked", False):
             item = self.resolve_linked_source(item)
@@ -2451,12 +2452,11 @@ class StreamDeckBridge(QtCore.QObject):
                     pass
             if gremlin.config.Configuration().verbose_mode_streamdeck:
                 syslog.info(f"STREAMDECK: device {name} ({device_id})")
-        elif action == "disconnected":
-            if device_id in self._devices:
-                self._devices.pop(device_id, None)
-                self.devices_changed.emit()
-                # Keep special device for getDevice / profile data; hide tab via filter.
-                self._request_tab_refresh()
+        elif action == "disconnected" and device_id in self._devices:
+            self._devices.pop(device_id, None)
+            self.devices_changed.emit()
+            # Keep special device for getDevice / profile data; hide tab via filter.
+            self._request_tab_refresh()
 
     def _handle_will_appear(self, data: dict):
         device_id = str(data.get("deviceId") or data.get("device") or "")
@@ -2662,7 +2662,7 @@ class StreamDeckBridge(QtCore.QObject):
                 return existing, existing_key
         return None, input_key
 
-    def _pick_duplicate_keeper(self, group: list, prefer_meta: dict = None):
+    def _pick_duplicate_keeper(self, group: list, prefer_meta: dict | None = None):
         """Choose which duplicate to keep; prefer live Button ID, mappings, then title."""
         prefer_button = normalize_button_id((prefer_meta or {}).get("button_id") or "")
 
@@ -2691,7 +2691,7 @@ class StreamDeckBridge(QtCore.QObject):
 
         return max(group, key=score)
 
-    def _prune_duplicate_streamdeck_inputs(self, config: dict, prefer_meta: dict = None) -> int:
+    def _prune_duplicate_streamdeck_inputs(self, config: dict, prefer_meta: dict | None = None) -> int:
         """Collapse multiple profile entries for the same physical key/dial."""
         entries = [(k, v) for k, v in list(config.items()) if isinstance(v, StreamDeckInputItem)]
         if len(entries) < 2:

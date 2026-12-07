@@ -3,10 +3,10 @@
 Run from the repository root with `python -m tools.build_overlay_demo_profile`.
 """
 
-from copy import deepcopy
-from functools import lru_cache
 import json
 import os
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from unittest.mock import patch
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -23,11 +23,11 @@ from gremlin.ui.obs_overlay.gauges import example_gauge
 from gremlin.ui.obs_overlay.model import (
     BUTTON_WIDGET_TYPES,
     OVERLAY_CONFIG_KEY,
-    OverlayScene,
     ROTARY_WIDGET_TYPES,
     SCENE_VERSION,
     SELECTOR_KNOB_TYPES,
     SWITCH_WIDGET_TYPES,
+    OverlayScene,
     default_binding,
     default_page,
     default_stat_entry,
@@ -36,10 +36,9 @@ from gremlin.ui.obs_overlay.model import (
     new_widget,
     web_button_target,
 )
-from gremlin.ui.obs_overlay.overlay_package import read_package
 from gremlin.ui.obs_overlay.overlay_input import overlay_device_guid, restore_overlay_mappings_from_widgets
+from gremlin.ui.obs_overlay.overlay_package import read_package
 from gremlin.ui.obs_overlay.package_media import install_media, relativize_profile_images
-
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DESTINATION = EXAMPLES / "Overlay Demo Profile"

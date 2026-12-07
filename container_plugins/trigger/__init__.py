@@ -16,24 +16,28 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import logging
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
 import gremlin.config
+import gremlin.execution_graph
+import gremlin.input_item
+import gremlin.types
+import gremlin.ui.ui_common
+from gremlin.input_item import (
+    AbstractContainer,
+    AbstractContainerWidget,
+    ActionSelector,
+    ActivationConditionWidget,
+    ansiResult,
+)
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-import gremlin.ui.ui_common
-
-import gremlin.types
-from gremlin.types import ContainerViewTypes, ActivationRule
-import gremlin.input_item
-import gremlin.execution_graph
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActivationConditionWidget, ActionSelector, ansiResult
-
-from shiboken6 import Shiboken
-import logging
-from PySide6 import QtWidgets, QtCore
-from gremlin.util import safe_format, safe_read
+from gremlin.types import ActivationRule, ContainerViewTypes
 from gremlin.ui.ui_common import (
     QExecuteWidget,
     QFloatLineEdit,
@@ -41,6 +45,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -205,7 +210,6 @@ If the timer is set to 0, the actions get executed immediately if the condition 
         :param widget the action widget on which an action was invoked
         :param action the type of action being invoked
         """
-        pass
 
     def _get_window_title(self):
         """Returns the title to use for this container.
@@ -346,7 +350,7 @@ class TriggerContainer(AbstractContainer):
     functor = TriggerContainerFunctor
     widget = TriggerContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

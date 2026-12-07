@@ -17,82 +17,52 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import json
+import logging
+import os
 import threading
+import traceback
+from collections.abc import Callable
+
+from lxml import etree
+from psygnal import Signal
 from PySide6 import QtCore, QtWidgets
-from PySide6.QtGui import QResizeEvent
-from typing import Callable
+from shiboken6 import Shiboken
 
 import dinput
-import traceback
-from shiboken6 import Shiboken
 import gremlin
 import gremlin.config
 import gremlin.gamepad_handling
 import gremlin.joystick_handling
+import gremlin.profile_statistics
 import gremlin.shared_state
+import gremlin.singleton_decorator
+import gremlin.ui.state_device
+import gremlin.ui.ui_common
 import gremlin.ui.virtual_keyboard
 import gremlin.util
-from gremlin.util import safe_read
-from gremlinEx import DeviceSummary
-from . import ui_common
 from gremlin.types import VisualizationType
-import os
-from lxml import etree
-import gremlin.singleton_decorator
-import logging
-import gremlin.ui.ui_common
-import gremlin.ui.state_device
-from psygnal import Signal
-from gremlin.types import DeviceType
-from gremlin.worker import with_wait_cursor
-
 from gremlin.ui.ui_common import (
     BaseDialogUi,
     Buttons,
-    clear_layout,
-    Color,
     ConfirmBox,
-    get_mode_list,
-    get_text_width,
-    getFlowContainer,
-    getGridContainer,
-    getHContainer,
-    getVContainer,
     Icons,
-    InputListenerWidget,
-    MessageBox,
-    MessageBoxWarning,
-    MessageBoxYesNo,
-    QBoxFrameLayout,
-    QCustomThemeDialog,
+    JoystickDeviceWidget,
+    QActionCheckbox,
     QDataCheckbox,
     QDataComboBox,
-    QDataIPLineEdit,
-    QDataLineEdit,
     QDataPushButton,
-    QDataRadioButton,
-    QDataRadioButtonGroup,
-    QDelayWidget,
-    QFloatLineEdit,
-    QHorizontalLine,
-    QIconLabel,
-    QInfoBox,
-    QIntLineEdit,
-    QLineEdit,
-    QPathLineItem,
-    QRememberDialog,
-    QScrollableWidget,
-    QWarningWidget,
-    synchronize_grids,
-    JoystickDeviceWidget,
-)
-from gremlin.ui.ui_common import (
-    QActionCheckbox,
     QEmptyWidget,
+    QHorizontalLine,
+    QInfoBox,
     QScrollAreaResizeCallback,
     QScrollLayout,
+    getHContainer,
+    getVContainer,
     resetWidgetSize,
 )
+from gremlin.util import safe_read
+from gremlin.worker import with_wait_cursor
+from gremlinEx import DeviceSummary
 
 syslog = logging.getLogger("system")
 QWIDGETSIZE_MAX = 16777215
@@ -117,7 +87,6 @@ class VisualizationConfig:
 
         el = gremlin.event_handler.EventListener()
         el.device_initialized.connect(self.reload)
-
 
     def register(self, key, device: DeviceSummary, visualization: VisualizationType):
         """registers a configuration entry
@@ -189,7 +158,6 @@ class VisualizationConfig:
                         node.set("description", f"{device.name}")
                         root.append(node)
                         if gremlin.joystick_handling.joystick_initialized():
-                            device
                             device_name = gremlin.joystick_handling.device_name_from_guid(device_id)
                         else:
                             device_name = ""
@@ -229,7 +197,7 @@ class VisualizationConfig:
 
         # old style data
         if key is None or key not in self._config and visualization in (VisualizationType.State, VisualizationType.Keyboard):
-            for k, v in self._config.keys():
+            for k, v in self._config:
                 if v == visualization:
                     key = (k, v)
                     break
@@ -334,10 +302,13 @@ class VisualizationSelector(QtWidgets.QWidget):
         devices = _viewer_input_devices()
         # Use the native row to identify duplicate interfaces for the same
         # Maestro service. Display the bridge's output layout when it differs.
-        devices.sort(key=lambda device: (
-            bool(getattr(device, "input_enabled", False)),
-            bool(getattr(device, "data", {}).get("maestro_key")),
-        ), reverse=True)
+        devices.sort(
+            key=lambda device: (
+                bool(getattr(device, "input_enabled", False)),
+                bool(getattr(device, "data", {}).get("maestro_key")),
+            ),
+            reverse=True,
+        )
         unique, service_keys, identities, local_products = [], set(), set(), set()
 
         def identity(guid):
@@ -349,21 +320,23 @@ class VisualizationSelector(QtWidgets.QWidget):
             # Native rows can precede GUID/token matching and have no service
             # key yet. GEX assigns a distinct PID to each managed controller.
             # Only merge local GEX virtual hardware, never remote bridge rows.
-            local_service = data.get("maestro_local_service", bool(service_key and (
-                service_key.startswith("maestro://127.") or service_key.startswith("maestro://0.0.0.0:")
-            )))
+            local_service = data.get(
+                "maestro_local_service", bool(service_key and (service_key.startswith(("maestro://127.", "maestro://0.0.0.0:"))))
+            )
             product = None
-            if (device.is_virtual and getattr(device, "vendor_id", None) == 1
-                    and 0x4701 <= getattr(device, "product_id", 0) <= 0x4804
-                    and (not service_key or local_service)):
+            if (
+                device.is_virtual
+                and getattr(device, "vendor_id", None) == 1
+                and 0x4701 <= getattr(device, "product_id", 0) <= 0x4804
+                and (not service_key or local_service)
+            ):
                 product = (device.vendor_id, device.product_id)
             guids = {identity(device.device_guid)}
             guids.update(identity(guid) for guid in data.get("maestro_native_guids", ()))
             output = data.get("maestro_output_summary")
             if output is not None:
                 guids.add(identity(output.device_guid))
-            if ((service_key and service_key in service_keys) or guids & identities
-                    or (product is not None and product in local_products)):
+            if (service_key and service_key in service_keys) or guids & identities or (product is not None and product in local_products):
                 continue
             unique.append(output if output is not None else device)
             identities.update(guids)
@@ -372,10 +345,16 @@ class VisualizationSelector(QtWidgets.QWidget):
             if service_key:
                 service_keys.add(service_key)
         tab_ids = list(gremlin.shared_state.ui._get_tab_map())
-        return sorted(unique, key=lambda dev: (
-            tab_ids.index(dev.device_id) if dev.device_id in tab_ids else len(tab_ids),
-            dev.is_virtual, dev.virtual_id, dev.name.casefold(), str(dev.device_guid),
-        ))
+        return sorted(
+            unique,
+            key=lambda dev: (
+                tab_ids.index(dev.device_id) if dev.device_id in tab_ids else len(tab_ids),
+                dev.is_virtual,
+                dev.virtual_id,
+                dev.name.casefold(),
+                str(dev.device_guid),
+            ),
+        )
 
     def getCallback(self, key):
         """gets callback associated with the key"""
@@ -438,9 +417,7 @@ class VisualizationSelector(QtWidgets.QWidget):
                 # has axes
                 key = (device.key, VisualizationType.AxisTemporal)
                 value = vc.getValue(key, device, VisualizationType.AxisTemporal)
-                at_cb = QActionCheckbox(
-                    "Axes - Temporal", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action
-                )
+                at_cb = QActionCheckbox("Axes - Temporal", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action)
                 at_cb.setIgnoreKeyboard(True)
                 callback = self._create_callback(device, VisualizationType.AxisTemporal, at_cb)
                 at_cb.clicked.connect(callback)
@@ -455,9 +432,7 @@ class VisualizationSelector(QtWidgets.QWidget):
 
                 key = (device.key, VisualizationType.AxisCurrent)
                 value = vc.getValue(key, device, VisualizationType.AxisCurrent)
-                ac_cb = QActionCheckbox(
-                    "Axes - Current", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action
-                )
+                ac_cb = QActionCheckbox("Axes - Current", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action)
                 ac_cb.setIgnoreKeyboard(True)
                 callback = self._create_callback(device, VisualizationType.AxisCurrent, ac_cb)
                 ac_cb.clicked.connect(callback)
@@ -485,9 +460,7 @@ class VisualizationSelector(QtWidgets.QWidget):
                     # has button or hats
                     key = (device.key, VisualizationType.ButtonHat)
                     value = vc.getValue(key, device, VisualizationType.ButtonHat)
-                    bh_cb = QActionCheckbox(
-                        stub, data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action
-                    )
+                    bh_cb = QActionCheckbox(stub, data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action)
                     bh_cb.setIgnoreKeyboard(True)
                     callback = self._create_callback(device, VisualizationType.ButtonHat, bh_cb)
                     bh_cb.clicked.connect(callback)
@@ -502,9 +475,7 @@ class VisualizationSelector(QtWidgets.QWidget):
                 if has_buttons:
                     key = (device.key, VisualizationType.Button)
                     value = vc.getValue(key, device, VisualizationType.Button)
-                    bo_cb = QActionCheckbox(
-                        "Buttons", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action
-                    )
+                    bo_cb = QActionCheckbox("Buttons", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action)
                     bo_cb.setIgnoreKeyboard(True)
                     callback = self._create_callback(device, VisualizationType.Button, bo_cb)
                     bo_cb.clicked.connect(callback)
@@ -519,9 +490,7 @@ class VisualizationSelector(QtWidgets.QWidget):
                 if has_hats:
                     key = (device.key, VisualizationType.Hat)
                     value = vc.getValue(key, device, VisualizationType.Hat)
-                    ho_cb = QActionCheckbox(
-                        "Hats", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action
-                    )
+                    ho_cb = QActionCheckbox("Hats", data=key, value=value, action_size=focus_icon_size, action_callback=self._handle_visualizer_action)
                     ho_cb.setIgnoreKeyboard(True)
                     callback = self._create_callback(device, VisualizationType.Hat, ho_cb)
                     ho_cb.clicked.connect(callback)
@@ -570,7 +539,7 @@ class VisualizationSelector(QtWidgets.QWidget):
     def _clear_selection(self):
         """clears the selection of all widgets"""
         self.clear.emit()
-        for key, widget in self._selector_widgets.items():
+        for widget in self._selector_widgets.values():
             if not Shiboken.isValid(widget):
                 continue
             with QtCore.QSignalBlocker(widget):
@@ -621,18 +590,29 @@ class VisualizationSelector(QtWidgets.QWidget):
             return
         service_key = getattr(device, "data", {}).get("maestro_key")
         if service_key:
-            device = next((candidate for candidate in self._devices
-                           if getattr(candidate, "data", {}).get("maestro_key") == service_key), device)
+            device = next((candidate for candidate in self._devices if getattr(candidate, "data", {}).get("maestro_key") == service_key), device)
         if not any(candidate.key == device.key for candidate in self._devices):
             self._reload_selector_ui()
         for key, widget in self._selector_widgets.items():
             if key[0] != device.key or not Shiboken.isValid(widget):
                 continue
             _, visualization = key
-            if visualization != VisualizationType.AxisTemporal:
+            if visualization != VisualizationType.AxisTemporal and not widget.isChecked():
                 with QtCore.QSignalBlocker(widget):
                     widget.setChecked(True)
                 self._create_callback(device, visualization, widget)()
+
+    @QtCore.Slot()
+    @with_wait_cursor
+    def _select_profile_outputs(self):
+        """Add the profile's virtual joystick outputs to the selection."""
+        profile = gremlin.shared_state.current_profile
+        if profile is None:
+            return
+        statistics = gremlin.profile_statistics.collect_profile_statistics(profile, gremlin.shared_state.master_mode)
+        for kind, device_id in statistics.outputs:
+            if kind == "Virtual":
+                self.selectVirtualDevice(device_id)
 
     @QtCore.Slot()
     @with_wait_cursor
@@ -676,8 +656,8 @@ class VisualizationSelector(QtWidgets.QWidget):
         profile = gremlin.shared_state.current_profile
         if profile:
             for action in profile.list_actions():
-                device = getattr(action, 'virtual_device', None)
-                output_id = getattr(action, 'vjoy_id', None)
+                device = getattr(action, "virtual_device", None)
+                output_id = getattr(action, "vjoy_id", None)
                 if device is None and output_id:
                     device = gremlin.joystick_handling.get_virtual_device(output_id)
                 if device:
@@ -752,7 +732,7 @@ class VisualizerWidget(QtWidgets.QWidget):
 
     closed = QtCore.Signal(object)  # request close (sends the key)
 
-    def __init__(self, key, device: DeviceSummary, vis: VisualizationType, widget=None, parent=None, description: str = None):
+    def __init__(self, key, device: DeviceSummary, vis: VisualizationType, widget=None, parent=None, description: str | None = None):
         """Creates a new instance.
 
         :param parent the parent of this widget
@@ -1042,7 +1022,6 @@ class InputViewerDialog(BaseDialogUi):
         used_widget.setToolTip("Selects only used inputs")
         used_widget.clicked.connect(self.vis_selector._select_used)
 
-
         select_all_widget = QDataPushButton("Select All")
         select_all_widget.setToolTip("Selects all (non temporal) inputs")
         select_all_widget.clicked.connect(self._select_all)
@@ -1051,7 +1030,11 @@ class InputViewerDialog(BaseDialogUi):
         select_real_widget.setToolTip("Selects all hardware inputs")
         select_real_widget.clicked.connect(self.vis_selector._select_real)
 
-        widgets = [clear_widget, used_widget, select_real_widget, select_all_widget]
+        profile_outputs_widget = QDataPushButton("Profile Outputs")
+        profile_outputs_widget.setToolTip("Add the profile's virtual output devices to the selection")
+        profile_outputs_widget.clicked.connect(self.vis_selector._select_profile_outputs)
+
+        widgets = [clear_widget, used_widget, profile_outputs_widget, select_real_widget, select_all_widget]
 
         self.virtual_device_selector = QDataComboBox()
         self.select_virtual_widget = QDataPushButton("Select Virtual Device")
@@ -1326,7 +1309,7 @@ States can be toggled by clicking on the state button.  Expression states will u
             if sub_widget and sub_widget.width() != target_width:
                 sub_widget.setFixedWidth(target_width)
 
-    def _add_widget(self, device: DeviceSummary, visualization: VisualizationType, description: str = None):
+    def _add_widget(self, device: DeviceSummary, visualization: VisualizationType, description: str | None = None):
         vc = VisualizationConfig()
         key = vc.getKey(device, visualization)
         if key in self._viewer_widget_map:
@@ -1361,7 +1344,7 @@ States can be toggled by clicking on the state button.  Expression states will u
         self.saveStateState(False)
         self.load_viewer_widgets()  # reload devices
 
-    def saveKeyboardState(self, value: bool = None):
+    def saveKeyboardState(self, value: bool | None = None):
         """saves the keyboard state"""
         vc = VisualizationConfig()
         device = gremlin.joystick_handling.getDevice(gremlin.shared_state.keyboard_tab_guid)
@@ -1369,7 +1352,7 @@ States can be toggled by clicking on the state button.  Expression states will u
             value = self._keyboard_visible
         vc.setValue(vc.keyboard_key, device, VisualizationType.Keyboard, value)
 
-    def saveStateState(self, value: bool = None):
+    def saveStateState(self, value: bool | None = None):
         """saves the state visualizer state"""
         vc = VisualizationConfig()
         device = gremlin.joystick_handling.getDevice(gremlin.shared_state.state_tab_guid)
@@ -1664,9 +1647,10 @@ States can be toggled by clicking on the state button.  Expression states will u
     def _populateState_ui(self, layout):
         self._reload_states_ui()
 
-    def _filter_data(self, state, filter : str) -> bool:
+    def _filter_data(self, state, filter: str) -> bool:
         """custom filter handler - true if the data is included in the filter, false otherwise"""
         import fnmatch
+
         key_filter = self._state_filter_widget.filter
         if not key_filter:
             return True  # no filter = match
@@ -1696,7 +1680,6 @@ States can be toggled by clicking on the state button.  Expression states will u
         assert gremlin.util.is_ui_thread()
         if self._keyboard_visible:
             return
-
 
         if self.keyboard_widget_selector and not Shiboken.isValid(self.keyboard_widget_selector):
             return
@@ -1921,7 +1904,7 @@ States can be toggled by clicking on the state button.  Expression states will u
 class InputViewerArea(QtWidgets.QWidget):
     """Holds individual input visualization widgets."""
 
-    def __init__(self, callback: Callable[[QtCore.QSize, QtCore.QSize], None] = None, parent=None):
+    def __init__(self, callback: Callable[[QtCore.QSize, QtCore.QSize], None] | None = None, parent=None):
         """Creates a new instance.
 
         :param parent the parent of this widget
@@ -1936,7 +1919,7 @@ class InputViewerArea(QtWidgets.QWidget):
         self.scroll_area = QScrollAreaResizeCallback(callback)
         self.scroll_area.setWidgetResizable(True)
         # self.scroll_area.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.scroll_area.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOn) # prevent flicker with nested scroll areas
+        self.scroll_area.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOn)  # prevent flicker with nested scroll areas
         self.scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         self.scroll_widget = QtWidgets.QWidget()
@@ -1948,7 +1931,6 @@ class InputViewerArea(QtWidgets.QWidget):
         self.installEventFilter(self)
 
         layout.addWidget(self.scroll_area)
-
 
     def bar(self):
         """returns the vertical scroll bar"""

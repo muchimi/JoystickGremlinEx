@@ -17,15 +17,15 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """Hardware-free Maestro identity checks: python tools/test_maestro_identity.py."""
 
-import sys
 import copy
+import sys
 import threading
-from types import SimpleNamespace as NS
 import unittest
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-from test_maestro_osc import CONFIG, GREMLIN, MAESTRO, MODULES, source_definitions
 import test_vjoy_remap_selector as selector_checks
+from test_maestro_osc import CONFIG, GREMLIN, MAESTRO, MODULES, source_definitions
 
 
 def definition(device_id):

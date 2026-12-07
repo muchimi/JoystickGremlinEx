@@ -20,20 +20,20 @@
 
 import logging
 import math
-from lxml import etree as ElementTree
+from typing import ClassVar
 
-from PySide6 import QtCore, QtWidgets, QtGui
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
+import gremlin.input_item
+import gremlin.remote
+import gremlin.sendinput
+import gremlin.ui.ui_common
+import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.types import MouseButton
-from gremlin.util import read_bool, safe_read, safe_format, rad2deg
-import gremlin.util
-import gremlin.ui.ui_common
-import gremlin.input_item
-import gremlin.sendinput
-from shiboken6 import Shiboken
-import gremlin.remote
 from gremlin.ui.ui_common import (
     Color,
     DynamicDoubleSpinBox,
@@ -41,6 +41,7 @@ from gremlin.ui.ui_common import (
     NoKeyboardPushButton,
     QIconLabel,
 )
+from gremlin.util import rad2deg, read_bool, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -444,15 +445,7 @@ class MapToMouse(gremlin.input_item.AbstractAction):
 
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
-    # override allowed input types if different from default
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -460,7 +453,7 @@ class MapToMouse(gremlin.input_item.AbstractAction):
     functor = MapToMouseFunctor
     widget = MapToMouseWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

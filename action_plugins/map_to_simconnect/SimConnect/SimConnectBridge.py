@@ -19,21 +19,25 @@
 # Adapted from: https://github.com/odwdinc/Python-SimConnect  Credit for original code goes to the authors of the Python-SimConnect project
 
 from __future__ import annotations  # deprecated with python 3.14+
-from collections import deque
-from itertools import count
+
 import logging
 import re
-from secrets import randbits
 import struct
-from ctypes import *
-import traceback
-import gremlin.event_handler
-from .Enum import *
-import gremlin.config
-from .SimConnect import SimConnect, SimConnectEventHandler
-from PySide6 import QtCore
 import threading
+import traceback
+from collections import deque
+from ctypes import *
+from itertools import count
+from secrets import randbits
+
 from psygnal import Signal
+from PySide6 import QtCore
+
+import gremlin.config
+import gremlin.event_handler
+
+from .Enum import *
+from .SimConnect import SimConnect, SimConnectEventHandler
 
 kPacketDefinition = 6124
 kPublicDownlinkArea = 6125

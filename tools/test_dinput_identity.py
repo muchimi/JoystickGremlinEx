@@ -19,13 +19,12 @@
 
 import ctypes as c
 import importlib.util
-from pathlib import Path
 import sys
-from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock, patch
 import uuid
-
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("dinput_identity_checks", ROOT / "dinput/device_identity.py")

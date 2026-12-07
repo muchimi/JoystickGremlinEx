@@ -40,8 +40,8 @@ import os
 import threading
 import time
 import traceback
-from functools import partial
-from typing import Callable, ClassVar
+from collections.abc import Callable
+from typing import ClassVar
 
 import numpy as np
 from lxml import etree as ElementTree
@@ -252,7 +252,7 @@ class MergeWidget(QDataWidget):
     delete_requested = QtCore.Signal(object)  # requesdt to delete (passes the data block)
     changed = QtCore.Signal(object)  # request to update visualization (passes the data block)
 
-    def __init__(self, data, label: str = None, filter_input=None, action_data=None, parent=None):
+    def __init__(self, data, label: str | None = None, filter_input=None, action_data=None, parent=None):
         """creates a merge axis selector
 
         :param data : the merge block that sets or stores the return data
@@ -421,7 +421,7 @@ class MergeWidget(QDataWidget):
         if self.data.device_id:
             default_device: dinput.DeviceSummary = next((dev for dev in devices if dev.device_id == self.data.device_id), None)
             if default_device:
-                if default_device.device_guid == self.action_data.hardware_device_guid:  # noqa: SIM102
+                if default_device.device_guid == self.action_data.hardware_device_guid:
                     # the merge device to pick is the same as the current device
                     if default_device.axis_count == 1:
                         # there is only one input which is already used
@@ -967,10 +967,7 @@ class PIDSettingsWidget(QRoundedGroupBox):
             ("Fast start", (7.00, 0.0, 0.0), "Cover most of the distance early, then ease into the target."),
             ("Smooth", (2.50, 0.0, 0.15), "Spread the motion across more of the transition."),
         )
-        buttons = [
-            QDataPushButton(label, data=gains, tooltip=tooltip, callback=self._apply_gain_preset)
-            for label, gains, tooltip in presets
-        ]
+        buttons = [QDataPushButton(label, data=gains, tooltip=tooltip, callback=self._apply_gain_preset) for label, gains, tooltip in presets]
         self.addWidget(getHContainer(["Gain presets:", *buttons, "||"], widget_only=True))
 
         self._step_settings, step_layout = getVContainer()
@@ -1611,9 +1608,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         hat_grid_widget = QtWidgets.QWidget()
         hat_grid_layout = QtWidgets.QGridLayout(hat_grid_widget)
 
-        row = 0
         self._hat_jump_buttons = {}
-        for position in positions:  # 9 positions - 8 cardinal and center push
+        for row, position in enumerate(positions):  # 9 positions - 8 cardinal and center push
             cb = QDataComboBox()
             cb.data = position
             name = vjoy.vjoy.Hat.direction_to_name[position]
@@ -1653,6 +1649,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 "Go to Output",
                 clicked=lambda _checked=False, selector=cb: self._jump_to_output(InputType.JoystickButton, selector.currentData()),
                 enabled=False,
+                tooltip="For supported outputs, open the selected output on its device tab",
             )
             hat_grid_layout.addWidget(jump_button, row, 3)
             self._hat_jump_buttons[position] = jump_button
@@ -1665,8 +1662,6 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 rb_release,
                 rb_noop,
             ]
-
-            row += 1
 
         widget = getVContainer([self.container_hat_options_widget, hat_grid_widget], widget_only=True)
 
@@ -2168,7 +2163,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 self._repeater_value_widget.setText(f"{value:0.4f}")
 
     @QtCore.Slot(object)
-    def _delete_merge_widget(self, data: MergeData):  # noqa: F821
+    def _delete_merge_widget(self, data: MergeData):
         """called when a merge axis should be deleted"""
         if data in self.action_data._merge_data and len(self.action_data._merge_data) > 1:
             # can only delete if there is more than one entry
@@ -2178,7 +2173,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             self._update_merge_data()
 
     @QtCore.Slot(object)
-    def _changed_merge_widget(self, data: MergeData):  # noqa: F821
+    def _changed_merge_widget(self, data: MergeData):
         """called when merge axis data changes"""
         self._update_axis_widget()
         self._update_merge_data()
@@ -2750,8 +2745,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             tooltip="Selects the next unused input in the profile if one is available",
         )
         self._jump_output_button = QDataPushButton(
-            "Go to Output", clicked=self._jump_to_selected_output,
-            tooltip="Open the selected output on its device tab", enabled=False,
+            "Go to Output",
+            clicked=self._jump_to_selected_output,
+            tooltip="For supported outputs, open the selected output on its device tab",
+            enabled=False,
         )
 
         self.lbl_hat_selector = QtWidgets.QLabel("Press Position:")
@@ -5059,8 +5056,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.button_start_value = id == 1
 
     def _create_pixmal(self, color):
-        from PySide6.QtGui import QPixmap, QPainter, QPen, QBrush, QColor
         from PySide6.QtCore import Qt
+        from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
 
         size = 24
         radius = 4
@@ -5557,9 +5554,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         return joystick_handling.get_output_device(self._output_key(device_id))
 
     def _can_broadcast(self):
-        return not self._is_loopback_target() and (
-            not self._is_maestro_target() or gremlin.config.Configuration().enable_remote_broadcast
-        )
+        return not self._is_loopback_target() and (not self._is_maestro_target() or gremlin.config.Configuration().enable_remote_broadcast)
 
     def _send_flags(self):
         if not self._can_broadcast():
@@ -5769,8 +5764,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         if actions:
             for action in actions:
                 # see if the curve should apply
-                if action.curve_data and \
-                   (event is None or self.shouldExecute(event, value, action)):
+                if action.curve_data and (event is None or self.shouldExecute(event, value, action)):
                     curves.append(action.curve_data)
 
         # add self
@@ -6477,13 +6471,13 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         device_id: int,
         input_type: InputType,
         input_id: int,
-        position: tuple = None,
+        position: tuple | None = None,
         duration: float = 0,
         interval: float = 0,
         is_local: bool = True,
         is_remote: bool = False,
         force_remote: bool = False,
-        iteration_callback: Callable = None,
+        iteration_callback: Callable | None = None,
     ):
         """pulse setup"""
         verbose = self.verbose
@@ -6522,7 +6516,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         device_id: int,
         input_type: InputType,
         input_id: int,
-        position: tuple = None,
+        position: tuple | None = None,
     ):
         """request a pulse abort"""
         if self.verbose:
@@ -6564,7 +6558,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
     def _bump_axis(self, is_local, is_remote, force_remote):
         """Pulse in output coordinates, so inversion and curves are applied only once.
-           Forces a game re-read of the output by changing the value momentarily for a short duration.
+        Forces a game re-read of the output by changing the value momentarily for a short duration.
         """
         key = self._output_key(self.vjoy_id)
         axis_id = self.vjoy_input_id
@@ -6598,9 +6592,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             start(
                 ("remote", key, axis_id),
                 lambda: self.remote_client.last_axis_output(key, axis_id),
-                lambda value: self.remote_client.send_axis(
-                    key, axis_id, value, client_list=clients, force_remote=force_remote
-                ),
+                lambda value: self.remote_client.send_axis(key, axis_id, value, client_list=clients, force_remote=force_remote),
                 lambda: fallback(prefer_local_output=True),
             )
 
@@ -6712,27 +6704,27 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             # axis input
             verbose = self.verbose
 
-
             # make sure conditions are valid for latched input
             # the reason is conditions are only evaluated for the actual mapped input, not the latched inputs
             # therfore we need to evaluate the conditions for the latched input as well
-            if self.action_data.action_mode == VjoyAction.VJoyMergeAxis and \
-                (event.device_guid != self.hardware_device_guid or event.identifier != self.hardware_input_id):
-                    # event is for a latched input = run conditions if any are applied
+            if self.action_data.action_mode == VjoyAction.VJoyMergeAxis and (
+                event.device_guid != self.hardware_device_guid or event.identifier != self.hardware_input_id
+            ):
+                # event is for a latched input = run conditions if any are applied
 
-                    # check for condition applied to container
-                    if self._latched_container_condition_node:
-                        node = self._latched_container_condition_node
-                        result = node.execute(event, action_value, extra_data)
-                        if not result:
-                            return True  # condition failed but functor is ok
+                # check for condition applied to container
+                if self._latched_container_condition_node:
+                    node = self._latched_container_condition_node
+                    result = node.execute(event, action_value, extra_data)
+                    if not result:
+                        return True  # condition failed but functor is ok
 
-                    # check for condition applied to this action
-                    if self._latched_action_condition_node:
-                        node = self._latched_action_condition_node
-                        result = node.execute(event, action_value, extra_data)
-                        if not result:
-                            return True  # condition failed but functor is ok
+                # check for condition applied to this action
+                if self._latched_action_condition_node:
+                    node = self._latched_action_condition_node
+                    result = node.execute(event, action_value, extra_data)
+                    if not result:
+                        return True  # condition failed but functor is ok
 
             if event.is_repeater:
                 # use the repeater value
@@ -7030,7 +7022,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                                 release_input_id = self.pressed_hat_buttons[pressed_position]
                                 if release_input_id > 0:
                                     if is_local and self._is_output_connected(device_id):
-                                            self._output_device(device_id).button(release_input_id).is_pressed = False
+                                        self._output_device(device_id).button(release_input_id).is_pressed = False
                                     if is_remote:
                                         self.remote_client.send_button(
                                             self._output_key(device_id),
@@ -7056,7 +7048,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 self.pressed_hat_buttons[position] = input_id
                 self.action_data.button_last_value = is_pressed
                 if is_local and self._is_output_connected(device_id):
-                        self._output_device(device_id).button(input_id).is_pressed = is_pressed
+                    self._output_device(device_id).button(input_id).is_pressed = is_pressed
                 if is_remote:
                     self.remote_client.send_button(self._output_key(device_id), input_id, is_pressed, client_list=self.client_list)
 
@@ -7168,9 +7160,9 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                     if trigger:
                         if is_local and self._is_output_connected(self.vjoy_id):
-                                if verbose:
-                                    syslog.info(f"\tTrigger vjoy [{self.vjoy_id}] button [{self.vjoy_input_id}] pressed: [{is_pressed}]")
-                                self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = pressed_value
+                            if verbose:
+                                syslog.info(f"\tTrigger vjoy [{self.vjoy_id}] button [{self.vjoy_input_id}] pressed: [{is_pressed}]")
+                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = pressed_value
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7257,7 +7249,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     if fire_event:
                         self.action_data.button_last_value = True
                         if is_local and self._is_output_connected(self.vjoy_id):
-                                self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = True
+                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = True
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7274,7 +7266,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     if fire_event:
                         self.action_data.button_last_value = False
                         if is_local and self._is_output_connected(self.vjoy_id):
-                                self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = False
+                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = False
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7287,20 +7279,19 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 case VjoyAction.VJoyToggle:
                     # toggle action
 
-                    if fire_event and \
-                        input_type in [InputType.JoystickButton, InputType.Keyboard] and event.is_pressed:
-                            if is_local and self._is_output_connected(self.vjoy_id):
-                                    button = self._output_device(self.vjoy_id).button(self.vjoy_input_id)
-                                    button.is_pressed = not button.is_pressed
-                                    self.action_data.button_last_value = button.is_pressed
-                                    if verbose:
-                                        syslog.info(f"VJOY: set device [{self.vjoy_id}] button {input_id} pressed: {button.is_pressed}")
-                            if is_remote:
-                                self.remote_client.toggle_button(
-                                    self._output_key(self.vjoy_id),
-                                    self.vjoy_input_id,
-                                    client_list=self.client_list,
-                                )
+                    if fire_event and input_type in [InputType.JoystickButton, InputType.Keyboard] and event.is_pressed:
+                        if is_local and self._is_output_connected(self.vjoy_id):
+                            button = self._output_device(self.vjoy_id).button(self.vjoy_input_id)
+                            button.is_pressed = not button.is_pressed
+                            self.action_data.button_last_value = button.is_pressed
+                            if verbose:
+                                syslog.info(f"VJOY: set device [{self.vjoy_id}] button {input_id} pressed: {button.is_pressed}")
+                        if is_remote:
+                            self.remote_client.toggle_button(
+                                self._output_key(self.vjoy_id),
+                                self.vjoy_input_id,
+                                client_list=self.client_list,
+                            )
 
                 case VjoyAction.VJoyPulse:
                     input_id = self.vjoy_input_id
@@ -7560,7 +7551,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             self.functor_complete.emit()  # indicate completed
         return result
 
-    def _initialize_stepped_axis(self, target: float = None):
+    def _initialize_stepped_axis(self, target: float | None = None):
         """Apply the configured start value and reset every mode's state."""
         self._stop_pid_axis()
         # start target specified or not
@@ -8058,7 +8049,7 @@ class VjoyRemap(gremlin.input_item.AbstractAction):
     """Action remapping physical joystick inputs to vJoy inputs."""
 
     name = "Virtual Remap"
-    aliases: list[str] = ["Vjoy Remap", "Map to Vjoy", "Map to Virtual"]  # noqa: RUF012
+    aliases: list[str] = ["Vjoy Remap", "Map to Vjoy", "Map to Virtual"]
     tag = "vjoyremap"
     hint = """Advanced VJOY mapper.
 This action maps an input to a VJOY device.
@@ -8071,7 +8062,7 @@ Supports axis merging, curved output, command, hat and button mappings.
     functor = VJoyRemapFunctor
     widget = VJoyRemapWidget
 
-    def __init__(self, container, extra_data: dict = None):
+    def __init__(self, container, extra_data: dict | None = None):
         """vjoyremap action block"""
         super().__init__(container, extra_data=extra_data)
         self.parent = container
@@ -8544,7 +8535,7 @@ Supports axis merging, curved output, command, hat and button mappings.
     def getMergedValue(self) -> float:
         return self.get_filtered_axis_value()
 
-    def get_filtered_axis_value(self, value: float = None, curves: list = None, channels=False, event=None) -> float:
+    def get_filtered_axis_value(self, value: float | None = None, curves: list | None = None, channels=False, event=None) -> float:
         """computes the output value for the current configuration - applies curves if curves are provided
         if channels is enabled, returns the data as an AxisValue object with channels
         For a merge event, use its value for the matching input and read the remaining axes.
@@ -9068,7 +9059,7 @@ Supports axis merging, curved output, command, hat and button mappings.
     def setGridVisible(self, value):
         self._grid_visible = value
 
-    def _update_grid_callback(self, action: VjoyRemap, extra_data: dict = None):  # noqa: F821
+    def _update_grid_callback(self, action: VjoyRemap, extra_data: dict | None = None):
         value = extra_data["value"]
         action.setGridVisible(value)
 

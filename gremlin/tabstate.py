@@ -19,12 +19,13 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
+import json
+
+from psygnal import Signal
 
 import dinput
-import json
-import gremlin.util
 import gremlin.singleton_decorator
-from psygnal import Signal
+import gremlin.util
 from gremlin.types import TabDeviceType
 
 

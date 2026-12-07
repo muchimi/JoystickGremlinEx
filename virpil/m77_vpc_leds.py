@@ -207,20 +207,20 @@ recomment you experiment.
 
 """
 
+import logging
+import os
+import subprocess
+import threading
 from datetime import datetime, timedelta
 from time import sleep
-import subprocess
-import os
-import threading
-import logging
 
 import gremlin
+import gremlin.config
+from dinput import DeviceSummary
 
 # from gremlin.user_plugin import *
 from gremlin.base_buttons import syslog
-from gremlin.user_plugin import PhysicalInputVariable, ModeVariable, StringVariable, BoolVariable, IntegerVariable
-import gremlin.config
-from dinput import DeviceSummary
+from gremlin.user_plugin import BoolVariable, IntegerVariable, ModeVariable, PhysicalInputVariable, StringVariable
 
 syslog = logging.getLogger("system")
 

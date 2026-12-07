@@ -18,24 +18,26 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
-from lxml import etree as ElementTree
 
+import logging
+from typing import ClassVar
+
+from lxml import etree as ElementTree
 from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.actions
 import gremlin.base_profile
 import gremlin.event_handler
-from gremlin.input_types import InputType
-from gremlin.util import safe_read, safe_format
-import gremlin.ui.ui_common
 import gremlin.input_item
-from shiboken6 import Shiboken
+import gremlin.ui.ui_common
+from gremlin.input_types import InputType
 from gremlin.ui.octavi_device import OctaviButton, OctaviInterface
 from gremlin.ui.ui_common import (
     QDataRadioButton,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -144,14 +146,14 @@ class MapToOctaviIfr1(gremlin.input_item.AbstractAction):
     tag = "map-to-octavi-ifr1"
     hint = "Controls Octavi panel LEDs"
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
     ]
 
     functor = MapToOctaviIfr1Functor
     widget = MapToOctaviIfr1Widget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of

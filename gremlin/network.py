@@ -44,7 +44,7 @@ def get_local_subnet():
         # to force the OS to choose the correct active local network interface.
         s.connect(("8.8.8.8", 80))
         local_ip = s.getsockname()[0]
-    except Exception:  # noqa: BLE001
+    except Exception:
         local_ip = "127.0.0.1"
     finally:
         s.close()
@@ -67,7 +67,7 @@ def check_port(ip, port, timeout=0.5):
             result = s.connect_ex((str(ip), port))
             if result == 0:
                 return str(ip)
-    except socket.timeout, socket.error:  # noqa: UP024, UP041
+    except socket.timeout, socket.error:
         pass
     return None
 
@@ -150,7 +150,7 @@ def _scan_maestro_network(network_str, port, reply_port, timeout):
                     receiver.settimeout(remaining)
                     try:
                         data, source = receiver.recvfrom(4096)  # @IgnoreException
-                    except socket.timeout:  # noqa: UP041
+                    except socket.timeout:
                         break
                     except ConnectionResetError:
                         continue
@@ -541,6 +541,7 @@ class OverlayFirewallStatus(Enum):
 def check_overlay_http_firewall(port: int) -> OverlayFirewallStatus:
     """Check whether GremlinEx can receive LAN HTTP traffic on the Private profile."""
     import win32api
+
     from gremlin.util import get_root_folder
 
     if type(port) is not int or not 1024 <= port <= 65534:

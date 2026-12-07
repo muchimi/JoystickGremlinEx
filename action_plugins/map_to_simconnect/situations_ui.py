@@ -21,7 +21,15 @@
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
 
-from gremlin.ui.ui_common import Buttons, QDataComboBox, QDataLineEdit, QDataPushButton, QInfoBox, QRememberDialog, getHContainer
+from gremlin.ui.ui_common import (
+    Buttons,
+    QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
+    QInfoBox,
+    QRememberDialog,
+    getHContainer,
+)
 from gremlin.util import InvokeUiMethod, open_folder
 from gremlin.worker import WorkManager
 

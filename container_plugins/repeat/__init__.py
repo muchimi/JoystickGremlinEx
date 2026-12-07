@@ -21,19 +21,25 @@ from __future__ import annotations  # deprecated with python 3.14+
 import logging
 import threading
 import time
-from lxml import etree as ElementTree
-from gremlin.input_types import InputType
-from gremlin.runtime_timers import RuntimeTimers
-from PySide6 import QtWidgets
+from typing import ClassVar
 
+from lxml import etree as ElementTree
+from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
 import gremlin.config
 import gremlin.ui.ui_common
-
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector, ActionSets, ActionSet
-from gremlin.util import safe_format, safe_read, write_guid
-from shiboken6 import Shiboken
+from gremlin.input_item import (
+    AbstractContainer,
+    AbstractContainerWidget,
+    ActionSelector,
+    ActionSet,
+    ActionSets,
+    Interactions,
+)
+from gremlin.input_types import InputType
+from gremlin.runtime_timers import RuntimeTimers
 from gremlin.types import ContainerViewTypes
 from gremlin.ui.ui_common import (
     QDataCheckbox,
@@ -44,6 +50,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     synchronize_grids,
 )
+from gremlin.util import safe_format, safe_read, write_guid
 
 syslog = logging.getLogger("system")
 
@@ -51,7 +58,7 @@ syslog = logging.getLogger("system")
 class RepeatContainerWidget(AbstractContainerWidget):
     """Repeat container optionally repeats the actions provided"""
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : RepeatContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : RepeatContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -224,7 +231,6 @@ class RepeatContainerWidget(AbstractContainerWidget):
         :param widget the action widget on which an action was invoked
         :param action the type of action being invoked
         """
-        pass
 
     def _get_window_title(self):
         """Returns the title to use for this container.
@@ -240,7 +246,7 @@ class RepeatContainerWidget(AbstractContainerWidget):
 class RepeatContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
     """Executes the contents of the associated Repeat container."""
 
-    def __init__(self, action_data: RepeatContainer, parent=None):  # noqa: F821
+    def __init__(self, action_data: RepeatContainer, parent=None):
         super().__init__(action_data, parent)
         self._timers = RuntimeTimers()
         self.pulse_worker_map = {}  # map of (device_id, input_id) to pulse worker object
@@ -422,17 +428,17 @@ class RepeatContainer(AbstractContainer):
     tag = "repeat"
     hint = """This container repeats the given actions after an initial delay if the input is still triggered."""
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    interaction_types = []
+    interaction_types: ClassVar[list[Interactions]] = []
 
     functor = RepeatContainerFunctor
     widget = RepeatContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

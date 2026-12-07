@@ -18,24 +18,35 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import copy
+import logging
 import os
-from PySide6 import QtWidgets, QtCore, QtGui
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtGui, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.shared_state
-import gremlin.input_item
 import gremlin.gated_handler
+import gremlin.input_item
 import gremlin.shared_state
-import logging
-from shiboken6 import Shiboken
-from gremlin.gated_handler import GateInfo, RangeInfo, DisplayMode, GateData, GateEventHandler, GateInfoWidget, RangeInfoWidget, TriggerMode
 import gremlin.ui.ui_common
 import gremlin.util
+from gremlin.gated_handler import (
+    DisplayMode,
+    GateData,
+    GateEventHandler,
+    GateInfo,
+    GateInfoWidget,
+    RangeInfo,
+    RangeInfoWidget,
+    TriggerMode,
+)
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Color,
     Icons,
@@ -45,8 +56,8 @@ from gremlin.ui.ui_common import (
     QDataLabel,
     QDataPushButton,
     QFloatLineEdit,
-    QHLine,
     QHelper,
+    QHLine,
     QHorizontalLine,
     QInfoBox,
     QIntLineEdit,
@@ -649,12 +660,10 @@ making changes that impact the order of gates or ranges."""
     @QtCore.Slot()
     def _profile_stop_cb(self):
         """profile stops - reconnect widget"""
-        pass
 
     @QtCore.Slot()
     def _profile_start_cb(self):
         """profile stops - disconnect widget"""
-        pass
 
     def setDisplayRange(self, range_min, range_max):
         """sets/updates the slider's range - updates any existing gates to the new range based on prior position"""
@@ -1049,7 +1058,7 @@ making changes that impact the order of gates or ranges."""
         result = message_box.exec()
         return result == QtWidgets.QMessageBox.StandardButton.Ok
 
-    def _remove_gate_ui(self, gate: GateInfo, prompt: bool = None):
+    def _remove_gate_ui(self, gate: GateInfo, prompt: bool | None = None):
         """removes a gate - if the prompt is not given - the prompt is automatically derived based on container contents"""
         assert isinstance(gate, GateInfo)
         if not any(item is gate for item in self._gate_data.getGates()):
@@ -1877,7 +1886,7 @@ the input is in a specific range of values, or crosses gates.
 
     default_button_activation = (True, False)
     # override default allowed input types here if not all
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickAxis,
     ]
 

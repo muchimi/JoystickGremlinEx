@@ -32,20 +32,21 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>
 
 import sys
+
 sys.path.append(".")
 
 import os
-import pytest
 import tempfile
 import uuid
+
+import pytest
 from lxml import etree as ElementTree
 
 import gremlin.error
 import gremlin.plugin_manager
-from gremlin.profile import Profile
 import gremlin.types
 import gremlin.util
-
+from gremlin.profile import Profile
 
 xml_description = """
 <profile version="14">

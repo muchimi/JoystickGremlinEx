@@ -22,14 +22,13 @@ import hashlib
 import http.client
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from create_version import read_version_metadata
-
 
 ROOT = Path(__file__).resolve().parent
 REPOSITORY = "muchimi/JoystickGremlinEx"

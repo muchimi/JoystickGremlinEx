@@ -18,12 +18,11 @@
 """Hardware-free checks for Sequence text import and export."""
 
 import html
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 from lxml import etree
-
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

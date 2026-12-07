@@ -19,6 +19,7 @@
 """Implementation of a very simple finite state machine."""
 
 import logging
+
 syslog = logging.getLogger("system")
 
 class Transition:

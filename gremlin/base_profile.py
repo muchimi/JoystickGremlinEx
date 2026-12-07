@@ -29,7 +29,8 @@ import re
 import shutil
 import time
 import traceback
-from typing import Any, Callable, ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 from uuid import UUID
 
 import anytree
@@ -105,7 +106,7 @@ ProfileDeviceInformation = collections.namedtuple(
 class ProfileDeviceNode:
     """device information"""
 
-    def __init__(self, profile: Profile):  # noqa: F821
+    def __init__(self, profile: Profile):
         """Creates a new instance.
 
         :param parent the parent profile of this device
@@ -593,7 +594,6 @@ class AbstractFunctor(QtCore.QObject):
 class AbstractTriggerFunctor(AbstractFunctor):
     """functors that derive from this have the execution graph stop at that functor without processing downstream nodes further"""
 
-    pass
 
 
 class AbstractSelfTriggerFunctor(AbstractTriggerFunctor):
@@ -942,8 +942,7 @@ class JoystickInputStats:
 
         if device_guid in input_filter:
             device = gremlin.joystick_handling.getDevice(device_guid)
-            for input_type in input_filter[device_guid]:
-                button_visibility = input_filter[device_guid][input_type]
+            for input_type, button_visibility in input_filter[device_guid].items():
                 if input_type == InputType.StarCitizen:
                     self.filtered_counts[input_type] = sum(
                         bool(button_visibility.get(button_id)) for button_id in device.get_button_input_ids()
@@ -961,7 +960,7 @@ class JoystickInputStats:
 
                 count = min(
                     max_count,
-                    sum([1 for input_id in input_filter[device_guid][input_type] if input_filter[device_guid][input_type][input_id]]),
+                    sum([1 for input_id, visible in button_visibility.items() if visible]),
                 )
 
                 self.filtered_counts[input_type] = count
@@ -1926,10 +1925,9 @@ class Settings:
 
     def applyFilter(self, input_filter: dict):
         """applies the filter data from the input filter"""
-        for device_guid in input_filter:  # noqa: PLC0206
-            for input_type in input_filter[device_guid]:
-                for input_id in input_filter[device_guid][input_type]:
-                    filtered = input_filter[device_guid][input_type][input_id]
+        for device_guid, device_data in input_filter.items():
+            for input_type, input_ids in device_data.items():
+                for input_id, filtered in input_ids.items():
                     self.setInputVisible(device_guid, input_type, input_id, filtered, False)
 
     def applyFilterDefaults(self):
@@ -1995,7 +1993,6 @@ class Settings:
                     self.setDefaultInputVisible(device_guid, input_type, input_id, True)
                     self.setInputVisible(device_guid, input_type, input_id, True)
 
-        pass
 
     def syncFilterDefaults(self, device_guid: dinput.GUID):
         """syncs default device input swith actual for a given joystick"""
@@ -2108,7 +2105,6 @@ class Settings:
                                 else:
                                     syslog.info(f"\t{input_type.name} [{input_id}] visible: {visible}")
 
-                        pass
 
                 case _:
                     raise ValueError(f"unexpected version [{version}] in device filter data")
@@ -2136,7 +2132,7 @@ class Settings:
                     tree = etree.parse(fname, parser=parser)
                     root = tree.getroot()
 
-                except Exception as ex:  # noqa: BLE001
+                except Exception as ex:
                     # read error
                     syslog.error(f"Error loading device defaults: {ex}")
                     syslog.error(traceback.format_exc())
@@ -2215,7 +2211,7 @@ class Settings:
                     xml_declaration=True,
                     encoding="utf-8",
                 )
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:
                 # read error
                 syslog.error(f"Error saving device defaults: {ex}")
                 syslog.error(traceback.format_exc())
@@ -2265,7 +2261,6 @@ class ProfileRegistry:
 
     def reset(self):
         """clear entries for a new profile"""
-        pass
 
     def getInputIdKey(self, input_id) -> list:
         """gets an input id key from a given input id"""
@@ -2503,7 +2498,6 @@ class ProfileRegistry:
 
     def sync(self):
         """synchronizes the input items in this registry with the profile devices"""
-        pass
 
 
 def get_mode_object(node, extra_data=None):  # -> Mode:
@@ -3742,7 +3736,7 @@ class Profile:
             return None
         try:
             mode_node = self._profile_graph.getModeNode(mode)
-        except Exception:  #  # noqa: BLE001
+        except Exception:
             return None
         if mode_node is None:
             return None
@@ -3800,7 +3794,7 @@ class Profile:
         device_guid: dinput.GUID | str | int,
         input_type: InputType,
         input_id: int | object,
-        mode: str = None,
+        mode: str | None = None,
     ) -> bool:
         """scans the profile to see if the specified input is mapped somewhere
 
@@ -4302,7 +4296,7 @@ class Profile:
         if self._mode_tree is not None:
             try:
                 node = anytree.find(self._mode_tree, lambda node: self._compare_mode(node, mode))
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 syslog.error(f"Error finding mode '{mode}': {e}")
                 syslog.error(traceback.format_exc())
                 syslog.error("----------- start mode tree -----------")
@@ -4763,10 +4757,9 @@ class Profile:
                     mode_tree_node.parent_name = parent_mode_name
 
         # link parent nodes in the tree
-        for mode_name in mode_tree_nodes:  # noqa: PLC0206
+        for mode_name, tree_node in mode_tree_nodes.items():
             if not mode_name:
                 continue  # root
-            tree_node = mode_tree_nodes[mode_name]
             parent_name = tree_node.parent_name
             if parent_name:
                 parent_tree_node = mode_tree_nodes.get(parent_name, mode_tree_root)
@@ -5145,7 +5138,7 @@ class Profile:
         if device_name:
             node.name = device_name
 
-    def get_device_modes(self, device_guid: dinput.GUID, device_type: DeviceType, device_name: str = None) -> ProfileDeviceNode:
+    def get_device_modes(self, device_guid: dinput.GUID, device_type: DeviceType, device_name: str | None = None) -> ProfileDeviceNode:
         """Returns the modes associated with the given device.
 
         :param device_guid the device's GUID
@@ -5302,7 +5295,7 @@ class Profile:
             if not os.path.isdir(backup_path):
                 try:
                     os.makedirs(backup_path)
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error(f"BACKUP: unable to create backup folder {backup_path}:")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -5327,7 +5320,7 @@ class Profile:
                     _, oldest_file = modified_data[0]
                     try:
                         os.unlink(oldest_file)
-                    except Exception as err:  # noqa: BLE001
+                    except Exception as err:
                         syslog.error(f"BACKUP: save error: Unable to remove oldest backup profile: {oldest_file}:")
                         syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -5347,11 +5340,11 @@ class Profile:
                                     from gremlin.ui.obs_overlay.package_media import rebase_backup_artwork
 
                                     rebase_backup_artwork(json_target, use_name)
-                            except Exception as e:  # noqa: BLE001
+                            except Exception as e:
                                 syslog.error(f"BACKUP: Failed to copy companion file {ext}: {e}")
 
                     syslog.info(f"BACKUP: Saved backup profile: {gremlin.util.toUrl(backup_file)}")
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error(f"BACKUP: save error: Unable to backup profile: [{gremlin.util.toUrl(backup_file)}]")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
                     return
@@ -5366,7 +5359,7 @@ class Profile:
                         from gremlin.ui import obs_overlay
 
                         obs_overlay.persist_for_profile(self, dest_xml=use_name)
-                    except Exception as err:  # noqa: BLE001
+                    except Exception as err:
                         syslog.error(f"OBS OVERLAY: persist on profile save failed: {err}")
                         syslog.error(traceback.format_exc())
 
@@ -5375,7 +5368,7 @@ class Profile:
                         from gremlin.ui import afcs
 
                         afcs.persist_for_profile(self, dest_xml=use_name)
-                    except Exception:  # noqa: BLE001, S110
+                    except Exception:
                         pass
 
                 if gremlin.config.STREAMDECK_ENABLED:
@@ -5386,10 +5379,10 @@ class Profile:
                         from gremlin.ui.streamdeck_device import StreamDeckBridge
 
                         StreamDeckBridge()._persist_page_metadata()
-                    except Exception:  # noqa: BLE001, S110
+                    except Exception:
                         pass
 
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"SAVE: error: [{gremlin.util.toUrl(self._profile_fname)}]")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
         else:
@@ -5456,7 +5449,7 @@ class Profile:
                     decoder = json.JSONDecoder()
                     data = decoder.decode(hdl.read())
 
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 # failed to read
                 pass
 
@@ -5508,7 +5501,7 @@ class Profile:
             foreign = getattr(cfg, "_PROFILE_SIDECAR_FOREIGN_KEYS", ("obs_overlay",))
             if key in foreign and isinstance(getattr(cfg, "_profile_data", None), dict):
                 cfg._profile_data[key] = copy.deepcopy(value)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         return True
 
@@ -6179,7 +6172,7 @@ class Profile:
             if os.path.exists(source):
                 try:
                     shutil.copyfile(source, target)
-                except Exception as e:  #  # noqa: BLE001
+                except Exception as e:
                     syslog.error(f"BACKUP: Failed to copy companion file {ext}: {e}")
 
         return save_fname
@@ -6212,7 +6205,7 @@ class Profile:
 
         macro_actions = []
 
-        def _apply_macro(action, extra_data: dict = None) -> bool:
+        def _apply_macro(action, extra_data: dict | None = None) -> bool:
             nonlocal macro_actions
             macro_actions.append(action)
             return True
@@ -6223,13 +6216,13 @@ class Profile:
         # plugin_manager = gremlin.plugin_manager.ActionPlugins()
         container_plugins = gremlin.plugin_manager.ContainerPlugins()
 
-        import gremlin.macro as macro  # noqa: PLR0402
         from action_plugins.macro import Macro
         from action_plugins.map_to_keyboard_ex import MapToKeyboardEx
         from action_plugins.map_to_mouse_ex import MapToMouseEx
         from action_plugins.map_to_state import MapToState
         from action_plugins.map_to_vjoy import VjoyRemap
         from container_plugins.sequence import SequenceContainer
+        from gremlin import macro
 
         action: Macro
         input_item_map = {}
@@ -6558,7 +6551,7 @@ class ProfileModeNode:
                     test = self.profile.registry.getInputItem(device_guid=self.device_guid, mode_name=self.name, input_type=input_type, input_id=item.input_id)
                     assert test == input_item
 
-            except Exception:  # noqa: BLE001
+            except Exception:
                 syslog.exception(
                     "XML: failed to load input <%s> at line %s in mode %r",
                     child.tag,
@@ -7089,7 +7082,7 @@ class ProfileMapItem:
                     pd.restore_last = restore_last
                     pd.force_numlock_off = force_numlock_off
 
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error(f"PROC MAP: Unable to open profile mapping: {profile}:\n")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -7152,7 +7145,7 @@ class ProfileMapItem:
 
             # save the profile map
 
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"PROC MAP: Unable to open profile mapping: [{profile}]:")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -7222,7 +7215,7 @@ class ProfileMap:
                     self._items.append(item)
                     if verbose:
                         syslog.info(f"PROC MAP: Registered mapping: {process} -> {profile}")
-            except Exception as err: # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"PROC MAP: Unable to open profile mapping: [{fname}]")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
         self._update()
@@ -7257,7 +7250,7 @@ class ProfileMap:
             tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
             syslog.info(f"PROC MAP: saved preferences to {fname}")
 
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"PROC MAP: failed to save preferences to [{fname}]")
             syslog.error(f"{err}\n{traceback.format_exc()}")
 

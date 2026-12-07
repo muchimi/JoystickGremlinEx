@@ -17,27 +17,29 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtWidgets, QtCore
+import logging
+from typing import ClassVar
+
+import anytree
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.shared_state
-import gremlin.input_item
-import gremlin.ui.ui_common
-import anytree
-import logging
 import gremlin.execution_graph
-from shiboken6 import Shiboken
+import gremlin.input_item
+import gremlin.shared_state
+import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.util import safe_format, safe_read
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     QDataComboBox,
     QExecuteWidget,
     getHContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -106,43 +108,40 @@ class TemporaryModeSwitchWidget(gremlin.input_item.AbstractActionWidget):
         with QtCore.QSignalBlocker(self.return_mode_widget):
             self.return_mode_widget.setChecked(self.action_data.enable_return_mode)
 
-        with QtCore.QSignalBlocker(self.mode_selector_widget):
-            with QtCore.QSignalBlocker(self.return_mode_selector_widget):
-                current_mode = self.action_data.mode  # current mode
-                self.mode_selector_widget.clear()
-                self.return_mode_selector_widget.clear()
+        with QtCore.QSignalBlocker(self.mode_selector_widget), QtCore.QSignalBlocker(self.return_mode_selector_widget):
+            current_mode = self.action_data.mode  # current mode
+            self.mode_selector_widget.clear()
+            self.return_mode_selector_widget.clear()
 
-                # remove the current mode so we cannot switch to ourselves
+            # remove the current mode so we cannot switch to ourselves
 
-                modes = self.ec.getModeNames(as_tuple=True, include_current=False)  # (display, mode)
-                if not modes:
-                    # allow to select self if that's the only option (display, mode)
-                    modes = self.ec.getModeNames(as_tuple=True)
+            modes = self.ec.getModeNames(as_tuple=True, include_current=False)  # (display, mode)
+            if not modes:
+                # allow to select self if that's the only option (display, mode)
+                modes = self.ec.getModeNames(as_tuple=True)
 
-                index = 0
-                select_index = None
-                for display, mode in modes:
-                    # print (f"Mode: {display} -> {mode}")
-                    self.mode_selector_widget.addItem(display, mode)
-                    self.return_mode_selector_widget.addItem(display, mode)
-                    if select_index is None and mode == current_mode and current_mode is not None:
-                        select_index = index
-                    index += 1
-                if current_mode and select_index is None:
-                    if current_mode not in gremlin.shared_state.current_profile.get_mode_map():
-                        self.mode_selector_widget.addItem(f"{current_mode} (missing)", current_mode)
-                        select_index = self.mode_selector_widget.count() - 1
-                if select_index is not None:
-                    self.mode_selector_widget.setCurrentIndex(select_index)
+            select_index = None
+            for index, (display, mode) in enumerate(modes):
+                # print (f"Mode: {display} -> {mode}")
+                self.mode_selector_widget.addItem(display, mode)
+                self.return_mode_selector_widget.addItem(display, mode)
+                if select_index is None and mode == current_mode and current_mode is not None:
+                    select_index = index
 
-                return_mode = self.action_data.return_mode
-                if self.action_data.enable_return_mode and return_mode:
-                    index = self.return_mode_selector_widget.findData(return_mode)
-                    if index == -1 and return_mode not in gremlin.shared_state.current_profile.get_mode_map():
-                        self.return_mode_selector_widget.addItem(f"{return_mode} (missing)", return_mode)
-                        index = self.return_mode_selector_widget.count() - 1
-                    if index != -1:
-                        self.return_mode_selector_widget.setCurrentIndex(index)
+            if current_mode and select_index is None and current_mode not in gremlin.shared_state.current_profile.get_mode_map():
+                self.mode_selector_widget.addItem(f"{current_mode} (missing)", current_mode)
+                select_index = self.mode_selector_widget.count() - 1
+            if select_index is not None:
+                self.mode_selector_widget.setCurrentIndex(select_index)
+
+            return_mode = self.action_data.return_mode
+            if self.action_data.enable_return_mode and return_mode:
+                index = self.return_mode_selector_widget.findData(return_mode)
+                if index == -1 and return_mode not in gremlin.shared_state.current_profile.get_mode_map():
+                    self.return_mode_selector_widget.addItem(f"{return_mode} (missing)", return_mode)
+                    index = self.return_mode_selector_widget.count() - 1
+                if index != -1:
+                    self.return_mode_selector_widget.setCurrentIndex(index)
 
         self.return_mode_selector_widget.setEnabled(self.action_data.enable_return_mode)
 
@@ -180,9 +179,9 @@ class TemporaryModeSwitchFunctor(gremlin.base_profile.AbstractFunctor):
         self.action_data: TemporaryModeSwitch = action
 
     def process_event(self, event, value, extra_data=None):
-        import gremlin.shared_state
-        import gremlin.input_devices
         import gremlin.event_handler
+        import gremlin.input_devices
+        import gremlin.shared_state
 
         verbose = gremlin.config.Configuration().verbose_mode_mode
 
@@ -276,12 +275,12 @@ When the trigger is released, the mode reverts to the prior mode."""
     widget = TemporaryModeSwitchWidget
     functor = TemporaryModeSwitchFunctor
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.setPriority(999)

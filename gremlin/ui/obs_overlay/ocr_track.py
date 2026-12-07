@@ -20,10 +20,10 @@
 from __future__ import annotations
 
 import logging
-from collections import deque
 import re
 import threading
 import time
+from collections import deque
 from typing import Any
 
 from gremlin.singleton_decorator import SingletonDecorator
@@ -951,8 +951,9 @@ class OcrOverlayTracker:
             on_done(result)
 
     def _run_test_job(self, job, stop):
-        from .ocr_engine import joined_text, recognize
         import gremlin.util
+
+        from .ocr_engine import joined_text, recognize
 
         widget_id, item, session, image, on_done = job
         cancelled = lambda: stop.is_set() or not self._session_current(session)

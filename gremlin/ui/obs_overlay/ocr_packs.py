@@ -454,9 +454,10 @@ def _install_mapping_recipe(widget: dict[str, Any], rule: dict[str, Any], recipe
     # Citizen lookup / set_image are handled by OCR runtime hooks; still install a
     # stub Map to Overlay so the mapping dialog shows something useful when opened.
     try:
-        from .overlay_input import ensure_overlay_input, dump_overlay_mapping_xml, write_ocr_rule_mapping_xml
         import gremlin.plugin_manager
         from gremlin.input_types import InputType
+
+        from .overlay_input import dump_overlay_mapping_xml, ensure_overlay_input, write_ocr_rule_mapping_xml
 
         input_id = ocr_rule_input_id(str(widget.get("id") or ""), str(rule.get("id") or ""))
         title = f"OCR · {rule.get('name') or rule.get('display_name') or 'Rule'}"

@@ -18,18 +18,17 @@
 """Network scan checks with mocks and loopback UDP: python tools/test_network.py."""
 
 import ast
-from collections import deque
 import importlib.util
 import ipaddress
-from pathlib import Path
 import socket
 import struct
 import sys
 import threading
 import unittest
+from collections import deque
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("network_checks", ROOT / "gremlin/network.py")

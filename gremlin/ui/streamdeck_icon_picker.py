@@ -24,14 +24,15 @@ import re
 import tempfile
 from dataclasses import dataclass
 
-from PySide6 import QtCore, QtGui, QtWidgets, QtSvg
-from shiboken6 import Shiboken
+from PySide6 import QtCore, QtGui, QtSvg, QtWidgets
 
 import gremlin.config
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.ui.ui_common import Buttons, Color, QDataPushButton
 from gremlin.ui.ui_common import (
+    Buttons,
+    Color,
+    QDataPushButton,
     QInfoBox,
     QRememberDialog,
     getHContainer,
@@ -464,10 +465,9 @@ class _PackSection(QtWidgets.QWidget):
         self._grid_host.setVisible(self._expanded and bool(self._entries))
 
     def eventFilter(self, obj, event):
-        if isinstance(obj, _IconTile) and event.type() == QtCore.QEvent.Type.MouseButtonDblClick:
-            if event.button() == QtCore.Qt.MouseButton.LeftButton:
-                self.activated.emit(obj.entry)
-                return True
+        if isinstance(obj, _IconTile) and event.type() == QtCore.QEvent.Type.MouseButtonDblClick and event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self.activated.emit(obj.entry)
+            return True
         return super().eventFilter(obj, event)
 
     def _toggle(self):

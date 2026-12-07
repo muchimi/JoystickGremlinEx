@@ -32,9 +32,9 @@ import tempfile
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable  # noqa: UP035
 
 import msgpack
 from lxml import etree as ElementTree
@@ -137,7 +137,7 @@ def _open_remote_output(device_id):
             if device is not None:
                 return joystick_handling.get_output_device(device.device_guid)
         syslog.warning(f"REMOTE: no available output for output device index [{device_id}] - failover mode enabled: [{failover}]")
-    except Exception as err:  #  # noqa: BLE001
+    except Exception as err:  #
         syslog.warning(f"REMOTE: cannot open output device [{device_id}]: {err}")
     return None
 
@@ -177,7 +177,7 @@ class GremlinServer(socketserver.ThreadingMixIn, socketserver.UDPServer):
                     self._request_workers.append(worker)
                 request_queue = self._request_queues[hash(client_address) % len(self._request_workers)]
                 request_queue.put((request, client_address))
-        except Exception:  # noqa: BLE001
+        except Exception:
             # A partially started pool can still preserve ordering. Only fall
             # back to synchronous handling when no worker could be started.
             with self._request_workers_lock:
@@ -199,7 +199,7 @@ class GremlinServer(socketserver.ThreadingMixIn, socketserver.UDPServer):
             request, client_address = item
             try:
                 self.process_request_thread(request, client_address)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # Even an error-notification callback must not kill the worker.
                 syslog.exception("RPC: packet worker failed")
 
@@ -253,7 +253,7 @@ class GremlinSocketHandler(socketserver.BaseRequestHandler):
         host_ip = ""
         try:
             host_ip = str(self.client_address[0] or "")
-        except Exception:  # noqa: BLE001
+        except Exception:
             host_ip = ""
         try:
             remote_client.handle(data, peer_ip=host_ip)
@@ -379,7 +379,7 @@ class RPCGremlin:
                 *server.server_address,
                 self.MULTICAST_GROUP,
             )
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             if server is not None:
                 server.server_close()
             syslog.error(f"RPC: could not listen on UDP port {port}: {err}")
@@ -388,7 +388,7 @@ class RPCGremlin:
     def _serve(server):
         try:
             server.serve_forever(poll_interval=0.1)
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.exception("RPC: listener failed")
         finally:
             server.server_close()
@@ -459,7 +459,7 @@ class RPCGremlin:
         if release_vjoy:
             try:
                 gremlin.joystick_handling.VJoyProxy().reset()
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error(f"RPC: Failed to reset VJoyProxy during cleanup: {err}")
 
 
@@ -963,7 +963,7 @@ class RemoteClient:
             try:
                 el = gremlin.event_handler.EventListener()
                 el.heartbeat.disconnect(self._alive_ticker)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
             self._started = False
@@ -1022,7 +1022,7 @@ class RemoteClient:
                     syslog.info("RPC: multicast sender configured for %s:%d using the OS default IPv4 interface", *self._address)
                 self._socket_settings = settings
             return self._sock is not None
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.error("SOCKET: unable to open remote control socket. Feature will be disabled.")
             if self._sock is not None:
                 self._sock.close()
@@ -1395,7 +1395,7 @@ class RemoteClient:
         # encode the data
         try:
             raw_data = msgpack.packb(data)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             syslog.error(f"RPC: msgpack failed: {err}")
             return False
 
@@ -1697,7 +1697,7 @@ class RemoteClient:
                         syslog.warning("RPC: identify reply send failed (no socket?)")
                     else:
                         syslog.info("RPC: identify reply sent")
-                except Exception as err:  # noqa: BLE001
+                except Exception as err:
                     syslog.error(f"RPC: identify reply failed: {err}")
 
             case "identify_client" | "register_client":
@@ -1862,7 +1862,7 @@ class InternalSpeech:
     def speak(self, text):
         try:
             self.speaker.speak(text)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
 
@@ -2188,7 +2188,7 @@ class ClientData:
             try:
                 self.video_enabled = bool(cfg.enable_remote_control and cfg.remote_video_enabled)
                 self.video_port = int(cfg.remote_video_port) if self.video_enabled else 0
-            except Exception:  # noqa: BLE001
+            except Exception:
                 self.video_enabled = False
                 self.video_port = 0
 
@@ -2768,7 +2768,7 @@ class RemoteControl:
                 from gremlin.remote_video import sync_publisher_with_runtime
 
                 gremlin.util.InvokeUiMethod(sync_publisher_with_runtime)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 syslog.exception("RPC: could not update remote video after a role change")
         el.remote_control_state_change.emit()
 
@@ -3520,7 +3520,10 @@ class RemoteClientSelectionWidget(QtWidgets.QWidget):
         self._status.setWordWrap(True)
         layout.addWidget(self._status)
 
-        gremlin.event_handler.EventListener().remote_control_client_change.connect(self._refresh)
+        catalog_changed = gremlin.event_handler.EventListener().remote_control_client_change
+        refresh = self._refresh
+        catalog_changed.connect(refresh)
+        self._clients.getLayout().destroyed.connect(lambda: catalog_changed.disconnect(refresh))
         self._refresh()
 
     @property
@@ -3534,6 +3537,12 @@ class RemoteClientSelectionWidget(QtWidgets.QWidget):
 
     @QtCore.Slot()
     def _refresh(self):
+        if (
+            not Shiboken.isValid(self)
+            or not Shiboken.isValid(self._clients.getLayout())
+            or not Shiboken.isValid(self._status)
+        ):
+            return
         from gremlin.ui.ui_common import QDataCheckbox, QDataLabel, QDataPushButton, getHContainer
 
         known = remote_control.getKnownClients()

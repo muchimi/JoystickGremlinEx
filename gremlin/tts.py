@@ -27,26 +27,26 @@ m77 update: migrate to the play engine and phrase system to avoid legacy API pro
 
 """
 
-import os
 import logging
+import os
+import threading
 import time
+import traceback
+
+import pythoncom
+import pyttsx3
+
 import gremlin.config
 import gremlin.event_handler
 import gremlin.shared_state
-import threading
-from gremlin.sound import PhraseData
-import gremlin.threading
-import gremlin.util as util
-import pyttsx3
-import pythoncom
 import gremlin.singleton_decorator
-import traceback
+import gremlin.threading
+import gremlin.util
+import gremlin.util as util
 
 # import queue
 from gremlin.fastqueue import FastQueue
-import gremlin.util
-from gremlin.sound import Sound
-
+from gremlin.sound import PhraseData, Sound
 
 syslog = logging.getLogger("system")
 
@@ -168,7 +168,7 @@ class TextToSpeech:
         text = text.replace("${current_mode}", gremlin.shared_state.current_mode)
         return text
 
-    def generateActionWav(self, phrase: PhraseData, voice: str = None, rate: float = 1.0, pitch: float = 0.0, volume: float = 100) -> str:
+    def generateActionWav(self, phrase: PhraseData, voice: str | None = None, rate: float = 1.0, pitch: float = 0.0, volume: float = 100) -> str:
 
         self._result = None
         gremlin.util.InvokeUiMethod(self._generate_action_wav_ui, phrase, voice, rate, pitch, volume)
@@ -176,7 +176,7 @@ class TextToSpeech:
             time.sleep(0.01)  # wait for the UI thread to finish
         return self._result
 
-    def _generate_action_wav_ui(self, phrase: PhraseData, voice: str = None, rate: float = 1.0, pitch: float = 0.0, volume: float = 100) -> str:
+    def _generate_action_wav_ui(self, phrase: PhraseData, voice: str | None = None, rate: float = 1.0, pitch: float = 0.0, volume: float = 100) -> str:
         """generates a wav file from the current action"""
         gremlin.util.assert_ui_thread()
         tts_file = phrase.getSoundFile()

@@ -32,39 +32,38 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
-import logging
 
-from PySide6 import QtWidgets, QtCore
+import enum
+import logging
 import threading
+
+import hid
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
 import gremlin.base_classes
+import gremlin.base_profile
 import gremlin.config
 import gremlin.event_handler
 import gremlin.joystick_handling
 import gremlin.shared_state
-from gremlin.input_types import InputType
 import gremlin.ui.joystick_device
-import gremlin.base_profile
-from gremlin.singleton_decorator import SingletonDecorator
-import time
-from shiboken6 import Shiboken
-
 import gremlin.ui.ui_common
-from gremlin.util import compare_guid
-
-import enum
 
 # from gremlin.base_classes import AbstractInputItem
 import gremlin.util
-import hid
+from gremlin.input_types import InputType
+from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.ui.ui_common import (
     QDataLineEdit,
     QIconLabel,
     QInputLockWidget,
+    get_text_width,
     getGridContainer,
     getHContainer,
-    get_text_width,
     synchronize_grids,
 )
+from gremlin.util import compare_guid
 
 syslog = logging.getLogger("system")
 
@@ -555,7 +554,6 @@ class OctaviInterface:
 
     def close(self):
         """closes the device"""
-        pass
 
     def setLed(self, button: OctaviButton, action: str):
         """turn LED on or off"""
@@ -612,7 +610,7 @@ class OctaviInterface:
                 self._device.nonblocking = 1
                 syslog.info("IFR1: detected")
                 return True
-        except Exception as ex:
+        except Exception:
             pass
 
         self._device_found = False
@@ -792,11 +790,10 @@ class OctaviDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
     def find_input(self, device_guid, input_type, input_id):
         """finds the given input"""
-        if compare_guid(device_guid, OctaviDeviceTabWidget.device_guid):
-            if input_type == InputType.JoystickButton:
-                index = self.inputItemListModel.indexOf(input_id)
-                if index != -1:
-                    return self.inputItemListModel.data(index)
+        if compare_guid(device_guid, OctaviDeviceTabWidget.device_guid) and input_type == InputType.JoystickButton:
+            index = self.inputItemListModel.indexOf(input_id)
+            if index != -1:
+                return self.inputItemListModel.data(index)
         return None
 
     @QtCore.Slot(str)

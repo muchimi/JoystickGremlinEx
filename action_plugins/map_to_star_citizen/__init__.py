@@ -1,6 +1,7 @@
 """Map an input press to a Star Citizen action advertised by the local server."""
 
 import logging
+from typing import ClassVar
 
 from lxml import etree
 from PySide6 import QtCore, QtWidgets
@@ -12,7 +13,6 @@ from gremlin.config import Configuration
 from gremlin.input_item import AbstractAction, AbstractActionWidget, InputItemMappingWidget
 from gremlin.input_types import InputType
 from gremlin.util import safe_read
-
 
 syslog = logging.getLogger("system")
 
@@ -138,10 +138,9 @@ class MapToStarCitizenFunctor(AbstractFunctor):
         if (
             event.is_pressed and device is not None and self.action_data.action_name
             and not device.trigger(self.action_data.action_name, self.action_data.hold_ms)
-        ):
-            if not self._reported_unavailable:
-                syslog.warning("Star Citizen action unavailable: %s", self.action_data.action_name)
-                self._reported_unavailable = True
+        ) and not self._reported_unavailable:
+            syslog.warning("Star Citizen action unavailable: %s", self.action_data.action_name)
+            self._reported_unavailable = True
         return True
 
 
@@ -150,7 +149,7 @@ class MapToStarCitizen(AbstractAction):
     tag = "map-to-star-citizen"
     hint = "Trigger a game action supported by the local Star Citizen server"
     default_button_activation = (True, False)
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat, InputType.Keyboard, InputType.KeyboardLatched,
         InputType.OpenSoundControl, InputType.Midi, InputType.State, InputType.StreamDeck, InputType.ModeControl,
     ]

@@ -16,12 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 import sys
+
 sys.path.append(".")
 
 import pytest
 
 import dinput
-
 import gremlin.event_handler
 import gremlin.joystick_handling
 

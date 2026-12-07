@@ -17,20 +17,23 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import logging
+
 from PySide6 import QtCore
+from shiboken6 import Shiboken
 
 import gremlin as gremlin
 import gremlin.base_profile
 import gremlin.config
-import gremlin.event_handler
-from gremlin.input_types import InputType
-import gremlin.input_item
-import gremlin.ui.ui_common
-import gremlin.shared_state
 import gremlin.curve_handler
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.shared_state
+import gremlin.ui.ui_common
 import gremlin.util
-from shiboken6 import Shiboken
+from action_plugins.map_to_application import ClassVar
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     QWarningWidget,
 )
@@ -161,12 +164,12 @@ If applying a curve to an output axis, use VJOY Remap instead for improved perfo
     default_button_activation = (True, True)
 
     # override allowed input if different from default
-    input_types = [InputType.JoystickAxis]
+    input_types: ClassVar[list[InputType]] = [InputType.JoystickAxis]
 
     functor = ResponseCurveExFunctor
     widget = ResponseCurveExWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new ResponseCurve instance.
 
         :param parent the parent profile.InputItem of this instance

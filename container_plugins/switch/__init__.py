@@ -19,28 +19,27 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
+import enum
 import logging
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
-
-from PySide6 import QtWidgets, QtCore
 import gremlin
 import gremlin.actions
+import gremlin.config
 import gremlin.event_handler
-import gremlin.ui.ui_common
 import gremlin.input_item
-from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
 import gremlin.joystick_handling
+import gremlin.ui.ui_common
+import gremlin.util
+from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
 from gremlin.input_types import InputType
 from gremlin.runtime_timers import RuntimeTimers
-import enum
-import gremlin.util
-from gremlin.util import safe_format, safe_read
-from psygnal import Signal
-from shiboken6 import Shiboken
-import gremlin.config
-from gremlin.types import SyncMode
-from gremlin.types import ContainerViewTypes, Interactions
+from gremlin.types import ContainerViewTypes, Interactions, SyncMode
 from gremlin.ui.ui_common import (
     Buttons,
     ConfirmBox,
@@ -55,6 +54,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -68,7 +68,7 @@ class SwitchModeType(enum.IntEnum):
     OnRelease = 3
 
     @staticmethod
-    def to_display_name(value: SwitchModeType):  # noqa: F821
+    def to_display_name(value: SwitchModeType):
         return _switch_mode_to_display_lookup[value]
 
     @staticmethod
@@ -76,11 +76,11 @@ class SwitchModeType(enum.IntEnum):
         return _switch_mode_to_enum_lookup[value]
 
     @staticmethod
-    def to_string(value: SwitchModeType):  # noqa: F821
+    def to_string(value: SwitchModeType):
         return _switch_mode_to_string_lookup[value]
 
     @staticmethod
-    def to_description(value: SwitchModeType):  # noqa: F821
+    def to_description(value: SwitchModeType):
         return _switch_mode_to_description_lookup[value]
 
 
@@ -118,7 +118,7 @@ class SwitchWidget(QtWidgets.QWidget):
 
     delete_item = Signal(object)
 
-    def __init__(self, container: SwitchContainerWidget, profile_data: SwitchContainer, data: SwitchData, parent=None):  # noqa: F821
+    def __init__(self, container: SwitchContainerWidget, profile_data: SwitchContainer, data: SwitchData, parent=None):
         super().__init__(parent)
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
@@ -134,11 +134,10 @@ class SwitchWidget(QtWidgets.QWidget):
         if data.device_id is not None:
             default_device = next((dev for dev in devices if dev.device_id == data.device_id), None)
             if default_device:
-                if default_device.device_guid == data.device_guid:
+                if default_device.device_guid == data.device_guid and default_device.button_count == 1:
                     # the merge device to pick is the same as the current device
-                    if default_device.button_count == 1:
-                        # there is only one input which is already used
-                        self._selector_enabled = False
+                    # there is only one input which is already used
+                    self._selector_enabled = False
 
                 if data.input_id is not None and data.input_id < default_device.button_count:
                     selected_input_id = data.input_id
@@ -167,9 +166,7 @@ class SwitchWidget(QtWidgets.QWidget):
             input_types, default_device, InputType.JoystickButton, selected_input_id, show_listen=True, callback=self._handle_input_changed
         )
 
-        self.delete_button = Buttons.getDeleteWidget(
-            f"Delete position {data.index + 1}", callback=self._delete_cb, tooltip="Deletes this switch position"
-        )
+        self.delete_button = Buttons.getDeleteWidget(f"Delete position {data.index + 1}", callback=self._delete_cb, tooltip="Deletes this switch position")
 
         widgets = []
 
@@ -279,7 +276,7 @@ class SwitchWidget(QtWidgets.QWidget):
 class SwitchContainerWidget(AbstractContainerWidget):
     """Container which holds a sequence of actions."""
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem,  container: SwitchContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: SwitchContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -347,7 +344,7 @@ class SwitchContainerWidget(AbstractContainerWidget):
     def _handle_sync_changed(self, mode):
         self.profile_data.sync_mode = mode
 
-    def _create_selector_ui(self, data: SwitchData):  # noqa: F821
+    def _create_selector_ui(self, data: SwitchData):
         """creates the input selector"""
         # merge operations
 
@@ -462,7 +459,7 @@ class SwitchContainerWidget(AbstractContainerWidget):
 
 
 class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
-    def __init__(self, container: SwitchContainer, parent=None):  # noqa: F821
+    def __init__(self, container: SwitchContainer, parent=None):
         super().__init__(container, parent)
         self._timers = RuntimeTimers()
         self.action_data: SwitchContainer = container
@@ -682,7 +679,7 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
 
         return False  # stop execution past this container
 
-    def _trigger_press(self, data, event, value, extra_data: dict = None):
+    def _trigger_press(self, data, event, value, extra_data: dict | None = None):
         """triggers the press trigger - this clears the other inputs"""
         if not data.state:
             self._trigger(data.index, event.press_event(), value, extra_data)
@@ -794,9 +791,9 @@ This feature is primarily intended for three way switches but can be used for an
 an input toggle, press or release.  Multiple inputs can be specified for latching purposes."""
 
     # override default allowed inputs here
-    input_types = [InputType.JoystickButton, InputType.JoystickHat]
+    input_types: ClassVar[list[InputType]] = [InputType.JoystickButton, InputType.JoystickHat]
 
-    interaction_types = [
+    interaction_types: ClassVar[list[Interactions]] = [
         # Interactions.Up,
         # Interactions.Down,
         Interactions.Delete,
@@ -805,7 +802,7 @@ an input toggle, press or release.  Multiple inputs can be specified for latchin
     functor = SwitchContainerFunctor
     widget = SwitchContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

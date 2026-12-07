@@ -18,29 +18,30 @@
 
 
 from __future__ import annotations  # deprecated with python 3.14+
-import win32gui
-import win32con
-import win32api
 
+import html
+import logging
 import os
-from PySide6 import QtWidgets, QtCore
+import threading
+import time
+from enum import IntEnum
+from typing import ClassVar
+
+import win32api
+import win32con
+import win32gui
 from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.actions
-import gremlin.config
-import html
 import gremlin.base_profile
+import gremlin.config
 import gremlin.event_handler
-from gremlin.input_types import InputType
 import gremlin.input_item
-from enum import IntEnum
-from gremlin.util import safe_format, safe_read
-import threading
-import gremlin.ui.ui_common
-import time
-import logging
-from shiboken6 import Shiboken
 import gremlin.process
+import gremlin.ui.ui_common
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     FindWindowDialog,
     QDataCheckbox,
@@ -53,6 +54,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
     getVContainer,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -365,7 +367,7 @@ class OsAction(gremlin.input_item.AbstractAction):
 
     default_button_activation = (True, False)
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -373,7 +375,7 @@ class OsAction(gremlin.input_item.AbstractAction):
     functor = OsActionFunctor
     widget = OsActionWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.action = OsActionMode.SetFocus

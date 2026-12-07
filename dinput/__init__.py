@@ -209,7 +209,7 @@ class GUID:
             #     guid = guid.replace("-", "")
             try:
                 guid = _GUID.from_uuid(guid)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 syslog.error(f"GUID: Unable to convert ID {guid} to UUID")
                 return
         elif isinstance(guid, GUID):
@@ -549,7 +549,7 @@ class DeviceSummary:
                     name = data.name.decode(encoding, errors="replace")
                     self.name = name.replace("\ufffd", "")  # remove junk characters
                     break
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
             if not self.name:
                 syslog.error(f"Unable to decode device name: {data.name} - contains invalid characters.  Defaulting.")
@@ -997,7 +997,7 @@ class DeviceSummary:
                         if index in self.axis_id_map:
                             linear_id = self.axis_id_map[index]
                             stub = f" L{linear_id}"
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         return f"Axis [{index}]"
 
                     for am in self.axismap_list:
@@ -1012,7 +1012,7 @@ class DeviceSummary:
                         return f"{self.axis_names[index]} ({index})"
                 else:
                     return f"(disc. device) axis {index}"
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             syslog.error(f"GET AXIS NAME: unable to get axis name for device : {self.name}")
             syslog.error(f"{e!s}")
             syslog.error(f"{traceback.format_exc()}")
@@ -1220,6 +1220,7 @@ class DILL:
     def init():
         """Start DILL once; restart the retained library after a clean shutdown."""
         from pathlib import Path
+
         from gremlin.util import get_dll_version
 
         DILL._ensure_owner_thread()

@@ -20,21 +20,22 @@ from __future__ import annotations  # deprecated with python 3.14+
 
 import logging
 import time
-from lxml import etree as ElementTree
-from gremlin.input_types import InputType
-from PySide6 import QtWidgets, QtCore
+from typing import ClassVar
 
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin
 import gremlin.config
 import gremlin.ui.ui_common
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
-from gremlin.util import safe_format, safe_read
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 from gremlin.types import ContainerViewTypes, Interactions
 from gremlin.ui.ui_common import (
     QDelayWidget,
 )
+from gremlin.util import safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -42,7 +43,7 @@ syslog = logging.getLogger("system")
 class SmartToggleContainerWidget(AbstractContainerWidget):
     """SmartToggle container which holds or toggles a single action."""
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : SmartToggleContainer, parent=None):  # noqa: F821
+    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : SmartToggleContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -158,7 +159,6 @@ class SmartToggleContainerWidget(AbstractContainerWidget):
         :param widget the action widget on which an action was invoked
         :param action the type of action being invoked
         """
-        pass
 
     def _get_window_title(self):
         """Returns the title to use for this container.
@@ -174,7 +174,7 @@ class SmartToggleContainerWidget(AbstractContainerWidget):
 class SmartToggleContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
     """Executes the contents of the associated SmartToggle container."""
 
-    def __init__(self, container: SmartToggleContainer, parent=None):  # noqa: F821
+    def __init__(self, container: SmartToggleContainer, parent=None):
         super().__init__(container, parent)
         # self.action_set = gremlin.execution_graph.ActionSetExecutionGraph(
         #     container.action_sets[0], parent
@@ -314,23 +314,16 @@ On long press the action receives a press input when the input is pressed, and a
 """
 
     # override default allowed inputs here
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
-    interaction_types = []
+    interaction_types: ClassVar[list[Interactions]] = []
 
     functor = SmartToggleContainerFunctor
     widget = SmartToggleContainerWidget
 
-    def __init__(self, parent=None, node=None, extra_data: dict = None):
+    def __init__(self, parent=None, node=None, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the InputItem this container is linked to

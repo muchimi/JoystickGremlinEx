@@ -23,14 +23,13 @@ No installed bridge, vJoy, external network or installer execution is required.
 
 import base64
 import json
-from pathlib import Path
 import shutil
 import socket
 import struct
 import subprocess
 import threading
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 POWERSHELL = shutil.which("powershell.exe")

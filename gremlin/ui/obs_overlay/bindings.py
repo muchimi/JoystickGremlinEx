@@ -38,14 +38,12 @@ from .blink import blink_is_armed
 from .custom_button import iter_button_bindings
 from .gauges import CLOCK_SOURCES, NEEDLE_FRAME_MS, GaugeNeedleMotion, GaugeReading, gauge_values
 from .model import (
-    AXIS_CONDITION_KINDS,
-    WIDGET_STATE_BINDINGS,
     AIRBUS_ROTARY_TYPES,
+    AXIS_CONDITION_KINDS,
     BUTTON_WIDGET_TYPES,
     LATCHED_SWITCH_TYPES,
     METER_POLL_DEFAULT_MS,
     METER_POLL_WIDGET_TYPES,
-    VALUE_INPUT_SOURCES,
     MOMENTARY_BUTTON_TYPES,
     NO_BINDING_WIDGET_TYPES,
     OUTER_ROTARY_SELECTORS,
@@ -55,6 +53,8 @@ from .model import (
     ROTARY_WIDGET_TYPES,
     SELECTOR_KNOB_TYPES,
     TAPE_WIDGET_TYPES,
+    VALUE_INPUT_SOURCES,
+    WIDGET_STATE_BINDINGS,
     led_input_slots,
     led_lamp_slots,
     meter_poll_interval_ms,
@@ -1249,6 +1249,7 @@ def write_input_display_key(key, pressed: bool, *, target_hwnd: int | None = Non
             if not target_hwnd:
                 return False
             import win32con
+
             from gremlin.keyboard import send_key_target
 
             flags = win32con.KEYEVENTF_SCANCODE
@@ -2102,8 +2103,9 @@ class OverlayValueBus(QtCore.QObject):
         if self._refcount == 0:
             # Last live listener — flush any pending counter tallies to the sidecar.
             try:
-                from .sys_stats import ManualCounterTracker
                 from gremlin.ui.obs_overlay import OverlayManager
+
+                from .sys_stats import ManualCounterTracker
 
                 tracker = ManualCounterTracker()
                 scene = OverlayManager().scene
@@ -2235,14 +2237,15 @@ class OverlayValueBus(QtCore.QObject):
                 self._emit_all = True
         except Exception:
             pass
-        from .mouse_track import MouseOverlayTracker
-        from .graph_track import GraphOverlayTracker, HistoryOverlayTracker
-        from .stopwatch_track import StopwatchOverlayTracker
-        from .input_display import KeyboardMouseTracker
-        from .sys_stats import ManualCounterTracker, normalize_stat
-        from .app_view import ApplicationViewTracker
         from gremlin.remote_video import RemoteVideoHub
+
+        from .app_view import ApplicationViewTracker
         from .blink import OverlayBlinkTracker, blink_is_armed
+        from .graph_track import GraphOverlayTracker, HistoryOverlayTracker
+        from .input_display import KeyboardMouseTracker
+        from .mouse_track import MouseOverlayTracker
+        from .stopwatch_track import StopwatchOverlayTracker
+        from .sys_stats import ManualCounterTracker, normalize_stat
 
         blink_tracker = OverlayBlinkTracker()
         changed_ids = []
@@ -2386,6 +2389,7 @@ class OverlayValueBus(QtCore.QObject):
         """Copy manual tallies into the scene and write the profile JSON sidecar."""
         try:
             from gremlin.ui.obs_overlay import OverlayManager
+
             from .sys_stats import ManualCounterTracker
 
             scene = OverlayManager().scene

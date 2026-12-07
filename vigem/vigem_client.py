@@ -20,12 +20,13 @@ Adapted from ViGEm source
 """
 
 import ctypes
-from ctypes import c_void_p, c_uint, c_ushort, c_ulong, c_bool
-
-from .vigem_commons import XUSB_REPORT, DS4_REPORT, VIGEM_TARGET_TYPE
-import os
 import logging
-import gremlin.util 
+import os
+from ctypes import c_bool, c_uint, c_ulong, c_ushort, c_void_p
+
+import gremlin.util
+
+from .vigem_commons import DS4_REPORT, VIGEM_TARGET_TYPE, XUSB_REPORT
 
 # display_error, get_dll_version
 syslog = logging.getLogger("system")

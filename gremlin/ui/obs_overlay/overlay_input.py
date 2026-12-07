@@ -740,8 +740,9 @@ class OverlayLookForwarder:
             return
         if getattr(event, "source", None) == EventSourceType.Overlay:
             return
-        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
         from gremlin.util import compare_guid
+
+        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
 
         bid = _event_button_id(event)
         if bid is None:
@@ -770,8 +771,9 @@ class OverlayLookForwarder:
         event_type = getattr(event, "event_type", None) or getattr(event, "input_type", None)
         if event_type != InputType.JoystickButton:
             return
-        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
         from gremlin.util import compare_guid
+
+        from .bindings import binding_source, overlay_virtual_device, overlay_virtual_key
 
         legacy_id = int(getattr(event, "vjoy_id", 0) or 0)
         guid = getattr(event, "device_guid", None)

@@ -86,8 +86,9 @@ def _page_id_for_item(item: dict[str, Any]) -> str | None:
 def _widget_screen_rect_from_overlay(item: dict[str, Any], *, require_visible: bool = True) -> QtCore.QRect | None:
     """Map canvas widget coords through a live OverlayWindow client origin."""
     try:
-        from gremlin.ui.obs_overlay import OverlayManager
         from shiboken6 import Shiboken
+
+        from gremlin.ui.obs_overlay import OverlayManager
 
         mgr = OverlayManager()
         page_id = _page_id_for_item(item)
@@ -118,6 +119,7 @@ def _widget_screen_rect_from_monitor(item: dict[str, Any]) -> QtCore.QRect | Non
     """On-screen mode: canvas is 1:1 with the chosen monitor — map widget → desktop."""
     try:
         from gremlin.ui.obs_overlay import OverlayManager
+
         from .overlay_window import resolve_overlay_screen
 
         mgr = OverlayManager()
@@ -153,6 +155,7 @@ def resolve_capture_rect(item: dict[str, Any]) -> tuple[QtCore.QRect | None, str
     if region == "fullscreen":
         try:
             from gremlin.ui.obs_overlay import OverlayManager
+
             from .overlay_window import resolve_overlay_screen
 
             page_id = _page_id_for_item(item)

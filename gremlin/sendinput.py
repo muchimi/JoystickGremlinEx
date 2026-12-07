@@ -24,13 +24,12 @@ import logging
 import math
 import threading
 import time
+
 import win32api
 import win32con
 import win32gui
 
-
 import gremlin.util
-
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import MouseButton
 

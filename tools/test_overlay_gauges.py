@@ -1,25 +1,34 @@
 
 """Verify custom gauge scaling, drawing, and package portability."""
 
-from datetime import datetime
-from pathlib import Path
 import tempfile
 import unittest
+from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from gremlin.ui.ui_common import QDataCheckbox
 from gremlin.ui.obs_overlay import bindings
 from gremlin.ui.obs_overlay.gauge_designer import GaugeDesigner
 from gremlin.ui.obs_overlay.gauges import (
-    GAUGE_EXAMPLES, GAUGE_LAYERS, NEEDLE_TYPES, GaugeNeedleMotion, example_gauge, gauge_tick_positions, gauge_values,
-    needle_angle, normalize_gauge, paint_gauge, parse_tick_marks,
+    GAUGE_EXAMPLES,
+    GAUGE_LAYERS,
+    NEEDLE_TYPES,
+    GaugeNeedleMotion,
+    example_gauge,
+    gauge_tick_positions,
+    gauge_values,
+    needle_angle,
+    normalize_gauge,
+    paint_gauge,
+    parse_tick_marks,
 )
 from gremlin.ui.obs_overlay.inspector import OverlayInspector
 from gremlin.ui.obs_overlay.model import OverlayScene, new_widget
 from gremlin.ui.obs_overlay.overlay_package import export_gauge_package, read_package
 from gremlin.ui.obs_overlay.package_media import install_media
+from gremlin.ui.ui_common import QDataCheckbox
 
 
 class CustomGaugeTests(unittest.TestCase):

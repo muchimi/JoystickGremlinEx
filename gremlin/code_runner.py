@@ -498,7 +498,7 @@ class CodeRunner:
             try:
                 self._register_merge_axes(profile, master_mode)
 
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 syslog.error("Error occured in CodeRunner MergeAxis - legacy merge axis disabled")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
 
@@ -727,7 +727,7 @@ class CodeRunner:
                 from gremlin.remote_video import sync_publisher_with_runtime
 
                 sync_publisher_with_runtime()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
             # listen to MIDI
@@ -812,7 +812,7 @@ class CodeRunner:
 
             return load_state
 
-        except Exception:  # noqa: BLE001
+        except Exception:
             tb_msg = traceback.format_exc()
             # re-enable tabs
             el.profile_stopped.emit()
@@ -937,11 +937,11 @@ class CodeRunner:
         el.osc_event.disconnect(self.event_handler.execute_event)
         try:
             el.streamdeck_event.disconnect(self.event_handler.execute_event)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         try:
             el.overlay_event.disconnect(self.event_handler.execute_event)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         # el.state_event.disconnect(self.event_handler.execute_event)
 
@@ -973,7 +973,7 @@ class CodeRunner:
             from gremlin.remote_video import sync_publisher_with_runtime
 
             sync_publisher_with_runtime()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
         if self._startup_profile and gremlin.shared_state.current_profile != self._startup_profile:

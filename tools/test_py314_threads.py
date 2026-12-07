@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gremlin import py314_threads  # noqa: E402
+from gremlin import py314_threads
 
 
 def test_logging_survives_uninitialized_current_thread() -> None:

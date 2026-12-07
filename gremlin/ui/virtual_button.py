@@ -17,25 +17,22 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtWidgets, QtCore
+from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
 
 import gremlin
 import gremlin.shared_state
 import gremlin.types
-from gremlin.util import load_icon
-from gremlin.ui import ui_common
-import gremlin.ui.ui_common
-from psygnal import Signal
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
-    QDataComboBox,
-    QAxisRepeaterProgressbar,
-    QIconLabel,
-    QDataPushButton,
     DynamicDoubleSpinBox,
-
+    QAxisRepeaterProgressbar,
+    QDataComboBox,
+    QDataPushButton,
+    QIconLabel,
 )
+from gremlin.util import load_icon
 
 
 class AbstractVirtualButtonWidget(QtWidgets.QGroupBox):

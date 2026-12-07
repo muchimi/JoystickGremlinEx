@@ -18,9 +18,9 @@
 """Locate audio tools before pydub imports or launches its subprocesses."""
 
 import os
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 
 def _tool_directories(extra_dirs=()):

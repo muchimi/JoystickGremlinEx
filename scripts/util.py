@@ -17,14 +17,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """MUCHIMI'S Joystick Gremlin Python utilitites"""
 
-import gremlin
-
-
-import time
 import threading
+import time
 from threading import Timer
 
 from configuration import *  # load constants from the configuration.py file
+
+import gremlin
 import gremlin.input_devices
 
 """ event handlers """

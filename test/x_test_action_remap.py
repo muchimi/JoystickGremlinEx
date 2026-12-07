@@ -32,16 +32,16 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>
 
 import sys
+
 sys.path.append(".")
 
 import uuid
+
+import gremlin.profile_library as profile_library
 from lxml import etree as ElementTree
 
-import gremlin.types as types
-import gremlin.profile_library as profile_library
-
 import action_plugins.map_to_vjoy as map_to_vjoy
-
+import gremlin.types as types
 
 xml_button = """
     <action id="ac905a47-9ad3-4b65-b702-fbae1d133609" parent="ec663ba4-264a-4c76-98c0-6054058cae9f" type="remap">

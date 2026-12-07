@@ -32,37 +32,28 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import collections
 import functools
 import heapq
 import inspect
 import logging
-import time
 import threading
-from typing import Callable
+import time
+from collections.abc import Callable
 
 from PySide6 import QtCore
 
-
 import gremlin.config
 import gremlin.event_handler
-
+import gremlin.input_types
 import gremlin.joystick_handling
-
-
 import gremlin.keyboard
-
+import gremlin.remote
+import gremlin.singleton_decorator
 from dinput import DILL, GUID_Invalid
 
-import gremlin.input_types
-import gremlin.remote
-
-
 from . import error
-
-
-import gremlin.singleton_decorator
-
 
 syslog = logging.getLogger("system")
 
@@ -759,10 +750,10 @@ def _osc(message, mode="Default", always_execute=False):
     """decorator for osc callbacks"""
 
     def wrap(callback):
-        import gremlin.ui.osc_device
+        import gremlin.event_handler
         import gremlin.input_types
         import gremlin.shared_state
-        import gremlin.event_handler
+        import gremlin.ui.osc_device
 
         @functools.wraps(callback)
         def wrapper_fn(*args, **kwargs):
@@ -988,7 +979,6 @@ class JoystickInputSignificant:
                 self._time_registry[key] = time.time()
                 syslog.info(f"axis move:  last_value: {last_value:0.3f} delta: {delta:0.3f} deviation: {deviation:0.3f} TRUE")
                 return True
-
 
         self._event_registry[key] = event
         self._time_registry[key] = time.time()

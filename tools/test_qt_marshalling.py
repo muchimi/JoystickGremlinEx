@@ -24,22 +24,25 @@ Load the production definitions without importing device services.
 import ast
 import gc
 import inspect
-from pathlib import Path
 import threading
 import time
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
 import weakref
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace as NS
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
-
 ROOT = Path(__file__).resolve().parents[1]
-APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([
-    "qt-marshalling-checks", "-platform", "offscreen",
-])
+APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication(
+    [
+        "qt-marshalling-checks",
+        "-platform",
+        "offscreen",
+    ]
+)
 
 
 def definitions(path, names):
@@ -47,20 +50,37 @@ def definitions(path, names):
     for node in ast.parse((ROOT / path).read_bytes()).body:
         if getattr(node, "name", None) in names:
             nodes.append(node)
-        elif isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id in names for target in node.targets
-        ):
+        elif isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in names for target in node.targets):
             nodes.append(node)
     return nodes
 
 
-UTIL = dict(QtCore=QtCore, QtWidgets=QtWidgets, Shiboken=Shiboken,
-            threading=threading, inspect=inspect, Callable=Callable)
-exec(compile(ast.Module(body=definitions("gremlin/util.py", {
-    "_UiMethodDispatcher", "_ui_method_dispatcher", "_ui_method_dispatcher_lock",
-    "InvokeUiMethod", "is_ui_thread", "CallbackEvent", "SingleShotInvoker",
-    "_single_shot_invoker", "_single_shot_invoker_lock", "singleShot",
-}), type_ignores=[]), "gremlin/util.py", "exec"), UTIL)
+UTIL = dict(QtCore=QtCore, QtWidgets=QtWidgets, Shiboken=Shiboken, threading=threading, inspect=inspect, Callable=Callable)
+exec(
+    compile(
+        ast.Module(
+            body=definitions(
+                "gremlin/util.py",
+                {
+                    "_UiMethodDispatcher",
+                    "_ui_method_dispatcher",
+                    "_ui_method_dispatcher_lock",
+                    "InvokeUiMethod",
+                    "is_ui_thread",
+                    "CallbackEvent",
+                    "SingleShotInvoker",
+                    "_single_shot_invoker",
+                    "_single_shot_invoker_lock",
+                    "singleShot",
+                },
+            ),
+            type_ignores=[],
+        ),
+        "gremlin/util.py",
+        "exec",
+    ),
+    UTIL,
+)
 invoke = UTIL["InvokeUiMethod"]
 
 
@@ -94,9 +114,7 @@ class Receiver(QtWidgets.QWidget):
 class MarshallingTests(unittest.TestCase):
     def setUp(self):
         self.messages = []
-        self.old_handler = QtCore.qInstallMessageHandler(
-            lambda kind, context, message: self.messages.append(message)
-        )
+        self.old_handler = QtCore.qInstallMessageHandler(lambda kind, context, message: self.messages.append(message))
 
     def tearDown(self):
         flush_deletes()
@@ -113,9 +131,11 @@ class MarshallingTests(unittest.TestCase):
         UTIL["_single_shot_invoker"] = None
         calls = []
         try:
-            worker = threading.Thread(target=lambda: UTIL["singleShot"](
-                lambda: calls.append(QtCore.QThread.isMainThread()),
-            ))
+            worker = threading.Thread(
+                target=lambda: UTIL["singleShot"](
+                    lambda: calls.append(QtCore.QThread.isMainThread()),
+                )
+            )
             worker.start()
             worker.join()
             pump_until(lambda: bool(calls), timeout=0.3)
@@ -214,18 +234,24 @@ class MarshallingTests(unittest.TestCase):
         self.assertEqual(len(APP.findChildren(dispatcher_type)), 1)
 
 
-BUTTON_UI = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, Qt=QtCore.Qt,
-                 Shiboken=Shiboken, inspect=inspect, Callable=Callable,
-                 Buttons=NS(_default_parent=None), Color=lambda: NS(cssButton=lambda: ""))
-exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {"QDataPushButton"}),
-                        type_ignores=[]), "ui_common.py", "exec"), BUTTON_UI)
+BUTTON_UI = dict(
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    Qt=QtCore.Qt,
+    Shiboken=Shiboken,
+    inspect=inspect,
+    Callable=Callable,
+    Buttons=NS(_default_parent=None),
+    Color=lambda: NS(cssButton=lambda: ""),
+)
+exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {"QDataPushButton"}), type_ignores=[]), "ui_common.py", "exec"), BUTTON_UI)
 DataPushButton = BUTTON_UI["QDataPushButton"]
 
 
 class PushButtonLifetimeTests(unittest.TestCase):
     def mouse_event(self, event_type, button=QtCore.Qt.MouseButton.LeftButton):
-        modifiers = (QtCore.Qt.KeyboardModifier.ControlModifier | QtCore.Qt.KeyboardModifier.ShiftModifier
-                     | QtCore.Qt.KeyboardModifier.AltModifier)
+        modifiers = QtCore.Qt.KeyboardModifier.ControlModifier | QtCore.Qt.KeyboardModifier.ShiftModifier | QtCore.Qt.KeyboardModifier.AltModifier
         return QtGui.QMouseEvent(event_type, QtCore.QPointF(5, 5), QtCore.QPointF(5, 5), button, button, modifiers)
 
     def test_press_callbacks_can_delete_the_button_or_its_parent(self):
@@ -277,8 +303,7 @@ class PushButtonLifetimeTests(unittest.TestCase):
                 button = DataPushButton("Activate", callback=lambda: calls.append("callback"), checkable=True)
                 if with_menu:
                     button.setMenu(QtWidgets.QMenu(button))
-                button.setCallbackEx(lambda widget, ctrl, shift, alt, right:
-                                     calls.append(("extended", ctrl, shift, alt, right)))
+                button.setCallbackEx(lambda widget, ctrl, shift, alt, right: calls.append(("extended", ctrl, shift, alt, right)))
                 button.clicked.connect(lambda: calls.append("clicked"))
                 try:
                     event = self.mouse_event(QtCore.QEvent.Type.MouseButtonPress)
@@ -298,12 +323,14 @@ class PushButtonLifetimeTests(unittest.TestCase):
 def load_http_receiver():
     tree = ast.parse((ROOT / "gremlin/ui/obs_overlay/websocket_server.py").read_bytes())
     source = next(node for node in tree.body if getattr(node, "name", None) == "OverlayWebsocketSession")
-    methods = [
-        node for node in source.body
-        if getattr(node, "name", None) in {"query_point_empty", "query_page_link", "_run_hit_probe", "queue_input"}
-    ]
-    node = ast.ClassDef(name="HttpReceiver", bases=[ast.Attribute(value=ast.Name(id="QtCore", ctx=ast.Load()),
-                        attr="QObject", ctx=ast.Load())], keywords=[], body=methods, decorator_list=[])
+    methods = [node for node in source.body if getattr(node, "name", None) in {"query_point_empty", "query_page_link", "_run_hit_probe", "queue_input"}]
+    node = ast.ClassDef(
+        name="HttpReceiver",
+        bases=[ast.Attribute(value=ast.Name(id="QtCore", ctx=ast.Load()), attr="QObject", ctx=ast.Load())],
+        keywords=[],
+        body=methods,
+        decorator_list=[],
+    )
     module = ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[]))
     namespace = dict(QtCore=QtCore, threading=threading)
     exec(compile(module, "websocket_server.py", "exec"), namespace)
@@ -317,9 +344,7 @@ class HttpMarshallingTests(unittest.TestCase):
         receiver = load_http_receiver()
         calls, result = [], []
         receiver._point_is_empty = lambda x, y: calls.append(("probe", QtCore.QThread.isMainThread(), x, y)) or False
-        receiver._page_link_at = lambda x, y, start: calls.append(
-            ("link", QtCore.QThread.isMainThread(), x, y, start)
-        ) or {"id": "power", "http_port": 9102}
+        receiver._page_link_at = lambda x, y, start: calls.append(("link", QtCore.QThread.isMainThread(), x, y, start)) or {"id": "power", "http_port": 9102}
         receiver._handle_input = lambda client, data: calls.append(("input", QtCore.QThread.isMainThread(), data))
 
         def request():
@@ -332,8 +357,7 @@ class HttpMarshallingTests(unittest.TestCase):
         pump_until(lambda: len(result) == 2)
         worker.join()
         self.assertEqual(result, [False, {"id": "power", "http_port": 9102}])
-        self.assertEqual(calls, [("input", True, {"x": 42}), ("probe", True, 10, 20),
-                                 ("link", True, 30, 40, (29, 39))])
+        self.assertEqual(calls, [("input", True, {"x": 42}), ("probe", True, 10, 20), ("link", True, 30, 40, (29, 39))])
         receiver.deleteLater()
         flush_deletes()
 
@@ -372,16 +396,36 @@ class TimelineTests(unittest.TestCase):
     def test_sampling_and_painting_use_owned_gui_timers(self):
         reads = []
         state = NS(getAxisValues=lambda device, axis: reads.append(QtCore.QThread.isMainThread()) or NS(actual=0.5))
-        namespace = dict(QtWidgets=QtWidgets, QtCore=QtCore, QtGui=QtGui,
-                         QWidget=QtWidgets.QWidget, Color=Colors, Shiboken=Shiboken, time=time,
-                         getVContainer=container, getHContainer=container,
-                         gremlin=NS(event_handler=NS(AxisState=lambda: state),
-                                    util=NS(clear_layout=lambda layout: None)))
-        exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {
-            "AxesTimeline", "TimeLinePlotWidget",
-        }), type_ignores=[]), "ui_common.py", "exec"), namespace)
-        device = NS(is_virtual=False, name="Test device", device_guid="test",
-                    get_axis_name=lambda i: f"Axis {i}", getAxisInputIdList=lambda: [1, 23])
+        namespace = dict(
+            QtWidgets=QtWidgets,
+            QtCore=QtCore,
+            QtGui=QtGui,
+            QWidget=QtWidgets.QWidget,
+            Color=Colors,
+            Shiboken=Shiboken,
+            time=time,
+            getVContainer=container,
+            getHContainer=container,
+            gremlin=NS(event_handler=NS(AxisState=lambda: state), util=NS(clear_layout=lambda layout: None)),
+        )
+        exec(
+            compile(
+                ast.Module(
+                    body=definitions(
+                        "gremlin/ui/ui_common.py",
+                        {
+                            "AxesTimeline",
+                            "TimeLinePlotWidget",
+                        },
+                    ),
+                    type_ignores=[],
+                ),
+                "ui_common.py",
+                "exec",
+            ),
+            namespace,
+        )
+        device = NS(is_virtual=False, name="Test device", device_guid="test", get_axis_name=lambda i: f"Axis {i}", getAxisInputIdList=lambda: [1, 23])
         before = set(threading.enumerate())
         viewer = namespace["AxesTimeline"](device)
         pump_until(lambda: len(reads) >= 3)

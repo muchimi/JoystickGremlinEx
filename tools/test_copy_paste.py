@@ -26,31 +26,30 @@ import base64
 import collections
 import collections.abc as _collections_abc
 import copy
-from enum import IntEnum
 import html
 import inspect
 import logging
 import os
-from pathlib import Path
 import sys
 import tempfile
 import threading
 import time
 import traceback
-from types import ModuleType, SimpleNamespace as NS
-from typing import Callable
 import unittest
-from unittest.mock import Mock, patch
 import uuid
+from collections.abc import Callable
+from enum import IntEnum
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
 import dill
 import lxml.etree
-from PySide6 import QtCore, QtWidgets
 from psygnal import Signal
+from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
-
 from test_qt_marshalling import APP, UTIL, flush_deletes, invoke, pump_until
-
 
 ROOT = Path(__file__).resolve().parents[1]
 syslog = logging.getLogger("copy-paste-checks")
@@ -60,8 +59,7 @@ _trace = lambda message: None
 
 
 def load(path, name, methods=None, base=None):
-    node = next(node for node in ast.parse((ROOT / path).read_bytes()).body
-                if getattr(node, "name", None) == name)
+    node = next(node for node in ast.parse((ROOT / path).read_bytes()).body if getattr(node, "name", None) == name)
     if isinstance(node, ast.ClassDef):
         node.decorator_list = []
         if methods is not None:
@@ -119,28 +117,58 @@ class DeviceType(IntEnum):
 
 
 SendType = IntEnum("SendType", {"Default": 0, "Remote": 1})
-CONFIG = NS(verbose_mode_ui_level=lambda level: False, verbose_mode_condition=False,
-            verbose=False, persist_clipboard=False, convert_response_curve=False, convert_vjoy_remap=False)
-EVENTS = NS(**{name: Mock() for name in (
-    "shutdown", "profile_unloaded", "paste_condition", "copy_condition", "condition_changed",
-    "condition_added", "condition_removed", "condition_state_changed", "action_crud",
-)})
+CONFIG = NS(
+    verbose_mode_ui_level=lambda level: False,
+    verbose_mode_condition=False,
+    verbose=False,
+    persist_clipboard=False,
+    convert_response_curve=False,
+    convert_vjoy_remap=False,
+)
+EVENTS = NS(
+    **{
+        name: Mock()
+        for name in (
+            "shutdown",
+            "profile_unloaded",
+            "paste_condition",
+            "copy_condition",
+            "condition_changed",
+            "condition_added",
+            "condition_removed",
+            "condition_state_changed",
+            "action_crud",
+        )
+    }
+)
 MODULES = {}
 gremlin = module("gremlin")
-module("gremlin.util", InvokeUiMethod=invoke, is_ui_thread=UTIL["is_ui_thread"],
-       assert_ui_thread=lambda: None, get_guid=get_guid, clear_layout=clear_layout,
-       clamp=lambda value, low, high: max(low, min(high, value)), userprofile_path=tempfile.gettempdir,
-       get_xml_child=lambda node, tag: node.find(tag))
+module(
+    "gremlin.util",
+    InvokeUiMethod=invoke,
+    is_ui_thread=UTIL["is_ui_thread"],
+    assert_ui_thread=lambda: None,
+    get_guid=get_guid,
+    clear_layout=clear_layout,
+    clamp=lambda value, low, high: max(low, min(high, value)),
+    userprofile_path=tempfile.gettempdir,
+    get_xml_child=lambda node, tag: node.find(tag),
+)
 module("gremlin.config", Configuration=lambda: CONFIG)
-module("gremlin.shared_state", is_running=False, edit_mode="Default", master_mode="Master",
-       current_profile=NS(get_mode_object=lambda mode: mode), is_redraw_suspended=lambda: False)
+module(
+    "gremlin.shared_state",
+    is_running=False,
+    edit_mode="Default",
+    master_mode="Master",
+    current_profile=NS(get_mode_object=lambda mode: mode),
+    is_redraw_suspended=lambda: False,
+)
 module("gremlin.event_handler", EventListener=lambda: EVENTS)
 module("gremlin.base_profile", ProfileImportData=lambda: NS(used_ids={}))
 module("gremlin.base_classes", BaseCallbacks=object)
 module("gremlin.input_item")
 module("gremlin.ui")
-for name, attribute in (("keyboard_device", "BaseKeyboardCondition"),
-                        ("joystick_device", "BaseJoystickCondition"), ("state_device", "BaseStateCondition")):
+for name, attribute in (("keyboard_device", "BaseKeyboardCondition"), ("joystick_device", "BaseJoystickCondition"), ("state_device", "BaseStateCondition")):
     module(f"gremlin.ui.{name}", **{attribute: Mock()})
 module("container_plugins")
 module("container_plugins.basic")
@@ -177,11 +205,28 @@ class ConditionContainer:
 
 
 load("gremlin/input_item.py", "AbstractAction", {"from_xml", "get_container"}, "ProfileData")
-load("gremlin/input_item.py", "AbstractContainer", {
-    "from_xml", "_parse_action_set_xml", "_parse_action_xml", "_parse_activation_condition_xml", "add_action",
-}, "ProfileData")
-for name in ("BaseAbstractCondition", "BaseModeCondition", "ConditionTrackerData", "ConditionModel",
-             "ActionSet", "ActionSets", "ConditionTracker", "BaseActivationCondition"):
+load(
+    "gremlin/input_item.py",
+    "AbstractContainer",
+    {
+        "from_xml",
+        "_parse_action_set_xml",
+        "_parse_action_xml",
+        "_parse_activation_condition_xml",
+        "add_action",
+    },
+    "ProfileData",
+)
+for name in (
+    "BaseAbstractCondition",
+    "BaseModeCondition",
+    "ConditionTrackerData",
+    "ConditionModel",
+    "ActionSet",
+    "ActionSets",
+    "ConditionTracker",
+    "BaseActivationCondition",
+):
     load("gremlin/input_item.py", name)
 BaseVJoyCondition = BaseInputActionCondition = BaseModeCondition
 TrackerClass = ConditionTracker
@@ -274,15 +319,19 @@ load("gremlin/plugin_manager.py", "ActionPlugins", {"duplicate", "duplicate_for_
 ActionPluginsClass = ActionPlugins
 load("gremlin/plugin_manager.py", "ContainerPlugins", {"duplicate"})
 ContainerPluginsClass = ContainerPlugins
-module("gremlin.plugin_manager", ActionPlugins=lambda: ACTIONS, ContainerPlugins=lambda: CONTAINERS,
-       clone_xml_for_paste=clone_xml_for_paste, discard_pasted_conditions=discard_pasted_conditions)
+module(
+    "gremlin.plugin_manager",
+    ActionPlugins=lambda: ACTIONS,
+    ContainerPlugins=lambda: CONTAINERS,
+    clone_xml_for_paste=clone_xml_for_paste,
+    discard_pasted_conditions=discard_pasted_conditions,
+)
 
 load("gremlin/input_item.py", "ConditionHelper")
 HelperClass = ConditionHelper
 ConditionHelper = lambda: HELPER
 for name, methods in (
-    ("ConditionView", {"_copy_condition", "_paste_condition", "_handle_model_changed", "_create_ui",
-                       "_update_count_ui", "redraw", "_redraw_ui"}),
+    ("ConditionView", {"_copy_condition", "_paste_condition", "_handle_model_changed", "_create_ui", "_update_count_ui", "redraw", "_redraw_ui"}),
     ("AbstractConditionWidget", {"_copy_condition", "_paste_condition"}),
     ("ActionSetView", {"_paste_action"}),
     ("ActionSetsView", {"_paste_action", "_paste_action_worker"}),
@@ -291,17 +340,20 @@ for name, methods in (
     load("gremlin/input_item.py", name, methods, "QtWidgets.QWidget")
 
 
-ACTION_XML = b'''<fixture-action action_id="action-source" value="0.625" comment="Preserve me" priority="17" send-mode="1">
+ACTION_XML = b"""<fixture-action action_id="action-source" value="0.625" comment="Preserve me" priority="17" send-mode="1">
   <vjoy device="2" axis="3" value="0.8"/><remote-config host="192.0.2.1"/>
   <activation-condition rule="any" condition_id="activation-source">
     <condition condition_id="condition-source" condition-type="mode" mode="Flight" comparison="is" delay="0.25" description="In flight"/>
   </activation-condition>
-</fixture-action>'''
+</fixture-action>"""
 SET_GUID = "fb185ec7-4e01-472d-8a1a-7454d39445ba"
 ACTION_SET_GUID = "b334c097-51df-43ec-bee1-4603424ae7f1"
-CONTAINER_XML = (b'<container type="basic" container_id="container-source" comment="Container note">'
-                 + f'<action-set guid="{ACTION_SET_GUID}" description="Row title" set-guid="{SET_GUID}" set-description="Pilot &amp;amp; copilot">'.encode()
-                 + ACTION_XML + b'</action-set></container>')
+CONTAINER_XML = (
+    b'<container type="basic" container_id="container-source" comment="Container note">'
+    + f'<action-set guid="{ACTION_SET_GUID}" description="Row title" set-guid="{SET_GUID}" set-description="Pilot &amp;amp; copilot">'.encode()
+    + ACTION_XML
+    + b"</action-set></container>"
+)
 
 
 def encoded(xml, kind=EncoderType.Action):
@@ -340,8 +392,11 @@ class CopyPasteTests(unittest.TestCase):
         for event in vars(EVENTS).values():
             event.reset_mock()
         self.native = {
-            "OpenClipboard": Mock(), "CloseClipboard": Mock(), "EmptyClipboard": Mock(),
-            "SetClipboardText": Mock(), "IsClipboardFormatAvailable": Mock(return_value=True),
+            "OpenClipboard": Mock(),
+            "CloseClipboard": Mock(),
+            "EmptyClipboard": Mock(),
+            "SetClipboardText": Mock(),
+            "IsClipboardFormatAvailable": Mock(return_value=True),
             "GetClipboardData": Mock(),
         }
         self.clipboard_patch = patch.multiple(win32clipboard, create=True, **self.native)
@@ -445,10 +500,17 @@ class CopyPasteTests(unittest.TestCase):
         self.assert_action_data(self.target.action_sets[0][0])
 
     def test_action_paste_button_updates_for_actions_and_containers_when_unlocked(self):
-        selector_type = load("gremlin/input_item.py", "ActionSelector", {
-            "__init__", "_clipboard_changed", "_update_paste_button_ui", "_handle_lock_changed",
-            "_handle_lock_changed_ui",
-        })
+        selector_type = load(
+            "gremlin/input_item.py",
+            "ActionSelector",
+            {
+                "__init__",
+                "_clipboard_changed",
+                "_update_paste_button_ui",
+                "_handle_lock_changed",
+                "_handle_lock_changed_ui",
+            },
+        )
 
         class SelectorInput(QtCore.QObject):
             lockedChanged = QtCore.Signal(object)
@@ -470,8 +532,7 @@ class CopyPasteTests(unittest.TestCase):
             patch.object(gremlin.input_item, "InputItem", SelectorInput),
             patch.object(gremlin.event_handler, "EventHandler", create=True, return_value=NS(last_action_changed=Mock())),
             patch.object(EVENTS, "request_action_list_refresh", create=True, new=Mock()),
-            patch.dict(globals(), Buttons=buttons, QDataComboBox=QtWidgets.QComboBox,
-                       getHContainer=lambda _widgets: (QtWidgets.QWidget(), None)),
+            patch.dict(globals(), Buttons=buttons, QDataComboBox=QtWidgets.QComboBox, getHContainer=lambda _widgets: (QtWidgets.QWidget(), None)),
         ):
             selector = selector_type(0, lock_item)
         self.widgets.append(selector)
@@ -682,8 +743,11 @@ class CopyPasteTests(unittest.TestCase):
         for path in sorted((ROOT / "container_plugins").glob("*/__init__.py")):
             tree = ast.parse(path.read_bytes())
             for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
-                methods = [method for method in cls.body if isinstance(method, ast.FunctionDef)
-                           and method.name.startswith("_paste_") and method.name.endswith("action")]
+                methods = [
+                    method
+                    for method in cls.body
+                    if isinstance(method, ast.FunctionDef) and method.name.startswith("_paste_") and method.name.endswith("action")
+                ]
                 if not methods:
                     continue
                 helpers = {m.name for m in cls.body if isinstance(m, ast.FunctionDef) and m.name == "_new_step_index"}

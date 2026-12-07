@@ -15,6 +15,8 @@ if str(ROOT) not in sys.path:
 
 import gremlin.base_profile  # initialize the profile and action modules in their normal order
 import gremlin.config
+from action_plugins.map_to_vjoy import VjoyRemap, VJoyRemapFunctor, VJoyRemapWidget
+from container_plugins.basic import BasicContainer
 from gremlin import event_handler, joystick_handling, shared_state, util
 from gremlin.actions import JoystickCondition
 from gremlin.curve_handler import AxisCurveData, AxisCurveDialog
@@ -22,13 +24,9 @@ from gremlin.input_types import InputType
 from gremlin.types import DeviceType, VjoyAction
 from gremlin.ui import mode_device
 from gremlin.ui.joystick_device import BaseJoystickCondition
-from gremlin.ui.loopback import AXIS, BUTTON, HAT, Loopback, dispatch_context
-from gremlin.ui.loopback import profile_xml
+from gremlin.ui.loopback import AXIS, BUTTON, HAT, Loopback, dispatch_context, profile_xml
 from gremlin.ui.loopback.tab import LoopbackTab
 from gremlin.ui.loopback.usage import find_usage
-
-from action_plugins.map_to_vjoy import VJoyRemapFunctor, VJoyRemapWidget, VjoyRemap
-from container_plugins.basic import BasicContainer
 
 
 class LoopbackTests(unittest.TestCase):

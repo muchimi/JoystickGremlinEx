@@ -22,10 +22,10 @@ import html
 import logging
 import threading
 import time
+from typing import ClassVar
 
-from lxml import etree
 from lxml import etree as ElementTree
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore
 from shiboken6 import Shiboken
 
 import gremlin.config
@@ -270,10 +270,8 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
         self.output_enabled = True  # true if the functor is enabled (can be disabled if process target is not found)
         self.extra_data = None
 
-        if self.delay < 0:
-            self.delay = 0
-        if self.autorepeat_delay < 0:
-            self.autorepeat_delay = 0
+        self.delay = max(self.delay, 0)
+        self.autorepeat_delay = max(self.autorepeat_delay, 0)
 
         # order the keys so
         # key: Key
@@ -473,7 +471,7 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
 
     def _pulse_on(self, data):
         """called when pulse is on"""
-        press_keys, release_keys = data
+        press_keys, _release_keys = data
         key: gremlin.keyboard.Key
         (is_local, is_remote) = self.action_data.sendFlags()
 
@@ -486,7 +484,7 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
 
     def _pulse_off(self, data):
         """called when pulse is off"""
-        press_keys, release_keys = data
+        _press_keys, release_keys = data
         key: gremlin.keyboard.Key
         (is_local, is_remote) = self.action_data.sendFlags()
 
@@ -696,33 +694,32 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
                             self.pulse_stop()
 
                 case KeyboardOutputMode.Toggle:
-                    if self.has_keys:
-                        if is_pressed:
-                            for key in self._press_keys:
-                                if verbose:
-                                    syslog.info("MapToKeyboardEx: toggle")
-                                el = gremlin.event_handler.EventListener()
-                                state = el.get_key_state(key)
-                                if key.is_mouse:
-                                    gremlin.macro._send_mouse_button(
-                                        key.mouse_button,
-                                        not state,
-                                        is_local,
-                                        is_remote,
-                                        wheel_factor=self.action_data.wheel_factor,
-                                        client_list=self.client_list,
+                    if self.has_keys and is_pressed:
+                        for key in self._press_keys:
+                            if verbose:
+                                syslog.info("MapToKeyboardEx: toggle")
+                            el = gremlin.event_handler.EventListener()
+                            state = el.get_key_state(key)
+                            if key.is_mouse:
+                                gremlin.macro._send_mouse_button(
+                                    key.mouse_button,
+                                    not state,
+                                    is_local,
+                                    is_remote,
+                                    wheel_factor=self.action_data.wheel_factor,
+                                    client_list=self.client_list,
+                                )
+                            else:
+                                if state:
+                                    # key is down, send up
+                                    gremlin.keyboard.send_key_up(
+                                        key, is_local, is_remote, client_list=self.client_list, target_hwnd=self.target_hwnd, extra_data=self.extra_data
                                     )
                                 else:
-                                    if state:
-                                        # key is down, send up
-                                        gremlin.keyboard.send_key_up(
-                                            key, is_local, is_remote, client_list=self.client_list, target_hwnd=self.target_hwnd, extra_data=self.extra_data
-                                        )
-                                    else:
-                                        # key is up, send down
-                                        gremlin.keyboard.send_key_down(
-                                            key, is_local, is_remote, client_list=self.client_list, target_hwnd=self.target_hwnd, extra_data=self.extra_data
-                                        )
+                                    # key is up, send down
+                                    gremlin.keyboard.send_key_down(
+                                        key, is_local, is_remote, client_list=self.client_list, target_hwnd=self.target_hwnd, extra_data=self.extra_data
+                                    )
 
                 case KeyboardOutputMode.AutoRepeat:
                     # setup autorepeat thread
@@ -788,7 +785,7 @@ Can also send mouse buttons, mouse wheel events."""
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -796,7 +793,7 @@ Can also send mouse buttons, mouse wheel events."""
     functor = MapToKeyboardExFunctor
     widget = MapToKeyboardExWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         """Creates a new instance.
 
         :param parent the container this action is part of
@@ -994,7 +991,6 @@ Can also send mouse buttons, mouse wheel events."""
             syslog.warning(
                 f"MapToKeyboardEx: device: [{input_item.device_name if input_item else 'n/a'}] input: [{input_item.display_name if input_item else 'n/a'}] No keys found in XML.  This action will not do anything.: source line: [{node.sourceline}]"
             )
-            pass
 
         # sort the keys for display purposes
         self._keys = gremlin.keyboard.sort_keys(keys)

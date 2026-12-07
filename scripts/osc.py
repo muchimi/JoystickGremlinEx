@@ -19,45 +19,40 @@
 
 # OSC server imports
 
+import asyncio
 import collections
 import logging
+import os
 import re
+import socket
+import socketserver
+import struct
+import threading
 import time
+from asyncio import BaseEventLoop
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from socket import socket as _socket
 from typing import (
-    overload,
-    List,
     Any,
-    Generator,
-    Tuple,
     Callable,
-    Optional,
+    Coroutine,
+    Generator,
     Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Tuple,
     Union,
     cast,
-    Coroutine,
-    NamedTuple,
+    overload,
 )
-import asyncio
-from asyncio import BaseEventLoop
-
-import socketserver
-import socket
-from socket import socket as _socket
-import os
-from collections.abc import Iterable
-import struct
-from datetime import datetime, timedelta
-
-
-### gremlin start -------------------------------------------------------
-
-
-import gremlin
-import threading
-from gremlin.macro import Macro, key_from_name, MacroManager
-
 
 from util import fire_event
+
+### gremlin start -------------------------------------------------------
+import gremlin
+from gremlin.macro import Macro, MacroManager, key_from_name
 
 # host IP - change this to your IP address - this cannot usually be localhost or 127.0.0.1 but the actual IP of the machine
 # the IP address can be found from a command line by running ipconfig /all  at a C: prompt
@@ -138,8 +133,8 @@ def speech_handler(address, x):
 
 def keyboard_handler(address, x):
     """handles keyboard commands - address is already in lowercase"""
-    import re
     import itertools
+    import re
 
     log(f"KEYBOARD: received {address} {x}")
     splits = address.split("/")
@@ -1712,7 +1707,6 @@ class Dispatcher(object):
             address (str): Address to be unmapped
             handler (Handler): A Handler object as returned from map().
         """
-        pass
 
     @overload
     def unmap(
@@ -1733,7 +1727,6 @@ class Dispatcher(object):
             needs_reply_address: True if the handler function needs the
                 originating client address passed (as the first argument).
         """
-        pass
 
     def unmap(self, address, handler, *args, needs_reply_address=False):
         try:

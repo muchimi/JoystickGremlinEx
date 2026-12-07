@@ -29,13 +29,17 @@ The messageloop only runs when a callback exists.
 
 import ctypes as ct
 import ctypes.wintypes as w
-import win32api, win32gui, win32con
-from winerror import ERROR_INSUFFICIENT_BUFFER
-import threading
 import enum
+import logging
+import threading
+
+import win32api
+import win32con
+import win32gui
+from winerror import ERROR_INSUFFICIENT_BUFFER
+
 import gremlin.types
 
-import logging
 syslog = logging.getLogger("system")
 
 

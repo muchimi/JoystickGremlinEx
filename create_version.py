@@ -21,10 +21,9 @@
 """Generate PyInstaller's Windows version resource from gremlin/version.py."""
 
 import ast
-from pathlib import Path
 import re
 import sys
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 

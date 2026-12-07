@@ -23,10 +23,10 @@ import logging
 import mimetypes
 import os
 import re
-from typing import Any, Optional
+from typing import Any
 
-from PySide6 import QtCore
 from psygnal import Signal
+from PySide6 import QtCore
 
 import gremlin.shared_state
 from gremlin.singleton_decorator import SingletonDecorator
@@ -63,7 +63,7 @@ def empty_key_image(width: int = 144, height: int = 144) -> str:
         _empty_image_cache[key] = _EMPTY_KEY_DATA_URL
         return _EMPTY_KEY_DATA_URL
     try:
-        from PySide6 import QtGui, QtCore
+        from PySide6 import QtCore, QtGui
 
         pm = QtGui.QPixmap(w, h)
         pm.fill(QtGui.QColor(0, 0, 0))
@@ -95,7 +95,7 @@ def file_to_data_url(path: str) -> str:
 def optimize_image_file(path: str, max_px: int = 144) -> str:
     """Load a file and return a deck-sized PNG data-URL (Elgato-friendly)."""
     try:
-        from PySide6 import QtCore, QtGui
+        from PySide6 import QtGui
 
         pm = QtGui.QPixmap(path)
         if pm.isNull():
@@ -133,7 +133,7 @@ def optimize_data_url(data_url: str, max_px: int = 144) -> str:
 
 
 def _pixmap_to_data_url(pm, max_px: int = 144) -> str:
-    from PySide6 import QtCore, QtGui
+    from PySide6 import QtCore
 
     if pm.isNull():
         return ""
@@ -241,7 +241,7 @@ def _state_ids_equal(left, right) -> bool:
 def find_gex_state(state_id=None, state_name=None):
     """Resolve a GEX state by unique ID, then by name."""
     try:
-        import gremlin.ui.state_device as state_device
+        from gremlin.ui import state_device
 
         sd = state_device.StateData()
     except Exception:
@@ -404,9 +404,7 @@ def has_pressed_appearance(item) -> bool:
         return True
     if (getattr(item, "icon_h_align_pressed", "center") or "center") != (getattr(item, "icon_h_align", "center") or "center"):
         return True
-    if (getattr(item, "icon_v_align_pressed", "middle") or "middle") != (getattr(item, "icon_v_align", "middle") or "middle"):
-        return True
-    return False
+    return (getattr(item, "icon_v_align_pressed", "middle") or "middle") != (getattr(item, "icon_v_align", "middle") or "middle")
 
 
 def appearance_style(item, pressed: bool = False) -> dict:
@@ -446,9 +444,8 @@ def item_needs_composite(item, pressed: bool = False) -> bool:
     if pressed:
         if getattr(item, "image_pressed_path", "") or getattr(item, "image_pressed", ""):
             return True
-        if getattr(item, "image_path", "") or getattr(item, "image", "") or getattr(item, "image_expr", ""):
-            if has_pressed_appearance(item) or text_lines_for_item(item, pressed=True):
-                return True
+        if (getattr(item, "image_path", "") or getattr(item, "image", "") or getattr(item, "image_expr", "")) and (has_pressed_appearance(item) or text_lines_for_item(item, pressed=True)):
+            return True
     else:
         if getattr(item, "image_path", "") or getattr(item, "image", ""):
             return True
@@ -466,9 +463,7 @@ def item_needs_composite(item, pressed: bool = False) -> bool:
         return True
     if style.get("icon_h") != "center":
         return True
-    if style.get("icon_v") != "middle":
-        return True
-    return False
+    return style.get("icon_v") != "middle"
 
 
 def compose_key_pixmap(item, size: int = 144, pressed: bool = False, width: int | None = None, height: int | None = None):
@@ -598,7 +593,7 @@ def compose_key_pixmap(item, size: int = 144, pressed: bool = False, width: int 
         painter.setFont(font)
         painter.setPen(font_color)
         metrics, tw, th = _layout(font)
-        tx, ty = _align_point(w - 2 * margin, h - 2 * margin, tw, th, text_h, text_v)
+        _tx, ty = _align_point(w - 2 * margin, h - 2 * margin, tw, th, text_h, text_v)
         y = margin + ty
         for line in lines:
             lw = metrics.horizontalAdvance(line)
@@ -730,7 +725,7 @@ class SurfaceVariableStore(QtCore.QObject):
 
     def _on_profile_stop(self):
         # Reset to defaults
-        for name, meta in self._vars.items():
+        for meta in self._vars.values():
             meta["value"] = meta.get("default", "")
         self.variables_changed.emit()
 
@@ -810,7 +805,7 @@ class SurfaceVariableStore(QtCore.QObject):
         self.variables_changed.emit()
 
     def _sync_aliases_from_states(self):
-        for name, meta in self._vars.items():
+        for meta in self._vars.values():
             alias = (meta.get("state_alias") or "").strip()
             alias_id = (meta.get("state_alias_id") or "").strip()
             if not alias and not alias_id:
@@ -852,7 +847,7 @@ def evaluate_expression(text: str) -> str:
             return "" if val is None else str(val)
         if kind == "state":
             try:
-                import gremlin.ui.state_device as state_device
+                from gremlin.ui import state_device
 
                 st = state_device.StateData().getState(name)
                 if st is None:
@@ -987,7 +982,7 @@ def install_functor_step_gate():
         return
     _orig = cls.execute_node
 
-    def _gated(self, node, event, value, extra_data: dict = None, manual=False, visited=None):
+    def _gated(self, node, event, value, extra_data: dict | None = None, manual=False, visited=None):
         try:
             if getattr(node, "nodeType", None) == eg.ExecutionGraphNodeType.Container:
                 container = getattr(node, "container", None)
@@ -1034,7 +1029,7 @@ def hook_feedback_engine():
 
     store.changed.connect(_on_var)
     try:
-        import gremlin.ui.state_device as state_device
+        from gremlin.ui import state_device
 
         sd = state_device.StateData()
         sd.changed.connect(_on_state)

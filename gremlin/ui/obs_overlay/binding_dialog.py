@@ -8,26 +8,50 @@ from PySide6 import QtCore, QtGui, QtWidgets
 import gremlin.joystick_handling
 import gremlin.util
 from gremlin.ui.ui_common import (
-    Buttons, Color, QGroupBox, QDataCheckbox, QDataComboBox, QDataLineEdit, QDataPushButton, QDataTab, QRememberDialog, QScrollableWidget, getHContainer,
+    Buttons,
+    Color,
+    QDataCheckbox,
+    QDataComboBox,
+    QDataLineEdit,
+    QDataPushButton,
+    QDataTab,
+    QGroupBox,
+    QRememberDialog,
+    QScrollableWidget,
+    getHContainer,
 )
 
 from .bindings import (
-    binding_description, binding_is_active_in_editor, binding_is_configured, overlay_button_choices, overlay_device_label, overlay_ids_equal,
-    overlay_physical_devices, overlay_state_combo_fields, overlay_virtual_devices, overlay_virtual_key,
-    populate_overlay_state_combo, visibility_condition_configured, visibility_rule_configured,
+    binding_description,
+    binding_is_active_in_editor,
+    binding_is_configured,
+    overlay_button_choices,
+    overlay_device_label,
+    overlay_ids_equal,
+    overlay_physical_devices,
+    overlay_state_combo_fields,
+    overlay_virtual_devices,
+    overlay_virtual_key,
+    populate_overlay_state_combo,
+    visibility_condition_configured,
+    visibility_rule_configured,
 )
 from .blink import blink_is_armed
 from .custom_button import POSITION_KEYS, POSITION_LABELS
 from .gauges import CLOCK_SOURCES, default_needle
 from .inspector import OverlayInspector, OverlayKeyCombinationWidget, add_message_binding_fields, button_callback
 from .model import (
-    AXIS_CONDITION_KINDS, MESSAGE_INPUT_FIELDS, NO_BINDING_WIDGET_TYPES, canonical_widget_type,
-    default_binding, default_toggle_binding, default_visibility_condition,
-    normalize_visibility, widget_display_name,
+    AXIS_CONDITION_KINDS,
+    MESSAGE_INPUT_FIELDS,
+    NO_BINDING_WIDGET_TYPES,
+    canonical_widget_type,
+    default_binding,
+    default_toggle_binding,
+    default_visibility_condition,
+    normalize_visibility,
+    widget_display_name,
 )
-
 from .visibility_logic import BOOLEAN_OPERATIONS, VISIBILITY_JOIN_OPERATIONS, effective_visibility_expression
-
 
 GAUGE_SOURCES = (
     ("Unbound / physical axis", "physical"),
@@ -619,6 +643,7 @@ class _BindingPanel(OverlayInspector):
 def add_condition_input_fields(form, parent, binding, scene, save):
     def edit():
         from lxml import etree
+
         from container_plugins.basic import BasicContainer
         from gremlin import base_profile, joystick_handling, shared_state
         from gremlin.input_item import ConditionTracker, ConditionView

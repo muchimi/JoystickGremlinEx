@@ -20,9 +20,9 @@
 import ast
 import inspect
 import logging
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
+from collections.abc import Callable
+from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
@@ -61,22 +61,51 @@ CONFIG.getWindowSize = CONFIG.getWindowLocation = lambda *args: None
 CONFIG.setWindowSize = CONFIG.setWindowLocation = CONFIG.save = Mock()
 STATE = NS(master_mode="Master", edit_mode="Combat", runtime_mode="Combat")
 EVENTS = Events()
-GREMLIN = NS(config=NS(Configuration=lambda: CONFIG), shared_state=STATE,
-             event_handler=NS(EventListener=lambda: EVENTS), util=NS(
-                 clear_layout=clear_layout, InvokeUiMethod=lambda callback, *args: callback(*args)))
+GREMLIN = NS(
+    config=NS(Configuration=lambda: CONFIG),
+    shared_state=STATE,
+    event_handler=NS(EventListener=lambda: EVENTS),
+    util=NS(clear_layout=clear_layout, InvokeUiMethod=lambda callback, *args: callback(*args)),
+)
 from html import escape
 
-UI = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, QWidget=QtWidgets.QWidget, escape=escape,
-          Qt=QtCore.Qt, QSize=QtCore.QSize, QIcon=QtGui.QIcon, inspect=inspect,
-          Callable=Callable, Shiboken=Shiboken, gremlin=GREMLIN,
-          Buttons=NS(_default_parent=None), syslog=logging.getLogger("system"),
-          Color=lambda: NS(cssButton=lambda: "", selectColor=lambda: "#ffffff"),
-          get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text),
-          load_icon=lambda *args: QtGui.QIcon(), ConfirmBox=Mock(return_value=True))
-load("gremlin/ui/ui_common.py", {
-    "QRememberDialog", "BaseDialogUi", "QDataLabel", "QDataPushButton", "QDataLineEdit",
-    "QDataCheckbox", "QComboBox", "QDataComboBox", "getHContainer", "getVContainer", "clear_layout",
-}, UI)
+UI = dict(
+    QtCore=QtCore,
+    QtGui=QtGui,
+    QtWidgets=QtWidgets,
+    QWidget=QtWidgets.QWidget,
+    escape=escape,
+    Qt=QtCore.Qt,
+    QSize=QtCore.QSize,
+    QIcon=QtGui.QIcon,
+    inspect=inspect,
+    Callable=Callable,
+    Shiboken=Shiboken,
+    gremlin=GREMLIN,
+    Buttons=NS(_default_parent=None),
+    syslog=logging.getLogger("system"),
+    Color=lambda: NS(cssButton=lambda: "", selectColor=lambda: "#ffffff"),
+    get_text_width=lambda text: QtGui.QFontMetrics(APP.font()).horizontalAdvance(text),
+    load_icon=lambda *args: QtGui.QIcon(),
+    ConfirmBox=Mock(return_value=True),
+)
+load(
+    "gremlin/ui/ui_common.py",
+    {
+        "QRememberDialog",
+        "BaseDialogUi",
+        "QDataLabel",
+        "QDataPushButton",
+        "QDataLineEdit",
+        "QDataCheckbox",
+        "QComboBox",
+        "QDataComboBox",
+        "getHContainer",
+        "getVContainer",
+        "clear_layout",
+    },
+    UI,
+)
 load("gremlin/ui/dialogs.py", {"ModeManagerDialog"}, UI)
 
 

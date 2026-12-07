@@ -18,10 +18,10 @@
 """Hardware-free checks for sequential Maestro product IDs and creation paths."""
 import ast
 import logging
-from pathlib import Path
 import re
-from types import SimpleNamespace as NS
 import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[1]

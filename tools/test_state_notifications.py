@@ -22,20 +22,19 @@ Load production state methods without initializing the device/UI services.
 """
 
 import ast
-from enum import Enum, auto
 import gc
 import logging
-from pathlib import Path
 import sys
 import threading
 import traceback
-from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock
 import weakref
+from enum import Enum, auto
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
 
 from psygnal import Signal
-
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

@@ -17,37 +17,35 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import html
+import logging
 import os
+import shutil
+import time
 import traceback
+from collections.abc import Callable
+from typing import ClassVar
+
+from lxml import etree as ElementTree
 
 # import subprocess
 from PySide6 import QtCore, QtGui, QtMultimedia, QtWidgets
+from shiboken6 import Shiboken
 
-
-from lxml import etree as ElementTree
-import html
-from typing import Callable
-import gremlin.util
 import gremlin.base_profile
 import gremlin.config
-from gremlin.input_types import InputType
-from gremlin.util import load_icon, TimedRandomInt
 import gremlin.input_item
-import gremlin.ui.ui_common
-from gremlin.util import safe_format, safe_read
-import logging
+import gremlin.shared_state
 import gremlin.sound
-from gremlin.sound import Sound, PhraseData, EdgeTTSVoice, SoundEvent
-import enum
-from shiboken6 import Shiboken
 
 # import gremlin.ktts
 import gremlin.tts
-import gremlin.shared_state
-import random
-import time
+import gremlin.ui.ui_common
+import gremlin.util
+from gremlin.input_types import InputType
+from gremlin.sound import EdgeTTSVoice, PhraseData, Sound, SoundEvent
 from gremlin.types import PlaybackMode, PlayMode
-import shutil
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -69,9 +67,11 @@ from gremlin.ui.ui_common import (
     QLineEdit,
     getHContainer,
     getVContainer,
+)
+from gremlin.ui.ui_common import (
     load_icon as ui_load_icon,
 )
-
+from gremlin.util import TimedRandomInt, load_icon, safe_format, safe_read
 
 # Sentinel for the "follow the Windows default output device" option shown at
 # the top of the playback device dropdown. When selected, audio_device is set
@@ -262,9 +262,7 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
 
         self.tts_save_widget = Buttons.getSaveWidget(callback=self._handle_file_save, tooltip="Save the audio file(s)")
 
-        etts_refresh_speaker_widget = Buttons.getRefreshWidget(
-            label=None, callback=self._handle_refresh_etts_speakers, tooltip="Refresh available AI speakers"
-        )
+        etts_refresh_speaker_widget = Buttons.getRefreshWidget(label=None, callback=self._handle_refresh_etts_speakers, tooltip="Refresh available AI speakers")
 
         pytts_refresh_speaker_widget = Buttons.getRefreshWidget(
             label=None, callback=self._handle_refresh_pytts_speakers, tooltip="Refresh available AI speakers"
@@ -336,8 +334,6 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
 
         self.pytts_container = getVContainer(widgets, widget_only=True)
 
-
-
         widgets = [
             "ETTS Generation Options:",
             getHContainer(
@@ -371,9 +367,7 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
                     tooltip = "Plays a random audio sample from the available samples at timed intervals."
                 case _:
                     raise ValueError(f"Unsupported playback mode: {mode}")
-            widgets.append(
-                QDataRadioButton(label=label, tooltip=tooltip, value=checked, callbackEx=self._handle_playback_mode_changed, data=mode)
-            )
+            widgets.append(QDataRadioButton(label=label, tooltip=tooltip, value=checked, callbackEx=self._handle_playback_mode_changed, data=mode))
 
         phrase_playback_group = getHContainer(
             widgets,
@@ -435,18 +429,12 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
             tooltip="Delay in milliseconds after sound plays when blocking is enabled.  Set to 0 for no delay.",
         )
 
-        block_sync_widget = QDataPushButton(
-            "Sync", tooltip="Apply the block setting to all PlaySound actions", callback=self._handle_block_sync
-        )
+        block_sync_widget = QDataPushButton("Sync", tooltip="Apply the block setting to all PlaySound actions", callback=self._handle_block_sync)
 
-        block_group = getHContainer(
-            [self.block_widget, QHorizontalSeparator(), self.block_delay_widget, block_sync_widget, "||"], widget_only=True
-        )
+        block_group = getHContainer([self.block_widget, QHorizontalSeparator(), self.block_delay_widget, block_sync_widget, "||"], widget_only=True)
 
         value = not (self.action_data.trim_all or self.action_data.trim_end)
-        self.trim_none_widget = QDataRadioButton(
-            "None", tooltip="Do not trim any silence from the audio", callback=self._handle_trim_none, value=value
-        )
+        self.trim_none_widget = QDataRadioButton("None", tooltip="Do not trim any silence from the audio", callback=self._handle_trim_none, value=value)
         self.trim_all_widget = QDataRadioButton(
             "All", tooltip="Trim silence from both the beginning and end of the audio", callback=self._handle_trim_all, value=self.action_data.trim_all
         )
@@ -454,9 +442,7 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
             "End", tooltip="Trim silence from the end of the audio only", callback=self._handle_trim_end, value=self.action_data.trim_end
         )
 
-        trim_sync_widget = QDataPushButton(
-            "Sync", tooltip="Apply this audio trim setting to all PlaySound actions", callback=self._handle_trim_sync
-        )
+        trim_sync_widget = QDataPushButton("Sync", tooltip="Apply this audio trim setting to all PlaySound actions", callback=self._handle_trim_sync)
 
         self.trim_threshold_widget = QIntLineEdit(
             value=self.action_data.silence_threshold_db,
@@ -498,9 +484,7 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
         self.audio_device_selector = QDataComboBox(callback=self._handle_audio_change, source=source, value=device_index)
         self.default_widget = QDataPushButton("Default", callbackEx=self._handle_select_default, tooltip="Select system default")
 
-        self.sync_widget = QDataPushButton(
-            "Sync All", callback=self._handle_sync_all, tooltip="Set all Play Sound actions in the profile to this device"
-        )
+        self.sync_widget = QDataPushButton("Sync All", callback=self._handle_sync_all, tooltip="Set all Play Sound actions in the profile to this device")
 
         msg = """Samples played with this action will play concurrently as they are triggered.  Use the stop option to terminate prior audio streams before triggering the playback.  Playback timing options with a value of zero (0) means disabled.
 For text to speech (tts) modes, multiple samples can be provided by separating them with vertical bars (|).  If multiple samples are specified, the playback mode will determine how the samples are selected.
@@ -552,9 +536,8 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
 
         self._blank_widget = QtWidgets.QLabel("Select a play mode.")
 
-
         widget = getVContainer(self._blank_widget, widget_only=True)
-        
+
         self._stack_map = {}
         self._stack_map[PlayMode.Blank] = 0  # index 0 - blank
         self._stack_map[PlayMode.EdgeAI] = 1  # index 1 - ETTS
@@ -617,7 +600,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
             if count:
                 MessageBoxInfo(prompt=f"Updated {count} actions with synchronized block settings.", parent=gremlin.shared_state.ui)
 
-    def _handle_block_sync_callback(self, action: PlaySound, extra_data: dict):  # noqa: F821
+    def _handle_block_sync_callback(self, action: PlaySound, extra_data: dict):
         if action != self:
             action.blocking_delay_ms = extra_data.get("blocking_delay_ms", 0)
             extra_data["count"] += 1
@@ -638,7 +621,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
             if count:
                 MessageBoxInfo(prompt=f"Updated {count} actions with synchronized trim settings.", parent=gremlin.shared_state.ui)
 
-    def _handle_trim_sync_callback(self, action: PlaySound, extra_data: dict):  # noqa: F821
+    def _handle_trim_sync_callback(self, action: PlaySound, extra_data: dict):
         if action != self:
             action.trim_all = extra_data.get("trim_all", False)
             action.trim_end = extra_data.get("trim_end", False)
@@ -671,7 +654,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
 
         self._update_ui()
 
-    def _handle_tag_callback(self, action: PlaySound, extra_data: dict):  # noqa: F821
+    def _handle_tag_callback(self, action: PlaySound, extra_data: dict):
         # Implement the logic to handle tag callback
         if action != self:
             enabled = extra_data.get("enabled", False)
@@ -756,9 +739,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
                     try:
                         os.unlink(file_path)
                     except Exception as e:
-                        MessageBoxWarning(
-                            prompt=f"Unable to delete existing file: {file_path}", informative_text=str(e), parent=gremlin.shared_state.ui
-                        )
+                        MessageBoxWarning(prompt=f"Unable to delete existing file: {file_path}", informative_text=str(e), parent=gremlin.shared_state.ui)
                         syslog.error(f"PLAY: unable to delete existing file: {file_path}")
                         syslog.error(f"Error: {e!s}")
                         self._update_status_ui("Error: Unable to delete existing file.", "error")
@@ -807,9 +788,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
                     try:
                         os.unlink(file_path)
                     except Exception as e:
-                        MessageBoxWarning(
-                            prompt=f"Unable to delete existing file: {file_path}", informative_text=str(e), parent=gremlin.shared_state.ui
-                        )
+                        MessageBoxWarning(prompt=f"Unable to delete existing file: {file_path}", informative_text=str(e), parent=gremlin.shared_state.ui)
                         syslog.error(f"PLAY: unable to delete existing file: {file_path}")
                         syslog.error(f"Error: {e!s}")
                         self._update_status_ui("Error: Unable to delete existing file.", "error")
@@ -1466,6 +1445,7 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
 
     def _setIcon(self, icon_path=None, use_qta=True, color=None):
         import qtawesome as qta
+
         from gremlin.util import load_pixmap
 
         icon_size = QtCore.QSize(16, 16)
@@ -1586,7 +1566,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, False)
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -1601,7 +1581,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
         return "ei.speaker"
         # return f"{os.path.dirname(os.path.realpath(__file__))}/icon.png"
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
 
         config = gremlin.config.Configuration()
@@ -1726,7 +1706,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
     def sound_file(self, value: str):
         self._sound_file = value
 
-    def scanFolder(self, sound_file: str = None):
+    def scanFolder(self, sound_file: str | None = None):
         """scans the file folder for valid audio files"""
         if sound_file and os.path.isfile(sound_file):
             self._sound_files = self.sound.scanFolder(sound_file)
@@ -1903,7 +1883,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
             return phrase.key, phrase.sound_file
         return None, None
 
-    def renameFile(self, new_name: str = None):
+    def renameFile(self, new_name: str | None = None):
         """renames the wav file"""
         wav = self.tts_file
         if wav and os.path.isfile(wav):
@@ -2304,8 +2284,9 @@ class PlaySound(gremlin.input_item.AbstractAction):
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""
-        from gremlin.reporting import ReportTable
         import html
+
+        from gremlin.reporting import ReportTable
 
         table = ReportTable(cellpadding=4)
 

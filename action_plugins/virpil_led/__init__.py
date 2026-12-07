@@ -18,36 +18,32 @@
 
 
 from __future__ import annotations
-import threading
 
-from PySide6 import QtWidgets, QtCore
-from PySide6.QtWidgets import QColorDialog
-from PySide6.QtGui import QColor
-
-import dinput
-from lxml import etree as ElementTree
-
-
-import gremlin.actions
-import gremlin.base_profile
-import gremlin.event_handler
-import gremlin.config
-from gremlin.input_types import InputType
-import gremlin.input_item
-from enum import IntEnum, Enum
-from gremlin.util import safe_read, safe_format, to_guid, delete_widget
-import gremlin.ui.ui_common
-import time
+import logging
 import os
 import subprocess
-import logging
-from shiboken6 import Shiboken
-import subprocess
-import gremlin.joystick_handling
-from dinput import DeviceSummary
-import gremlin.ui.ui_common
-from typing import Callable
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum, IntEnum
+from typing import ClassVar
+
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QColorDialog
+
+# from shiboken6 import Shiboken
+import dinput
+import gremlin.actions
+import gremlin.base_profile
+import gremlin.config
+import gremlin.event_handler
+import gremlin.input_item
+import gremlin.joystick_handling
+import gremlin.ui.ui_common
+from dinput import DeviceSummary
+from gremlin.input_types import InputType
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -62,7 +58,7 @@ from gremlin.ui.ui_common import (
     QWarningWidget,
     getHContainer,
 )
-
+from gremlin.util import delete_widget, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -309,7 +305,7 @@ class VirpilOutputMode(IntEnum):
     Pulse = 2
 
     @staticmethod
-    def from_string(value: str) -> "VirpilOutputMode":
+    def from_string(value: str) -> VirpilOutputMode:
         match value.casefold():
             case "hold":
                 return VirpilOutputMode.Hold
@@ -321,7 +317,7 @@ class VirpilOutputMode(IntEnum):
                 raise ValueError(f"Unknown VirpilOutputMode: {value}")
 
     @staticmethod
-    def to_string(value: "VirpilOutputMode") -> str:
+    def to_string(value: VirpilOutputMode) -> str:
         match value:
             case VirpilOutputMode.Hold:
                 return "hold"
@@ -333,7 +329,7 @@ class VirpilOutputMode(IntEnum):
                 raise ValueError(f"Unknown VirpilOutputMode: {value}")
 
     @staticmethod
-    def to_description(value: "VirpilOutputMode") -> str:
+    def to_description(value: VirpilOutputMode) -> str:
         match value:
             case VirpilOutputMode.Hold:
                 return "The action is active while the button is held down."
@@ -354,7 +350,7 @@ class VirpilIntensity(IntEnum):
     Max = 3
 
     @staticmethod
-    def from_string(value: str) -> "VirpilIntensity":
+    def from_string(value: str) -> VirpilIntensity:
         match value.casefold():
             case "off":
                 return VirpilIntensity.Off
@@ -368,7 +364,7 @@ class VirpilIntensity(IntEnum):
                 raise ValueError(f"Unknown VirpilButtonMode: {value}")
 
     @staticmethod
-    def to_string(value: "VirpilIntensity") -> str:
+    def to_string(value: VirpilIntensity) -> str:
         match value:
             case VirpilIntensity.Off:
                 return "off"
@@ -390,7 +386,7 @@ class VirpilButtonChannel(IntEnum):
     Blue = 2
 
     @staticmethod
-    def from_string(value: str) -> "VirpilButtonChannel":
+    def from_string(value: str) -> VirpilButtonChannel:
         match value.casefold():
             case "red":
                 return VirpilButtonChannel.Red
@@ -402,7 +398,7 @@ class VirpilButtonChannel(IntEnum):
                 raise ValueError(f"Unknown VirpilButtonChannel: {value}")
 
     @staticmethod
-    def to_string(value: "VirpilButtonChannel") -> str:
+    def to_string(value: VirpilButtonChannel) -> str:
         match value:
             case VirpilButtonChannel.Red:
                 return "red"
@@ -425,8 +421,8 @@ class VirpilButton:
         device: DeviceSummary = None,
         mode: VirpilIntensity = None,
         channel: VirpilButtonChannel = None,
-        led_key: str = None,
-        led_id: int = None,
+        led_key: str | None = None,
+        led_id: int | None = None,
     ):
         self.id = gremlin.util.get_guid()  # unique ID
         self.device: DeviceSummary = device  # device reference
@@ -602,7 +598,7 @@ class VirpilActionModel(gremlin.input_item.AbstractCallbackModel):
 class VirpilButtonWidget(QtWidgets.QWidget):
     """displays a configured Virpil LED row (On / Off / Blink colors)"""
 
-    def __init__(self, action_data: VirpilAction, button_data: VirpilButton, index: int = -1, delete_callback: Callable = None, parent=None):
+    def __init__(self, action_data: VirpilAction, button_data: VirpilButton, index: int = -1, delete_callback: Callable | None = None, parent=None):
         super().__init__(parent)
 
         self.action_data = action_data
@@ -1275,7 +1271,7 @@ class VirpilAction(gremlin.input_item.AbstractAction):
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, True)
 
-    input_types = [
+    input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -1284,7 +1280,7 @@ class VirpilAction(gremlin.input_item.AbstractAction):
     widget = VirpilActionWidget
     _icon_path = None
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.device_map = self.getDeviceMap()

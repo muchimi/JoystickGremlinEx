@@ -104,7 +104,7 @@ class CatalogEntry:
         for key, value in vars(self).items():
             expected = bool if key in {"indexed", "parameterized", "multiple_parameters"} else str
             if not isinstance(value, expected):
-                raise ValueError(f"Invalid catalog field {key}.")  # noqa: TRY004
+                raise ValueError(f"Invalid catalog field {key}.")
         if not all(value.strip() for value in (self.id, self.label, self.command)):
             raise ValueError("An ID, label and command are required.")
         if "\0" in self.command or self.kind not in KINDS or self.direction not in DIRECTIONS:

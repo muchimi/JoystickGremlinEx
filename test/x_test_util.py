@@ -35,14 +35,14 @@ import sys
 
 sys.path.append(".")
 
-import pytest
 import uuid
+
+import pytest
 from lxml import etree as ElementTree
 
 import gremlin.error
 import gremlin.types
 import gremlin.util
-
 
 xml_doc = """
 <action id="ac905a47-9ad3-4b65-b702-fbae1d133609" type="description">

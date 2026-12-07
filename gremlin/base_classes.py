@@ -22,8 +22,7 @@ import logging
 import traceback
 import uuid
 from abc import ABCMeta, abstractmethod
-from collections.abc import MutableSequence
-from typing import Callable
+from collections.abc import Callable, MutableSequence
 
 from psygnal import Signal
 from PySide6 import QtCore
@@ -105,7 +104,7 @@ class TraceableList(MutableSequence):
             callback(self, action, index, value)
 
     def __repr__(self):
-        return """<{} data: {}>""".format(self.__class__.__name__, repr(self.data))
+        return f"""<{self.__class__.__name__} data: {self.data!r}>"""
 
     def __lt__(self, other):
         return self.data < self.__cast(other)
@@ -273,9 +272,7 @@ class ABCMetaQObject(ABCMeta, type(QtCore.QObject)):
 class AbstractInputItem(QtCore.QObject, metaclass=ABCMetaQObject):
     """base class for input items for MIDI, OSC, KEYBOARD and STATE items"""
 
-    input_type_change = Signal(
-        object
-    )  # fires when an input item needs to refresh the output mapping due to input type changed
+    input_type_change = Signal(object)  # fires when an input item needs to refresh the output mapping due to input type changed
 
     def __init__(self, mode: str | object, device_guid: dinput.GUID | str, input_type: InputType):
 
@@ -889,7 +886,6 @@ class BaseProfileData(QtCore.QObject, metaclass=ABCMetaQObject):
 
         :param node the XML node to use to populate this instance
         """
-        pass
 
     @abstractmethod
     def _generate_xml(self):
@@ -1013,9 +1009,7 @@ class AbstractCallbackModel(AbstractModel):
         self._initializing = True
 
         self._index_map = TriggerDict()  # map of input_id to index
-        self._index_map.addCallback(
-            self._handle_data_changed
-        )  # only track one of the two maps as a change in one also changes the other
+        self._index_map.addCallback(self._handle_data_changed)  # only track one of the two maps as a change in one also changes the other
         self._item_map = TriggerDict()  # map of input_id to index
         self._extra_data = data
 
@@ -1040,9 +1034,7 @@ class AbstractCallbackModel(AbstractModel):
         assert isinstance(allowed_types, tuple) if allowed_types is not None else True, "allowed types must be a tuple"
 
         assert isinstance(added_callback, Callable) if added_callback is not None else True, "Invalid add callback"
-        assert isinstance(removed_callback, Callable) if removed_callback is not None else True, (
-            "Invalid remove callback"
-        )
+        assert isinstance(removed_callback, Callable) if removed_callback is not None else True, "Invalid remove callback"
 
         self._add_callback = added_callback
         self._remove_callback = removed_callback
@@ -1289,9 +1281,7 @@ class AbstractCallbackModel(AbstractModel):
         for data in items:
             if self._allowed_types:
                 if not isinstance(data, self._allowed_types):
-                    raise ValueError(
-                        f"invalid data type for model - got [{type(data).__name__}] - expected one of {self._allowed_types}"
-                    )
+                    raise ValueError(f"invalid data type for model - got [{type(data).__name__}] - expected one of {self._allowed_types}")
                 assert isinstance(data, _collections_abc.Hashable), "item must be hashable"
 
             if data not in self._index_map:
@@ -1329,9 +1319,7 @@ class AbstractCallbackModel(AbstractModel):
         :param callback: optional, filtering callback, takes an item as a parameter and returns true if the item should be included in the filtered data
         """
         if self._allowed_types and not isinstance(item, self._allowed_types):
-            raise ValueError(
-                f"invalid data type for model - got [{type(item).__name__}] - expected one of {self._allowed_types}"
-            )
+            raise ValueError(f"invalid data type for model - got [{type(item).__name__}] - expected one of {self._allowed_types}")
 
         old_item = self.itemAt(i)
         if i in self._index_map:
@@ -1384,9 +1372,7 @@ class AbstractCallbackModel(AbstractModel):
         """reorders the indices in the model to be consecutive starting from 0"""
         for new_index, item in enumerate(self._index_map.values()):
             self._item_map[item] = new_index
-        self._index_map = TriggerDict.copyFrom(
-            {new_index: item for new_index, item in enumerate(self._index_map.values())}
-        )
+        self._index_map = TriggerDict.copyFrom({new_index: item for new_index, item in enumerate(self._index_map.values())})
         self.applyFilter(emit=False, filter=filter)  # update filtered data as well
         verbose = gremlin.config.Configuration().verbose_mode_execution
         if verbose:
@@ -1640,12 +1626,8 @@ class AbstractCallbackModel(AbstractModel):
                     syslog.info(f"MODEL INPUT FILTER: resetting filter [{fltr}]")
                 if self._filtered_index_map[fltr].id != self._index_map.id:
                     # reset filters if previously enabled
-                    self._filtered_index_map[fltr] = TriggerDict.copyFrom(
-                        {key: value for key, value in self._index_map.items()}
-                    )
-                    self._filtered_item_map[fltr] = TriggerDict.copyFrom(
-                        {key: value for key, value in self._item_map.items()}
-                    )
+                    self._filtered_index_map[fltr] = TriggerDict.copyFrom({key: value for key, value in self._index_map.items()})
+                    self._filtered_item_map[fltr] = TriggerDict.copyFrom({key: value for key, value in self._item_map.items()})
 
             self._fire_filtered_data_changed_callbacks()  # fire data changed callbacks
             if emit:
@@ -1871,11 +1853,7 @@ class AbstractCallbackModel(AbstractModel):
 
     def isFiltered(self) -> bool:
         """true if the model is currently filtered"""
-        return (
-            self._filtered_enabled
-            and bool(self._filtered_callback_map)
-            and self._maps_different(self._index_map, self._filtered_index_map)
-        )
+        return self._filtered_enabled and bool(self._filtered_callback_map) and self._maps_different(self._index_map, self._filtered_index_map)
 
     def getFilterCallbacks(self, filter=DEFAULT_FILTER) -> list[Callable]:
         """gets the model's filtering callbacks"""
@@ -1971,12 +1949,7 @@ class AbstractCallbackModel(AbstractModel):
         """returns a hash key representing the current state of the model"""
         if filter not in self._filtered_item_map:
             return 0
-        return hash(
-            tuple(
-                (item.id, item.hashKey()) if isinstance(item, AbstractCallbackModel) else item
-                for item in self._filtered_item_map[filter]
-            )
-        )
+        return hash(tuple((item.id, item.hashKey()) if isinstance(item, AbstractCallbackModel) else item for item in self._filtered_item_map[filter]))
 
     def resetChanges(self):
         """resets any changes to the model"""
@@ -2019,9 +1992,7 @@ class AbstractCallbackModel(AbstractModel):
             if callback:
                 sig = inspect.signature(callback)
                 if len(sig.parameters) != 5:
-                    raise TypeError(
-                        "Callback must accept exactly five parameters: source, index, old_value, new_value, and operation"
-                    )
+                    raise TypeError("Callback must accept exactly five parameters: source, index, old_value, new_value, and operation")
 
         if callback and callback not in self._item_changed_callbacks:
             self._item_changed_callbacks.append(callback)

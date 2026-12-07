@@ -18,12 +18,8 @@
 
 
 import gremlin.error
-
-
-from gremlin.input_types import InputType
 import gremlin.types
-
-
+from gremlin.input_types import InputType
 
 
 def input_to_ui_string(input_type, input_id):

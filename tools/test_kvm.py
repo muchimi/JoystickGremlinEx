@@ -35,9 +35,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import gremlin.fsm  # noqa: E402
-from gremlin.input_types import InputType  # noqa: E402
-from gremlin.types import SyncMode, VjoyAction  # noqa: E402
+import gremlin.fsm
+from gremlin.input_types import InputType
+from gremlin.types import SyncMode, VjoyAction
 
 
 def load_definitions(path, names, namespace):

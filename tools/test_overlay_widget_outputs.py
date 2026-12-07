@@ -1,10 +1,10 @@
 import json
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from uuid import uuid4
-import unittest
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 from lxml import etree
 from PySide6 import QtCore, QtTest, QtWidgets
@@ -23,8 +23,8 @@ from gremlin.ui.obs_overlay.binding_dialog import WidgetBindingsDialog
 from gremlin.ui.obs_overlay.inspector import OverlayInspector
 from gremlin.ui.obs_overlay.mapping_dialog import OverlayMappingDialog
 from gremlin.ui.obs_overlay.model import OverlayScene, serialize_overlay_key, web_button_target
-from gremlin.ui.ui_common import Color, QDataPushButton, QDataTab
 from gremlin.ui.obs_overlay.overlay_input import find_overlay_input, overlay_device_guid
+from gremlin.ui.ui_common import Color, QDataPushButton, QDataTab
 
 
 class OverlayWidgetOutputTests(unittest.TestCase):
@@ -699,7 +699,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             self.assertEqual(by_id[output_containers[0].id].parent.parent.nodeType, ExecutionGraphNodeType.InputItem)
 
     def test_overlay_axis_can_sync_virtual_remap_on_profile_start(self):
-        from action_plugins.map_to_vjoy import VJoyRemapFunctor, VjoyRemap
+        from action_plugins.map_to_vjoy import VjoyRemap, VJoyRemapFunctor
         from container_plugins.basic import BasicContainer
         from gremlin.event_handler import AxisState
         from gremlin.types import SyncMode, VjoyAction

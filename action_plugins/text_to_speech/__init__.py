@@ -17,24 +17,25 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtWidgets, QtCore
-from lxml import etree as ElementTree
 import html
+import logging
+import os
+import time
+from typing import ClassVar
+
+from lxml import etree as ElementTree
+from PySide6 import QtCore, QtWidgets
+from shiboken6 import Shiboken
+
 import gremlin.base_profile
-from gremlin.input_types import InputType
+import gremlin.config
 import gremlin.input_item
 import gremlin.tts
 import gremlin.ui.ui_common
 import gremlin.util
-import gremlin.config
-from gremlin.sound import Sound, PhraseData, EdgeTTSVoice, SoundEvent
-import os
+from gremlin.input_types import InputType
+from gremlin.sound import EdgeTTSVoice, PhraseData, Sound, SoundEvent
 from gremlin.types import PlaybackMode, PlayMode
-import random
-import time
-from gremlin.util import safe_format, safe_read, TimedRandomInt
-from shiboken6 import Shiboken
-import logging
 from gremlin.ui.ui_common import (
     Color,
     QDataCheckbox,
@@ -44,6 +45,7 @@ from gremlin.ui.ui_common import (
     QIntLineEdit,
     getHContainer,
 )
+from gremlin.util import TimedRandomInt, safe_format, safe_read
 
 syslog = logging.getLogger("system")
 
@@ -290,7 +292,7 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
     default_button_activation = (True, False)
     # override default allowed inputs here
 
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -298,7 +300,7 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
     functor = TextToSpeechFunctor
     widget = TextToSpeechWidget
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
 
         super().__init__(parent, extra_data=extra_data)
         config = gremlin.config.Configuration()
@@ -480,8 +482,9 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""
-        from gremlin.reporting import ReportTable
         import html
+
+        from gremlin.reporting import ReportTable
 
         table = ReportTable(cellpadding=4)
         tts = gremlin.tts.TextToSpeech()

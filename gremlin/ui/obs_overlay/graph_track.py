@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from gremlin.singleton_decorator import SingletonDecorator
-from .model import meter_poll_interval_ms
 
+from .model import meter_poll_interval_ms
 
 MIN_HISTORY_POINTS = 2
 MAX_HISTORY_POINTS = 600

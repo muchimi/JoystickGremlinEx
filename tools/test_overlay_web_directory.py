@@ -1,13 +1,18 @@
 """Check that browser URLs survive design-time overlay profile switches."""
 
+import importlib.util
 import json
-from pathlib import Path
 import socket
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+from psygnal import Signal
 from PySide6 import QtGui, QtWidgets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,6 +85,7 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         manager._web_options = (True, True, True, self.port)
         manager._profile_active = False
         manager._suspend_web_sync = False
+        manager._web_index_requested = False
         manager._page_chrome = {}
         manager._ws_sessions = {}
         manager._ws_directory_sessions = []
@@ -161,6 +167,160 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.manager._on_web_options_changed_ui()
         self.assertFalse(first.running)
         self.assertFalse(self.manager._ws_directory_sessions)
+
+    def test_index_starts_on_demand_without_an_overlay_page(self):
+        manager = self.manager
+        manager._ensure_current_profile_scene = Mock()
+        manager._web_options = (True, True, False, self.port)
+        self.load_profile()
+        self.assertTrue(websocket_server.port_is_bindable(self.port))
+        self.assertEqual(manager.web_index_url(), f"http://127.0.0.1:{self.port}/?index=1")
+        session = manager._ws_directory_sessions[0]
+        self.assertEqual(session_info(self.port)["pages"], [])
+        self.assertTrue(session_info(self.port)["design_mode"])
+
+        self.load_profile(web_page("panel", "Flight panel"))
+        self.assertIs(manager._ws_sessions["panel"], session)
+        manager._profile_active = True
+        manager._sync_web_servers()
+        self.assertFalse(session_info(self.port)["design_mode"])
+        self.assertFalse(session_info(self.port)["visible"])
+        self.assertEqual(manager.web_index_url(), f"http://127.0.0.1:{self.port}/?index=1")
+        self.assertEqual([page["id"] for page in session_info(self.port)["pages"]], ["panel"])
+
+        manager._read_web_options = Mock(return_value=(True, False, False, self.port))
+        manager._on_web_options_changed_ui()
+        self.assertIsNone(manager.web_index_url())
+        self.assertTrue(websocket_server.port_is_bindable(self.port))
+
+    def test_named_http_mount_is_listed_until_unregistered(self):
+        self.load_profile(web_page("panel", "Flight panel"))
+        handler = Mock(return_value=(200, b"Hauling catalog", "text/plain"))
+        self.addCleanup(websocket_server.unregister_http_get_mount, "/sc-hauling/", handler)
+        websocket_server.register_http_get_mount("/sc-hauling/", handler, page_name="Star Citizen Hauling Catalog")
+
+        pages = session_info(self.port)["pages"]
+        self.assertEqual(pages[0]["id"], "panel")
+        self.assertEqual(pages[1], {
+            "id": "mount:/sc-hauling/", "name": "Star Citizen Hauling Catalog", "href": "/sc-hauling/",
+        })
+        with urlopen(f"http://127.0.0.1:{self.port}{pages[1]['href']}", timeout=2) as response:
+            self.assertEqual(response.read(), b"Hauling catalog")
+        handler.assert_called_once_with("")
+
+        websocket_server.unregister_http_get_mount("/sc-hauling/", handler)
+        self.assertEqual([page["id"] for page in session_info(self.port)["pages"]], ["panel"])
+
+    def test_hauling_plugin_adds_a_web_host_only_when_needed(self):
+        profile = SimpleNamespace(mode_list=lambda: ["Hauling"])
+        self.enterContext(patch.object(gremlin.shared_state, "current_profile", profile))
+        plugin_file = ROOT / "tools/star_citizen_hauling/plugin.py"
+        spec = importlib.util.spec_from_file_location("hauling_web_host_test", plugin_file)
+        plugin = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(plugin)
+        manager = self.manager
+        manager.scene = scene = OverlayScene()
+        manager._ensure_current_profile_scene = Mock()
+        manager._web_options = (True, True, False, self.port)
+        scene.changed.connect(manager._sync_web_servers)
+        self.enterContext(patch.object(plugin, "OverlayManager", return_value=manager))
+        self.enterContext(patch.object(plugin, "_design_web_enabled", return_value=False))
+        data_dir = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(plugin, "userprofile_path", return_value=data_dir))
+        self.addCleanup(plugin._stop)
+
+        original = scene.active_page_id
+        plugin._start()
+        self.assertEqual(len(scene.pages), 2)
+        self.assertEqual(scene.active_page_id, original)
+        self.assertEqual(scene.pages[-1]["name"], "Hauling Web Host")
+        self.assertFalse(manager._ws_sessions)
+
+        # GEX emits profile_started after the plugin's start callback.
+        manager._profile_active = True
+        manager._sync_web_servers()
+        self.assertIn("Star Citizen Hauling Catalog", [page["name"] for page in session_info(self.port)["pages"]])
+        with urlopen(f"http://127.0.0.1:{self.port}/sc-hauling/", timeout=2) as response:
+            self.assertIn(b"<title>Hauling catalog</title>", response.read())
+        plugin._stop()
+        plugin._start()
+        self.assertEqual(len(scene.pages), 2)
+
+    def test_hauling_catalog_opens_in_design_mode_and_survives_profile_run(self):
+        class Events:
+            profile_started = Signal()
+            profile_unloaded = Signal()
+            shutdown = Signal()
+            config_option_changed = Signal()
+
+        profile = SimpleNamespace(mode_list=lambda: ["Hauling"])
+        self.enterContext(patch.object(gremlin.shared_state, "current_profile", profile))
+        self.enterContext(patch.object(gremlin.shared_state, "is_running", False))
+        manager = self.manager
+        manager.scene = OverlayScene()
+        manager._ensure_current_profile_scene = Mock()
+        manager._web_options = (True, True, True, self.port)
+        events = Events()
+        data_dir = self.enterContext(tempfile.TemporaryDirectory())
+        config = SimpleNamespace(startup_overlay_enabled=True, overlay_web_services_enabled=True,
+                                 overlay_web_server_in_design_mode=True, overlay_web_port=self.port)
+        plugin_file = ROOT / "tools/star_citizen_hauling/plugin.py"
+
+        def load_plugin(name):
+            spec = importlib.util.spec_from_file_location(name, plugin_file)
+            plugin = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(plugin)
+            plugin.OverlayManager = lambda: manager
+            plugin.Configuration = lambda: config
+            plugin.EventListener = lambda: events
+            plugin.userprofile_path = lambda: data_dir
+            self.addCleanup(plugin._unmount_design_catalog)
+            return plugin
+
+        url = f"http://127.0.0.1:{self.port}/sc-hauling/"
+        design = load_plugin("hauling_design_test")
+        runtime = load_plugin("hauling_runtime_test")
+        self.addCleanup(runtime._stop)
+        with patch("PySide6.QtGui.QDesktopServices.openUrl", return_value=True) as open_url:
+            design._open_catalog()
+        self.assertEqual(open_url.call_args.args[0].toString(), url)
+        self.assertIsNone(design._worker)
+        with urlopen(url + "catalog.json", timeout=2) as response:
+            self.assertIn("design mode", json.load(response)["status"])
+
+        runtime._start()
+        events.profile_started.emit()
+        with urlopen(url + "catalog.json", timeout=2) as response:
+            self.assertIn("press the configured capture button", json.load(response)["status"])
+        runtime._stop()
+        self.assertIsNone(runtime._worker)
+        with urlopen(url + "catalog.json", timeout=2) as response:
+            self.assertIn("design mode", json.load(response)["status"])
+
+        config.overlay_web_server_in_design_mode = False
+        events.config_option_changed.emit()
+        self.assertEqual(session_info(self.port)["pages"], [])
+
+    def test_http_mount_post_requires_a_same_origin_json_request(self):
+        self.load_profile(web_page("panel", "Flight panel"))
+        handler = Mock(return_value=(404, b"", "text/plain"))
+        post = Mock(return_value=(200, b'{"count":1}', "application/json"))
+        self.addCleanup(websocket_server.unregister_http_get_mount, "/sc-hauling/", handler)
+        websocket_server.register_http_get_mount("/sc-hauling/", handler, post_handler=post)
+        origin = f"http://127.0.0.1:{self.port}"
+        url = f"{origin}/sc-hauling/manage/screenshots"
+
+        for origin_header in ({}, {"Origin": "http://example.invalid"}):
+            request = Request(url, b'{"ids":[1]}', headers={"Content-Type": "application/json", **origin_header})
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=2)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+        post.assert_not_called()
+        request = Request(url, b'{"ids":[1]}', headers={"Origin": origin, "Content-Type": "application/json"})
+        with urlopen(request, timeout=2) as response:
+            self.assertEqual(json.load(response), {"count": 1})
+        post.assert_called_once_with("manage/screenshots", {"ids": [1]})
 
     def test_shutdown_releases_the_configured_port_and_restart_reuses_it(self):
         self.load_profile(web_page("first", "First"), web_page("second", "Second"))

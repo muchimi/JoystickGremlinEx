@@ -359,7 +359,7 @@ def read_media(archive, layout, groups, *, extended):
                 files[member] = read_file(member, allowed)
                 continue
             if not isinstance(member, str):
-                raise ValueError("Invalid media folder in the overlay package.")  # noqa: TRY004
+                raise ValueError("Invalid media folder in the overlay package.")
             prefix, _, remainder = member.partition("/")
             ident, _, name = remainder.partition("/")
             contents = groups.get(ident)

@@ -93,7 +93,7 @@ class WindowPickerButton(QIconPushButton):
             return super().eventFilter(watched, event)
 
         event_type = event.type()
-        if event_type == QtCore.QEvent.Type.MouseButtonPress and event.button() == QtCore.Qt.MouseButton.LeftButton:  # noqa: SIM102
+        if event_type == QtCore.QEvent.Type.MouseButtonPress and event.button() == QtCore.Qt.MouseButton.LeftButton:
             if self.isEnabled():
                 if not self._timer.isActive():
                     self._start()

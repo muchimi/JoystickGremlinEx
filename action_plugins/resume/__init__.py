@@ -17,13 +17,15 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-from PySide6 import QtWidgets
+from typing import ClassVar
+
 from lxml import etree as ElementTree
+from PySide6 import QtWidgets
+from shiboken6 import Shiboken
 
 import gremlin.base_profile
-from gremlin.input_types import InputType
 import gremlin.input_item
-from shiboken6 import Shiboken
+from gremlin.input_types import InputType
 
 
 class ResumeActionWidget(gremlin.input_item.AbstractActionWidget):
@@ -63,14 +65,7 @@ class ResumeAction(gremlin.input_item.AbstractAction):
     # trigger condition (trigger_on_press, trigger_on_release)
     default_button_activation = (True, False)
     # override default allowed inputs here
-    # input_types = [
-    #     InputType.JoystickAxis,
-    #     InputType.JoystickButton,
-    #     InputType.JoystickHat,
-    #     InputType.Keyboard
-    # ]
-
-    input_types = [
+    input_types: ClassVar[list[InputType]]  = [
         InputType.JoystickButton,
         InputType.JoystickHat,
     ]
@@ -82,7 +77,7 @@ class ResumeAction(gremlin.input_item.AbstractAction):
         return "ei.play-circle"
         # return f"{os.path.dirname(os.path.realpath(__file__))}/icon.png"
 
-    def __init__(self, parent, extra_data: dict = None):
+    def __init__(self, parent, extra_data: dict | None = None):
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
 

@@ -21,33 +21,45 @@ Run: python tools/test_maestro_repeaters.py
 """
 
 import math
-from concurrent.futures import ThreadPoolExecutor
 import struct
 import threading
 import time
-from types import SimpleNamespace as NS
-from typing import Callable
 import unittest
-from unittest.mock import Mock, patch
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 
+import test_remote
+import test_virtual_output_selectors as outputs
+import test_vjoy
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
-
-import test_virtual_output_selectors as outputs
-import test_remote
-import test_vjoy
 from test_qt_marshalling import APP, Colors, flush_deletes, pump_until
+
 from gremlin import maestro_identity
 from gremlin.axis_bump import output_lock
 from gremlin.types import CallbackMode, EventSourceType, HatDirection, VisualizationType, VjoyAction
 
-
 macro = outputs.macro
-ENV = dict(outputs.ENV, math=math, struct=struct, threading=threading, time=time, output_lock=output_lock,
-           CallbackMode=CallbackMode, EventSourceType=EventSourceType, HatDirection=HatDirection,
-           VisualizationType=VisualizationType, Callable=Callable, Qt=QtCore.Qt,
-           QWidget=QtWidgets.QWidget, QtGui=QtGui, VjoyAction=VjoyAction)
+ENV = dict(
+    outputs.ENV,
+    math=math,
+    struct=struct,
+    threading=threading,
+    time=time,
+    output_lock=output_lock,
+    CallbackMode=CallbackMode,
+    EventSourceType=EventSourceType,
+    HatDirection=HatDirection,
+    VisualizationType=VisualizationType,
+    Callable=Callable,
+    Qt=QtCore.Qt,
+    QWidget=QtWidgets.QWidget,
+    QtGui=QtGui,
+    VjoyAction=VjoyAction,
+)
 
 
 def load(path, name, methods=None, base=None):
@@ -96,8 +108,7 @@ class Button(QtWidgets.QPushButton):
 
 class Event:
     def __init__(self, **kwargs):
-        self.__dict__.update(dict(extra_data=None, raw_value=None, is_pressed=None,
-                                 is_axis=False, source=EventSourceType.Virtual), **kwargs)
+        self.__dict__.update(dict(extra_data=None, raw_value=None, is_pressed=None, is_axis=False, source=EventSourceType.Virtual), **kwargs)
 
     def getInputType(self):
         return self.event_type
@@ -122,43 +133,100 @@ class InputItem:
         return self.kind
 
 
-ENV.update(Event=Event, Color=Palette, QFlowLayout=Flow, QUsedPushButton=Button,
-           load_icon=lambda *args, **kwargs: QtGui.QIcon(),
-           getVContainer=container, getHContainer=container,
-           QFloatLineEdit=macro.QFloatLineEdit, Pixmaps=lambda: NS(
-               onIconPixmap=QtGui.QPixmap(16, 16), offIconPixmap=QtGui.QPixmap(16, 16)))
+ENV.update(
+    Event=Event,
+    Color=Palette,
+    QFlowLayout=Flow,
+    QUsedPushButton=Button,
+    load_icon=lambda *args, **kwargs: QtGui.QIcon(),
+    getVContainer=container,
+    getHContainer=container,
+    QFloatLineEdit=macro.QFloatLineEdit,
+    Pixmaps=lambda: NS(onIconPixmap=QtGui.QPixmap(16, 16), offIconPixmap=QtGui.QPixmap(16, 16)),
+)
 AxisValues = load("gremlin/event_handler.py", "AxisValues")
 load("gremlin/joystick_handling.py", "_maestro_output_summary")
 get_virtual_output_axis = load("gremlin/joystick_handling.py", "get_virtual_output_axis")
 ENV["_pin_deleted_widget"] = Mock()
 load("gremlin/util.py", "delete_widget")
-Processor = load("gremlin/event_handler.py", "JoystickEventProcessor", {
-    "registerListenerUICallback", "unregisterListenerUICallback", "_fireCallbacks_ui", "process_vjoy_ui",
-}, "object")
-for name in ("_viewer_event_source", "_normalize_axis_value_key", "QProgressBar", "QJoystickListener", "QAxisRepeaterProgressbar",
-             "QButtonStateWidget", "JoystickDeviceAxisStateWidget", "HatWidget", "HatState",
-             "AxesTimeline", "TimeLinePlotWidget", "JoystickDeviceButtonStateWidget"):
+Processor = load(
+    "gremlin/event_handler.py",
+    "JoystickEventProcessor",
+    {
+        "registerListenerUICallback",
+        "unregisterListenerUICallback",
+        "_fireCallbacks_ui",
+        "process_vjoy_ui",
+    },
+    "object",
+)
+for name in (
+    "_viewer_event_source",
+    "_normalize_axis_value_key",
+    "QProgressBar",
+    "QJoystickListener",
+    "QAxisRepeaterProgressbar",
+    "QButtonStateWidget",
+    "JoystickDeviceAxisStateWidget",
+    "HatWidget",
+    "HatState",
+    "AxesTimeline",
+    "TimeLinePlotWidget",
+    "JoystickDeviceButtonStateWidget",
+):
     load("gremlin/ui/ui_common.py", name)
-Maestro = load("gremlin/maestro.py", "Maestro", {
-    "_control", "_notify_output", "_set_axis", "_set_button", "_set_hat", "setAxis", "setButton", "setHat",
-    "_read_axis_raw", "_read_button", "_read_hat", "markOutputUsed", "getController", "syncDinput", "_scan_hid_order",
-}, "object")
+Maestro = load(
+    "gremlin/maestro.py",
+    "Maestro",
+    {
+        "_control",
+        "_notify_output",
+        "_set_axis",
+        "_set_button",
+        "_set_hat",
+        "setAxis",
+        "setButton",
+        "setHat",
+        "_read_axis_raw",
+        "_read_button",
+        "_read_hat",
+        "markOutputUsed",
+        "getController",
+        "syncDinput",
+        "_scan_hid_order",
+    },
+    "object",
+)
 for name in ("MaestroAxis", "MaestroButton", "MaestroHat", "MaestroOutputDevice"):
     load("gremlin/maestro.py", name)
-Selector = load("gremlin/ui/input_viewer.py", "VisualizationSelector", {"selectVirtualDevice", "_available_devices", "_reload_selector_ui"}, "QtWidgets.QWidget")
+Selector = load(
+    "gremlin/ui/input_viewer.py", "VisualizationSelector", {"selectVirtualDevice", "_available_devices", "_reload_selector_ui"}, "QtWidgets.QWidget"
+)
 Dialog = load("gremlin/ui/input_viewer.py", "InputViewerDialog", {"_update_virtual_selector", "_closed"}, "QtWidgets.QWidget")
-ENV["HAT_POSITIONS"] = {(0, 0): 0, (0, 1): 1, (1, 1): 2, (1, 0): 3, (1, -1): 4,
-                        (0, -1): 5, (-1, -1): 6, (-1, 0): 7, (-1, 1): 8}
+ENV["HAT_POSITIONS"] = {(0, 0): 0, (0, 1): 1, (1, 1): 2, (1, 0): 3, (1, -1): 4, (0, -1): 5, (-1, -1): 6, (-1, 0): 7, (-1, 1): 8}
 macro.module("gremlin.input_item", InputItem=InputItem, getInputIdKey=lambda value: value)
 macro.MODULES["gremlin.maestro_identity"] = maestro_identity
 macro.module("gremlin.maestro", MaestroOutputDevice=ENV["MaestroOutputDevice"])
 macro.module("gremlin.actions", Value=lambda value, raw=None, is_pressed=None: NS(current=value, raw=raw, is_pressed=is_pressed))
-RemapFunctor = load("action_plugins/map_to_vjoy/__init__.py", "VJoyRemapFunctor", {
-    "process_event", "_process_event", "_set_axis", "_is_maestro_target", "_is_loopback_target",
-    "_output_key", "_output_device", "_send_flags", "_can_broadcast",
-    "_pulse_on", "_pulse_off",
-    "client_list",
-}, "object")
+RemapFunctor = load(
+    "action_plugins/map_to_vjoy/__init__.py",
+    "VJoyRemapFunctor",
+    {
+        "process_event",
+        "_process_event",
+        "_set_axis",
+        "_is_maestro_target",
+        "_is_loopback_target",
+        "_output_key",
+        "_output_device",
+        "_send_flags",
+        "_can_broadcast",
+        "_pulse_on",
+        "_pulse_off",
+        "client_list",
+    },
+    "object",
+)
 macro.gremlin.types.EventSourceType = EventSourceType
 
 
@@ -186,7 +254,9 @@ class MaestroRepeaterTests(unittest.TestCase):
         macro.CONFIG.changed = self.bus.changed
         macro.gremlin.util.assert_ui_thread = lambda: self.assertTrue(QtCore.QThread.isMainThread())
         macro.gremlin.util.to_guid = lambda value: value if isinstance(value, uuid.UUID) else uuid.UUID(value)
-        macro.gremlin.util.scale_to_range = lambda value, source_min=-1, source_max=1, target_min=-1, target_max=1: target_min + (value - source_min) / (source_max - source_min) * (target_max - target_min)
+        macro.gremlin.util.scale_to_range = lambda value, source_min=-1, source_max=1, target_min=-1, target_max=1: (
+            target_min + (value - source_min) / (source_max - source_min) * (target_max - target_min)
+        )
         macro.gremlin.util.delete_widget = ENV["delete_widget"]
         macro.gremlin.joystick_handling.VirtualDeviceUsageState = lambda: NS(used_button_list=lambda guid: [])
         self.maestro.button_count, self.maestro.hat_count = 40, 2
@@ -202,8 +272,17 @@ class MaestroRepeaterTests(unittest.TestCase):
         self.service = Maestro()
         self.service.enabled, self.service._lock, self.service._stopping = True, threading.RLock(), threading.Event()
         self.service.client = NS(write=Mock())
-        controller = NS(id="gex-1", key="controller-1", axis_count=2, button_count=40, hat_count=2, axis_names=["X", "Y"],
-                        instance_token=None, profile=NS(VendorId=1, ProductId=0x4701), last_axis_outputs={})
+        controller = NS(
+            id="gex-1",
+            key="controller-1",
+            axis_count=2,
+            button_count=40,
+            hat_count=2,
+            axis_names=["X", "Y"],
+            instance_token=None,
+            profile=NS(VendorId=1, ProductId=0x4701),
+            last_axis_outputs={},
+        )
         self.service._controller_map = {1: controller}
         self.service._active_service_devices = {}
         self.service._known_service_devices = {}
@@ -211,7 +290,9 @@ class MaestroRepeaterTests(unittest.TestCase):
         ENV.update(GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, gex_product_id=lambda device_id: 0x4701)
         self.service._device_map = {1: self.maestro}
         self.maestro.data = {"maestro_key": controller.key}
-        macro.gremlin.joystick_handling.maestro_devices = lambda connected_only=True: [device for device in self.devices if device.device_type == macro.DeviceType.Maestro]
+        macro.gremlin.joystick_handling.maestro_devices = lambda connected_only=True: [
+            device for device in self.devices if device.device_type == macro.DeviceType.Maestro
+        ]
         self.service._buffer_map = {1: bytearray(9) + bytearray([255, 255])}
         self.output = ENV["MaestroOutputDevice"](1, self.service)
         singleton = patch.dict(ENV, Maestro=lambda: self.service)
@@ -244,8 +325,15 @@ class MaestroRepeaterTests(unittest.TestCase):
 
     def event(self, kind=None, input_id=1, value=0.5, source=EventSourceType.Virtual, device=None):
         kind = kind or macro.InputType.JoystickAxis
-        return Event(device_guid=device or self.maestro.device_guid, event_type=kind, identifier=input_id,
-                     value=value, is_pressed=bool(value), is_axis=kind == macro.InputType.JoystickAxis, source=source)
+        return Event(
+            device_guid=device or self.maestro.device_guid,
+            event_type=kind,
+            identifier=input_id,
+            value=value,
+            is_pressed=bool(value),
+            is_axis=kind == macro.InputType.JoystickAxis,
+            source=source,
+        )
 
     def test_any_source_dispatch_and_explicit_sources_are_filtered_and_deduplicated(self):
         common, direct = Mock(), Mock()
@@ -320,10 +408,15 @@ class MaestroRepeaterTests(unittest.TestCase):
                 functor = RemapFunctor()
                 functor._valid, functor.verbose, functor.verbose_extra = True, False, False
                 functor.vjoy_id, functor.vjoy_input_id, functor.action_mode = 1, 1, VjoyAction.VJoyAxis
-                functor.action_data = NS(virtual_device=self.maestro, action_mode=VjoyAction.VJoyAxis,
-                                        axis_mode="absolute", curve_data=None, invert_input=False,
-                                        get_filtered_axis_value=lambda value, **kwargs: value,
-                                        get_ranged_axis_value=lambda value: value)
+                functor.action_data = NS(
+                    virtual_device=self.maestro,
+                    action_mode=VjoyAction.VJoyAxis,
+                    axis_mode="absolute",
+                    curve_data=None,
+                    invert_input=False,
+                    get_filtered_axis_value=lambda value, **kwargs: value,
+                    get_ranged_axis_value=lambda value: value,
+                )
                 functor.usage_data, functor.functor_complete = NS(is_inverted=lambda *args: False), NS(emit=Mock())
                 functor.getCurveData = Mock(return_value=None)
                 event = self.event(value=0.5 if not local else -0.75)
@@ -498,10 +591,11 @@ class MaestroRepeaterTests(unittest.TestCase):
 
     def test_callback_can_destroy_a_repeater_already_in_the_dispatch_snapshot(self):
         target = {}
+
         def destroy(event):
             Shiboken.delete(target["widget"])
-        self.processor.registerListenerUICallback(self.maestro.device_guid, macro.InputType.JoystickButton,
-                                                  40, destroy, CallbackMode.All)
+
+        self.processor.registerListenerUICallback(self.maestro.device_guid, macro.InputType.JoystickButton, 40, destroy, CallbackMode.All)
         removed = target["widget"] = self.widget("JoystickDeviceButtonStateWidget")
         callback = removed.process_event_ui
         survivor = self.widget("JoystickDeviceButtonStateWidget")
@@ -557,10 +651,12 @@ class MaestroRepeaterTests(unittest.TestCase):
         axes, buttons, hats = [self.widget(name) for name in ("JoystickDeviceAxisStateWidget", "JoystickDeviceButtonStateWidget", "HatState")]
         loopback = Mock()
         self.bus.joystick_event.connect(loopback)
+
         def write():
             self.output.axis(1).value = -0.5
             self.output.button(40).is_pressed = True
             self.output.hat(2).direction = (0, -1)
+
         worker = threading.Thread(target=write)
         worker.start()
         worker.join()
@@ -587,9 +683,15 @@ class MaestroRepeaterTests(unittest.TestCase):
         self.vjoy.axis_sequence_to_input_id = lambda index: 6
         self.vjoy.getAxisName = self.vjoy.get_axis_name
         self.vjoy.button_count = self.vjoy.hat_count = 1
-        axes, buttons, hats, timeline = [ENV[name](self.vjoy) for name in (
-            "JoystickDeviceAxisStateWidget", "JoystickDeviceButtonStateWidget", "HatState", "AxesTimeline",
-        )]
+        axes, buttons, hats, timeline = [
+            ENV[name](self.vjoy)
+            for name in (
+                "JoystickDeviceAxisStateWidget",
+                "JoystickDeviceButtonStateWidget",
+                "HatState",
+                "AxesTimeline",
+            )
+        ]
         self.widgets.extend((axes, buttons, hats, timeline))
 
         test_remote.RemoteChecks.setUpClass()
@@ -665,16 +767,20 @@ class MaestroRepeaterTests(unittest.TestCase):
         config = remote.make_routing()
         functor.vjoy_id, functor.vjoy_input_id = master.virtual_id, 2
         functor.action_mode = VjoyAction.VJoyAxis
-        functor.action_data = NS(virtual_device=master, action_mode=VjoyAction.VJoyAxis,
-                                 sendFlags=lambda: (False, True), remote_config=config)
+        functor.action_data = NS(virtual_device=master, action_mode=VjoyAction.VJoyAxis, sendFlags=lambda: (False, True), remote_config=config)
         functor.usage_data = NS(is_inverted=lambda *args: False)
         functor.verbose = functor.verbose_extra = False
 
         readbacks = {name: load("gremlin/joystick_handling.py", name) for name in ("get_axis", "get_button", "get_hat", "get_hat_position", "get_device")}
         hat_angles = {code * 4500 - 4500: direction for direction, code in ENV["HAT_POSITIONS"].items() if code}
-        with patch.dict(ENV, readbacks, DeviceSummary=NS, vjoy=NS(Hat=NS(to_continuous_position=hat_angles))), patch.multiple(
-            macro.gremlin.joystick_handling, get_button=readbacks["get_button"], get_hat_position=readbacks["get_hat_position"],
-            maestro_devices=lambda: [output_view],
+        with (
+            patch.dict(ENV, readbacks, DeviceSummary=NS, vjoy=NS(Hat=NS(to_continuous_position=hat_angles))),
+            patch.multiple(
+                macro.gremlin.joystick_handling,
+                get_button=readbacks["get_button"],
+                get_hat_position=readbacks["get_hat_position"],
+                maestro_devices=lambda: [output_view],
+            ),
         ):
             with ThreadPoolExecutor(max_workers=1) as worker:
                 remote.sender.send_axis(self.key, 2, -0.5)
@@ -684,9 +790,15 @@ class MaestroRepeaterTests(unittest.TestCase):
                 remote.sender.send_hat(self.key, 2, (0, -1))
                 worker.submit(remote.transfer).result(timeout=2)
 
-                axes, buttons, hats, timeline = [ENV[name](viewer_device) for name in (
-                    "JoystickDeviceAxisStateWidget", "JoystickDeviceButtonStateWidget", "HatState", "AxesTimeline",
-                )]
+                axes, buttons, hats, timeline = [
+                    ENV[name](viewer_device)
+                    for name in (
+                        "JoystickDeviceAxisStateWidget",
+                        "JoystickDeviceButtonStateWidget",
+                        "HatState",
+                        "AxesTimeline",
+                    )
+                ]
                 self.widgets.extend((axes, buttons, hats, timeline))
                 self.assertAlmostEqual(axes.value_label_widgets[2].value(), -0.5, places=3)
                 self.assertTrue(buttons._widget_map[40].highlight)
@@ -696,9 +808,14 @@ class MaestroRepeaterTests(unittest.TestCase):
 
                 functor._set_axis(master.virtual_id, 2, 0.75)
                 packet = worker.submit(remote.transfer).result(timeout=2)
-                self.assertEqual(packet["data"]["device"], {
-                    "maestro_id": "gex-2", "name": "Master flight controls", "gamepad": False,
-                })
+                self.assertEqual(
+                    packet["data"]["device"],
+                    {
+                        "maestro_id": "gex-2",
+                        "name": "Master flight controls",
+                        "gamepad": False,
+                    },
+                )
                 self.assertEqual(packet["to"], 0)
                 remote.sender.toggle_button(self.key, 40)
                 worker.submit(remote.transfer).result(timeout=2)

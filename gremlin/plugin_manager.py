@@ -17,22 +17,24 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
 import importlib
 import logging
 import os
 
-from . import common, error
+from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.util import get_guid, toUrl
 
-from gremlin.singleton_decorator import SingletonDecorator
+from . import common, error
 
 syslog = logging.getLogger("system")
 
 
 def clone_xml_for_paste(source):
     """Copy XML and replace owned IDs before readers register the pasted data."""
-    from lxml import etree
     import copy
+
+    from lxml import etree
 
     if isinstance(source, str | bytes):
         node = etree.fromstring(source, parser=etree.XMLParser(resolve_entities=False, no_network=True))
@@ -230,8 +232,9 @@ class ContainerPlugins:
 
     def save_template(self, fname, containers):
         """Save a template atomically, preserving the previous file on failure."""
-        from lxml import etree
         import tempfile
+
+        from lxml import etree
 
         root = etree.Element("container_template")
         for container in containers:
@@ -257,6 +260,7 @@ class ContainerPlugins:
     def load_template(self, fname, input_item, extra_data=None):
         """Read new mappings with consistent IDs; attach only after validation."""
         from lxml import etree
+
         import gremlin.shared_state
 
         parser = etree.XMLParser(remove_comments=True, remove_blank_text=True, resolve_entities=False, no_network=True)
@@ -493,10 +497,10 @@ class ActionPlugins:
         if error_count > 0:
             syslog.error(f"{error_count} plugin(s) failed to load")
 
-    def duplicate(self, action, container, input_item=None, extra_data: dict = None):
+    def duplicate(self, action, container, input_item=None, extra_data: dict | None = None):
         """duplicates an action and gives it a unique ID"""
         import gremlin.shared_state
-        from gremlin.clipboard import ObjectEncoder, EncoderType
+        from gremlin.clipboard import EncoderType, ObjectEncoder
         from gremlin.input_item import AbstractAction
 
         if input_item is None:
@@ -541,7 +545,8 @@ class ActionPlugins:
     def fromClipboard(self, container, input_item, decode=True) -> list:
         """grabs an action from the clipboard"""
         from lxml import etree
-        from gremlin.clipboard import Clipboard, ObjectEncoder, EncoderType
+
+        from gremlin.clipboard import Clipboard, EncoderType, ObjectEncoder
 
         if container is None or input_item is None:
             syslog.warning("FromClipboard: invalid container and input data")

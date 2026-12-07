@@ -28,8 +28,9 @@ import traceback
 import uuid
 import weakref
 from abc import ABCMeta, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, ClassVar  # noqa: UP035
+from typing import ClassVar
 
 import lxml.etree
 from lxml import etree
@@ -60,7 +61,6 @@ import gremlin.config
 import gremlin.error
 import gremlin.event_handler
 import gremlin.hints
-import gremlin.input_item  # noqa: PLW0406
 import gremlin.plugin_manager
 import gremlin.shared_state
 import gremlin.singleton_decorator
@@ -71,7 +71,13 @@ import gremlin.util
 import gremlin.worker
 from dinput import DeviceSummary
 from gremlin.base_buttons import *
-from gremlin.base_classes import AbstractCallbackModel, AbstractInputItem, BaseProfileData, _get_input_item, _is_curve_tag
+from gremlin.base_classes import (
+    AbstractCallbackModel,
+    AbstractInputItem,
+    BaseProfileData,
+    _get_input_item,
+    _is_curve_tag,
+)
 from gremlin.clipboard import Clipboard, EncoderType, ObjectEncoder
 from gremlin.input_types import InputType
 from gremlin.plugin_manager import ActionPlugins, ContainerPlugins
@@ -1569,7 +1575,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
                     else:
                         try:
                             self._input_name = key_from_code(input_id[0], input_id[1]).name
-                        except Exception as err:  # noqa: BLE001
+                        except Exception as err:
                             msg = f"Unable to parse type: {type(input_id).__name__}"
                             self._input_name(msg)
                             syslog.error(f"Unable to parse: {msg}")
@@ -1611,7 +1617,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             input_type_name = node.tag if input_type_name is None else input_type_name
             try:
                 self.setInputType(InputType.to_enum(input_type_name))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 syslog.error(f"XML: unknown input type: [{input_type_name}]")
 
         # ensure this is an input item
@@ -1860,7 +1866,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             return False
         try:
             return gremlin.plugin_manager.ContainerPlugins().save_template(fname, self.containers)
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.exception("Error writing template to: [%s]", fname)
             return False
 
@@ -1871,7 +1877,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         try:
             plugin_manager = gremlin.plugin_manager.ContainerPlugins()
             containers = plugin_manager.load_template(fname, self, extra_data)
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.exception("Error loading template: [%s]", fname)
             return []
         self.containers.pushSuspend()
@@ -5323,7 +5329,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
                 try:
                     if not Shiboken.isValid(owner):
                         continue
-                except Exception:  # noqa: BLE001, S112
+                except Exception:
                     continue
             try:
                 callback(self)
@@ -6938,6 +6944,7 @@ class BaseTelemetryCondition(BaseAbstractCondition):
 
     def is_valid(self):
         from math import isfinite
+
         from gremlin.osc_triggers import MESSAGE_CONDITIONS, RANGE_CONDITIONS
         from gremlin.telemetry import _check_address
 
@@ -6949,10 +6956,7 @@ class BaseTelemetryCondition(BaseAbstractCondition):
             self.source in ("osc", "telemetry")
             and 0 <= self.parameter < 256
             and self.comparison in dict(MESSAGE_CONDITIONS)
-            and (
-                self.comparison not in RANGE_CONDITIONS
-                or (isfinite(self.minimum) and isfinite(self.maximum) and self.minimum <= self.maximum)
-            )
+            and (self.comparison not in RANGE_CONDITIONS or (isfinite(self.minimum) and isfinite(self.maximum) and self.minimum <= self.maximum))
         )
 
     def __str__(self):
@@ -7238,7 +7242,7 @@ class ConditionModel(AbstractCallbackModel):
         elif isinstance(container, (AbstractAction, ConditionContainer)):
             self.container = container.get_container()
         else:
-            raise ValueError("invalid container type")  # noqa: TRY004
+            raise TypeError("invalid container type")
         assert self.container is not None, "invalid data"
 
 
@@ -8176,7 +8180,7 @@ class ActionSetView(AbstractView):
         try:
             self.model.remove_action(action_data)
             self.redraw()
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
 
     def _create_edit_controls(self):
@@ -8939,7 +8943,7 @@ class ConditionStateTracker:
                         icon = self._icon_enabled if enabled else self._icon_disabled
                         tb.setTabIcon(i, icon)
                         break
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
 
@@ -9177,7 +9181,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
                 try:
                     if not Shiboken.isValid(owner):
                         continue
-                except Exception:  # noqa: BLE001, S112
+                except Exception:
                     continue
             try:
                 callback(self)
@@ -9288,7 +9292,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         plugin_manager = gremlin.plugin_manager.ContainerPlugins()
         try:
             containers = plugin_manager.load_template(fname, input_item)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             syslog.exception("Error loading template: [%s]", fname)
             MessageBox(title="Load Template", prompt=f"Unable to load template:\n{fname}\n\n{error}")
             return []
@@ -9313,7 +9317,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
             return False
         try:
             return gremlin.plugin_manager.ContainerPlugins().save_template(fname, [self.container])
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             syslog.exception("Error writing template to: [%s]", fname)
             MessageBox(title="Save Template", prompt=f"Unable to save template:\n{fname}\n\n{error}")
             return False
@@ -9350,7 +9354,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
                         icon = self._icon_enabled if virtual_enabled else self._icon_disabled
                         tb.setTabIcon(i, icon)
 
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         if self.container == container and self.activation_condition_widget:
@@ -9411,7 +9415,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         for view in self.findChildren(AbstractView):
             try:
                 view._cleanup_ui()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         try:
             if self.container is not None:
@@ -9419,18 +9423,18 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
                 tracker.unregister(self.container.input_item, self.container)
                 try:
                     self.container.input_item.lockedChanged.disconnect(self._handle_lock_changed)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 try:
                     self.container.unregisterChangeCallback(self._handle_container_changed)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         for widget in list(self._widget_map.values()):
             try:
                 gremlin.util.delete_widget(widget)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
         self._widget_map.clear()
         self._action_widget_map.clear()
@@ -10374,7 +10378,7 @@ class ContainerView(AbstractView):
         try:
             if getattr(self, "_model", None) is not None:
                 self._model.removeCallback(self._handle_model_changed)
-        except Exception:  # noqa: BLE001, S110
+        except Exception:
             pass
         self._clear_widgets(show_blank=False)
         gremlin.util.clear_widget_references(self)
@@ -10386,7 +10390,7 @@ class ContainerView(AbstractView):
         for widget in widgets:
             try:
                 widget.closed.disconnect()
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
             gremlin.util.delete_widget(widget)
         if show_blank and not getattr(self, "_cleaned", False):
@@ -10877,11 +10881,11 @@ class InputItemMappingWidget(QtWidgets.QWidget):
                 try:
                     if getattr(old_view, "_model", None) is not None:
                         old_view._model.removeCallback(old_view._handle_model_changed)
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
                 try:
                     old_view._cleanup_ui()
-                except Exception:  # noqa: BLE001, S110
+                except Exception:
                     pass
             if widget is not None and Shiboken.isValid(widget):
                 self._stacked_widget.removeWidget(widget)
@@ -11066,7 +11070,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         try:
             container = container_plugins.basic.BasicContainer(self._input_item)
             action_item = plugin_manager.duplicate(data_or_action, container, self._input_item)
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.exception("Unable to paste an action into the input mapping")
             return
         container.add_action(action_item)
@@ -11125,7 +11129,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
             return False
         try:
             return gremlin.plugin_manager.ContainerPlugins().save_template(fname, item.containers)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             syslog.exception("Error writing template to: [%s]", fname)
             MessageBox(title="Save Template", prompt=f"Unable to save template:\n{fname}\n\n{error}")
             return False
@@ -11144,7 +11148,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         plugin_manager = gremlin.plugin_manager.ContainerPlugins()
         try:
             containers = plugin_manager.load_template(fname, input_item, extra_data)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             syslog.exception("Error loading template: [%s]", fname)
             MessageBox(title="Load Template", prompt=f"Unable to load template:\n{fname}\n\n{error}")
             return []
@@ -11237,7 +11241,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
                 new_container = factory(self._input_item)
                 new_container.from_xml(node, data=self._input_item, extra_data=extra_data)
                 container_list.append(new_container)
-        except Exception:  # noqa: BLE001
+        except Exception:
             for node in nodes:
                 gremlin.plugin_manager.discard_pasted_conditions(node)
             syslog.exception("Unable to paste containers from the clipboard")
@@ -11525,7 +11529,7 @@ class ConditionHelper:
                 condition.from_xml(condition_node, (input_item, container))
                 condition.target = container
                 conditions.append(condition)
-        except Exception:  # noqa: BLE001
+        except Exception:
             syslog.exception("Unable to paste conditions from the clipboard")
             return False
 
@@ -12736,7 +12740,7 @@ class BaseDeviceTabWidget(QSplitTabWidget):
         ):
             try:
                 signal.disconnect(slot)
-            except Exception:  # noqa: BLE001, S110
+            except Exception:
                 pass
 
         # Detach every device tab's model before callbacks or child cleanup
@@ -12882,7 +12886,7 @@ class BaseDeviceTabWidget(QSplitTabWidget):
             return False
 
         if not isinstance(self._input_item_list_model, InputItemListModel):
-            raise ValueError(f"DeviceWidget: CreateUi() - invalid model - got [{type(self._input_item_list_model)}]")  # noqa: TRY004
+            raise TypeError(f"DeviceWidget: CreateUi() - invalid model - got [{type(self._input_item_list_model)}]")
         try:
             self._ui_loading = True
 
@@ -12956,7 +12960,7 @@ class BaseDeviceTabWidget(QSplitTabWidget):
             if new_widget:
                 # a selection was found
                 self._handle_input_item_selected_ui(None, new_widget)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             if __debug__:
                 syslog.error(f"BaseDevice: failed to create input item widget: {e}")
                 syslog.error(traceback.format_exc())
@@ -13803,14 +13807,14 @@ class FilterControlWidget(QWidget):
             return {"version": 2, "selected": None, "presets": {}}
         payload = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
-            raise ValueError("Invalid filter sidecar")  # noqa: TRY004
+            raise TypeError("Invalid filter sidecar")
         if payload.get("version") == 1:
             return {"version": 2, "selected": "Default", "presets": {"Default": {key: payload.get(key) for key in ("search", "category", "attributes")}}}
         if payload.get("version") != 2 or not isinstance(payload.get("presets"), dict):
-            raise ValueError("Unsupported filter sidecar format/version")
+            raise TypeError("Unsupported filter sidecar format/version")
         for name, options in payload["presets"].items():
             if not isinstance(name, str) or not isinstance(options, dict):
-                raise ValueError("Invalid saved search entry")  # noqa: TRY004
+                raise TypeError("Invalid saved search entry")
         return payload
 
     def _write_presets(self, payload):

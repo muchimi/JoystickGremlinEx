@@ -117,9 +117,7 @@ def extract_appearance(btn: dict) -> dict:
             col = _val(layer, "color")
             if col is not None:
                 hx = rgb_int_to_hex(col)
-                if hx and hx.lower() not in ("#000000", "#000"):
-                    bg_color = hx
-                elif hx and not bg_color:
+                if hx and hx.lower() not in ("#000000", "#000") or hx and not bg_color:
                     bg_color = hx
         elif kind == "image":
             img = _val(layer, "base64Image") or _val(layer, "png") or ""
@@ -158,10 +156,10 @@ def load_companion_plan(path: str) -> CompanionImportPlan:
     with open(path, "r", encoding="utf-8") as hdl:
         data = json.load(hdl)
     if not isinstance(data, dict):
-        raise ValueError("Companion file root must be a JSON object")
+        raise ValueError("Companion file root must be a JSON object")  # noqa: TRY004
     pages_node = data.get("pages") or {}
     if not isinstance(pages_node, dict):
-        raise ValueError("Companion file has no pages object")
+        raise ValueError("Companion file has no pages object")  # noqa: TRY004
 
     plan = CompanionImportPlan(source_path=path, raw_pages=pages_node)
     for page_key, pg in pages_node.items():

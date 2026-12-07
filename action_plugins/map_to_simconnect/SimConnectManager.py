@@ -17,27 +17,28 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 from __future__ import annotations  # deprecated with python 3.14+
+
+import enum
 import os
 import shutil
-from lxml import etree
+import threading
+import time
 import traceback
+
+from lxml import etree
+from psygnal import Signal
 from PySide6 import QtCore
 
+from gremlin.singleton_decorator import SingletonDecorator
+from gremlin.telemetry.simconnect import SimConnectTelemetry
+from gremlin.util import ansiFail, ansiOk
 
 from .SimConnect import *
-from .SimConnect.SimConnect import *
 from .SimConnect.Enum import *
+from .SimConnect.SimConnect import *
 
 # from .SimConnect.MobiFlight import *
 from .SimConnect.SimConnectBridge import *
-from gremlin.singleton_decorator import SingletonDecorator
-from gremlin.telemetry.simconnect import SimConnectTelemetry
-import enum
-import time
-import threading
-from psygnal import Signal
-from gremlin.util import ansiOk, ansiFail
-
 
 syslog = logging.getLogger("system")
 
@@ -610,6 +611,7 @@ class SimConnectManager(QtCore.QObject):
         """occurs on profile start"""
 
         from gremlin.execution_graph import ExecutionContext
+
         from . import MapToSimConnect
 
         if not self.simconnect_enabled:
@@ -731,7 +733,6 @@ class SimConnectManager(QtCore.QObject):
 
     def _init_feed(self):
         """setup the default data feed events, if any"""
-        pass
         # self._register_feed("AIRSPEED_INDICATED")
         # self._register_feed("PLANE_ALT_ABOVE_GROUND")
         # self._register_feed("BRAKE_PARKING_INDICATOR")

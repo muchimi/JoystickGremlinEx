@@ -125,7 +125,7 @@ class SpaceMouse:
     def close(self):
         try:
             self.mouse.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             sylog.debug("SpaceMouse: could not close HID handle", exc_info=True)
 
 
@@ -190,7 +190,7 @@ class SpaceMouseManager(QtCore.QObject):
     def scan(self, *, startup=False):
         try:
             interfaces = self.enumerate_hid(self.specs)
-        except Exception:  # noqa: BLE001
+        except Exception:
             if startup:
                 sylog.warning("SpaceMouse: startup detection failed")
             sylog.debug("SpaceMouse: HID discovery failed", exc_info=True)
@@ -210,7 +210,7 @@ class SpaceMouseManager(QtCore.QObject):
                 mouse.open()
                 hid_device.set_nonblocking(True)
                 self.devices[path] = SpaceMouse(mouse, hid_device, self._identity(hid_device))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 sylog.debug(f"SpaceMouse: could not open {spec.name}", exc_info=True)
                 try:
                     mouse.close()
@@ -273,6 +273,6 @@ def start_space_mouse():
             pyspacemouse, lambda products: _enumerate_space_mice(Enumeration, products),
             HIDException, QtCore.QCoreApplication.instance(),
         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         sylog.exception("SpaceMouse: unable to initialize optional input support")
         return None

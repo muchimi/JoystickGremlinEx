@@ -19,11 +19,11 @@
 """Read DirectInput interface paths and Windows container identities."""
 
 import ctypes as c
+import sys
+import uuid
 from contextlib import contextmanager
 from ctypes import wintypes as w
 from functools import lru_cache
-import sys
-import uuid
 
 
 @lru_cache(maxsize=None)

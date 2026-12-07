@@ -25,15 +25,18 @@ processes command line parameters
 
 # # ruff: disable[E401]
 from __future__ import annotations
+
 import argparse
-from PySide6 import QtWidgets
+import logging
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
+
+from PySide6 import QtWidgets
+
+import gremlin.shared_state
 import gremlin.util
 from gremlin.ui.ui_common import MessageBoxWarning
-import logging
-import gremlin.shared_state
 
 syslog = logging.getLogger("system")
 
