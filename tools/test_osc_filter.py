@@ -97,6 +97,7 @@ NAMESPACE = dict(
     Callable=Callable,
     uuid=uuid,
     collections=collections,
+    _collections_abc=collections.abc,
     gremlin=SERVICES,
     fnmatch=fnmatch,
     syslog=logging.getLogger("osc-filter-checks"),
@@ -130,6 +131,7 @@ load(
     "gremlin/ui/osc_device.py",
     {"OscDeviceTabWidget"},
     {
+        "_dialog_ok_cb",
         "_filter_data",
         "_filter_changed",
         "revealFilteredInput",
@@ -268,6 +270,36 @@ class OscFilterTests(unittest.TestCase):
         self.assertEqual(self.tab.revealFilteredInput(target), 0)
         self.assertIs(self.view._widget_map[0], target)
         self.assertFalse(self.view.blank)
+
+    def test_accepting_new_input_reveals_it_and_selects_its_page(self):
+        self.apply_filter("match")
+        added = Input("/hauling/route-ready")
+        added.mode = object()
+        added._update = Mock()
+        added.keep_mapped_telemetry_enabled = Mock()
+        mode_node = Mock()
+        self.tab._edit_dialog = NS(
+            command=added.input_id.message, data=[], mode=added.mode, command_mode=None,
+            min_range=0, max_range=1, _trigger_autorelease=False, _pulse_delay=0,
+            input_item=added, source_index=0, is_telemetry=False,
+            extra_data={"operation": "add", "mode_node": mode_node},
+        )
+        self.tab.indexOf = self.model.indexOf
+        self.tab.popSuspended = Mock()
+
+        def select(index):
+            self.tab.popSuspended.assert_called_once()
+            self.view.showIndex(index)
+
+        self.tab.selectInputItemIndex = Mock(side_effect=select)
+        with patch.dict(NAMESPACE, OscInputItem=NS(InputMode=NS(Trigger=object()))):
+            self.tab._dialog_ok_cb()
+
+        mode_node.addInputItem.assert_called_once_with(added)
+        self.tab.selectInputItemIndex.assert_called_once_with(19)
+        self.assertEqual(self.view.page_index, 1)
+        self.assertIs(self.view._widget_map[19], added)
+        self.assertEqual(self.controls.filter, "match")
 
     def test_disabled_pagination_renders_every_match(self):
         self.view.setPageSize(0)

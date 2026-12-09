@@ -3157,9 +3157,9 @@ Enabled modules may not show until the device filter is updated.
     def _handle_osc_autorelease_delay_changed(self, value):
         self.config.osc_default_autorelease_delay = value / 1000  # to seconds
 
-    @QtCore.Slot()
-    def _mouse_wheel_delay_change_value(self):
-        value = self.mouse_wheel_delay_widget.value() / 1000  # to seconds
+    @QtCore.Slot(int)
+    def _mouse_wheel_delay_change_value(self, value: int):
+        value = value / 1000  # to seconds
         self.config.mouse_wheel_autorelease_delay = value
 
     @QtCore.Slot(bool)
@@ -3231,7 +3231,7 @@ Enabled modules may not show until the device filter is updated.
         widget = QDataCheckbox(
             "Change profile mode based on active aicraft",
             tooltip="When enabled, the profile mode will automatically change based on the mode associated with the active player aircraft in Flight Simulator",
-            callbackEx=self._auto_mode_select_cb,
+            callback=self._auto_mode_select_cb,
             checked=self.config.simconnect_auto_mode_select,
         )
 
@@ -3240,7 +3240,7 @@ Enabled modules may not show until the device filter is updated.
         widget = QDataCheckbox(
             "Lock the mode to the active aicraft",
             tooltip="When enabled, the profile mode mapped to the aircraft will stay locked in that mode and other mode changes will be ignored.\nThis prevents inadvertent loss of control due to other GremlinEx actions.",
-            callbackEx=self._auto_mode_lock_cb,
+            callback=self._auto_mode_lock_cb,
             checked=self.config.simconnect_auto_mode_lock,
         )
 
@@ -3249,7 +3249,7 @@ Enabled modules may not show until the device filter is updated.
         widget = QDataCheckbox(
             "Stop profile on sim exit",
             tooltip="When enabled, the profile will stop when the simulator exits.",
-            callbackEx=self._stop_profile_on_sim_stop_cb,
+            callback=self._stop_profile_on_sim_stop_cb,
             checked=self.config.simconnect_stop_profile_on_sim_stop,
         )
 
@@ -3363,16 +3363,16 @@ Enabled modules may not show until the device filter is updated.
         self.config.highlight_enabled = checked
         self._update_highlight_options()
 
-    @QtCore.Slot()
-    def _rate_changed_cb(self, value):
+    @QtCore.Slot(int)
+    def _rate_changed_cb(self, value: int):
         self.config.initial_load_rate_tts = value
 
     @QtCore.Slot()
     def _rate_reset_cb(self):
         self.tts_rate_widget.setValue(100)
 
-    @QtCore.Slot()
-    def _volume_changed_cb(self, value):
+    @QtCore.Slot(int)
+    def _volume_changed_cb(self, value: int):
         self.config.initial_volume_tts = value
 
     @QtCore.Slot()
@@ -4872,7 +4872,7 @@ The setting can be overriden by the global mode reload option set in Options for
             callback=self._handle_hide_default_mode_changed,
         )
 
-        options_container_widget = getHContainer([self.mode_restore_flag, "||", "Profile start mode:", self.mode_default_selector], widget_only=False)
+        options_container_widget = getHContainer([self.mode_restore_flag, "||", "Profile start mode:", self.mode_default_selector], widget_only=True)
         # layout.addWidget(self.mode_restore_flag)
         # layout.addStretch()
         # layout.addWidget(QtWidgets.QLabel("Profile start mode:"))

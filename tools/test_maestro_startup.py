@@ -87,6 +87,7 @@ load_definitions(
         "QIntLineEdit",
         "QDataLabel",
         "QDataPushButton",
+        "_callback_positional_count",
         "QRememberDialog",
         "QScrollableWidget",
         "getHContainer",

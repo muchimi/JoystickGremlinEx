@@ -407,7 +407,7 @@ class RangeContainerWidget(AbstractContainerWidget):
     def _range_max_included_changed(self):
         self.container.range_max_included = self.ui_max_box_included.isChecked()
 
-    @QtCore.Slot(bool)
+    @QtCore.Slot()
     def _symmetrical_changed(self):
         self.container.symmetrical = self.ui_symmetrical.isChecked()
 

@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Discover and download installers published on the GEX m77 release."""
+"""Discover and download installers from the latest stable GEX release."""
 
 import hashlib
 import json
@@ -28,14 +28,13 @@ import tempfile
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _REPOSITORY = "muchimi/JoystickGremlinEx"
-_TAG = "m77_series"
-_RELEASE_API = f"https://api.github.com/repos/{_REPOSITORY}/releases/tags/{_TAG}"
-_ASSET_BASE = f"https://github.com/{_REPOSITORY}/releases/download/{_TAG}/"
-_VERSION = r"(\d+)\.(\d+)(?:ex)?-m(77)(?:(RC|T)(\d+)([A-Za-z]*))?"
+_RELEASE_API = f"https://api.github.com/repos/{_REPOSITORY}/releases/latest"
+_VERSION = r"(\d+)\.(\d+)(?:ex)?-m(\d+)(?:(RC|T)(\d+)([A-Za-z]*))?"
+_SERIES_TAG = re.compile(r"m(\d+)_series")
 _INSTALLER = re.compile(rf"GremlinEx-Setup-({_VERSION})(-Online)?\.exe")
 _DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 
@@ -54,23 +53,33 @@ def _version_key(major, minor, milestone, kind, build, revision):
 
 
 def find_update(current_version):
-    """Return the newest newer m77 setup, preferring a bundled setup at equal versions."""
+    """Return a newer setup from the latest stable release, preferring bundled at equal versions."""
     current = re.fullmatch(_VERSION, current_version)
     if not current:
-        raise ValueError("Unrecognized m77 version")
+        raise ValueError("Unrecognized GremlinEx version")
     current_key = _version_key(*current.groups())
     request = Request(_RELEASE_API, headers={"User-Agent": "GremlinEx", "Accept": "application/vnd.github+json"})
     with build_opener(_GitHubRedirects({"api.github.com"})).open(request, timeout=8) as response:
         release = json.load(response)
-    if not isinstance(release, dict) or release.get("tag_name") != _TAG or release.get("draft") or not isinstance(release.get("assets"), list):
+    if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
         raise ValueError("Unexpected GitHub release response")
+    if release.get("draft") is not False or release.get("prerelease") is not False:
+        return None
+    tag = release.get("tag_name")
+    if not isinstance(tag, str) or not tag:
+        raise ValueError("GitHub release is missing its tag")
+    series = _SERIES_TAG.fullmatch(tag)
+    asset_base = f"https://github.com/{_REPOSITORY}/releases/download/{quote(tag, safe='')}/"
 
     selected = None
     selected_key = (current_key, True)
     for asset in release["assets"]:
-        name = asset.get("name", "")
+        if not isinstance(asset, dict) or not isinstance(name := asset.get("name"), str):
+            continue
         match = _INSTALLER.fullmatch(name)
-        if not match or asset.get("state") != "uploaded" or asset.get("browser_download_url") != _ASSET_BASE + name:
+        if not match or asset.get("state") != "uploaded" or asset.get("browser_download_url") != asset_base + name:
+            continue
+        if series and match.group(4) != series.group(1):
             continue
         size = asset.get("size")
         digest = asset.get("digest")
@@ -80,7 +89,7 @@ def find_update(current_version):
         key = (_version_key(*fields), online is None)
         if key > selected_key:
             selected_key = key
-            selected = UpdateInstaller(version, name, _ASSET_BASE + name, size, digest)
+            selected = UpdateInstaller(version, name, asset_base + name, size, digest)
     return selected
 
 

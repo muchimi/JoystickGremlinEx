@@ -607,7 +607,7 @@ class OscValueWidget(QtWidgets.QWidget):
         self._axis_widget.setVisible(axis_visible)
         self._send_widget.setVisible(send_visible)
 
-    @QtCore.Slot()
+    @QtCore.Slot(object, int)
     def _source_changed(self, device: gremlin.joystick_handling.DeviceSummary, axis: int):
         self._arg.setSourceDevice(device.device_id)
         self._arg.setSourceAxis(axis)

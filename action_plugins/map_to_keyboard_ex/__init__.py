@@ -223,11 +223,13 @@ class MapToKeyboardExWidget(gremlin.input_item.AbstractActionWidget):
         self.warning_widget.setVisible(warning_visible)
         self.warning_widget.setText(warning)
 
-    def _delay_changed(self):
-        self.action_data.delay = self.delay_box.value()
+    @QtCore.Slot(int)
+    def _delay_changed(self, value: int):
+        self.action_data.delay = value
 
-    def _autorepeat_changed(self):
-        self.action_data.autorepeat_delay = self.autorepeat_delay_box.value()
+    @QtCore.Slot(int)
+    def _autorepeat_changed(self, value: int):
+        self.action_data.autorepeat_delay = value
 
     def _quarter_sec_delay(self):
         self.delay_box.setValue(250)

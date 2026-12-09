@@ -245,7 +245,7 @@ BUTTON_UI = dict(
     Buttons=NS(_default_parent=None),
     Color=lambda: NS(cssButton=lambda: ""),
 )
-exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {"QDataPushButton"}), type_ignores=[]), "ui_common.py", "exec"), BUTTON_UI)
+exec(compile(ast.Module(body=definitions("gremlin/ui/ui_common.py", {"QDataPushButton", "_callback_positional_count"}), type_ignores=[]), "ui_common.py", "exec"), BUTTON_UI)
 DataPushButton = BUTTON_UI["QDataPushButton"]
 
 

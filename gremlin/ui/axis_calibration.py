@@ -1394,7 +1394,7 @@ class CalibrationDialogEx(QtWidgets.QDialog):
 
         return super().closeEvent(event)
 
-    @QtCore.Slot()
+    @QtCore.Slot(int, float)
     def _slider_changed(self, handle, value):
         """slider changed"""
 

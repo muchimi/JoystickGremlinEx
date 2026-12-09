@@ -4428,6 +4428,8 @@ class ModeWidget(QWidget):
         label="Profile Edit Mode",
         tooltip="Selects the active profile mode being edited",
         parent=None,
+        *,
+        auto_size=True,
     ):
         """Creates a new instance.
 
@@ -4441,6 +4443,7 @@ class ModeWidget(QWidget):
         self.profile = None
         self._label = label
         self._tooltip = tooltip
+        self._auto_size = auto_size
         self.main_layout = QtWidgets.QHBoxLayout(self)
         self._create_widget()
 
@@ -4525,7 +4528,8 @@ class ModeWidget(QWidget):
                 self.edit_mode_selector.addItem(display_name, mode_name)
                 self.mode_list.append(mode_name)
 
-            self.edit_mode_selector.autoSize()
+            if self._auto_size:
+                self.edit_mode_selector.autoSize()
 
             # Preserve the requested mode across UI refreshes, then fall back
             # to a saved/default mode only if it is absent from the dropdown.
@@ -4535,6 +4539,8 @@ class ModeWidget(QWidget):
                 if select_index >= 0:
                     self.edit_mode_selector.setCurrentIndex(select_index)
                     break
+            if not self._auto_size:
+                self.edit_mode_selector.setToolTip(self.edit_mode_selector.currentText() or self._tooltip)
 
         if emit:
             self._edit_mode_changed_cb(self.edit_mode_selector.currentIndex())
@@ -4787,7 +4793,7 @@ class InputListenerWidget(QBoxFrame):
         self._significant = gremlin.input_devices.JoystickInputSignificant()
         self._significant.reset()
         self._any_button = any_button
-        self._listen_mouse = any_button or InputType.Keyboard in event_types or InputType.KeyboardLatched in event_types or InputType.Mouse in event_types
+        self._listen_mouse = any_button or InputType.Mouse in event_types
 
         self._close_on_key = not any_button and not (InputType.Keyboard in event_types or InputType.KeyboardLatched in event_types)
         self._esc_key = key_from_name("esc")
@@ -5086,6 +5092,7 @@ class InputListenerWidget(QBoxFrame):
         # multi key accept mode
         if self._abort_timer:
             self._abort_timer.cancel()
+        self._accepted = True
         self.item_selected.emit(list(self._multi_key_storage))
         self.close()
 
@@ -5323,6 +5330,14 @@ def MessageBoxInfo(title="Notice", prompt="Operation", informative_text=None, pa
     _show_message_box(title, prompt, informative_text, "info", parent=parent, width=width)
 
 
+def _callback_positional_count(callback):
+    """Count callback parameters that can receive positional widget arguments."""
+    return sum(
+        parameter.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.VAR_POSITIONAL)
+        for parameter in inspect.signature(callback).parameters.values()
+    )
+
+
 def MessageBoxYesNo(title="Notice", prompt="Operation", informative_text=None, callback=None, parent=None, width=300, data=None, *, default_button=None):
     _show_message_box(title, prompt, informative_text, "yesno", callback, parent, width, data, default_button)
 
@@ -5401,9 +5416,7 @@ def _message_box_ui(
 
     result = msgbox.exec()
     if callback:
-        arg_count = inspect.signature(callback).parameters
-        count = len(arg_count)
-        match count:
+        match _callback_positional_count(callback):
             case 0:
                 callback()
             case 1:
@@ -5654,8 +5667,7 @@ class QDataCheckbox(QtWidgets.QCheckBox):
         self.setChecked(is_checked)
         self.setReadOnly(readonly)
         if callback and isinstance(callback, Callable):
-            sig = inspect.signature(callback)
-            self._callback_param_count = len(sig.parameters)
+            self._callback_param_count = _callback_positional_count(callback)
         else:
             self._callback_param_count = 0
         self.stateChanged.connect(self._handle_clicked)
@@ -5764,9 +5776,7 @@ class QActionCheckbox(QWidget):
                 self._action_widget.setToolTip(action_tooltip)
             self._update_action_icon()
 
-            sig = inspect.signature(action_callback)
-            takes_parameters = len(sig.parameters) > 0
-            self._callback_param = takes_parameters
+            self._callback_param = _callback_positional_count(action_callback) > 0
 
         else:
             self._action_widget = None
@@ -6126,8 +6136,7 @@ class QDataPushButton(QtWidgets.QPushButton):
         assert isinstance(callback, (type(None), Callable)), "invalid callback"
         self._callback = callback
         if self._callback:
-            sig = inspect.signature(self._callback)
-            self._callback_param_count = len(sig.parameters)
+            self._callback_param_count = _callback_positional_count(self._callback)
             self._callback_param = self._callback_param_count > 0
         else:
             self._callback_param = False
@@ -6323,6 +6332,91 @@ class QIconPushButton(QDataPushButton):
             self.repaint()  # force immediate repaint
 
 
+class TitleBarButton(QtWidgets.QAbstractButton):
+    """Button usable in the titlebar of dock widgets."""
+
+    def __init__(self, parent=None, *, icon: str | QtGui.QIcon | None = None, tooltip: str | None = None, callback : Callable | None = None):
+        super().__init__(parent)
+        if icon is not None:
+            self.setIcon(load_icon(icon) if isinstance(icon, str) else icon)
+        if tooltip is not None:
+            self.setToolTip(tooltip)
+        if callback is not None:
+            self.clicked.connect(callback)
+
+    def sizeHint(self):
+        """Returns the ideal size of this widget.
+
+        :return ideal size of the widget
+        """
+        self.ensurePolished()
+
+        size = 2 * self.style().pixelMetric(QtWidgets.QStyle.PM_DockWidgetTitleBarButtonMargin)
+
+        if not self.icon().isNull():
+            icon_size = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
+            sz = self.icon().actualSize(QtCore.QSize(icon_size, icon_size))
+            size += max(sz.width(), sz.height())
+
+        size = max(size, 12)
+
+        return QtCore.QSize(size, size)
+
+    def enterEvent(self, event):
+        """Handles the event of the widget being entered.
+
+        :param event the event to handle
+        """
+        if self.isEnabled():
+            self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        """Handles the event of leaving the widget.
+
+        :param event the event to handle
+        """
+        if self.isEnabled():
+            self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        """Render the widget based on its current state.
+
+        :param event the rendering event
+        """
+
+        # syslog.info("title paint start")
+        p = QtGui.QPainter(self)
+
+        options = QtWidgets.QStyleOptionToolButton()
+        options.initFrom(self)
+        options.state |= QtWidgets.QStyle.State_AutoRaise
+
+        if self.style().styleHint(QtWidgets.QStyle.SH_DockWidget_ButtonsHaveFrame):
+            if self.isEnabled() and self.underMouse() and not self.isChecked() and not self.isDown():
+                options.state |= QtWidgets.QStyle.State_Raised
+            if self.isChecked():
+                options.state |= QtWidgets.QStyle.State_On
+            if self.isDown():
+                options.state |= QtWidgets.QStyle.State_Sunken
+            self.style().drawPrimitive(QtWidgets.QStyle.PE_PanelButtonTool, options, p, self)
+
+        options.icon = self.icon()
+        options.subControls = QtWidgets.QStyle.SC_None
+        options.activeSubControls = QtWidgets.QStyle.SC_None
+        options.features = QtWidgets.QStyleOptionToolButton.None_
+        options.arrowType = QtCore.Qt.NoArrow
+        size = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
+        size = max(size, 12)
+        options.iconSize = QtCore.QSize(size, size)
+        self.style().drawComplexControl(QtWidgets.QStyle.CC_ToolButton, options, p, self)
+
+        p.end()
+
+        # syslog.info("title paint end")
+
+
 class NoKeyboardPushButton(QIconPushButton):
     """Standard PushButton which does not react to keyboard input."""
 
@@ -6446,8 +6540,7 @@ class QReorderToolbar(QWidget):
     def setIndex(self, index: int):
         index = gremlin.util.clamp(index, 0, self._count - 1)
         if index != self._index:
-            self._index = index
-            self._update()
+            self._update(index)
 
 
 class QDataLineEdit(QtWidgets.QLineEdit):
@@ -6552,8 +6645,6 @@ class QDataIPLineEdit(QDataLineEdit):
         regex = r"^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]).){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$"
         validator = QtGui.QRegularExpressionValidator(regex)
         self.setValidator(validator)
-        if callback:
-            self._callback_ex = callback
 
 
 class QDataComboBox(QComboBox):
@@ -7005,6 +7096,7 @@ class QPathLineItem(QWidget):
         callback=None,
         callback_open=None,
         button_label="...",
+        empty_path=None,
     ):
         """
         displays the path to a file or a folder
@@ -7012,6 +7104,7 @@ class QPathLineItem(QWidget):
         :param: text - the default content
         :data: optional data parameters
         :dir_mode: true if the entry is a folder, false if it's a file
+        :param empty_path: optional fallback path shown when the entry is blank
 
         """
         super().__init__(parent)
@@ -7019,8 +7112,11 @@ class QPathLineItem(QWidget):
         self._text = text
         self._header = header
         self._dir_mode = dir_mode
+        self._empty_path = empty_path
 
         self._file_widget = QtWidgets.QLineEdit()
+        if empty_path is not None:
+            self._file_widget.setPlaceholderText(empty_path)
         self._file_widget.installEventFilter(self)
         self._file_widget.returnPressed.connect(self._open_button_cb)  # open the dialog on enter
         self._file_widget.setText(text)
@@ -7067,13 +7163,15 @@ class QPathLineItem(QWidget):
         self._header_widget.setMaximumWidth(value)
         self._header_widget.setMinimumWidth(value)
 
-    def _handle_path_changed(self, value: str):
+    @QtCore.Slot(object, str)
+    def _handle_path_changed(self, widget, value: str):
         if self._callback:
-            self._callback(self, self.text())
+            self._callback(widget, value)
 
-    def _handle_open(self):
+    @QtCore.Slot(object)
+    def _handle_open(self, widget):
         if self._callback_open:
-            self._callback_open(self)
+            self._callback_open(widget)
 
     def _open_button_cb(self):
         self.open.emit(self)
@@ -7136,8 +7234,8 @@ class QPathLineItem(QWidget):
 
     def _file_changed(self):
         fname = self._file_widget.text()
-
-        valid = os.path.isdir(fname) if self._dir_mode else os.path.isfile(fname)
+        path = self._empty_path if self._empty_path is not None and not fname.strip() else fname
+        valid = os.path.isdir(path) if self._dir_mode else os.path.isfile(path)
         if valid:
             self._setIcon("mdi.checkbox-marked-outline", color=Color().activeColor())
         else:
@@ -9778,7 +9876,7 @@ class JoystickDeviceButtonStateWidget(QtWidgets.QGroupBox):
     #     syslog.info(f"button layout: {w}x{h}")
     #     return QtCore.QSize(w,h)
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _button_clicked(self, btn):
         """called when the button is clicked"""
         input_id = btn.data
@@ -10226,9 +10324,9 @@ class QDelayWidget(QWidget):
         :params min_value_seconds: minimum allowed delay in seconds
         :params max_value_seconds: maximum allowed delay in seconds
         :params is_seconds: if True, the value is interpreted as seconds, otherwise as milliseconds
-        :params callback: function to call when the value changes
-        :params invalid_callback: function to call when the input is invalid
-        :params validation_callback: function to call to validate the input
+        :params callback: function receiving the new delay value
+        :params invalid_callback: no-argument function called when the input is invalid
+        :params validation_callback: function receiving the proposed delay and returning whether it is valid
         :params show_shortcuts: whether to show shortcut buttons for common delay values
         :params parent: parent widget
         :params label: label for the delay input
@@ -10356,8 +10454,9 @@ class QDelayWidget(QWidget):
         if self.delay_label:
             self.delay_label.setText(text)
 
-    @QtCore.Slot()
-    def _value_changed(self, value: int):
+    @QtCore.Slot(int)
+    @QtCore.Slot(float)
+    def _value_changed(self, value: int | float):
         if self._validation_callback and not self._validation_callback(value):
             self._delay_widget.setSuppressed(True)
             self._delay_widget.setValue(self._value)
@@ -10462,6 +10561,15 @@ class QDoubleClickSpinBox(QtWidgets.QSpinBox):
         if t == QtCore.QEvent.Type.MouseButtonDblClick:
             self.doubleClick.emit()
         return False
+
+
+class QFloatSpinBox(QtWidgets.QDoubleSpinBox):
+    """Compact decimal editor with Qt's spin box range validation."""
+
+    def __init__(self, parent=None, *, decimals=3):
+        super().__init__(parent)
+        self.setDecimals(decimals)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Maximum, QtWidgets.QSizePolicy.Policy.Fixed)
 
 
 class DualSlider(QWidget):
@@ -12248,7 +12356,7 @@ class QShowAtCursorDialog(QtWidgets.QDialog):
 
         # which screen is the main window on
         main_window = gremlin.shared_state.ui
-        screen = main_window.getActiveScreen()
+        screen = main_window.getActiveScreen() if main_window else None
         if not screen:
             screen = QtWidgets.QApplication.primaryScreen()
 
@@ -16199,52 +16307,27 @@ class QJoystickSelectorWidget(QWidget):
         grid.addWidget(self.lbl_vjoy_input_selector, row, 0)
         grid.addWidget(self.input_selector_widget, row, 1)
 
-        self._update_devices()
-        self._update_inputs(self.device_selector_widget.currentData())
-
         self._callback = callback
+        self._update_devices()
+        self._update_inputs(self._selected_device)
+        self._last_key = self.getSelectionData()
 
         self.device_selector_widget.currentIndexChanged.connect(self._handle_device_changed)
         self.input_selector_widget.currentIndexChanged.connect(self._handle_input_changed)
 
     def select(self, device: DeviceSummary, input_type: InputType, input_id: int, emit: bool = False):
-        """selects the specified entries if they exist"""
-        if device:
-            self._selected_device = device
+        """Select a device and input, notifying listeners when requested."""
         with QtCore.QSignalBlocker(self.device_selector_widget):
-            index = self.device_selector_widget.findData(self._selected_device)
+            index = self.device_selector_widget.findData(device) if device is not None else -1
             if index != -1:
                 self.device_selector_widget.setCurrentIndex(index)
-                self._selected_device = device
-                self._update_inputs(device)
-                with QtCore.QSignalBlocker(self.input_selector_widget):
-                    key = (input_type, input_id)
-                    if key in self._key_map:
-                        index = self._key_map[key]
-                    else:
-                        index = -1
-                    if index != -1:
-                        self.input_selector_widget.setCurrentIndex(index)
-                        self._selected_input_type = input_type
-                        self._selected_input_id = input_id
-                    else:
-                        self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData()
-
-            else:
-                self._selected_device = self.device_selector_widget.currentData()
-                self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData()
-
+            self._selected_device = self.device_selector_widget.currentData()
+            if index != -1:
+                self._selected_input_type = input_type
+                self._selected_input_id = input_id
+            self._update_inputs(self._selected_device)
         if emit:
-            new_key = (
-                self._selected_device,
-                self._selected_input_type,
-                self._selected_input_id,
-            )
-            if self._last_key != new_key:
-                # data changed
-                if self._callback:
-                    self._callback(self._selected_device, self._selected_input_id)
-                self._emit()
+            self._emit()
 
     def _update_devices(self):
         """updates the device list"""
@@ -16265,13 +16348,14 @@ class QJoystickSelectorWidget(QWidget):
             if not self._selected_device:
                 self._selected_device = self.device_selector_widget.currentData()  # new default
 
-            self._emit()  # send update if needed
-
     def _update_inputs(self, dev):
         """updates the input list for a given device"""
         with QtCore.QSignalBlocker(self.input_selector_widget):
             self.input_selector_widget.clear()
             self._key_map.clear()
+            if dev is None:
+                self._selected_input_type = self._selected_input_id = None
+                return
             index = 0
             for input_type in self._input_types:
                 match input_type:
@@ -16305,46 +16389,21 @@ class QJoystickSelectorWidget(QWidget):
                                 self._key_map[key] = index
                                 index += 1
 
-            # default selection
             key = (self._selected_input_type, self._selected_input_id)
             if key in self._key_map:
-                index = self._key_map[key]
-                self.input_selector_widget.setCurrentIndex(index)
-            else:
-                # not found, new default
-                self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData()
-
-            self._emit()  # send update if needed
+                self.input_selector_widget.setCurrentIndex(self._key_map[key])
+            self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData() or (None, None)
 
     @QtCore.Slot()
     def _handle_device_changed(self):
-        dev: dinput.DeviceSummary = self.device_selector_widget.currentData()
-        try:
-            if dev:
-                if self._selected_device != dev:
-                    self._update_inputs(dev)
-                    self._selected_device = dev
-                    if self.input_selector_widget.count:
-                        self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData()
-                        return
-                    else:
-                        self._selected_input_type = self._selected_input_id = None
-                    self._selected_device = dev
-            else:
-                self._selected_device = None
-
-            self._emit()
-        finally:
-            if self._callback:
-                self._callback(self._selected_device, self._selected_input_type, self._selected_input_id)
+        self._selected_device = self.device_selector_widget.currentData()
+        self._update_inputs(self._selected_device)
+        self._emit()
 
     @QtCore.Slot()
     def _handle_input_changed(self):
-        if self.input_selector_widget.count:
-            self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData()
-            if self._callback:
-                self._callback(self._selected_device, self._selected_input_type, self._selected_input_id)
-            self._emit()
+        self._selected_input_type, self._selected_input_id = self.input_selector_widget.currentData() or (None, None)
+        self._emit()
 
     def getSelectionData(self):
         """gets the current selection"""
@@ -16357,9 +16416,13 @@ class QJoystickSelectorWidget(QWidget):
             self._selected_input_type,
             self._selected_input_id,
         )
-        if new_key != self._last_key and None not in new_key:
+        if new_key == self._last_key:
+            return
+        self._last_key = new_key
+        if None not in new_key:
+            if self._callback:
+                self._callback(*new_key)
             self.selectionChanged.emit(new_key)
-            self._last_key = new_key
 
     def _handle_listen_request(self):
         """calls up a listen box to select the input"""
@@ -16389,7 +16452,7 @@ class QJoystickSelectorWidget(QWidget):
 
     def _handle_listen_selection_ui(self, event):
         dev = gremlin.joystick_handling.getDevice(event.device_guid)
-        if self._virtual_only and not dev.is_virtual:
+        if dev is None or (self._virtual_only and not dev.is_virtual):
             return
         if event.event_type:
             selected_device = dev
@@ -18209,11 +18272,13 @@ class QKeyboardKeysWidget(QWidget):
             return
 
         # visual display should be sorted
+        from gremlin.ui.virtual_keyboard import QKeyWidget
+
         gremlin.keyboard.sort_keys(key_list)
         for key in key_list:
             if not key.name:
                 continue
-            widget = gremlin.ui.virtual_keyboard.QKeyWidget()
+            widget = QKeyWidget()
             icon = gremlin.keyboard.KeyMap.icon(key)
             name = gremlin.keyboard.KeyMap.get_name(key)
             tooltip = gremlin.keyboard.KeyMap.get_description(key, True)

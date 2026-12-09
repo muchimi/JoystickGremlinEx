@@ -1,4 +1,4 @@
-@echo "Starting GremlinEx repository push..."
-cd /d %0\..
-
-deploy.bat --push-only
+@echo off
+echo Starting GremlinEx release upload...
+call "%~dp0deploy.bat" --push-only
+exit /b %errorlevel%

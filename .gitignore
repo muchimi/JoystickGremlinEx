@@ -26,3 +26,6 @@ scalene-profile.json
 result.json
 /.VSCodeCounter
 /.codex
+/sync_hauling.cmd
+/local_plugins/*
+!/local_plugins/star_citizen_hauling/

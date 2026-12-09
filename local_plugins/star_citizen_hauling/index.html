@@ -31,6 +31,10 @@
   button:disabled { opacity: .5; cursor: default; }
   .danger { color: #ffb4b4; border-color: #89575b; }
   .primary { color: #a8f5e5; border-color: #43877e; }
+  .plan-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem .75rem; margin-bottom: .45rem; }
+  .plan-heading h2 { margin: 0; overflow-wrap: anywhere; }
+  #discord-sync-status { grid-column: 1 / -1; margin: 0; }
+  #discord-manual[hidden] + #discord-sync-status { display: none; }
   :focus-visible { outline: 2px solid #76e1d0; outline-offset: 3px; }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
   .choices { list-style: none; padding: 0; margin: .6rem 0; max-height: 17rem; overflow: auto; }
@@ -49,7 +53,10 @@
   .box[data-size="4"] { color: var(--box-4); } .box[data-size="2"] { color: var(--box-2); }
   .box[data-size="1"] { color: var(--box-1); }
   .stop, .waypoint { margin-top: 1.15rem; }
-  #route-result { padding-inline-start: 1.6rem; }
+  .stop-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .5rem; }
+  .stop-box-sizes { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; max-width: 100%; }
+  .stop-box-sizes label { min-width: 0; overflow-wrap: anywhere; }
+  #route-result { padding: 0; list-style: none; }
   img { max-width: 100%; display: block; margin-top: 12px; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   a { color: #8ce4d5; }
@@ -59,6 +66,7 @@
   #design-mode:not([hidden]) ~ h1 { padding-inline-end: 106px; }
   #discord-markdown { width: 100%; min-height: 10rem; resize: vertical; }
   #discord-image-copy-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
+  #discord-image-controls[hidden] { display: none; }
   #discord-image-controls select { width: auto; }
   #discord-image-preview { width: 100%; max-width: 800px; border: 1px solid #547089; border-radius: 8px; }
 </style>
@@ -83,49 +91,36 @@
   </div>
   <p id="manage-status" role="status" hidden></p>
 </section>
-<section id="discord-share" class="panel" aria-labelledby="discord-heading" hidden>
-  <h2 id="discord-heading">Share to Discord</h2>
-  <p class="muted">Copy and paste one part at a time. Each part fits in a single Discord message.</p>
-  <div id="discord-sections" class="fields"></div>
-  <p id="discord-status" role="status" hidden></p>
-  <textarea id="discord-markdown" aria-label="Discord Markdown" readonly hidden></textarea>
-  <div class="toolbar">
-    <button id="discord-preview-images" type="button" class="primary">Preview PNG</button>
-    <button id="discord-download-complete-image" type="button">Download plan PNG</button>
-    <button id="discord-download" type="button">Download full .md</button>
-  </div>
-  <p id="discord-complete-image-status" role="status" hidden></p>
-  <div id="discord-images" hidden>
-    <p class="muted">Attach the PNGs to Discord. Open the original attachment to read it at full size.</p>
-    <fieldset id="discord-image-copy-controls" aria-label="Copy PNG images" hidden>
-      <div id="discord-image-copy-buttons" class="toolbar"></div>
-      <p id="discord-image-copy-status" role="status" hidden></p>
-    </fieldset>
-    <div id="discord-image-controls" class="toolbar">
-      <label id="discord-image-page-label" for="discord-image-page">Image</label>
-      <select id="discord-image-page"></select>
-      <a id="discord-download-image" hidden download>Download PNG</a>
-      <a id="discord-open-image" target="_blank" rel="noopener" hidden>Open full size</a>
-    </div>
-    <p id="discord-image-status" role="status" hidden></p>
-    <img id="discord-image-preview" alt="" hidden>
-  </div>
-</section>
 <section id="plan" class="panel" aria-labelledby="plan-heading" hidden>
-  <h2 id="plan-heading">Pickup and drop-off by location</h2>
+  <header class="plan-heading">
+    <h2 id="plan-heading">Pickup and drop-off by location</h2>
+    <div id="discord-manual">
+      <button class="primary" id="discord-sync" type="button" disabled>Sync to Discord</button>
+    </div>
+    <p id="discord-sync-status" class="muted" role="status" hidden></p>
+  </header>
+  <section aria-labelledby="cargo-summary-heading">
+    <h3 id="cargo-summary-heading">Cargo summary</h3>
+    <div id="cargo-summary" role="status"></div>
+  </section>
   <div class="fields">
     <div>
-      <label for="size">Largest box for packing estimate</label>
+      <label for="size">Default max box size</label>
       <select id="size"></select>
     </div>
   </div>
-  <p class="muted">Estimates use the selected size and smaller boxes. Amounts and estimates are combined by commodity and location. Actual shipments can use different box sizes.</p>
+  <details>
+    <summary>Max box size by mission</summary>
+    <p class="muted">Overrides apply at every stop for that mission and are saved in this browser.</p>
+    <div id="mission-sizes" class="fields"></div>
+  </details>
+  <p class="muted">Estimates use the maximum size and smaller boxes. Actual shipments can use different box sizes.</p>
   <p id="review" class="notice" role="status" hidden></p>
   <div id="stops"></div>
 </section>
 <section id="route" class="panel" aria-labelledby="route-heading" hidden>
   <h2 id="route-heading">Route planner</h2>
-  <p class="muted">Stanton, Pyro and Nyx chart distances. The route includes required pickups before each delivery and finishes at the last stop.</p>
+  <p class="muted">Stanton, Pyro and Nyx chart distances. The route picks up cargo before delivering it and can revisit stops when the ship needs another load.</p>
   <p class="muted" id="route-start-help">The catalog remembers this location in your browser and updates the route when you change the contract selection. Set a default with Home base in the GEX plugin settings.</p>
   <form id="route-form">
     <div class="fields">
@@ -133,6 +128,11 @@
         <label for="current-location">Current location</label>
         <input id="current-location" list="chart-locations" placeholder="e.g. Port Tressler (Stanton)" required autocomplete="off" aria-describedby="route-start-help">
         <datalist id="chart-locations"></datalist>
+      </div>
+      <div>
+        <label for="ship-capacity">Ship capacity (SCU)</label>
+        <input id="ship-capacity" type="number" min="1" max="2147483647" step="1" placeholder="Unlimited" aria-describedby="ship-capacity-help">
+        <small id="ship-capacity-help">Leave blank for unlimited capacity. Saved in this browser.</small>
       </div>
     </div>
     <div id="route-anchors" class="fields"></div>
@@ -142,9 +142,39 @@
   <ol id="route-result"></ol>
   <details>
     <summary>Charts and distance model</summary>
-    <p>Routes use straight-line quantum distances within a system and charted gateway links between systems. Jump tunnel time, obstacles, ship capacity and fuel are outside this distance model. A chart proxy lets you route an uncharted cargo site using a nearby known point.</p>
+    <p>Routes use straight-line quantum distances within a system and charted gateway links between systems. Capacity planning uses estimated boxes. A chart proxy lets you route an uncharted cargo site using a nearby known point.</p>
     <p id="chart-source"></p>
     <p><a href="https://robertsspaceindustries.com/starmap" target="_blank" rel="noopener">RSI ARK Starmap</a> · <a href="https://scblueprintfinder.duckdns.org/systems/" target="_blank" rel="noopener">In-game system charts</a></p>
+  </details>
+</section>
+<section id="discord-share" class="panel" aria-labelledby="discord-heading" hidden>
+  <h2 id="discord-heading">Share to Discord</h2>
+  <p class="muted">Copy and paste one part at a time. Each part fits in a single Discord message.</p>
+  <div id="discord-sections" class="fields"></div>
+  <p id="discord-status" role="status" hidden></p>
+  <textarea id="discord-markdown" aria-label="Discord Markdown" readonly hidden></textarea>
+  <label>
+    <input id="discord-auto-copy-png" type="checkbox" autocomplete="off">
+    Automatically copy updated PNGs to the clipboard
+  </label>
+  <p id="discord-auto-copy-status" class="muted" role="status" hidden></p>
+  <div class="toolbar">
+    <label><input id="discord-auto-upload" type="checkbox" autocomplete="off"> Automatically post hauling PNGs with the Discord bot</label>
+  </div>
+  <p id="discord-bot-status" class="muted" role="status" hidden></p>
+  <p id="discord-upload-status" class="muted" role="status" hidden></p>
+  <details id="discord-images">
+    <summary>Preview PNG</summary>
+    <fieldset id="discord-image-copy-controls" aria-label="Copy PNG images" hidden>
+      <div id="discord-image-copy-buttons" class="toolbar"></div>
+      <p id="discord-image-copy-status" role="status" hidden></p>
+    </fieldset>
+    <div id="discord-image-controls" class="toolbar" hidden>
+      <label for="discord-image-page">Image</label>
+      <select id="discord-image-page"></select>
+    </div>
+    <p id="discord-image-status" role="status" hidden></p>
+    <img id="discord-image-preview" alt="" hidden>
   </details>
 </section>
 <details id="evidence" hidden>
@@ -156,7 +186,9 @@
   <p id="no-screenshot" class="muted" hidden>Screenshot removed. The recognized text is still available.</p>
   <div id="ocr"></div>
 </details>
-<img class="gex-watermark" src="/made-with-gex.png" alt="Made with GEX" width="360" height="144" draggable="false">
+<a class="gex-watermark" href="/?index=1" aria-label="Made with GEX. Open the Web pages index.">
+  <img src="/made-with-gex.png" alt="Made with GEX" width="360" height="144" draggable="false">
+</a>
 <script src="share-images.js" defer></script>
 <script src="app.js" defer></script>
 </body>

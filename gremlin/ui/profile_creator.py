@@ -24,8 +24,9 @@ from PySide6 import QtWidgets
 from shiboken6 import Shiboken
 
 import dinput
-from gremlin import common, joystick_handling, macro, util
+from gremlin import common, event_handler, joystick_handling, keyboard, util
 from gremlin.input_types import InputType
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
     ActionLabel,
     BaseDialogUi,
@@ -210,7 +211,10 @@ class ModeBindings(QtWidgets.QWidget):
                     if len(input_item.containers) == 0:
                         continue
 
-                    self._inputs.append(BindableAction(input_item, self._get_bound_to_string(input_item), self._create_input_cb(input_item)))
+                    self._inputs.append(BindableAction(
+                        input_item, self._get_bound_to_string(input_item), self._create_input_cb(input_item),
+                        bound_input=self.bound_inputs.get(input_item),
+                    ))
                     self.main_layout.addWidget(self._inputs[-1])
 
         self.main_layout.addStretch(0)
@@ -228,7 +232,7 @@ class ModeBindings(QtWidgets.QWidget):
 
         # Special handling of keyboards
         if bound_input.parent.parent.device_guid == dinput.GUID_Keyboard:
-            key_name = macro.key_from_code(bound_input.input_id[0], bound_input.input_id[1]).name
+            key_name = keyboard.key_from_code(bound_input.input_id[0], bound_input.input_id[1]).name
             return f"{self.device_names[bound_input.parent.parent.device_guid]} - {key_name}"
         else:
             return f"{self.device_names[bound_input.parent.parent.device_guid]} - {InputType.to_string(bound_input.input_type).capitalize()} {bound_input.input_id}"
@@ -265,7 +269,7 @@ class BindableAction(QtWidgets.QWidget):
         common.InputType.Keyboard: [common.InputType.JoystickButton, common.InputType.Keyboard],
     }
 
-    def __init__(self, input_item, label, input_cb, parent=None):
+    def __init__(self, input_item, label, input_cb, parent=None, *, bound_input=None):
         """Creates a new instance.
 
         :param input_item the item for which this instance is created
@@ -302,10 +306,25 @@ class BindableAction(QtWidgets.QWidget):
                     self.icon_layout.addWidget(ActionLabel(action))
         self.main_layout.addLayout(self.icon_layout)
         self.main_layout.addWidget(self.bound_action)
+        if InputType.Keyboard in self.valid_bind_types[self.input_type]:
+            keys = []
+            if bound_input is not None and bound_input.input_type == InputType.Keyboard:
+                keys = [keyboard.key_from_code(*bound_input.input_id)]
+            picker = KeyboardInputWidget(lambda: keys, allow_mouse=False, single=True, parent=self)
+            picker.keys_selected.connect(self._bind_key)
+            self.main_layout.addWidget(picker)
+
+    def _bind_key(self, keys):
+        if keys:
+            key = keys[0]
+            self.input_cb(event_handler.Event(
+                event_type=InputType.Keyboard, device_guid=dinput.GUID_Keyboard,
+                identifier=key.index_tuple(), virtual_code=key.virtual_code,
+            ))
 
     def _bind_action(self):
         """Prompts the user for the input to bind to this item."""
-        self.button_press_dialog = InputListenerWidget(BindableAction.valid_bind_types[self.input_type], return_kb_event=True)
+        self.button_press_dialog = InputListenerWidget([kind for kind in self.valid_bind_types[self.input_type] if kind != InputType.Keyboard])
         self.button_press_dialog.item_selected.connect(self.input_cb)
 
         # Display the dialog centered in the middle of the UI

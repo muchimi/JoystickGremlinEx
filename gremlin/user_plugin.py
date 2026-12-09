@@ -24,29 +24,120 @@ import os
 import random
 import string
 import sys
+from collections import deque
+from pathlib import Path
+from types import ModuleType
 
 from psygnal import Signal
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 import dinput
+import gremlin.config
 import gremlin.event_handler
 import gremlin.types
 import gremlin.ui.ui_common
 from gremlin import error, joystick_handling, profile, shared_state
 from gremlin.input_types import InputType
+from gremlin.osc_triggers import OSC_TRIGGER_PULSE_MS, normalize_trigger_address
 from gremlin.ui.ui_common import (
     InputListenerWidget,
     ModeWidget,
     QDataCheckbox,
     QDataComboBox,
+    QDataPushButton,
+    QDoubleClickSpinBox,
+    QFloatSpinBox,
+    QLabel,
+    QLineEdit,
     VJoySelector,
 )
+from gremlin.util import InvokeUiMethod, resource_path
 
 syslog = logging.getLogger("system")
 
+
+_osc_triggers = {}
+
+
+def send_osc_trigger(address: str, duration_ms: int = OSC_TRIGGER_PULSE_MS) -> None:
+    """Send integer 1 then 0 to a local GEX OSC input address.
+
+    The pulse uses a Qt timer and can be requested from a worker thread.
+    A blank address or disabled OSC suppresses the trigger. Invalid addresses
+    and durations raise ValueError.
+    """
+    address = normalize_trigger_address(address)
+    if not address:
+        return
+    if type(duration_ms) is not int or not 1 <= duration_ms <= 2**31 - 1:
+        raise ValueError("OSC trigger duration must be a positive integer in milliseconds")
+
+    if QtCore.QCoreApplication.instance() is None:
+        return
+    InvokeUiMethod(_queue_osc_trigger, address, duration_ms, shared_state.current_profile, shared_state.is_running)
+
+
+def _osc_trigger_context_matches(profile, running):
+    return profile is shared_state.current_profile and running == shared_state.is_running
+
+
+def _queue_osc_trigger(address, duration_ms, profile, running):
+    if not _osc_trigger_context_matches(profile, running) or not gremlin.config.Configuration().startup_osc_enabled:
+        return
+    trigger = _osc_triggers.get(address)
+    if trigger is None:
+        trigger = _osc_triggers[address] = _OscTriggerQueue(address)
+    trigger.enqueue(duration_ms, profile, running)
+
+
+class _OscTriggerQueue:
+    def __init__(self, address):
+        self._address = address
+        self._pending = deque()
+        self._pressed = False
+        self._timer = QtCore.QTimer()
+        self._timer.setSingleShot(True)
+        self._timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self._advance)
+
+    def enqueue(self, duration_ms, profile, running):
+        self._pending.append((duration_ms, profile, running))
+        if not self._timer.isActive():
+            self._advance()
+
+    def _advance(self):
+        if self._pressed:
+            self._pressed = False
+            # Leave a low interval so a queued pulse has a separate press edge.
+            self._timer.start()
+            self._emit(0)
+            return
+
+        while self._pending:
+            duration_ms, profile, running = self._pending.popleft()
+            if _osc_trigger_context_matches(profile, running) and gremlin.config.Configuration().startup_osc_enabled:
+                from gremlin.ui.osc_device import OscInterface
+
+                OscInterface()  # Connect the OSC receiver to GEX's loopback signal.
+                self._pressed = True
+                self._timer.start(duration_ms)
+                self._emit(1)
+                return
+
+        del _osc_triggers[self._address]
+        self._timer.deleteLater()
+
+    def _emit(self, value):
+        from gremlin.ui.osc_device import OscMessageBuilder
+
+        message = OscMessageBuilder(self._address)
+        message.add_arg(value)
+        gremlin.event_handler.EventListener().osc_loopback.emit(message.build())
+
+
 # Avoid re-executing user plugins on every Plugins-tab rebuild (profile load).
 # Keyed by absolute path; invalidated when mtime/size change.
-_variable_definition_cache: dict[str, tuple[int, int, tuple]] = {}
+_plugin_definition_cache: dict[str, tuple[int, int, str | None, tuple, type | None]] = {}
 
 
 def load_module(module_name, file_path):
@@ -57,29 +148,72 @@ def load_module(module_name, file_path):
     return module
 
 
+def resolve_plugin_path(filename):
+    """Find the new location of plugins moved out of the old checkout folders."""
+    if not filename:
+        return filename
+    path = Path(filename)
+    suffix = tuple(part.casefold() for part in path.parts[-3:])
+    old_synced_hauling = suffix == ("sc", "hauling", "plugin.py")
+    if path.is_file() and not old_synced_hauling:
+        return filename
+    if suffix[-2:] in (
+        ("user_plugins", "screensnapshot.py"),
+        ("plugins", "screensnapshot.py"),
+        ("screen snapshot", "screensnapshot.py"),
+    ):
+        relative = Path("screen snapshot", "ScreenSnapShot.py")
+        source_folder = "plugins"
+    elif suffix in (("tools", "star_citizen_hauling", "plugin.py"), ("sc", "hauling", "plugin.py")):
+        relative = Path("star_citizen_hauling", "plugin.py")
+        source_folder = "local_plugins"
+    else:
+        return filename
+
+    try:
+        plugins = Path(gremlin.config.Configuration().plugins_path())
+        installed = plugins / relative
+        if old_synced_hauling and path.is_file():
+            previous_default = plugins.parent / "sc" / "hauling" / "plugin.py"
+            if path.resolve() != previous_default.resolve():
+                return filename
+        if installed.is_file():
+            return str(installed)
+        if old_synced_hauling and path.is_file():
+            return filename
+    except OSError:
+        syslog.warning("Could not access the profile plugins folder", exc_info=True)
+        if path.is_file():
+            return filename
+    source = Path(resource_path(source_folder)) / relative
+    return str(source) if source.is_file() else filename
+
+
 def get_variable_definitions(fname):
-    """Returns all variable definitions contained in the provided module.
+    """Return the configurable variables declared by the plugin at fname."""
+    return _plugin_definition(fname)[1]
 
-    Parameters
-    ----------
-    fname : str
-        module file to process
 
-    Returns
-    -------
-    list
-        Collection of user configurable variables contained within the
-        provided module
-    """
+def get_plugin_name(fname):
+    """Return the display name from the plugin's optional name() method."""
+    return _plugin_definition(fname)[0] or os.fspath(fname)
+
+
+def get_plugin_class(fname):
+    """Return the optional AbstractPluginModule subclass exported by the file."""
+    return _plugin_definition(fname)[2]
+
+
+def _plugin_definition(fname):
     if not os.path.isfile(fname):
-        return {}
+        return None, (), None
 
     cache_key = os.path.normcase(os.path.abspath(fname))
     try:
         stat = os.stat(fname)
-        cached = _variable_definition_cache.get(cache_key)
+        cached = _plugin_definition_cache.get(cache_key)
         if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
-            return cached[2]
+            return cached[2:]
     except OSError:
         stat = None
 
@@ -87,17 +221,22 @@ def get_variable_definitions(fname):
 
     spec = importlib.util.spec_from_file_location(user_package + "." + "".join(random.choices(string.ascii_lowercase, k=16)), fname)
 
-    # see if there is a package to load
-    fname_init = os.path.join(os.path.dirname(fname), "__init__.py")
-    if not os.path.isfile(fname_init):
-        # create the file so we have a package
-        open(fname_init, "a").close
-
-    # load the package for the plugins
-    load_module("user_plugins", fname_init)
+    folder = os.path.dirname(os.path.abspath(fname))
+    fname_init = os.path.join(folder, "__init__.py")
+    if os.path.isfile(fname_init):
+        load_module(user_package, fname_init)
+    else:
+        package = ModuleType(user_package)
+        package.__path__ = [folder]
+        sys.modules[user_package] = package
 
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(spec.name, None)
+        raise
 
     variables = {}
     for key, value in module.__dict__.items():
@@ -105,9 +244,36 @@ def get_variable_definitions(fname):
             if value.label in variables:
                 syslog.error(f"Plugin: Duplicate label {value.label} present in {fname}")
             variables[value.label] = value
-    result = tuple(variables.values())
+    from gremlin.ui.user_plugin_management import AbstractPluginModule
+
+    plugin_class = getattr(module, "plugin_class", None)
+    if plugin_class is None:
+        classes = {
+            value for value in vars(module).values()
+            if isinstance(value, type) and issubclass(value, AbstractPluginModule)
+            and value.__module__ == module.__name__
+        }
+        if len(classes) == 1:
+            plugin_class = classes.pop()
+        elif classes:
+            syslog.error("Export plugin_class to select a plugin from %s", fname)
+    elif not isinstance(plugin_class, type) or not issubclass(plugin_class, AbstractPluginModule) or plugin_class is AbstractPluginModule:
+        syslog.error("Invalid plugin_class export in %s", fname)
+        plugin_class = None
+
+    plugin_name = plugin_class.name if plugin_class else None
+    name_method = getattr(module, "name", None)
+    if callable(name_method):
+        try:
+            name = name_method()
+            if isinstance(name, str):
+                plugin_name = name.strip() or None
+        except Exception:
+            syslog.exception("Plugin display name could not be read from %s", fname)
+
+    result = plugin_name, tuple(variables.values()), plugin_class
     if stat is not None:
-        _variable_definition_cache[cache_key] = (stat.st_mtime_ns, stat.st_size, result)
+        _plugin_definition_cache[cache_key] = (stat.st_mtime_ns, stat.st_size, *result)
     return result
 
 
@@ -236,6 +402,47 @@ def _init_numerical(var, default_value, min_value, max_value):
         var.max_value = max_value
 
 
+def _field_layout(label, description, editor, *, align_left=False):
+    layout = QtWidgets.QGridLayout()
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setHorizontalSpacing(0)
+    layout.setVerticalSpacing(3)
+    title = QLabel(label)
+    title.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+    title.setWordWrap(True)
+    title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+    title.setToolTip(description)
+    layout.addWidget(title, 0, 0, 1, 2)
+    if editor is not None:
+        title.setBuddy(editor)
+        if align_left:
+            layout.addWidget(editor, 1, 0, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+        else:
+            layout.addWidget(editor, 1, 0)
+            layout.setColumnStretch(0, 1)
+            layout.addItem(QtWidgets.QSpacerItem(0, 0, QtWidgets.QSizePolicy.Policy.Expanding), 1, 1)
+    return layout
+
+
+def _fit_dropdown(combo):
+    combo.setMinimumContentsLength(10)
+    combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMaximumWidth(280)
+    combo.setToolTip(combo.currentText())
+    combo.currentTextChanged.connect(combo.setToolTip)
+
+
+def _fit_button_text(button, text, description=""):
+    button.setMaximumWidth(240)
+    icon_width = button.iconSize().width() + 4 if not button.icon().isNull() else 0
+    visible = button.fontMetrics().elidedText(
+        text, QtCore.Qt.TextElideMode.ElideMiddle, button.maximumWidth() - 24 - icon_width,
+    )
+    button.setText(visible)
+    button.setAccessibleName(text)
+    button.setToolTip("\n".join(part for part in (text, description) if part))
+
+
 class AbstractVariable(QtCore.QObject):
     """Represents the base class of all variables used in plugins."""
 
@@ -348,31 +555,19 @@ class NumericalVariable(AbstractVariable):
         self.max_value = max_value
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
         value_widget = None
         if self.variable_type == gremlin.types.PluginVariableType.Int:
-            value_widget = QtWidgets.QSpinBox()
+            value_widget = QDoubleClickSpinBox()
             value_widget.setRange(self.min_value, self.max_value)
             value_widget.setValue(clamp_value(int(value), self.min_value, self.max_value))
             value_widget.valueChanged.connect(lambda x: self.value_changed.emit({"value": x}))
         elif self.variable_type == gremlin.types.PluginVariableType.Float:
-            value_widget = QtWidgets.QDoubleSpinBox()
-            value_widget.setDecimals(3)
+            value_widget = QFloatSpinBox()
             value_widget.setRange(self.min_value, self.max_value)
             value_widget.setValue(float(value))
             value_widget.valueChanged.connect(lambda x: self.value_changed.emit({"value": x}))
 
-        if value_widget is not None:
-            layout.addWidget(value_widget, 0, 1)
-            layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        return _field_layout(self.get_label(), self.description, value_widget, align_left=True)
 
     def _process_registry_value(self, value):
         return clamp_value(_cast_variable[self.variable_type](value), self.min_value, self.max_value)
@@ -417,26 +612,8 @@ class BoolVariable(AbstractVariable):
         self._load_from_registry(self._get_identifier())
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
-        value = bool(value)
-
-        value_widget = QDataCheckbox(data = self, checked = value, callback = self._handle_checkbox_clicked)
-        #value_widget = QtWidgets.QCheckBox()
-
-        #value_widget.setCheckState(QtCore.Qt.Checked if value else QtCore.Qt.Unchecked)
-        # value_widget.stateChanged.connect(lambda x: self.value_changed.emit({"value": x}))
-
-        if value_widget is not None:
-            layout.addWidget(value_widget, 0, 1)
-            layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        value_widget = QDataCheckbox(data=self, checked=bool(value), callback=self._handle_checkbox_clicked)
+        return _field_layout(self.get_label(), self.description, value_widget, align_left=True)
 
     def _handle_checkbox_clicked(self, checked : bool):
         self.value = checked
@@ -462,22 +639,10 @@ class StringVariable(AbstractVariable):
         self._load_from_registry(self._get_identifier())
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
-        value_widget = QtWidgets.QLineEdit()
-        value_widget.setText(str(value))
+        value_widget = QLineEdit(text=str(value))
+        value_widget.setMaximumWidth(280)
         value_widget.textChanged.connect(lambda x: self.value_changed.emit({"value": x}))
-
-        if value_widget is not None:
-            layout.addWidget(value_widget, 0, 1)
-            layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        return _field_layout(self.get_label(), self.description, value_widget)
 
     def _process_registry_value(self, value):
         return str(value)
@@ -494,24 +659,16 @@ class ModeVariable(AbstractVariable):
         self._load_from_registry(self._get_identifier())
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
-        value_widget = ModeWidget()
+        value_widget = ModeWidget(auto_size=False)
+        value_widget.main_layout.setContentsMargins(0, 0, 0, 0)
+        value_widget.setMaximumWidth(280)
         value_widget.setShowModeEdit(False)
         value_widget.setShowProfileOptions(False)
         value_widget.setLabelText("")
         value_widget.populate_selector(shared_state.current_profile, value)
+        _fit_dropdown(value_widget.edit_mode_selector)
         value_widget.edit_mode_changed.connect(lambda x: self.value_changed.emit({"value": x}))
-
-        layout.addWidget(value_widget, 0, 1)
-        layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        return _field_layout(self.get_label(), self.description, value_widget)
 
     def _process_registry_value(self, value):
         return value
@@ -562,21 +719,16 @@ class VirtualInputVariable(AbstractVariable):
             device.hat(self.value["input_id"]).direction = event.value
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
         value_widget = VJoySelector(lambda data: self.value_changed.emit(data), self.valid_types)
         if value is not None:
             value_widget.set_selection(value["input_type"], value["device_id"], value["input_id"])
-
-        layout.addWidget(value_widget, 0, 1)
-        layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        value_widget.setMaximumWidth(280)
+        value_widget.main_layout.setContentsMargins(0, 0, 0, 0)
+        value_widget.grid_layout.setColumnStretch(1, 1)
+        value_widget.grid_layout.setColumnStretch(2, 0)
+        for combo in (value_widget.device_dropdown, *value_widget.input_item_dropdowns):
+            _fit_dropdown(combo)
+        return _field_layout(self.get_label(), self.description, value_widget)
 
     def _process_registry_value(self, value):
         return value
@@ -626,30 +778,65 @@ class PhysicalInputVariable(AbstractVariable):
             return gremlin.input_devices.JoystickDecorator(self.value["device_name"], str(self.value["device_id"]), mode_name)
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
+        from gremlin.ui.keyboard_input import KeyboardInputWidget
 
-        value_widget = QtWidgets.QPushButton("Press")
-        if value is not None:
-            device_id = value.get("device_id", None)
-            if device_id:
+        keyboard_types = (InputType.Keyboard, InputType.KeyboardLatched)
+        other_types = [kind for kind in self.valid_types if kind not in keyboard_types]
+        value_widget = QDataPushButton()
+        value_widget.setObjectName("physical-input-value")
+        self.update_input_button(value_widget, value)
+        if other_types:
+            value_widget.clicked.connect(lambda: self._record_user_input(other_types))
+        if not any(kind in self.valid_types for kind in keyboard_types):
+            return _field_layout(self.get_label(), self.description, value_widget, align_left=True)
+
+        editor = QtWidgets.QWidget()
+        layout = QtWidgets.QHBoxLayout(editor)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(value_widget)
+        if not other_types:
+            value_widget.setEnabled(False)
+            self.update_input_button(value_widget, value)
+        picker = KeyboardInputWidget(
+            lambda: self._current_keyboard_keys(value_widget.data),
+            allow_mouse=False, single=True, parent=editor,
+        )
+        picker.keys_selected.connect(self._set_keyboard_key)
+        layout.addWidget(picker)
+        return _field_layout(self.get_label(), self.description, editor, align_left=True)
+
+    @staticmethod
+    def _current_keyboard_keys(value):
+        if value and value.get("input_type") in (InputType.Keyboard, InputType.KeyboardLatched):
+            return [gremlin.keyboard.key_from_code(*value["input_id"])]
+        return []
+
+    @staticmethod
+    def update_input_button(button, value):
+        button.data = value
+        text = "Press" if button.isEnabled() else "Unbound"
+        if value and value.get("device_id"):
+            input_type = value["input_type"]
+            if input_type in (InputType.Keyboard, InputType.KeyboardLatched):
+                text = gremlin.keyboard.key_name_from_code(*value["input_id"])
+            else:
                 input_id = f"{value['input_id']:d}"
-                if value["input_type"] == InputType.JoystickAxis:
+                if input_type == InputType.JoystickAxis:
                     input_id = gremlin.types.AxisNames.to_string(gremlin.types.AxisNames(value["input_id"]))
-                value_widget.setText(f"{value['device_name']} {InputType.to_string(value['input_type']).capitalize()} {input_id}")
-        value_widget.clicked.connect(self._record_user_input)
+                text = f"{value['device_name']} {InputType.to_string(input_type).capitalize()} {input_id}"
+        _fit_button_text(button, text)
 
-        layout.addWidget(value_widget, 0, 1)
-        layout.setColumnStretch(1, 1)
+    def _set_keyboard_key(self, keys):
+        if keys:
+            self.value_changed.emit({
+                "device_id": dinput.GUID_Keyboard,
+                "device_name": "Keyboard",
+                "input_id": keys[0].index_tuple(),
+                "input_type": InputType.Keyboard,
+            })
 
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
-
-    def _record_user_input(self):
-        widget = InputListenerWidget(self.valid_types, callback=self._update_user_input)
+    def _record_user_input(self, event_types):
+        widget = InputListenerWidget(event_types, callback=self._update_user_input)
 
         root = QtWidgets.QApplication.activeWindow()
         assert root is not None, "unable to find parent window"
@@ -697,13 +884,8 @@ class SelectionVariable(AbstractVariable):
         self._load_from_registry(self._get_identifier())
 
     def create_ui_element(self, value):
-        layout = QtWidgets.QGridLayout()
-        label = QtWidgets.QLabel(self.get_label())
-        label.setToolTip(self.description)
-        layout.addWidget(label, 0, 0)
-
         # Populate drop down list
-        value_widget = QDataComboBox()
+        value_widget = QDataComboBox(auto_adjust=False)
         for entry in self.options:
             value_widget.addItem(str(entry))
 
@@ -713,14 +895,8 @@ class SelectionVariable(AbstractVariable):
 
         # Hookup selection change callback
         value_widget.currentTextChanged.connect(lambda x: self.value_changed.emit({"value": x}))
-
-        if value_widget is not None:
-            layout.addWidget(value_widget, 0, 1)
-            layout.setColumnStretch(1, 1)
-
-        layout.setColumnMinimumWidth(0, 150)
-
-        return layout
+        _fit_dropdown(value_widget)
+        return _field_layout(self.get_label(), self.description, value_widget)
 
     def __str__(self):
         return f"SelectionVariable: description: {self.description} values: {self.options}"
@@ -729,18 +905,18 @@ class SelectionVariable(AbstractVariable):
 class ButtonVariable(AbstractVariable):
     """Optional action button shown in the plugin instance configuration panel."""
 
-    def __init__(self, label, description, callback=None, is_optional=True):
+    def __init__(self, label, description, callback=None, is_optional=True, *, icon: str | QtGui.QIcon | None = None):
         super().__init__(label, description, gremlin.types.PluginVariableType.Action, is_optional=True)
         self.value = None
         self.callback = callback
+        self.icon = icon
 
     def create_ui_element(self, value):
         layout = QtWidgets.QGridLayout()
-        button = QtWidgets.QPushButton(self.label)
-        button.setToolTip(self.description)
-        button.clicked.connect(self._clicked)
-        layout.addWidget(button, 0, 0, 1, 2)
-        layout.setColumnStretch(1, 1)
+        layout.setContentsMargins(0, 0, 0, 0)
+        button = QDataPushButton(icon=self.icon, icon_size=16, clicked=self._clicked)
+        _fit_button_text(button, self.label, self.description)
+        layout.addWidget(button, 0, 0, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
         return layout
 
     def _clicked(self):

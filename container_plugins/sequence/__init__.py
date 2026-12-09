@@ -399,20 +399,20 @@ class StepOptionsWidget(QtWidgets.QWidget):
             self.options.mode = widget.data
             self._update_widgets()
 
-    @QtCore.Slot(float)
-    def _handle_repeat_delay_min_changed(self, value):
+    @QtCore.Slot(int)
+    def _handle_repeat_delay_min_changed(self, value: int):
         self.options.repeat_min_delay = value
 
-    @QtCore.Slot(float)
-    def _handle_repeat_delay_max_changed(self, value):
+    @QtCore.Slot(int)
+    def _handle_repeat_delay_max_changed(self, value: int):
         self.options.repeat_max_delay = value
 
-    @QtCore.Slot(float)
-    def _handle_autorelease_delay_min_changed(self, value):
+    @QtCore.Slot(int)
+    def _handle_autorelease_delay_min_changed(self, value: int):
         self.options.autorelease_min_delay = value
 
-    @QtCore.Slot(float)
-    def _handle_autorelease_delay_max_changed(self, value):
+    @QtCore.Slot(int)
+    def _handle_autorelease_delay_max_changed(self, value: int):
         self.options.autorelease_max_delay = value
 
     @QtCore.Slot(bool)

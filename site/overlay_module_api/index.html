@@ -413,17 +413,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="../scripting/" class="md-tabs__link">
-        
-  
-  
     
+    
+      <li class="md-tabs__item">
+        <a href="../scripting/" class="md-tabs__link">
+          
+  
   
   Scripting
 
-      </a>
-    </li>
+        </a>
+      </li>
+    
   
 
       
@@ -1271,6 +1272,17 @@
   
     <nav class="md-nav" aria-label="API reference">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#trigger-a-local-osc-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trigger a local OSC mapping
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#find-pages-and-widgets" class="md-nav__link">
@@ -2173,9 +2185,23 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../scripting/" class="md-nav__link">
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
         
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11">
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
   
   
   <span class="md-ellipsis">
@@ -2189,7 +2215,79 @@
   
   
 
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Scripting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced Scripting
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user_plugin_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2352,6 +2450,17 @@
   
     <nav class="md-nav" aria-label="API reference">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#trigger-a-local-osc-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trigger a local OSC mapping
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#find-pages-and-widgets" class="md-nav__link">
@@ -2617,6 +2726,22 @@ def select_display(ctx, position):
 </tr>
 </tbody>
 </table>
+<h3 id="trigger-a-local-osc-mapping">Trigger a local OSC mapping<a class="headerlink" href="#trigger-a-local-osc-mapping" title="Permanent link">¶</a></h3>
+<p>A page backing module can call <code>send_osc_trigger</code> from <code>gremlin.user_plugin</code>.
+Name a button <strong>Announce</strong> under <strong>Geometry → Name</strong> on an Interactive page,
+then add the following handler to the page's Python module.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_widget_click
+from gremlin.user_plugin import send_osc_trigger
+
+@on_widget_click("Announce")
+def announce(ctx):
+    send_osc_trigger("/panel/announce")
+</code></pre>
+<p>With OSC enabled, map <code>/panel/announce</code> in the <strong>OSC</strong> device using argument 1.
+The click sends integer <code>1</code>, then <code>0</code> after 125 ms. Assign the voice prompt
+to the press. See the <a href="../user_plugin_api/#send-an-osc-trigger">OSC trigger API</a>
+for timing and validation. Profile plugins that serve their own HTML use
+the <a href="../user_plugin_api/#mount-an-html-page-from-a-plugin">HTTP mount API</a>.</p>
 <h3 id="find-pages-and-widgets">Find pages and widgets<a class="headerlink" href="#find-pages-and-widgets" title="Permanent link">¶</a></h3>
 <table>
 <thead>

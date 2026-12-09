@@ -47,11 +47,11 @@ from gremlin.input_item import (
 )
 from gremlin.input_types import InputType
 from gremlin.keyboard import Key, KeyMap
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
     Buttons,
     ConfirmPushButton,
     Icons,
-    InputListenerWidget,
     QDataComboBox,
     QDataLineEdit,
     QInputLockWidget,
@@ -615,8 +615,8 @@ class KeyboardConditionWidget(AbstractConditionWidget):
         self.copy_widget = Buttons.getCopyWidget("Copy Condition", callback=self._copy_condition)
         self.paste_widget = ConditionHelper().get_paste_widget(self._paste_condition)
 
-        self.record_button_widget = Buttons.getEditWidget(label="Listen", callback=self._listen_cb)
-        self.select_button_widget = Buttons.getKeyboardWidget(label="Select Keys", callback=self._select_user_input)
+        self.keyboard_input = KeyboardInputWidget(self._current_keys, parent=self)
+        self.keyboard_input.keys_selected.connect(self._keys_selected)
         self.delete_button_widget = Buttons.getDeleteWidget(
             callback=self.handle_remove,
             tooltip="Delete condition",
@@ -638,8 +638,7 @@ class KeyboardConditionWidget(AbstractConditionWidget):
             self.copy_widget,
             self.paste_widget,
             ("", 100),
-            self.record_button_widget,
-            self.select_button_widget,
+            self.keyboard_input,
             self.delete_button_widget,
         ]
 
@@ -681,79 +680,11 @@ class KeyboardConditionWidget(AbstractConditionWidget):
         """
         self.condition.comparison = text.lower()
 
-    def _listen_cb(self):
-        gremlin.util.InvokeUiMethod(self._listen_ui)
+    def _current_keys(self):
+        return self.condition.key.getKeys() if self.condition.key else []
 
-    def _listen_ui(self):
-        """Prompts the user for the input to bind to this item."""
-
-        gremlin.shared_state.push_suspend_highlighting()
-        self.button_press_dialog = InputListenerWidget(
-            [InputType.Keyboard, InputType.Mouse],
-            return_kb_event=False,
-            multi_keys=True,
-        )
-        self.button_press_dialog.item_selected.connect(self._add_keyboard_listener_key_cb)
-        self.button_press_dialog.closed.connect(self._handle_close)
-
-        # Display the dialog centered in the middle of the UI
-        root = self
-        while root.parent():
-            root = root.parent()
-        geom = root.geometry()
-
-        self.button_press_dialog.setGeometry(
-            int(geom.x() + geom.width() / 2 - 150),
-            int(geom.y() + geom.height() / 2 - 75),
-            300,
-            150,
-        )
-        self.button_press_dialog.show()
-
-    def _add_keyboard_listener_key_cb(self, data):
-        gremlin.util.InvokeUiMethod(self._add_keyboard_listener_key_ui, data)
-
-    def _add_keyboard_listener_key_ui(self, key_list: list[Key]):
-        """Processes input events to update the UI and model.
-
-        :param key_list the list of input keys to process
-        """
-
-        primary_key = gremlin.keyboard.key_from_list(key_list)
-        self.condition.comparison = "pressed"
-
-        self._key_pressed_cb(primary_key)
-
-    def _handle_close(self, accepted):
-        if accepted:
-            # data is ok
-            self._do_close()
-
-    def _do_close(self):
-        gremlin.shared_state.pop_suspend_highlighting()
-        self.close()
-
-    @QtCore.Slot()
-    def _select_user_input(self):
-        """brings up the keyboard to select keys from"""
-
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-
-        sequence = []
-        if self.condition.key:
-            sequence = self.condition.key.getKeys()
-        self._keyboard_dialog = InputKeyboardDialog(sequence=sequence, parent=self, select_single=False, index=-1)
-        self._keyboard_dialog.setModal(True)
-        self._keyboard_dialog.accepted.connect(self._dialog_ok_cb)
-        gremlin.util.centerDialog(self._keyboard_dialog)
-        self._keyboard_dialog.showNormal()
-
-    @QtCore.Slot()
-    def _dialog_ok_cb(self):
-        """callled when the dialog completes"""
-
-        # grab a new data index as this is a new entry
-        self._key_pressed_cb(self._keyboard_dialog.latched_key)
+    def _keys_selected(self, keys):
+        self._key_pressed_cb(gremlin.keyboard.KeyMap.get_latched_key(keys))
 
 
 class KeyboardInputItemModel(gremlin.input_item.InputItemListModel):
@@ -1007,12 +938,11 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
         self.addLeftPanelHeaderWidget(button_container_widget)
 
-        virtual_keyboard_button = QtWidgets.QPushButton("Add")
-        virtual_keyboard_button.setToolTip("Adds a new key/mouse input to the profile")
-        icon = Icons.keyboardIcon()
-        virtual_keyboard_button.setIcon(icon)
-        virtual_keyboard_button.clicked.connect(self._add_key_dialog_cb)
-        button_container_layout.addWidget(virtual_keyboard_button)
+        self._keyboard_edit_index = -1
+        self.keyboard_input = KeyboardInputWidget(parent=self)
+        self.keyboard_input.keys_selected.connect(self._apply_input_keys)
+        self.keyboard_input.selection_finished.connect(self._reset_keyboard_edit_index)
+        button_container_layout.addWidget(self.keyboard_input)
 
         # refresh on configuration change
         el = gremlin.event_handler.EventListener()
@@ -1165,51 +1095,24 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         widget = self.getContentWidget()
         widget.setItemData(None)
 
-    def _add_key_dialog_cb(self):
-        """display the keyboard input dialog"""
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
+    def _reset_keyboard_edit_index(self):
+        self._keyboard_edit_index = -1
 
-        gremlin.shared_state.push_suspend_ui_keyinput()
-
-        self._keyboard_dialog = InputKeyboardDialog(parent=self, select_single=False, index=-1)
-        self._keyboard_dialog.accepted.connect(self._dialog_ok_cb)
-        self._keyboard_dialog.closed.connect(self._dialog_close_cb)
-        self._keyboard_dialog.setModal(True)
-        gremlin.util.centerDialog(self._keyboard_dialog)
-        self._keyboard_dialog.showNormal()
-
-    def _dialog_close_cb(self):
-        gremlin.shared_state.pop_suspend_ui_keyinput()
-        gremlin.util.delete_widget(self._keyboard_dialog)
-        self._keyboard_dialog = None
-        self._update_input_widget(self.getContentWidget(), self.getContentWidget().parent)
-
-    def _dialog_ok_cb(self):
-        """called when the add/edit key dialog completes"""
-
+    def _apply_input_keys(self, keys):
+        if not keys:
+            return
+        index = self._keyboard_edit_index
         try:
             self.pushSuspended()
-
-            # grab a new data index as this is a new entry
-            index = self._keyboard_dialog.index
-            keys = self._keyboard_dialog.keys
-            latched_key = self._keyboard_dialog.latched_key
-            self._process_input_keys(keys, index, latched_key)
-
-            gremlin.util.delete_widget(self._keyboard_dialog)
-            self._keyboard_dialog = None
-
-            el = gremlin.event_handler.EventListener()
-            el.device_mapping_changed.emit(self._device_id)
-
+            index = self._process_input_keys(keys, index)
+            gremlin.event_handler.EventListener().device_mapping_changed.emit(self._device_id)
             widget = self.inputItemListView.widget(index)
             if widget:
                 self._update_input_widget(widget, None)
-
         finally:
             self.popSuspended()
 
-    def _process_input_keys(self, keys, index, root_key=None):
+    def _process_input_keys(self, keys, index):
         """processes input keys
 
         index of -1 indicates a new item
@@ -1247,6 +1150,7 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         verbose = gremlin.config.Configuration().verbose_mode_keyboard
         if verbose:
             syslog.info(f"Final item index {index} {input_item.display_name}")
+        return index
 
     def _index_for_key(self, key_or_index):
         """Returns the index into the key list based on the key itself.
@@ -1321,6 +1225,8 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
     def _set_custom_content(self, input_widget, values: list[gremlin.keyboard.Key]):
         """sets custom content"""
+        from gremlin.ui.virtual_keyboard import QKeyWidget
+
         if not values:
             # clear content
             input_widget.setCustomContent(None)
@@ -1338,7 +1244,7 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
                     input_widget.setCustomContent(None)
                     return
 
-                widget = gremlin.ui.virtual_keyboard.QKeyWidget()
+                widget = QKeyWidget()
                 icon = KeyMap.icon(key)
                 name = KeyMap.get_name(key)
                 tooltip = KeyMap.get_description(key, True)
@@ -1402,21 +1308,10 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
         self._update_input_widget(input_widget, container_widget)
 
     def _edit_item_cb(self, widget, index, data):
-        """called when the edit button is clicked"""
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-
+        """Open the picker with the existing binding selected."""
         assert index >= 0, "invalid index"
-
-        data = self.model.data(index)
-        sequence = data.input_id.sequence
-
-        syslog.info(f"Editing index {index} {data.display_name}")
-        gremlin.shared_state.push_suspend_ui_keyinput()
-        self._keyboard_dialog = InputKeyboardDialog(sequence, parent=self, select_single=False, index=index)
-        self._keyboard_dialog.accepted.connect(self._dialog_ok_cb)
-        self._keyboard_dialog.closed.connect(self._dialog_close_cb)
-        self._keyboard_dialog.setModal(True)
-        self._keyboard_dialog.showNormal()
+        self._keyboard_edit_index = index
+        self.keyboard_input.select(self.model.data(index).input_id.sequence)
 
     def _close_item_cb(self, widget, index, data):
         """called when the close button is clicked"""

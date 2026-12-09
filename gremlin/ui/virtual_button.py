@@ -87,8 +87,7 @@ class VirtualAxisButtonWidget(AbstractVirtualButtonWidget):
         self.enabled_widget.setChecked(self.condition_data.enabled)
         self.enabled_widget.clicked.connect(self._enabled_changed)
 
-        self.axis_repeater_widget = QAxisRepeaterProgressbar()
-        self.axis_repeater_widget.valueChanged.connect(self._axis_value_changed)
+        self.axis_repeater_widget = QAxisRepeaterProgressbar(state_change_callback=self._axis_value_changed)
 
         self.range_status_widget = QIconLabel()
         self.range_status_widget.setIcon("mdi.checkbox-marked-outline", color=Color().activeColor())
@@ -130,7 +129,6 @@ class VirtualAxisButtonWidget(AbstractVirtualButtonWidget):
         self.range_layout.addStretch()
 
         self.help_button_widget = Buttons.getHelpWidget(callback=self._show_hint)  # QtWidgets.QPushButton(load_icon("help.png"), "")
-        self.help_button_widget.clicked.connect(self._show_hint)
         self.range_layout.addWidget(self.help_button_widget)
 
         layout = QtWidgets.QHBoxLayout()
@@ -161,9 +159,8 @@ class VirtualAxisButtonWidget(AbstractVirtualButtonWidget):
         value = self.axis_repeater_widget.value()
         self.upper_limit_widget.setValue(value)  # also updates condition_data
 
-    @QtCore.Slot(float, float)
-    def _axis_value_changed(self, value: float, curved_value: float):
-        self._update_range_state(value)
+    def _axis_value_changed(self, values):
+        self._update_range_state(values.actual)
 
     def _update_range_state(self, value):
         import gremlin.util
@@ -205,7 +202,7 @@ class VirtualAxisButtonWidget(AbstractVirtualButtonWidget):
         self.direction_widget.setCurrentText(gremlin.types.AxisButtonDirection.to_string(self.condition_data.direction).capitalize())
 
     def unhook(self):
-        self.axis_repeater_widget.unhookDevice(self.condition_data.hook_id)
+        self.axis_repeater_widget.unhookDevice()
 
     def _lower_limit_cb(self, value):
         """Updates the lower limit value.

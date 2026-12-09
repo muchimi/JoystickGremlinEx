@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import logging
 import math
@@ -28,6 +29,7 @@ import mimetypes
 import os
 import socket
 import statistics
+import struct
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -62,18 +64,41 @@ JPEG_QUALITY = 70
 INPUT_METRIC_WINDOW = 64
 _http_get_mounts = {}
 
+if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+    _winsock_bind = ctypes.WinDLL("ws2_32").bind
+    _winsock_bind.argtypes = (ctypes.c_size_t, ctypes.c_char_p, ctypes.c_int)
+    _winsock_bind.restype = ctypes.c_int
 
-def register_http_get_mount(prefix, handler, *, page_name=None, post_handler=None):
-    """Mount an extension and optionally list it in the web page index."""
+
+def _bind_windows_tcp(sock: socket.socket, host: str, port: int) -> bool:
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    ip = socket.gethostbyname(host or "0.0.0.0")
+    address = struct.pack("=HH4s8x", socket.AF_INET, socket.htons(port), socket.inet_aton(ip))
+    # Winsock reports a busy port as a return code, even under a Python debugger.
+    return _winsock_bind(sock.fileno(), address, len(address)) == 0
+
+
+def register_http_get_mount(prefix, handler, *, page_name=None, post_handler=None, replace=True):
+    """Serve an extension under a prefix such as /my-plugin/.
+
+    The GET handler receives the relative path. The optional POST handler
+    receives the path and a same-origin JSON object. Both run on HTTP worker
+    threads and return (status, body_bytes, content_type). Set page_name to
+    list the mount in the web page index.
+    """
     segment = prefix[1:-1]
     if prefix != f"/{segment}/" or not segment or not all(
         char.isalnum() or char in "-_" for char in segment
     ):
         raise ValueError("An overlay HTTP mount needs one directory segment")
+    if not replace and prefix in _http_get_mounts:
+        return False
     _http_get_mounts[prefix] = (handler, page_name, post_handler)
+    return True
 
 
 def unregister_http_get_mount(prefix, handler):
+    """Remove the mount if handler is the registered GET handler."""
     registration = _http_get_mounts.get(prefix)
     if registration is not None and registration[0] is handler:
         _http_get_mounts.pop(prefix)
@@ -116,9 +141,8 @@ def port_is_bindable(port: int, host: str = "0.0.0.0") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         try:
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            else:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                return _bind_windows_tcp(sock, host, port)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind((host, port))
         except OSError:
             return False
@@ -369,19 +393,34 @@ class _OverlayHttpServer(ThreadingHTTPServer):
     # Windows SO_REUSEADDR can allow a second listener to claim the same port.
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
 
-    def server_bind(self):
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+    def try_bind(self) -> bool:
+        if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.server_bind()
+            return True
+        if not _bind_windows_tcp(self.socket, *self.server_address):
+            return False
+        self.server_address = self.socket.getsockname()
+        host, self.server_port = self.server_address
+        self.server_name = socket.getfqdn(host)
+        return True
 
 
-def _try_listen_http(http_port: int, handler_cls) -> ThreadingHTTPServer | None:
+def _try_listen_http(http_port: int, handler_cls, *, host: str = "0.0.0.0") -> ThreadingHTTPServer | None:
     if not 1024 <= http_port <= 65534:
         return None
+    server = _OverlayHttpServer((host, http_port), handler_cls, bind_and_activate=False)
+    listening = False
     try:
-        return _OverlayHttpServer(("0.0.0.0", http_port), handler_cls)
+        if not server.try_bind():
+            return None
+        server.server_activate()
+        listening = True
+        return server
     except OSError:
         return None
+    finally:
+        if not listening:
+            server.server_close()
 
 
 def _try_listen_ws(ws_port: int) -> QtWebSockets.QWebSocketServer | None:
@@ -420,12 +459,20 @@ def _try_listen_pair(
 class OverlayWebListener:
     """Share one fixed HTTP/WebSocket listener between pages using the same port."""
 
-    def __init__(self, port: int):
+    def __init__(self):
         self._sessions: tuple[OverlayWebsocketSession, ...] = ()
-        handler = type("OverlayHttpHandlerBound", (_OverlayHttpHandler,), {"listener": self})
+
+    @classmethod
+    def open(cls, port: int) -> OverlayWebListener | None:
+        listener = cls()
+        handler = type("OverlayHttpHandlerBound", (_OverlayHttpHandler,), {"listener": listener})
         bound = _try_listen_pair(port, handler)
         if bound is None:
-            raise RuntimeError(f"Could not open Web server port {port}. Choose another port in Overlay/Web settings.")
+            return None
+        listener._start(bound)
+        return listener
+
+    def _start(self, bound):
         self._http, self._ws_server, self.http_port, self.ws_port = bound
         if self._ws_server is not None:
             self._ws_server.newConnection.connect(self._on_new_connection)
@@ -674,10 +721,13 @@ class OverlayWebsocketSession(QtCore.QObject):
                 self.set_visible(True)
             return True
         if listener is None:
+            error = f"Could not open Web server port {port}. Choose another port in Overlay/Web settings."
             try:
-                listener = OverlayWebListener(port)
+                listener = OverlayWebListener.open(port)
             except (OSError, RuntimeError) as err:
-                self._last_error = str(err)
+                error = str(err)
+            if listener is None:
+                self._last_error = error
                 syslog.error(f"WEB: {self._last_error}")
                 self.status_changed.emit()
                 return False

@@ -191,8 +191,8 @@ class TempoContainerWidget(AbstractContainerWidget):
         if Shiboken.isValid(self):
             self.container_modified.emit()
 
-    @QtCore.Slot()
-    def _delay_changed_cb(self, value):
+    @QtCore.Slot(int)
+    def _delay_changed_cb(self, value: int):
         """Updates the activation delay value.
 
         :param value the value after which the long press action activates
@@ -207,7 +207,7 @@ class TempoContainerWidget(AbstractContainerWidget):
         """
         self.container.autorelease_delay = value / 1000
 
-    @QtCore.Slot()
+    @QtCore.Slot(bool)
     def _activation_changed_cb(self, value):
         """Updates the activation condition state.
 

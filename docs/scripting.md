@@ -2,6 +2,10 @@
 
 Scripting in GremlinEx (GEX) requires at least a basic understanding of Python programming and the Python language.  As such it is an advanced feature.
 
+The plugin reference covers configuration variables, input and lifecycle decorators, OSC triggers, and custom HTTP pages. [User Plugin API](user_plugin_api.md)
+
+ScreenSnapShot shows how to define a settings panel, register a user-configured binding, and expose an input users can map to actions. [ScreenSnapShot walkthrough](user_plugin_api.md#example-using-screensnapshot)
+
 ## Script an Overlay/Web page
 
 Use a Python backing module to change a panel while the profile is running. Attach the file to a page under **Canvas → Python module**. Use the **Plugins** tab for profile-wide input mappings and automation.

@@ -46,7 +46,7 @@ def clear_layout(layout):
 GREMLIN.util.clear_layout = clear_layout
 GREMLIN.shared_state = NS(is_dark_theme=True)
 UI = dict(COMMON)
-load_definitions("gremlin/ui/ui_common.py", {"QDataCheckbox", "QScrollableWidget"}, UI)
+load_definitions("gremlin/ui/ui_common.py", {"QDataCheckbox", "QScrollableWidget", "_callback_positional_count"}, UI)
 UI["Buttons"] = NS(getDeleteWidget=lambda data, callback: UI["QDataPushButton"]("Delete", data=data, callback=callback))
 UI.update(dataclass=dataclass, threading=threading, re=re, socket=socket, Slot=QtCore.Slot, GEX_MAX_DEVICES=256,
           AXIS_NAMES=("X", "Y", "Z", "Rx", "Ry", "Rz", "Slider", "Dial"),

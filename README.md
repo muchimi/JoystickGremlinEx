@@ -66,6 +66,19 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T124)
+- Change: UI (plugins): Polish. Plugins distributed with GEX will be placed by the installer in the default profile folder on install.  The add plugin button will default to this folder.
+- Change: API (plugins): Added a new API mechanism to write GEX Python plugins by providing a set of simpler to use base classes.  These make it easier to write a plugin, hook into GEX functions without using decorators, and build a configuration UI for the plugin.  Legacy plugin API still supported.  The new classes also facilitate persistence, configuration UI hookups, and provide support for binding inputs to named actions a plugin does, and for the plugin to define mappable inputs that can use the containers and actions in GEX when the plugin triggers them.  The API documentation is also updated. 
+- New: Screen capture plugin.  This is a demo plugin that shows how to add screen capture capability to GEX. The plugin exposes a binding that can be mapped to any supported GEX inputs including joysticks, gamepads, virtual devices, OSC, keyboard and MIDI, and will take a screenshot of the focused process and any overlay.  The screenshots are .PNG files saved to a default folder that can be changed.  The plugin exposes one input bind to trigger the screenshot action, and the plugin also exposes a mappable input item when a screenshot was triggered, how configuration data is serialized. Demo profile **screenshot_demo_profile.xml** is included using the plugin and mapping **PrtScr** to trigger a capture, and playing an audio cue.   The installer will place the plugins in the profile folder under **/plugins**.
+- Change: UI (Keyboard): Unified the UI around keyboard/mouse input selection so the look and feel is more consistent where such input is used in the UI.
+- Change: documentation: updated plugin documentation with examples based on the demo plugin. https://muchimi.github.io/JoystickGremlinEx/user_plugin_api
+- Fix: UI: Resolved a refactor issue with pulse delay triggers due to an API change in the SimConnect user interface and other modules.
+
+### (m77T123)
+- Change: UI (plugins): Polish.  Selecting a plugin that has a configuration option will display the panel automatically when selected if the panel is visible.
+- Change: (docs): updated API documentation for plugins and backing modules for web panels. Shows decorators.
+- New: API: added an API call for a plugin to easily trigger OSC messages. These messages can be mapped in the OSC Device to trigger certain mappings so lets a plugin act as an input point to the profile that can trigger programmatically based on the context.
+
 ### (m77T122)
 - Change: code review pass for formatting, PEP and best practices, this is a work in progress.
 - Change: overlay verbose mode added as a verbose option.

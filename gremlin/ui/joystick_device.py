@@ -539,10 +539,10 @@ class JoystickConditionWidget(AbstractConditionWidget):
 
         self._update_ui()
 
-    def _handle_delay_changed(self, value: float):
+    def _handle_delay_changed(self, value: int):
         gremlin.util.InvokeUiMethod(self._handle_delay_changed_ui, value)
 
-    def _handle_delay_changed_ui(self, value: float):
+    def _handle_delay_changed_ui(self, value: int):
         self.condition.delay = value
 
     def _hat_ui(self):

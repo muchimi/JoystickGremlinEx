@@ -3974,6 +3974,8 @@ class Profile:
                 self._simconnect_modes[aircraft] = new_mode
         for variable in self._mode_plugin_variables(old_mode):
             variable.value = new_mode
+        for instance in self._class_plugin_instances():
+            instance.update_trigger_mode(old_mode, new_mode)
 
         if gremlin.shared_state.current_profile is self:
             for field in ("edit_mode", "runtime_mode", "previous_runtime_mode"):
@@ -4114,6 +4116,9 @@ class Profile:
                 for variable in instance.variables.values():
                     if variable.type == PluginVariableType.Mode and variable.value != "none":
                         record(variable.value, f"Plugin {plugin.file_name}, instance {instance.name}, setting {variable.name}")
+        for instance in self._class_plugin_instances():
+            for name, mode in instance.trigger_modes():
+                record(mode, f"Plugin {instance.parent.file_name}, instance {instance.name}, trigger {name}")
 
         record(self.settings.startup_mode, "Profile settings startup mode")
         record(self._start_mode, "Profile startup mode")
@@ -4150,6 +4155,12 @@ class Profile:
                     if variable.type == PluginVariableType.Mode and variable.value == name:
                         yield variable
 
+    def _class_plugin_instances(self):
+        for plugin in self.plugins:
+            for instance in plugin.instances:
+                if isinstance(instance, PluginInstance):
+                    yield instance
+
     def get_mode_removal_usage(self, name):
         """Summarize profile references for the mode deletion confirmation."""
         owned_items = set()
@@ -4167,7 +4178,9 @@ class Profile:
             "Modes that inherit from this mode": len(node.children) if node else 0,
             "Merged axis mappings": sum(mapping.get("mode") == name for mapping in self.merge_axes),
             "SimConnect aircraft mappings": sum(mode == name for mode in self._simconnect_modes.values()),
-            "Plugin mode settings": sum(1 for _ in self._mode_plugin_variables(name)),
+            "Plugin mode settings": sum(1 for _ in self._mode_plugin_variables(name)) + sum(
+                mode == name for instance in self._class_plugin_instances() for _, mode in instance.trigger_modes()
+            ),
             "Startup or remembered mode settings": sum(
                 value == name
                 for value in (
@@ -4200,6 +4213,8 @@ class Profile:
         self._simconnect_modes = {aircraft: mode for aircraft, mode in self._simconnect_modes.items() if mode != name}
         for variable in self._mode_plugin_variables(name):
             variable.value = None
+        for instance in self._class_plugin_instances():
+            instance.update_trigger_mode(name, None)
         if self.settings.startup_mode == name:
             self.settings.startup_mode = fallback
         for field in ("_start_mode", "_default_start_mode", "_last_edit_mode", "_last_runtime_mode", "override_start_mode"):
@@ -6693,10 +6708,12 @@ class Plugin:
         self.instances = []
 
     def from_xml(self, node, data=None, extra_data=None):
-        self.file_name = safe_read(node, "file-name", str, None)
-        for child in node.iter("instance"):
+        from gremlin.user_plugin import resolve_plugin_path
+
+        self.file_name = resolve_plugin_path(safe_read(node, "file-name", str, None))
+        for child in node.findall("instance"):
             instance = PluginInstance(self)
-            instance.from_xml(child, data)
+            instance.from_xml(child, data, extra_data)
             self.instances.append(instance)
 
     def to_xml(self):
@@ -6715,6 +6732,53 @@ class PluginInstance:
         self.parent = parent  # parent holds the module instance
         self.name = None
         self.variables = {}
+        self.plugin_module = None
+        self.plugin_xml = None
+
+    def load_plugin_module(self, plugin_class):
+        if self.plugin_module is None and plugin_class is not None:
+            instance_id = self.plugin_xml.get("id") if self.plugin_xml is not None else None
+            module = plugin_class(self.parent.parent, instance_id=instance_id)
+            try:
+                if self.plugin_xml is not None:
+                    module.from_xml(self.plugin_xml, self.parent.parent)
+                else:
+                    for name in module.migrate_variables(self.variables):
+                        self.variables.pop(name, None)
+            except Exception:
+                module.detach()
+                raise
+            self.plugin_module = module
+        return self.plugin_module
+
+    def unload_plugin_module(self):
+        if self.plugin_module is not None:
+            self.plugin_module.detach()
+
+    def trigger_modes(self):
+        if self.plugin_module is not None:
+            for trigger in self.plugin_module.triggers.values():
+                if trigger.binding is not None:
+                    yield trigger.name, trigger.mode
+        elif self.plugin_xml is not None:
+            for node in self.plugin_xml.findall("triggers/trigger[@type]"):
+                yield node.get("name"), node.get("mode")
+
+    def update_trigger_mode(self, old_mode, new_mode):
+        if self.plugin_module is not None:
+            for trigger in self.plugin_module.triggers.values():
+                if trigger.mode == old_mode:
+                    trigger.mode = new_mode
+                    if new_mode is None:
+                        trigger.bind(None)
+        elif self.plugin_xml is not None:
+            for node in self.plugin_xml.findall("triggers/trigger"):
+                if node.get("mode") == old_mode:
+                    if new_mode is not None:
+                        node.set("mode", new_mode)
+                    else:
+                        for attribute in ("mode", "label", "device-guid", "type", "code", "extended"):
+                            node.attrib.pop(attribute, None)
 
     def is_configured(self):
 
@@ -6753,7 +6817,8 @@ class PluginInstance:
     def from_xml(self, node, data=None, extra_data=None):
         verbose = gremlin.config.Configuration().verbose
         self.name = safe_read(node, "name", str, "")
-        for child in node.iter("variable"):
+        self.plugin_xml = node.find("PLUGIN")
+        for child in node.findall("variable"):
             variable = PluginVariable(self)
             variable.from_xml(child, data)
             self.variables[variable.name] = variable
@@ -6768,6 +6833,10 @@ class PluginInstance:
             variable_node = variable.to_xml()
             if variable_node is not None:
                 node.append(variable_node)
+        if self.plugin_module is not None:
+            node.append(self.plugin_module.to_xml())
+        elif self.plugin_xml is not None:
+            node.append(copy.deepcopy(self.plugin_xml))
         return node
 
 
@@ -6866,11 +6935,16 @@ class PluginVariable:
                     "input_type": None,
                 }
             else:
+                input_type = InputType.to_enum(safe_read(node, "input-type", str, ""))
+                input_id = safe_read(node, "input-id", int, 1)
+                if input_type in (InputType.Keyboard, InputType.KeyboardLatched):
+                    input_type = InputType.Keyboard
+                    input_id = (input_id, read_bool(node, "extended", False))
                 self.value = {
                     "device_id": parse_guid(node.attrib["device-guid"]),
                     "device_name": safe_read(node, "device-name", str, ""),
-                    "input_id": safe_read(node, "input-id", int, 1),
-                    "input_type": InputType.to_enum(safe_read(node, "input-type", str, "")),
+                    "input_id": input_id,
+                    "input_type": input_type,
                 }
 
         elif self.type == PluginVariableType.VirtualInput:
@@ -6915,8 +6989,13 @@ class PluginVariable:
                 if device_id:
                     node.set("device-guid", write_guid(device_id))
                     node.set("device-name", safe_format(self.value["device_name"], str))
-                    node.set("input-id", safe_format(self.value["input_id"], int))
-                    node.set("input-type", InputType.to_string(self.value["input_type"]))
+                    input_type = self.value["input_type"]
+                    input_id = self.value["input_id"]
+                    if input_type in (InputType.Keyboard, InputType.KeyboardLatched):
+                        input_id, extended = input_id
+                        node.set("extended", str(extended))
+                    node.set("input-id", safe_format(input_id, int))
+                    node.set("input-type", InputType.to_string(input_type))
         elif self.type == PluginVariableType.VirtualInput and self.value is not None:
             node.set("vjoy-id", str(self.value["device_id"]))
             node.set("input-id", safe_format(self.value["input_id"], int))

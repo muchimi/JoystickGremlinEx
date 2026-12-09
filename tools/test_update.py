@@ -1,4 +1,4 @@
-"""Tests of the m77 update flow without installing anything."""
+"""Tests of the stable update flow without installing anything."""
 
 import hashlib
 import io
@@ -15,11 +15,11 @@ from unittest.mock import patch
 from gremlin import update
 
 
-def make_asset(version, suffix="", **overrides):
+def make_asset(version, suffix="", *, tag="m77_series", **overrides):
     name = f"GremlinEx-Setup-{version}{suffix}.exe"
     return {
         "name": name,
-        "browser_download_url": update._ASSET_BASE + name,
+        "browser_download_url": f"https://github.com/muchimi/JoystickGremlinEx/releases/download/{tag}/{name}",
         "state": "uploaded",
         "size": 100,
         **overrides,
@@ -30,6 +30,8 @@ class UpdateTests(unittest.TestCase):
     def test_chooses_newest_revision_and_prefers_bundled_installer(self):
         release = {
             "tag_name": "m77_series",
+            "draft": False,
+            "prerelease": False,
             "assets": [
                 make_asset("1.0ex-m77T99"),
                 make_asset("1.0ex-m77T110"),
@@ -38,17 +40,32 @@ class UpdateTests(unittest.TestCase):
                 make_asset("1.0ex-m77T111", browser_download_url="https://example.org/installer.exe"),
                 make_asset("1.0ex-m77T112", state="new"),
                 make_asset("1.0ex-m78T1"),
+                make_asset("1.0ex-m77T113", tag="test"),
                 {"name": "gremlinEx_1_0_m77T113.zip"},
             ],
         }
         with patch.object(update, "build_opener") as opener:
             opener.return_value.open.side_effect = lambda *args, **kwargs: io.BytesIO(json.dumps(release).encode())
             selected = update.find_update("1.0ex-m77T110")
+            self.assertEqual(opener.return_value.open.call_args.args[0].full_url,
+                             "https://api.github.com/repos/muchimi/JoystickGremlinEx/releases/latest")
             self.assertEqual(selected.name, "GremlinEx-Setup-1.0ex-m77T110A.exe")
             self.assertIsNone(update.find_update("1.0ex-m77T110A"))
             self.assertIsNone(update.find_update("1.0ex-m77T112"))
             release["assets"].append(make_asset("1.0ex-m77T111", "-Online"))
             self.assertEqual(update.find_update("1.0ex-m77T110A").name, "GremlinEx-Setup-1.0ex-m77T111-Online.exe")
+
+    def test_follows_new_stable_tag_and_skips_drafts_and_prereleases(self):
+        release = {"tag_name": "m78_series", "draft": False, "prerelease": False,
+                   "assets": [make_asset("1.0ex-m78T1", tag="m78_series")]}
+        with patch.object(update, "build_opener") as opener:
+            opener.return_value.open.side_effect = lambda *args, **kwargs: io.BytesIO(json.dumps(release).encode())
+            self.assertEqual(update.find_update("1.0ex-m77T124").version, "1.0ex-m78T1")
+            for flag in ("draft", "prerelease"):
+                with self.subTest(flag=flag):
+                    release[flag] = True
+                    self.assertIsNone(update.find_update("1.0ex-m77T124"))
+                    release[flag] = False
 
     def test_verified_installer_is_saved_and_failed_downloads_are_removed(self):
         content = b"MZ" + b"installer-data" * 30_000
@@ -77,7 +94,7 @@ class UpdateTests(unittest.TestCase):
         redirects = update._GitHubRedirects(update._DOWNLOAD_HOSTS)
         for target in ("http://github.com/a", "https://github.com.example.org/a"):
             with self.assertRaises(OSError):
-                redirects.redirect_request(update.Request(update._ASSET_BASE), None, 302, "", {}, target)
+                redirects.redirect_request(update.Request(make_asset("1.0ex-m77T111")["browser_download_url"]), None, 302, "", {}, target)
 
     def test_installer_launch_is_queued_with_the_current_process_and_path(self):
         path = Path(r"C:\Downloads\GEX's installer.exe")

@@ -140,6 +140,21 @@ class DeployVersionTests(unittest.TestCase):
         client = github.return_value
         client.publish.assert_called_once_with(client.release.return_value, assets)
 
+    def test_uploader_accepts_either_published_release_type_for_the_m77_tag(self):
+        client = upload_release.GitHubRelease("test-token")
+        published = {"tag_name": "m77_series", "draft": False, "immutable": False}
+        for prerelease in (False, True):
+            with self.subTest(prerelease=prerelease):
+                release = published | {"prerelease": prerelease}
+                with patch.object(client, "request", return_value=release) as request:
+                    self.assertEqual(client.release(), release)
+                    request.assert_called_once_with("GET", "/repos/muchimi/JoystickGremlinEx/releases/tags/m77_series")
+
+        for overrides in ({"draft": True}, {"tag_name": "other"}, {"immutable": True}):
+            with self.subTest(overrides=overrides), patch.object(client, "request", return_value=published | overrides):
+                with self.assertRaises(ValueError):
+                    client.release()
+
     def test_resource_and_upload_use_the_same_version_metadata(self):
         self.write_version("m77T93A")
         metadata = read_version_metadata(self.version_file)

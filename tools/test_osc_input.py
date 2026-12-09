@@ -168,6 +168,7 @@ class OscInputTests(unittest.TestCase):
         self.bus.osc_event.connect(self.events.append, QtCore.Qt.ConnectionType.QueuedConnection)
         self.client = Client()
         self.client._event_listener = self.bus
+        self.client._event_handler = Mock()
         self.client._osc_map = {}
         self.client._osc_map_lock = threading.Lock()
         self.client._state_data = {}

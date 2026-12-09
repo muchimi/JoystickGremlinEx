@@ -96,6 +96,7 @@ load(
         "BaseDialogUi",
         "QDataLabel",
         "QDataPushButton",
+        "_callback_positional_count",
         "QDataLineEdit",
         "QDataCheckbox",
         "QComboBox",

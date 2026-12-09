@@ -141,6 +141,7 @@ source_definitions(
         "QIntLineEdit",
         "QDataLabel",
         "QDataCheckbox",
+        "_callback_positional_count",
         "QComboBox",
         "QDataComboBox",
         "QDataPushButton",

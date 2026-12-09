@@ -18,21 +18,15 @@
 
 """Shared keyboard and mouse combination picker for mappings and overlays."""
 
-import weakref
-
 from PySide6 import QtCore, QtGui, QtWidgets
 
 import gremlin.keyboard
-import gremlin.shared_state
 import gremlin.util
-from gremlin.input_types import InputType
 from gremlin.ui import virtual_keyboard
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
     Buttons,
-    Color,
-    InputListenerWidget,
     QHorizontalLine,
-    QIconPushButton,
     QWarningWidget,
     getHContainer,
 )
@@ -47,8 +41,6 @@ class KeyCombinationWidget(QtWidgets.QWidget):
         super().__init__(parent)
         self._keys = []
         self._preview = None
-        self._listen_dialog = None
-        self._keyboard_dialog = None
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(QtWidgets.QLabel("<b>Current key combination:</b>"))
@@ -57,20 +49,13 @@ class KeyCombinationWidget(QtWidgets.QWidget):
         self._display.setMinimumHeight(int(sample.desiredHeight) + 4)
         layout.addWidget(self._display)
         layout.addWidget(QHorizontalLine())
-        listen = Buttons.getListenWidget(callback=lambda: self._listen(False))
-        listen.setToolTip("Listen for a single keyboard or mouse input.")
-        listen_multi = Buttons.getListenWidget(
-            label="Listen (multi)",
-            callback=lambda: self._listen(True),
-        )
-        listen_multi.setToolTip("Listen for multiple inputs. Click OK when done.")
+        picker = KeyboardInputWidget(lambda: self._keys, offer_both=True, parent=self)
+        picker.listen_started.connect(self._listen_started)
+        picker.listen_preview.connect(self._preview_keys)
+        picker.listen_finished.connect(self._listen_closed)
+        picker.keys_selected.connect(self._apply_keys)
         clear = Buttons.getClearWidget(callback=self._clear)
-        select = QIconPushButton("Select...")
-        select.setIcon(gremlin.util.load_icon("mdi.keyboard-settings-outline", qta_color=Color().listenColor()))
-        select.setToolTip("Select keys using the virtual keyboard")
-        select.setFixedHeight(24)
-        select.clicked.connect(self._select)
-        actions = getHContainer([clear, listen, listen_multi, select], widget_only=True)
+        actions = getHContainer([clear, picker], widget_only=True)
         layout.addWidget(actions)
         self.set_keys(keys)
 
@@ -139,66 +124,14 @@ class KeyCombinationWidget(QtWidgets.QWidget):
             self._populate()
             self._emit()
 
-    def _listen(self, multi_keys: bool):
-        if self._listen_dialog is not None:
-            return
-        listener = InputListenerWidget(
-            [InputType.Keyboard, InputType.Mouse],
-            return_kb_event=False,
-            multi_keys=multi_keys,
-            parent=self,
-        )
-        self._listen_dialog = listener
+    def _listen_started(self):
         self._preview = []
         self._populate()
-        listener.keyInput.connect(self._preview_keys)
-        listener.item_selected.connect(self._preview_keys)
-        listener.closed.connect(self._listen_closed)
-        listener.show()
 
     def _preview_keys(self, keys):
-        if self._preview is None:
-            return
-        if isinstance(keys, gremlin.keyboard.Key):
-            keys = [keys]
-        for key in self._unique_keys(keys):
-            if key not in self._preview:
-                self._preview.append(key)
+        self._preview = self._unique_keys(keys)
         self._populate()
 
     def _listen_closed(self, accepted):
-        self._listen_dialog = None
-        keys, self._preview = self._preview, None
-        if accepted and keys:
-            self._apply_keys(keys)
-        else:
-            self._populate()
-
-    def hideEvent(self, event):
-        for dialog in (self._listen_dialog, self._keyboard_dialog):
-            if dialog is not None:
-                dialog.close()
-        super().hideEvent(event)
-
-    def _select(self):
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-
-        if self._keyboard_dialog is not None:
-            return
-        dialog = InputKeyboardDialog(sequence=list(self._keys), parent=self)
-        dialog_ref = weakref.ref(dialog)  # avoid dialog -> lambda -> dialog cycle
-        dialog.accepted.connect(lambda: self._apply_keys(dialog_ref().keys) if dialog_ref() else None)
-        dialog.closed.connect(self._select_closed)
-        dialog.setModal(True)
-        self._keyboard_dialog = dialog
-        gremlin.shared_state.push_suspend_ui_keyinput()
-        dialog.showNormal()
-
-    def _select_closed(self):
-        self._keyboard_dialog = None
-        try:
-            gremlin.shared_state.pop_suspend_ui_keyinput()
-        except Exception:
-            pass
-
-
+        self._preview = None
+        self._populate()

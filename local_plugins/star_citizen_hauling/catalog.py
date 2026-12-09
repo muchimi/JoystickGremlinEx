@@ -31,7 +31,6 @@ from PySide6 import QtCore, QtGui
 
 from gremlin.ui.obs_overlay.ocr_engine import recognize
 
-
 BOX_SIZES = (32, 24, 16, 8, 4, 2, 1)
 REGIONS = {
     "offers": (1460, 235, 625, 945),

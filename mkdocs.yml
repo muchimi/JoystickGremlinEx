@@ -77,5 +77,7 @@ nav:
       - Virtual Remap User Guide: actions/map_to_vjoy_user_guide.md
   - Mapping Guide: mapping.md
   - Resources: resources.md
-  - Scripting: scripting.md
+  - Scripting:
+      - Advanced Scripting: scripting.md
+      - User Plugin API: user_plugin_api.md
   - Credits: credits.md

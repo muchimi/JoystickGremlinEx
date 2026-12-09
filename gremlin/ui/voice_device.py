@@ -65,6 +65,7 @@ from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.sound import Sound
 from gremlin.types import ControlAction, DeviceType
 from gremlin.ui.keyboard_device import QKeyListWidget
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.state_device import StateData
 from gremlin.ui.ui_common import (
     Buttons,
@@ -594,14 +595,14 @@ class VoiceSettingsDialog(QRememberDialog):
                 widget = getHContainer([self.keyboard_widget, "||"], widget_only=True)
                 layout.addWidget(widget)
 
-                record_button_widget = Buttons.getEditWidget(label="Listen", callback=self._keyboard_listen_cb)
-                select_button_widget = Buttons.getKeyboardWidget(label="Select Keys", callback=self._keyboard_select_cb)
+                keyboard_input = KeyboardInputWidget(self._current_keys, parent=self)
+                keyboard_input.keys_selected.connect(self._update_keyboard_keys)
                 delete_button_widget = Buttons.getDeleteWidget(
                     callback=self._keyboard_clear_cb,
                     tooltip="Clear",
                 )
 
-                widget = getHContainer([record_button_widget, select_button_widget, delete_button_widget], widget_only=True)
+                widget = getHContainer([keyboard_input, delete_button_widget], widget_only=True)
                 layout.addWidget(widget)
 
             case InputType.JoystickButton | InputType.JoystickHat:
@@ -711,74 +712,15 @@ class VoiceSettingsDialog(QRememberDialog):
         """Handles changes in state selection."""
         self._state = state
 
-    def _keyboard_listen_cb(self):
-        gremlin.util.InvokeUiMethod(self._keyboard_listen_ui)
+    def _current_keys(self):
+        return self._key.getKeys() if self._key else []
 
-    def _keyboard_listen_ui(self):
-        """Prompts the user for the input to bind to this item."""
-
-        gremlin.shared_state.push_suspend_highlighting()
-        self.button_press_dialog = InputListenerWidget(
-            [InputType.Keyboard, InputType.Mouse],
-            return_kb_event=False,
-            multi_keys=True,
-        )
-        self.button_press_dialog.item_selected.connect(self._add_keyboard_listener_key_cb)
-        self.button_press_dialog.closed.connect(self._handle_keyboard_listen_close)
-
-        # Display the dialog centered in the middle of the UI
-        root = self
-        while root.parent():
-            root = root.parent()
-        geom = root.geometry()
-
-        self.button_press_dialog.setGeometry(
-            int(geom.x() + geom.width() / 2 - 150),
-            int(geom.y() + geom.height() / 2 - 75),
-            300,
-            150,
-        )
-        self.button_press_dialog.show()
-
-    def _handle_keyboard_listen_close(self):
-        gremlin.shared_state.pop_suspend_highlighting()
-
-    def _add_keyboard_listener_key_cb(self, data):
-        gremlin.util.InvokeUiMethod(self._add_keyboard_listener_key_ui, data)
-
-    def _add_keyboard_listener_key_ui(self, key_list: list[Key]):
-        """Processes input events to update the UI and model.
-
-        :param key_list the list of input keys to process
-        """
-        if not key_list:
-            self._key = None
+    def _update_keyboard_keys(self, keys):
+        self._key = gremlin.keyboard.KeyMap.get_latched_key(keys)
+        if self._key is None:
             self.keyboard_widget.clear()
-            return
-        key = gremlin.keyboard.key_from_list(key_list)
-        self._key = key
-        self.keyboard_widget.setValues(key.getKeys())
-
-    @QtCore.Slot()
-    def _keyboard_select_cb(self):
-        """brings up the keyboard to select keys from"""
-
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
-
-        sequence = self._key.getKeys() if self._key else []
-        self._keyboard_dialog = InputKeyboardDialog(sequence=sequence, parent=self, select_single=False, index=-1)
-        self._keyboard_dialog.setModal(True)
-        self._keyboard_dialog.accepted.connect(self._select_keyboard_dialog_ok_cb)
-        gremlin.util.centerDialog(self._keyboard_dialog)
-        self._keyboard_dialog.showNormal()
-
-    @QtCore.Slot()
-    def _select_keyboard_dialog_ok_cb(self):
-        """callled when the dialog completes"""
-
-        # grab a new data index as this is a new entry
-        self._key = self._keyboard_dialog.latched_key
-        self._add_keyboard_listener_key_ui(self._keyboard_dialog.latched_key)
+        else:
+            self.keyboard_widget.setValues(self._key.getKeys())
 
     @QtCore.Slot()
     def _accept_cb(self):
@@ -795,7 +737,7 @@ class VoiceSettingsDialog(QRememberDialog):
     @QtCore.Slot()
     def _keyboard_clear_cb(self):
         """clears the currently selected keyboard key"""
-        self._add_keyboard_listener_key_ui(None)
+        self._update_keyboard_keys([])
 
     def _handle_monitor_toggle(self, checked):
         if checked:

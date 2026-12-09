@@ -1481,7 +1481,7 @@ class CurveView(QtWidgets.QGraphicsScene):
             self.current_item.control_point.set_center(new_point)
         self.model.save_to_profile()
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _next_item(self, point_editor):
         """selects the next item"""
         if self.point_editor != point_editor or not self.item_list:
@@ -1506,7 +1506,7 @@ class CurveView(QtWidgets.QGraphicsScene):
 
         self._select_item(self.item_list[index])
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _prev_item(self, point_editor):
         """selects the next item"""
         if self.point_editor != point_editor:
@@ -1582,7 +1582,7 @@ class CurveView(QtWidgets.QGraphicsScene):
         self.current_item = None
         self._next_item(self.point_editor)
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _handle_match_x(self, point_editor):
         if self.point_editor != point_editor:
             return
@@ -1599,7 +1599,7 @@ class CurveView(QtWidgets.QGraphicsScene):
 
         item.parent.control_point.set_handle(item.index, point)
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _handle_match_y(self, point_editor):
         """handles the y"""
         if self.point_editor != point_editor:
@@ -2702,7 +2702,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
             clipboard = gremlin.clipboard.Clipboard()
         self.paste_button_widget.setEnabled(self._clipboard_valid(clipboard))
 
-    @QtCore.Slot(int)
+    @QtCore.Slot()
     def _curve_type_changed(self):
         curve_type = self.curve_type_selection.currentData()
         self._change_curve_type(curve_type)

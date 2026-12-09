@@ -15,7 +15,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-"""Locate audio tools before pydub imports or launches its subprocesses."""
+"""Locate bundled FFmpeg tools for media capture and playback."""
 
 import os
 import shutil
@@ -45,6 +45,21 @@ def _tool_directories(extra_dirs=()):
     return directories
 
 
+def _find_encoder(preferred_path, directories):
+    suffix = ".exe" if os.name == "nt" else ""
+    candidates = [Path(preferred_path)] if preferred_path else []
+    candidates.extend(directory / f"ffmpeg{suffix}" for directory in directories)
+    encoder = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+    if encoder is None and (path_encoder := shutil.which("ffmpeg")):
+        encoder = Path(path_encoder).resolve()
+    return encoder
+
+
+def find_ffmpeg():
+    """Find FFmpeg without changing the process environment."""
+    return _find_encoder(None, _tool_directories())
+
+
 def configure_ffmpeg(preferred_path=None, extra_dirs=()):
     """Find FFmpeg and expose it and ffprobe to pydub in this process only.
 
@@ -54,14 +69,9 @@ def configure_ffmpeg(preferred_path=None, extra_dirs=()):
     """
     suffix = ".exe" if os.name == "nt" else ""
     directories = _tool_directories(extra_dirs)
-    candidates = [Path(preferred_path)] if preferred_path else []
-    candidates.extend(directory / f"ffmpeg{suffix}" for directory in directories)
-    encoder = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+    encoder = _find_encoder(preferred_path, directories)
     if encoder is None:
-        path_encoder = shutil.which("ffmpeg")
-        if not path_encoder:
-            return None
-        encoder = Path(path_encoder).resolve()
+        return None
 
     probe_candidates = [encoder.parent / f"ffprobe{suffix}"]
     probe_candidates.extend(directory / f"ffprobe{suffix}" for directory in directories)

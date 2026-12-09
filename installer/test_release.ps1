@@ -13,8 +13,8 @@ function New-Asset($Name, $Tag = 'm77_series') {
 
 function Invoke-RestMethod($Uri, $Headers, $TimeoutSec) {
     switch -CaseSensitive ($Uri) {
-        'https://api.github.com/repos/muchimi/JoystickGremlinEx/releases/tags/m77_series' {
-            return $tagLookupResult
+        'https://api.github.com/repos/muchimi/JoystickGremlinEx/releases/latest' {
+            return $latestRelease
         }
         'https://api.github.com/repos/muchimi/JoystickGremlinEx/releases?per_page=100' {
             # Windows PowerShell can return the JSON array as a single pipeline object.
@@ -24,13 +24,13 @@ function Invoke-RestMethod($Uri, $Headers, $TimeoutSec) {
     }
 }
 
-function Assert-Update($Current, $Expected = '') {
+function Assert-Update($Current, $Expected = '', $Tag = 'm77_series') {
     & $helper -Action check-installer -CurrentVersion $Current -Destination $status
     if ($LASTEXITCODE -ne 0) { throw "Update check failed for $Current." }
     if ($Expected) {
         $lines = @(Get-Content -LiteralPath $status)
         if ($lines.Count -ne 2 -or $lines[0] -cne $Expected -or
-            $lines[1] -cne "$downloadBase/m77_series/$Expected") {
+            $lines[1] -cne "$downloadBase/$Tag/$Expected") {
             throw "Unexpected update result for $Current."
         }
         Remove-Item -LiteralPath $status
@@ -47,12 +47,14 @@ $releases = @(
     [pscustomobject]@{
         tag_name = 'm77_series'
         draft = $false
-        prerelease = $true
+        prerelease = $false
         assets = @(
             (New-Asset 'GremlinEx-Setup-1.0ex-m77T99.exe')
             (New-Asset 'GremlinEx-Setup-1.0ex-m77T110.exe')
             (New-Asset 'GremlinEx-Setup-1.0ex-m77T110A.exe')
             (New-Asset 'gremlinEx_1_0_m77T111.zip')
+            (New-Asset 'GremlinEx-Setup-1.0ex-m78.exe')
+            (New-Asset 'GremlinEx-Setup-1.0ex-m77T113.exe' 'test')
             $otherHost
             $incomplete
         )
@@ -60,10 +62,11 @@ $releases = @(
     [pscustomobject]@{
         tag_name = 'm78_series'
         draft = $false
+        prerelease = $false
         assets = @((New-Asset 'GremlinEx-Setup-1.0ex-m78.exe' 'm78_series'))
     }
 )
-$tagLookupResult = $releases[0]
+$latestRelease = $releases[0]
 
 try {
     Assert-Update '1.0ex-m77T99' 'GremlinEx-Setup-1.0ex-m77T110A.exe'
@@ -71,8 +74,14 @@ try {
     Assert-Update '1.0ex-m77T110A'
     Assert-Update '1.0ex-m77T111'
     Assert-Update '1.0ex-m77'
-    $tagLookupResult = $releases[1]
+    $latestRelease = $releases[1]
+    Assert-Update '1.0ex-m77T110' 'GremlinEx-Setup-1.0ex-m78.exe' 'm78_series'
+    $latestRelease.prerelease = $true
     Assert-Update '1.0ex-m77T110'
+    $latestRelease.prerelease = $false
+    $latestRelease.draft = $true
+    Assert-Update '1.0ex-m77T110'
+    $latestRelease.draft = $false
     & $helper -Action list -Destination $status
     if (((Get-Content -LiteralPath $status) -join ',') -cne 'gremlinEx_1_0_m77T111.zip') {
         throw 'The online installer ZIP list changed.'

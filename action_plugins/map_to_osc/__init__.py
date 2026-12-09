@@ -646,19 +646,19 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
     def _v1_value_release_changed(self):
         self.action_data.v1_release = self._v1_widget.valueRelease()
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _v1_press_type_changed(self, index):
         self.action_data.v1_is_press_integer = self._v1_widget.is_press_integer
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _v2_press_type_changed(self, index):
         self.action_data.v2_is_press_integer = self._v2_widget.is_press_integer
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _v1_release_type_changed(self, index):
         self.action_data.v1_is_release_integer = self._v1_widget.is_release_integer
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _v2_release_type_changed(self, index):
         self.action_data.v2_is_release_integer = self._v2_widget.is_release_integer
 

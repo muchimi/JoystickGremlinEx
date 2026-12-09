@@ -1034,7 +1034,7 @@ making changes that impact the order of gates or ranges."""
             # self.lock.release()
             self._lock = False
 
-    @QtCore.Slot()
+    @QtCore.Slot(object)
     def _grab_cb(self, gate):
         """grab the min value from the axis position"""
         value = self._axis_value

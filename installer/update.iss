@@ -12,7 +12,7 @@ begin
   if GremlinExUpdateChecked or WizardSilent then exit;
   GremlinExUpdateChecked := True;
 
-  Progress := CreateOutputProgressPage('GremlinEx updates', 'Checking GitHub for a newer M77 installer');
+  Progress := CreateOutputProgressPage('GremlinEx updates', 'Checking the latest stable GremlinEx release on GitHub');
   Progress.SetText('Checking for updates...', '');
   Progress.Show;
   try

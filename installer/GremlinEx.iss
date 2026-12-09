@@ -67,7 +67,8 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples,\_internal\sounds"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The two ScreenSnapShot demo files are staged from source below.
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples,\_internal\sounds,\_internal\plugins\screen snapshot\ScreenSnapShot.py,\_internal\plugins\screen snapshot\screenshot_demo_profile.xml"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
@@ -78,6 +79,8 @@ Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreve
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs
 Source: "..\examples\Star Citizen Panel\*.xml"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
 Source: "..\examples\Star Citizen Panel\*.json"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
+Source: "..\plugins\screen snapshot\ScreenSnapShot.py"; DestDir: "{app}\_internal\plugins\screen snapshot"; Flags: ignoreversion
+Source: "..\plugins\screen snapshot\screenshot_demo_profile.xml"; DestDir: "{app}\_internal\plugins\screen snapshot"; Flags: ignoreversion
 [Run]
 ; Use the shell so Windows can display any required elevation/security prompt.
 ; Show the main window on this launch even if the user normally starts in the tray.

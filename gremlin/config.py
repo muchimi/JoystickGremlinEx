@@ -255,6 +255,36 @@ class Configuration(QtCore.QObject):
             syslog.error(f"Unable to find data folder: {folder}")
             sys.exit(-1)
 
+        try:
+            self.setup_bundled_plugins()
+        except OSError:
+            syslog.exception("Unable to install bundled plugins")
+
+    def plugins_path(self):
+        """Return the shared plugin folder in the user's GEX profile."""
+        self.ensureProfilePath()
+        path = os.path.join(self._profile_path, "plugins")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def setup_bundled_plugins(self):
+        """Copy public plugins into the profile without overwriting user files."""
+        from gremlin.util import resource_path
+
+        source = resource_path("plugins")
+        target = self.plugins_path()
+        for root, dirs, files in os.walk(source):
+            dirs[:] = [name for name in dirs if name != "__pycache__" and not name.startswith(".")]
+            relative = os.path.relpath(root, source)
+            destination = os.path.join(target, relative)
+            os.makedirs(destination, exist_ok=True)
+            for name in files:
+                if name.startswith(".") or name.endswith((".pyc", ".pyo")):
+                    continue
+                output = os.path.join(destination, name)
+                if not os.path.lexists(output):
+                    shutil.copy2(os.path.join(root, name), output)
+
     def backup(self) -> bool:
         """backs the config up"""
         import gremlin.ui.ui_common
@@ -2559,6 +2589,14 @@ class Configuration(QtCore.QObject):
     @plugin_splitter_sizes.setter
     def plugin_splitter_sizes(self, sizes: list[int]):
         self._set_data("plugin_splitter_sizes", list(sizes))
+
+    @property
+    def plugin_configuration_visible(self) -> bool:
+        return self._get_data("plugin_configuration_visible", True)
+
+    @plugin_configuration_visible.setter
+    def plugin_configuration_visible(self, visible: bool):
+        self._set_data("plugin_configuration_visible", visible)
 
     @property
     def last_sound_folder(self):

@@ -8,7 +8,6 @@ $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $repository='muchimi/JoystickGremlinEx'
 $releasesApi="https://api.github.com/repos/$repository/releases"
-$installerReleaseTag='m77_series'
 $headers=@{'User-Agent'='GremlinEx-Installer';'Accept'='application/vnd.github+json'}
 $zipPattern='^gremlinEx_(\d+)_(\d+)_m(\d+)(?:(RC|T)(\d+)([A-Za-z]?))?\.zip$'
 $installerPattern='^GremlinEx-Setup-(\d+)\.(\d+)(?:ex)?-m(\d+)(?:(RC|T)(\d+)([A-Za-z]*))?\.exe$'
@@ -34,11 +33,16 @@ function Get-Assets($Uri, $Pattern, $TimeoutSec, [switch]$Installer) {
  $releases=Invoke-RestMethod -Uri $Uri -Headers $headers -TimeoutSec $TimeoutSec
  $items=foreach($release in $releases) {
   if($release.draft) { continue }
-  if ($Installer -and $release.tag_name -cne $installerReleaseTag) { continue }
+  $series = $null
+  if ($Installer) {
+   if ($release.draft -ne $false -or $release.prerelease -ne $false -or -not $release.tag_name) { continue }
+   if ($release.tag_name -cmatch '^m(\d+)_series$') { $series = [int]$Matches[1] }
+  }
   foreach($a in $release.assets) {
    $version = Get-AssetVersion $a.name $Pattern
    if ($null -eq $version) { continue }
    if ($Installer) {
+    if ($null -ne $series -and $version.Milestone -ne $series) { continue }
     $tag = [uri]::EscapeDataString([string]$release.tag_name)
     $expectedUrl = "https://github.com/$repository/releases/download/$tag/$($a.name)"
     if ($a.state -ne 'uploaded' -or $a.browser_download_url -cne $expectedUrl) { continue }
@@ -53,7 +57,7 @@ function Get-Assets($Uri, $Pattern, $TimeoutSec, [switch]$Installer) {
 if ($Action -eq 'check-installer') {
  $current = Get-AssetVersion "GremlinEx-Setup-$CurrentVersion.exe" $installerPattern
  if ($null -eq $current) { throw "Unrecognized GremlinEx installer version: $CurrentVersion" }
- $latest = Get-Assets "$releasesApi/tags/$installerReleaseTag" $installerPattern 8 -Installer | Select-Object -First 1
+ $latest = Get-Assets "$releasesApi/latest" $installerPattern 8 -Installer | Select-Object -First 1
  if ($null -eq $latest) { exit 0 }
  foreach ($field in $versionFields) {
   if ($latest.$field -eq $current.$field) { continue }

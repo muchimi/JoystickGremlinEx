@@ -177,6 +177,15 @@ class CodeRunner:
         el = gremlin.event_handler.EventListener()
         gremlin.shared_state.profile_message_issued = False
 
+        # Load persisted class-based mappings before building the execution tree.
+        for plugin in profile.plugins:
+            for instance in plugin.instances:
+                if instance.plugin_module is None:
+                    try:
+                        instance.load_plugin_module(gremlin.user_plugin.get_plugin_class(plugin.file_name))
+                    except Exception:
+                        syslog.exception("Could not load plugin %s, instance %s", plugin.file_name, instance.name)
+
         missing_modes = profile.get_missing_mode_references(start_mode)
         if missing_modes:
             from gremlin.ui.missing_profile_modes import show_missing_profile_modes
@@ -315,6 +324,10 @@ class CodeRunner:
                         tmp = importlib.util.module_from_spec(spec)
                         tmp.__gremlin_identifier = (plugin.file_name, instance.name)
                         spec.loader.exec_module(tmp)
+                        if instance.plugin_module is not None:
+                            instance.plugin_module.register_runtime(self.event_handler)
+                            gremlin.input_devices.start_registry.add(instance.plugin_module._start_runtime)
+                            gremlin.input_devices.stop_registry.add(instance.plugin_module._stop_runtime)
                     else:
                         basename = os.path.basename(plugin.file_name)
                         MessageBox(prompt=f"Plugin {basename} was not found and will not be loaded.")

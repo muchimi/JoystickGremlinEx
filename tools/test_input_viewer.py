@@ -173,7 +173,7 @@ for name in ("delete_widget", "clear_layout", "get_layout_widgets"):
     setattr(SERVICES.util, name, NAMESPACE[name])
 load(
     "gremlin/ui/ui_common.py",
-    {"QDataCheckbox"},
+    {"QDataCheckbox", "_callback_positional_count"},
     {
         "__init__",
         "_handle_clicked",
@@ -182,7 +182,7 @@ load(
         "setIgnoreKeyboard",
     },
 )
-load("gremlin/ui/ui_common.py", {"QActionCheckbox", "AxesTimeline", "TimeLinePlotWidget", "resetWidgetSize"})
+load("gremlin/ui/ui_common.py", {"QActionCheckbox", "AxesTimeline", "TimeLinePlotWidget", "resetWidgetSize", "_callback_positional_count"})
 COMMON.QActionCheckbox = NAMESPACE["QActionCheckbox"]
 COMMON.resetWidgetSize = NAMESPACE["resetWidgetSize"]
 load(

@@ -75,6 +75,7 @@ from gremlin.input_types import InputType
 from gremlin.remote import RemoteClientWidget, remote_control
 from gremlin.repeater import AcceleratedEncoder, PulseWorker
 from gremlin.types import ActivationRule, ButtonOutputMode, DeviceType, SendType, SyncMode, VjoyAction
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.qsliderwidget import QSliderWidget
 from gremlin.ui.ui_common import (
     Buttons,
@@ -119,7 +120,6 @@ from gremlin.ui.ui_common import (
     getVContainer,
     synchronize_grids,
 )
-from gremlin.ui.virtual_keyboard import InputKeyboardDialog
 from gremlin.util import load_icon, load_pixmap, safe_format, safe_read, scale_to_range
 
 IdMapToButton = -2  # map to button special ID
@@ -1629,18 +1629,18 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             self.cb_hat_list.append(cb)
             cb.currentIndexChanged.connect(self._hat_mapping_changed)
 
-            rb_hold = QDataRadioButton("Hold", tooltip="Output will match the current state of the input.", callback=self._hat_hold_changed, data=position)
+            rb_hold = QDataRadioButton("Hold", tooltip="Output will match the current state of the input.", callbackEx=self._hat_hold_changed, data=position)
             rb_pulse = QDataRadioButton(
                 "Pulse",
                 tooltip="Output will pulse on (pressed), wait a delay, and turn off (released) when triggered.",
-                callback=self._hat_pulse_changed,
+                callbackEx=self._hat_pulse_changed,
                 data=position,
             )
-            rb_press = QDataRadioButton("Press", tooltip="Output will be turned on (pressed) when triggered.", callback=self._hat_press_changed, data=position)
+            rb_press = QDataRadioButton("Press", tooltip="Output will be turned on (pressed) when triggered.", callbackEx=self._hat_press_changed, data=position)
             rb_release = QDataRadioButton(
-                "Release", tooltip="Output will be turned off (released) when triggered.", callback=self._hat_release_changed, data=position
+                "Release", tooltip="Output will be turned off (released) when triggered.", callbackEx=self._hat_release_changed, data=position
             )
-            rb_noop = QDataRadioButton("NoOp", tooltip="No output.", callback=self._hat_noop_changed, data=position)
+            rb_noop = QDataRadioButton("NoOp", tooltip="No output.", callbackEx=self._hat_noop_changed, data=position)
 
             mode_container_widget = getHContainer([rb_hold, rb_pulse, rb_press, rb_release, rb_noop], widget_only=True)
 
@@ -1768,30 +1768,25 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             position = widget.data
             self.action_data.hat_mode_map[position] = mode
 
-    @QtCore.Slot()
-    def _hat_hold_changed(self):
-        """updates a hat button mapping selection"""
-        self._hat_mode_changed(self.sender(), ButtonOutputMode.Hold)
+    def _hat_hold_changed(self, widget, checked: bool):
+        """Updates a hat button mapping selection."""
+        self._hat_mode_changed(widget, ButtonOutputMode.Hold)
 
-    @QtCore.Slot()
-    def _hat_pulse_changed(self):
-        """updates a hat button mapping selection"""
-        self._hat_mode_changed(self.sender(), ButtonOutputMode.Pulse)
+    def _hat_pulse_changed(self, widget, checked: bool):
+        """Updates a hat button mapping selection."""
+        self._hat_mode_changed(widget, ButtonOutputMode.Pulse)
 
-    @QtCore.Slot()
-    def _hat_press_changed(self):
-        """updates a hat button mapping selection"""
-        self._hat_mode_changed(self.sender(), ButtonOutputMode.Press)
+    def _hat_press_changed(self, widget, checked: bool):
+        """Updates a hat button mapping selection."""
+        self._hat_mode_changed(widget, ButtonOutputMode.Press)
 
-    @QtCore.Slot()
-    def _hat_release_changed(self):
-        """updates a hat button mapping selection"""
-        self._hat_mode_changed(self.sender(), ButtonOutputMode.Release)
+    def _hat_release_changed(self, widget, checked: bool):
+        """Updates a hat button mapping selection."""
+        self._hat_mode_changed(widget, ButtonOutputMode.Release)
 
-    @QtCore.Slot()
-    def _hat_noop_changed(self):
-        """updates a hat button mapping selection"""
-        self._hat_mode_changed(self.sender(), ButtonOutputMode.NoOp)
+    def _hat_noop_changed(self, widget, checked: bool):
+        """Updates a hat button mapping selection."""
+        self._hat_mode_changed(widget, ButtonOutputMode.NoOp)
 
     def _update_hat_mapping(self):
         """updates the hat button options for hat to button mapping"""
@@ -3530,7 +3525,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
         # latch mode selector (keyboard or joystick)
         listen_widget = Buttons.getListenWidget(callback=self._stepped_listen)
-        listen_keyboard_widget = Buttons.getKeyboardWidget("Select Keys", callback=self._keyboard_dialog)
+        listen_keyboard_widget = KeyboardInputWidget(self._current_latched_keys, parent=self)
+        listen_keyboard_widget.keys_selected.connect(self._set_latched_keys)
 
         self.latched_device_widget = QtWidgets.QWidget()
         self.latched_device_layout = QtWidgets.QVBoxLayout(self.latched_device_widget)
@@ -4191,33 +4187,13 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         self._stepped_listen_dialog = None
         gremlin.shared_state.pop_suspend_highlighting()
 
-    def _keyboard_dialog(self):
-        """opens the keyboard dialog"""
-        gremlin.shared_state.push_suspend_ui_keyinput()
-        latched_key = self.action_data.latched_keys[0] if self.action_data.latched_keys else None
-        if latched_key:
-            keys = latched_key.getKeys()
-        else:
-            keys = []
+    def _current_latched_keys(self):
+        latched_keys = self.action_data.latched_keys
+        return latched_keys[0].getKeys() if latched_keys else []
 
-        self._keyboard_dialog = InputKeyboardDialog(sequence=keys, parent=self)
-        self._keyboard_dialog.accepted.connect(self._keyboard_dialog_ok_cb)
-        self._keyboard_dialog.closed.connect(self._keyboard_dialog_closed_cb)
-        self._keyboard_dialog.setModal(True)
-        self._keyboard_dialog.showNormal()
-
-    def _keyboard_dialog_closed_cb(self):
-        import gremlin.shared_state
-
-        gremlin.shared_state.pop_suspend_ui_keyinput()
-
-    def _keyboard_dialog_ok_cb(self):
-        """callled when the virtual dialog completes"""
-
-        # grab the new data
-        self.action_data.setKeys(gremlin.keyboard.sort_keys(self._keyboard_dialog.keys))
+    def _set_latched_keys(self, keys):
+        self.action_data.setKeys(keys)
         self._update_latched_keys()
-        gremlin.shared_state.pop_suspend_ui_keyinput()
 
     def _update_button(self, event: gremlin.event_handler.Event):
         gremlin.util.InvokeUiMethod(self._update_button_ui, event)
@@ -5429,22 +5405,22 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.target_value = self.button_to_axis_value_widget.value()
 
     @QtCore.Slot()
-    def _b_range_reset_clicked(self, value):
+    def _b_range_reset_clicked(self):
         self.sb_button_range_low.setValue(-1.0)
         self.sb_button_range_high.setValue(1.0)
 
     @QtCore.Slot()
-    def _b_range_half_clicked(self, value):
+    def _b_range_half_clicked(self):
         self.sb_button_range_low.setValue(-0.5)
         self.sb_button_range_high.setValue(0.5)
 
     @QtCore.Slot()
-    def _b_range_lhalf_clicked(self, value):
+    def _b_range_lhalf_clicked(self):
         self.sb_button_range_low.setValue(-1.0)
         self.sb_button_range_high.setValue(0.0)
 
     @QtCore.Slot()
-    def _b_range_hhalf_clicked(self, value):
+    def _b_range_hhalf_clicked(self):
         self.sb_button_range_low.setValue(0.0)
         self.sb_button_range_high.setValue(1.0)
 

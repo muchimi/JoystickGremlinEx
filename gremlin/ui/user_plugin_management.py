@@ -18,9 +18,14 @@
 
 import logging
 import os
+import re
+from collections.abc import Callable
+from copy import copy
+from uuid import UUID, uuid5
 
+from lxml import etree
 from psygnal import Signal
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
 import gremlin.base_profile
@@ -28,22 +33,51 @@ import gremlin.config
 import gremlin.shared_state
 import gremlin.ui.ui_common
 import gremlin.user_plugin
+from gremlin import event_handler, joystick_handling, keyboard, shared_state
+from gremlin.config import Configuration
+from gremlin.input_item import (
+    InputItem,
+    InputItemListModel,
+    InputItemListView,
+    InputItemMappingWidget,
+    PaginationWidget,
+)
 from gremlin.input_types import InputType
-from gremlin.types import PluginVariableType
+from gremlin.osc_triggers import normalize_trigger_address
+from gremlin.plugin_manager import clone_xml_for_paste
+from gremlin.types import DeviceType, PluginVariableType
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
     Icons,
-    QBoxFrame,
+    MessageBoxWarning,
+    QDataCheckbox,
+    QDataComboBox,
     QDataLineEdit,
+    QDataPushButton,
+    QEmptyWidget,
     QHLine,
     QInfoBox,
+    QKeyboardKeysWidget,
+    QLabel,
+    QLineEdit,
+    QSideBarContainer,
+    TitleBarButton,
     clear_layout,
     getHContainer,
     getVContainer,
 )
+from gremlin.util import (
+    get_guid,
+    normalize_guid,
+    parse_guid,
+    read_bool,
+)
 
 syslog = logging.getLogger("system")
+
+BINDING_TYPES = (InputType.Keyboard, InputType.JoystickButton, InputType.OpenSoundControl, InputType.Midi)
 
 
 class ModuleManagementController(QtCore.QObject):
@@ -58,10 +92,17 @@ class ModuleManagementController(QtCore.QObject):
 
         # stores a map of instance widgets by instance
         self.instance_widget_map = {}
+        self._selected_module = None
+        self._selected_instance = None
         # Instance currently shown in the right-hand configure pane (or None)
         self._configured_instance = None
+        self._variable_callbacks = []
+        self._panel_widgets = []
 
         self.view.add_module.connect(self.new_module)
+        self.view.configuration_visibility_changed.connect(self._update_configuration_pane)
+        self.view.destroyed.connect(self._disconnect_variable_callbacks)
+        self.view.destroyed.connect(self._detach_plugin_panels)
         self.refresh_module_list()
 
     @property
@@ -105,12 +146,13 @@ class ModuleManagementController(QtCore.QObject):
         if removed is not None:
             for instance in list(removed.instances):
                 self.instance_widget_map.pop(instance, None)
-            if self._configured_instance is not None and getattr(self._configured_instance, "parent", None) is removed:
-                self._clear_instance_pane()
+                instance.unload_plugin_module()
 
         # Remove corresponding UI element
         for module_widget in list(self.view.module_list.widget_list):
             if module_widget.get_module_name() == file_name:
+                if module_widget is self._selected_module:
+                    self._select(None, None)
                 self.view.module_list.remove_module(module_widget)
 
     def create_new_module_instance(self, module_widget, module_data):
@@ -118,13 +160,13 @@ class ModuleManagementController(QtCore.QObject):
         instance = self._create_module_instance("New Instance", module_data)
 
         # Create the UI side of things
-        instance_widget = InstanceWidget(instance.name)
+        instance_widget = InstanceWidget(instance.name, module_widget)
         self._connect_instance_signals(instance, instance_widget)
         module_widget.add_instance(instance_widget)
 
     def refresh_module_list(self):
         # Empty module list and then add one module at a time
-        self._clear_instance_pane()
+        self._select(None, None)
         self.instance_widget_map.clear()
         self.view.module_list.clear()
         for plugin in self.profile_data.plugins:
@@ -133,15 +175,24 @@ class ModuleManagementController(QtCore.QObject):
     def remove_instance(self, instance, widget):
         # Remove model
         del instance.parent.instances[instance.parent.instances.index(instance)]
+        instance.unload_plugin_module()
         self.instance_widget_map.pop(instance, None)
-        if self._configured_instance is instance:
-            self._clear_instance_pane()
-        # Remove view
-        widget.parent().remove_instance(widget)
+        widget.module_widget.remove_instance(widget)
+        if self._selected_instance is instance:
+            self._select_module(instance.parent, widget.module_widget)
+
+    def _detach_plugin_panels(self):
+        for widget in self._panel_widgets:
+            if Shiboken.isValid(widget):
+                widget.hide()
+                widget.setParent(None)
+        self._panel_widgets.clear()
 
     def _clear_instance_pane(self):
         """Clear the right-hand instance configure pane."""
         self._configured_instance = None
+        self._detach_plugin_panels()
+        self._disconnect_variable_callbacks()
         panel = getattr(self.view, "right_panel_widget", None)
         if panel is None or not Shiboken.isValid(panel):
             return
@@ -149,9 +200,15 @@ class ModuleManagementController(QtCore.QObject):
         if layout is not None:
             clear_layout(layout)
 
+    def _disconnect_variable_callbacks(self):
+        # Plugin definitions are cached and reused across instances.
+        for signal, callback in self._variable_callbacks:
+            signal.disconnect(callback, missing_ok=True)
+        self._variable_callbacks.clear()
+
     def rename_instance(self, instance, widget, name):
         instance.name = name
-        widget.label_name.setText(name)
+        widget.set_name(name)
 
     def copy_instance(self, instance, widget):
         """copy to a new instance"""
@@ -193,21 +250,76 @@ class ModuleManagementController(QtCore.QObject):
             new_var = var.duplicate()
             new_instance.set_variable(new_var.name, new_var)
 
+        payload = instance.plugin_module.to_xml() if instance.plugin_module is not None else instance.plugin_xml
+        if payload is not None:
+            new_instance.plugin_xml = clone_xml_for_paste(payload)
+            new_instance.plugin_xml.attrib.pop("id", None)
+            self._load_plugin_instance(new_instance)
+
         module_data.instances.append(new_instance)
         module_widget = widget.module_widget
-        new_instance_widget = InstanceWidget(new_instance.name)
-        new_instance_widget.module_widget = module_widget
+        new_instance_widget = InstanceWidget(new_instance.name, module_widget)
 
         module_widget.add_instance(new_instance_widget)
         self._connect_instance_signals(new_instance, new_instance_widget)
 
-    def configure_instance(self, instance, widget):
-        # Get data from the custom module itself
-        variables = gremlin.user_plugin.get_variable_definitions(instance.parent.file_name)
+    def _select_module(self, module, widget):
+        instance = self._selected_instance
+        if instance not in module.instances:
+            instance = next(iter(module.instances), None)
+        self._select(widget, instance)
 
-        layout = self.view.right_panel_widget.layout()
-        clear_layout(layout)
-        self._configured_instance = instance
+    def _select_instance(self, instance, widget):
+        self._select(widget.module_widget, instance)
+
+    def _select(self, module_widget, instance):
+        previous = self._selected_module
+        self._selected_module = module_widget
+        self._selected_instance = instance
+        if previous is not None and previous is not module_widget:
+            previous.set_selected(False, self.view.configuration_visible)
+        self._update_configuration_pane()
+
+    def _update_configuration_pane(self):
+        module = self._selected_module
+        visible = self.view.configuration_visible
+        if module is not None:
+            module.set_selected(True, visible)
+        self.view.set_configuration_title(module.display_name if module is not None else None)
+        instance = self._selected_instance if visible and module is not None and module.has_variables else None
+        if instance is self._configured_instance:
+            return
+        self._clear_instance_pane()
+        if instance is not None:
+            self._configured_instance = instance
+            self._populate_instance_form(instance, self.view.right_panel_widget.layout())
+            self.view.right_scroll.verticalScrollBar().setValue(0)
+            self.view.right_scroll.horizontalScrollBar().setValue(0)
+
+    def configure_instance(self, instance):
+        widget = self.instance_widget_map[instance]
+        self._select_instance(instance, widget)
+        if self.view.configuration_visible:
+            return
+
+        dialog = QtWidgets.QDialog(self.view)
+        dialog.setWindowTitle(widget.module_widget.display_name + " Configuration")
+        layout = QtWidgets.QVBoxLayout(dialog)
+        scroll, panel = _configuration_scroll_area()
+        layout.addWidget(scroll)
+        layout.addWidget(QDataPushButton("Close", clicked=dialog.reject), alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+        try:
+            self._populate_instance_form(instance, panel.layout())
+            dialog.resize(550, 480)
+            dialog.move(self.view.mapToGlobal(self.view.rect().center()) - dialog.rect().center())
+            dialog.exec()
+        finally:
+            self._detach_plugin_panels()
+            self._disconnect_variable_callbacks()
+            dialog.deleteLater()
+
+    def _populate_instance_form(self, instance, layout):
+        variables = gremlin.user_plugin.get_variable_definitions(instance.parent.file_name)
 
         # add the name of the instance being configured
         header_container_widget = QtWidgets.QWidget()
@@ -215,16 +327,19 @@ class ModuleManagementController(QtCore.QObject):
         header_container_widget.setContentsMargins(0, 0, 0, 0)
         header_container_layout.setContentsMargins(0, 0, 0, 0)
 
-        instance_name_widget = QDataLineEdit(text=instance.name)
+        instance_name_widget = QDataLineEdit(text=instance.name, width=0)
         instance_name_widget.setStyleSheet("border-style: solid;border-width: 1px;")
+        instance_name_widget.setMaximumWidth(220)
         instance_name_widget.data = instance
         instance_name_widget.textChanged.connect(self._update_instance_name_cb)
-        header_container_layout.addWidget(QtWidgets.QLabel("Instance:"))
+        header_container_layout.addWidget(QLabel("Instance:"))
         header_container_layout.addWidget(instance_name_widget)
-        # header_container_layout.addStretch()
+        header_container_layout.addStretch()
 
         layout.addWidget(header_container_widget)
         layout.addWidget(QHLine())
+        if instance.plugin_module is not None:
+            self._populate_plugin_module(instance.plugin_module, layout)
         verbose = gremlin.config.Configuration().verbose
 
         if verbose:
@@ -259,11 +374,44 @@ class ModuleManagementController(QtCore.QObject):
                     log.info(f"\t{profile_var!s}")
 
                 ui_element = var.create_ui_element(profile_var.value)
-                var.value_changed.connect(self._create_value_changed_cb(profile_var, ui_element, self._update_value_variable))
+                callback = self._create_value_changed_cb(profile_var, ui_element, self._update_value_variable)
+                var.value_changed.connect(callback)
+                self._variable_callbacks.append((var.value_changed, callback))
                 layout.addLayout(ui_element)
             else:
                 syslog.error(f"Invalid variable type encountered in user plugin {instance.parent.file_name} : {var.label}")
-                layout.addWidget(QtWidgets.QLabel(var.label))
+                layout.addWidget(QLabel(var.label))
+
+    def _populate_plugin_module(self, plugin, layout):
+        for name, panel in plugin.panels.items():
+            if name:
+                layout.addWidget(QLabel(name))
+            layout.addWidget(panel)
+            panel.show()
+            self._panel_widgets.append(panel)
+
+        triggers = QDataPushButton(
+            "Configure Triggers",
+            enabled=bool(plugin.triggers),
+            clicked=lambda: PluginTriggerDialog(plugin, self.view).exec(),
+        )
+        outputs = QDataPushButton(
+            "Map Plugin Inputs",
+            enabled=bool(plugin.model.rows()),
+            clicked=lambda: PluginMappingDialog(plugin, self.view).exec(),
+        )
+        layout.addWidget(getHContainer([triggers, outputs], widget_only=True))
+        for page in plugin.web_panels:
+            button = QDataPushButton(f"Open {page.name}")
+            button.clicked.connect(lambda checked=False, page=page: plugin.open_web_panel(page, self.view))
+            layout.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+
+    @staticmethod
+    def _load_plugin_instance(instance):
+        try:
+            instance.load_plugin_module(gremlin.user_plugin.get_plugin_class(instance.parent.file_name))
+        except Exception:
+            syslog.exception("Could not load plugin %s, instance %s", instance.parent.file_name, instance.name)
 
     @QtCore.Slot()
     def _update_instance_name_cb(self):
@@ -290,23 +438,15 @@ class ModuleManagementController(QtCore.QObject):
             # Plugin config can be rebuilt/closed while InputListenerWidget is
             # still up. The QGridLayout is then a deleted C++ object.
             try:
-                from shiboken6 import isValid
-
-                if widget is None or not isValid(widget):
+                if widget is None or not Shiboken.isValid(widget):
                     variable.is_valid = True
                     return
-                button = widget.itemAtPosition(0, 1).widget()
-                if button is None or not isValid(button):
-                    variable.is_valid = True
-                    return
-            except RuntimeError:
-                variable.is_valid = True
-                return
-            input_id = f"{data['input_id']:d}"
-            if data["input_type"] == InputType.JoystickAxis:
-                input_id = gremlin.types.AxisNames.to_string(gremlin.types.AxisNames(data["input_id"]))
-            try:
-                button.setText(f"{data['device_name']} {InputType.to_string(data['input_type']).capitalize()} {input_id}")
+                item = widget.itemAtPosition(1, 0) or widget.itemAtPosition(0, 1)
+                button = item.widget() if item is not None else None
+                if isinstance(button, QtWidgets.QWidget) and not isinstance(button, QtWidgets.QAbstractButton):
+                    button = button.findChild(QtWidgets.QAbstractButton, "physical-input-value")
+                if isinstance(button, QtWidgets.QAbstractButton) and Shiboken.isValid(button):
+                    gremlin.user_plugin.PhysicalInputVariable.update_input_button(button, data)
             except RuntimeError:
                 pass
 
@@ -321,14 +461,13 @@ class ModuleManagementController(QtCore.QObject):
     def _create_module_widget(self, module_data):
         # Create the module widget
         module_widget = ModuleWidget(module_data.file_name)
-        self.instance_widget_map.clear()
         for instance in module_data.instances:
-            instance_widget = InstanceWidget(instance.name)
-            instance_widget.module_widget = module_widget
+            self._load_plugin_instance(instance)
+            instance_widget = InstanceWidget(instance.name, module_widget)
             self._connect_instance_signals(instance, instance_widget)
             module_widget.add_instance(instance_widget)
-            self.instance_widget_map[instance] = instance_widget
 
+        module_widget.btn_select.clicked.connect(lambda: self._select_module(module_data, module_widget))
         module_widget.btn_delete.clicked.connect(lambda x: self.remove_module(module_data.file_name))
         if module_widget.has_variables:
             module_widget.btn_add_instance.clicked.connect(lambda: self.create_new_module_instance(module_widget, module_data))
@@ -336,9 +475,12 @@ class ModuleManagementController(QtCore.QObject):
         return module_widget
 
     def _connect_instance_signals(self, instance, widget):
+        self.instance_widget_map[instance] = widget
+        widget.btn_configure.setEnabled(not (self.view.configuration_visible and widget.module_widget is self._selected_module))
+        widget.btn_select.clicked.connect(lambda: self._select_instance(instance, widget))
         widget.renamed.connect(lambda x: self.rename_instance(instance, widget, x))
         widget.btn_delete.clicked.connect(lambda x: self.remove_instance(instance, widget))
-        widget.btn_configure.clicked.connect(lambda x: self.configure_instance(instance, widget))
+        widget.btn_configure.clicked.connect(lambda: self.configure_instance(instance))
         widget.btn_copy.clicked.connect(lambda x: self.copy_instance(instance, widget))
 
     def _create_module_instance(self, name, module_data):
@@ -358,21 +500,40 @@ class ModuleManagementController(QtCore.QObject):
             ivar.value = var.value
             ivar.is_valid = var.value is not None
 
+        self._load_plugin_instance(instance)
         module_data.instances.append(instance)
 
         return instance
+
+
+def _configuration_scroll_area():
+    panel = QtWidgets.QWidget()
+    layout = QtWidgets.QVBoxLayout(panel)
+    layout.setContentsMargins(8, 8, 8, 8)
+    layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
+    panel.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Minimum)
+    scroll = QtWidgets.QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+    scroll.setWidget(panel)
+    return scroll, panel
 
 
 class ModuleManagementViewWidget(QtWidgets.QSplitter):
     """plugin tab device widget"""
 
     add_module = Signal(str)
+    configuration_visibility_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
 
         self.controller = None
         self._splitter_restored = False
+        config = gremlin.config.Configuration()
+        self._configuration_sizes = config.plugin_splitter_sizes
+        self._configuration_visible = config.plugin_configuration_visible
 
         # Create the left panel showing the modules and their instances
 
@@ -380,10 +541,15 @@ class ModuleManagementViewWidget(QtWidgets.QSplitter):
         self.module_list = ModuleListWidget()
 
         # Button to add a new module
-        self.add_widget = Buttons.getAddWidget(
-            "Add Plugin", tooltip="Adds a Python user plugin to the profile", callback=self._handle_add_module
+        self.add_widget = Buttons.getAddWidget("Add Plugin", tooltip="Adds a Python user plugin to the profile", callback=self._handle_add_module)
+        self.configuration_show = Buttons.getOkWidget(
+            "Show configuration panel",
+            tooltip="Show configuration panel",
+            no_keyboard=False,
         )
-        widget = getHContainer(self.add_widget, left_stretch=True, widget_only=True)
+        self.configuration_show.clicked.connect(lambda: self._set_configuration_visible(True))
+        self.configuration_show.setVisible(not self.configuration_visible)
+        widget = getHContainer([self.configuration_show, self.add_widget], left_stretch=True, widget_only=True)
 
         info_widget = QInfoBox(
             """
@@ -394,41 +560,89 @@ This is due to the way dynamic module loading and packaging works in Python.
 """
         )
 
-        widgets = [self.module_list, widget, info_widget]
+        widgets = [self.module_list, info_widget, widget]
         self.left_panel_widget, self.left_panel_layout = getVContainer(widgets, no_stretch=True)
 
         # Create the right panel which will show the parameters of a
         # selected module instance (scrollable — plugins can have many rows)
-        self.right_panel_widget = QtWidgets.QWidget()
-        right_layout = QtWidgets.QVBoxLayout(self.right_panel_widget)
-        right_layout.setContentsMargins(8, 8, 8, 8)
-        right_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
-        self.right_panel_widget.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Preferred,
-            QtWidgets.QSizePolicy.Policy.Minimum,
+        self.configuration_panel = QtWidgets.QWidget()
+        panel_layout = QtWidgets.QVBoxLayout(self.configuration_panel)
+        panel_layout.setContentsMargins(8, 8, 8, 0)
+        header = QtWidgets.QHBoxLayout()
+        self.configuration_title = QLabel("")
+        self.configuration_title.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.configuration_title.setWordWrap(True)
+        self.configuration_title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        header.addWidget(self.configuration_title, 1)
+
+        self.configuration_close = TitleBarButton(
+            icon="mdi.close",
+            tooltip="Hide configuration panel",
+            callback=lambda: self._set_configuration_visible(False),
         )
-        self.right_scroll = QtWidgets.QScrollArea()
-        self.right_scroll.setWidgetResizable(True)
-        self.right_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.right_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        self.right_scroll.setWidget(self.right_panel_widget)
+        self.configuration_close.setAccessibleName("Hide configuration panel")
+        # self.configuration_close.clicked.connect(lambda: self._set_configuration_visible(False))
+        header.addWidget(self.configuration_close, alignment=QtCore.Qt.AlignmentFlag.AlignTop)
+        panel_layout.addLayout(header)
+
+        self.configuration_empty = QEmptyWidget()
+        self.right_scroll, self.right_panel_widget = _configuration_scroll_area()
+        panel_layout.addWidget(self.configuration_empty, 1)
+        panel_layout.addWidget(self.right_scroll, 1)
+        self.set_configuration_title(None)
 
         self.addWidget(self.left_panel_widget)
-        self.addWidget(self.right_scroll)
+        self.addWidget(self.configuration_panel)
+        self.setChildrenCollapsible(False)
+        self.configuration_panel.setVisible(self.configuration_visible)
         self.splitterMoved.connect(self._remember_splitter_sizes)
+
+    @property
+    def configuration_visible(self):
+        return self._configuration_visible
+
+    def set_configuration_title(self, plugin_name):
+        self.configuration_title.setText(plugin_name if plugin_name is not None else "No plugin selected")
+        self.configuration_empty.setVisible(plugin_name is None)
+        self.right_scroll.setVisible(plugin_name is not None)
+
+    def _restore_configuration_sizes(self):
+        if not self.configuration_visible:
+            return
+        if self._configuration_sizes and all(self._configuration_sizes):
+            self.setSizes(self._configuration_sizes)
+        else:
+            available = self.contentsRect().width() - self.handleWidth()
+            right = available // 3
+            self.setSizes([available - right, right])
+
+    @QtCore.Slot(bool)
+    def _set_configuration_visible(self, visible):
+        if visible == self.configuration_visible:
+            return
+        if not visible and all(self.sizes()):
+            self._configuration_sizes = self.sizes()
+        self._configuration_visible = visible
+        self.configuration_show.setVisible(not visible)
+        self.configuration_panel.setVisible(visible)
+        if visible:
+            # The splitter needs the toolbar's new minimum width after hiding the show button.
+            QtCore.QTimer.singleShot(0, self, self._restore_configuration_sizes)
+        gremlin.config.Configuration().plugin_configuration_visible = visible
+        self.configuration_visibility_changed.emit()
 
     def showEvent(self, event):
         super().showEvent(event)
         if not self._splitter_restored:
             self._splitter_restored = True
-            sizes = gremlin.config.Configuration().plugin_splitter_sizes
-            if sizes:
-                self.setSizes(sizes)
+            if self.configuration_visible:
+                self._restore_configuration_sizes()
 
     @QtCore.Slot(int, int)
     def _remember_splitter_sizes(self, position, _index):
         sizes = self.sizes()
-        if position >= 0 and sum(sizes) > 0:
+        if self.configuration_visible and position >= 0 and all(sizes):
+            self._configuration_sizes = sizes
             gremlin.config.Configuration().plugin_splitter_sizes = sizes
 
     @property
@@ -460,16 +674,14 @@ This is due to the way dynamic module loading and packaging works in Python.
         """Asks the user to select the path to the module to add."""
         import gremlin.config
 
-        config = gremlin.config.Configuration()
-        dir = config.last_plugin_folder
-        if dir is None or not os.path.isdir(dir):
-            dir = gremlin.shared_state.data_path
-        fname, _ = QtWidgets.QFileDialog.getOpenFileName(None, "Path to Python plugin", dir, "Python (*.py)")
+        try:
+            folder = gremlin.config.Configuration().plugins_path()
+        except OSError as error:
+            MessageBoxWarning("Add plugin", f"Could not open the profile plugins folder.\n\n{error}")
+            return
+        fname, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Path to Python plugin", folder, "Python (*.py)")
         if os.path.isfile(fname):
-            dirname, _ = os.path.split(fname)
-            config.last_plugin_folder = dirname
-
-        self.add_module.emit(fname)
+            self.add_module.emit(fname)
 
 
 class ModuleListWidget(QtWidgets.QScrollArea):
@@ -499,7 +711,7 @@ class ModuleListWidget(QtWidgets.QScrollArea):
         self.content_layout.removeWidget(module_widget)
 
         del self.widget_list[self.widget_list.index(module_widget)]
-        del module_widget
+        module_widget.deleteLater()
 
     def clear(self):
         self.widget_list = []
@@ -507,23 +719,39 @@ class ModuleListWidget(QtWidgets.QScrollArea):
         self.content.layout().addStretch()
 
 
-class ModuleWidget(QBoxFrame):
-    def __init__(self, module_name, parent=None):
-        super().__init__(parent)
+def _plugin_row_button(text):
+    button = QtWidgets.QPushButton(text.replace("&", "&&"))
+    button.setFlat(True)
+    button.setStyleSheet("text-align: left;")
+    return button
 
-        variables = gremlin.user_plugin.get_variable_definitions(module_name)
-        self.has_variables = len(variables) > 0
 
-        layout = QtWidgets.QVBoxLayout(self)
+def _activate_plugin_row(widget, event):
+    if event.button() != QtCore.Qt.MouseButton.LeftButton or not widget.rect().contains(event.position().toPoint()):
+        return False
+    event.accept()
+    widget.btn_select.setFocus(QtCore.Qt.FocusReason.MouseFocusReason)
+    widget.btn_select.click()
+    return True
 
-        background_color = Color().actionBackgroundColor()
-        self.setStyleSheet(f"QFrame {{ background-color : {background_color}; }}")
+
+class ModuleWidget(QSideBarContainer):
+    def __init__(self, module_path, parent=None):
+        super().__init__(parent=parent)
+
+        variables = gremlin.user_plugin.get_variable_definitions(module_path)
+        self.has_variables = bool(variables) or gremlin.user_plugin.get_plugin_class(module_path) is not None
+        self._module_path = module_path
+        self.display_name = gremlin.user_plugin.get_plugin_name(module_path)
 
         header_layout = QtWidgets.QHBoxLayout()
-        header_layout.addWidget(QtWidgets.QLabel(module_name))
-        header_layout.addStretch()
-
-        _prefix = "dark_" if gremlin.shared_state.is_dark_theme else ""
+        self.btn_select = _plugin_row_button(self.display_name)
+        self.btn_select.setToolTip(module_path)
+        self.btn_select.setCheckable(True)
+        self.btn_select.setStyleSheet(
+            f"QPushButton {{ text-align: left; font-weight: bold; }}QPushButton:checked {{ background-color: {Color().selectColor()}; }}"
+        )
+        header_layout.addWidget(self.btn_select, 1)
 
         if self.has_variables:
             icon = Icons.addIcon()
@@ -536,12 +764,21 @@ class ModuleWidget(QBoxFrame):
 
         self.instance_layout = QtWidgets.QVBoxLayout()
 
-        layout.addLayout(header_layout)
-        layout.addLayout(self.instance_layout)
+        self.content_layout.addLayout(header_layout)
+        self.content_layout.addLayout(self.instance_layout)
 
     def get_module_name(self):
-        header_layout = self.layout().itemAt(0)
-        return header_layout.itemAt(0).widget().text()
+        return self._module_path
+
+    def mouseReleaseEvent(self, event):
+        if not _activate_plugin_row(self, event):
+            super().mouseReleaseEvent(event)
+
+    def set_selected(self, selected, pane_visible):
+        self.btn_select.setChecked(selected)
+        for index in range(self.instance_layout.count()):
+            instance = self.instance_layout.itemAt(index).widget()
+            instance.btn_configure.setEnabled(not (selected and pane_visible))
 
     def add_instance(self, widget):
         self.instance_layout.addWidget(widget)
@@ -549,7 +786,7 @@ class ModuleWidget(QBoxFrame):
     def remove_instance(self, widget):
         widget.hide()
         self.instance_layout.removeWidget(widget)
-        del widget
+        widget.deleteLater()
 
 
 class InstanceWidget(QtWidgets.QWidget):
@@ -557,10 +794,11 @@ class InstanceWidget(QtWidgets.QWidget):
 
     renamed = Signal(str)
 
-    def __init__(self, name, parent=None):
-        super().__init__(parent)
+    def __init__(self, name, module_widget):
+        super().__init__(module_widget)
 
         self.name = name
+        self.module_widget = module_widget
         self.main_layout = QtWidgets.QHBoxLayout(self)
         self.main_layout.setContentsMargins(20, 0, 0, 0)
         self._create_ui()
@@ -571,7 +809,7 @@ class InstanceWidget(QtWidgets.QWidget):
 
         icon_color = Color().normalColor()
 
-        self.label_name = QtWidgets.QLabel(self.name)
+        self.btn_select = _plugin_row_button(self.name)
 
         self.btn_rename = QtWidgets.QPushButton(Icons.editIcon(), "")
         self.btn_rename.setToolTip("Rename this instance")
@@ -585,12 +823,15 @@ class InstanceWidget(QtWidgets.QWidget):
         self.btn_copy = QtWidgets.QPushButton(Icons.copyIcon(), "")
         self.btn_copy.setToolTip("Copy this instance")
 
-        self.main_layout.addWidget(self.label_name)
-        self.main_layout.addStretch()
+        self.main_layout.addWidget(self.btn_select, 1)
         self.main_layout.addWidget(self.btn_rename)
         self.main_layout.addWidget(self.btn_configure)
         self.main_layout.addWidget(self.btn_delete)
         self.main_layout.addWidget(self.btn_copy)
+
+    def mouseReleaseEvent(self, event):
+        if not _activate_plugin_row(self, event):
+            super().mouseReleaseEvent(event)
 
     def rename_instance(self):
         name, user_input = QtWidgets.QInputDialog.getText(self, "Instance name", "New name for this instance", QtWidgets.QLineEdit.Normal, self.name)
@@ -598,10 +839,990 @@ class InstanceWidget(QtWidgets.QWidget):
         if user_input:
             self.renamed.emit(name)
 
-    @property
-    def module_widget(self):
-        return self._module_widget
+    def set_name(self, name):
+        self.name = name
+        self.btn_select.setText(name.replace("&", "&&"))
 
-    @module_widget.setter
-    def module_widget(self, value):
-        self._module_widget = value
+
+class pluginInputItem(InputItem):
+    """A button input emitted by a user plugin."""
+
+    def __init__(self, mode_node, input_id, plugin_name, name, description, tooltip):
+        self.plugin_name = plugin_name
+        self.plugin_input_name = name
+        super().__init__(
+            mode_node,
+            InputType.JoystickButton,
+            input_id=input_id,
+            device_type=DeviceType.Plugins,
+            custom_name_handler=lambda _: name,
+            description=description,
+            description_readonly=True,
+            tooltip=tooltip,
+        )
+
+    def getDisplayName(self, include_device_name=True):
+        if include_device_name:
+            return f"{self.plugin_name}: {self.plugin_input_name}"
+        return self.plugin_input_name
+
+
+class pluginInputItemListModel(InputItemListModel):
+    """The outputs registered by a single plugin instance."""
+
+    def __init__(self, profile):
+        super().__init__(
+            profile,
+            shared_state.plugins_tab_guid,
+            shared_state.master_mode,
+            allowed_types=[InputType.JoystickButton],
+            custom_load_handler=lambda model: None,
+        )
+
+
+class pluginPanelWidget(QtWidgets.QWidget):
+    """Optional configuration panel with hooks for profile XML."""
+
+    TAG = "pluginPanel"
+
+    def __init__(self, name=None, parent=None):
+        super().__init__(parent)
+        self.id = get_guid()
+        self.name = name
+        self.main_layout = QtWidgets.QVBoxLayout(self)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
+
+    def to_xml(self):
+        node = etree.Element(self.TAG, id=self.id)
+        if self.name is not None:
+            node.set("name", self.name)
+        return node
+
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
+        self.name = node.get("name", self.name)
+        self.id = node.get("id", self.id)
+
+
+class PluginMappingDialog(QtWidgets.QDialog):
+    def __init__(self, plugin, parent=None):
+        super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(f"{plugin.name} Plugin Inputs")
+        self.resize(1000, 650)
+        self.model = pluginInputItemListModel(plugin.profile)
+        for item in plugin.model:
+            self.model.add(item)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        splitter = QtWidgets.QSplitter()
+        layout.addWidget(splitter, 1)
+        left = QtWidgets.QWidget()
+        left_layout = QtWidgets.QVBoxLayout(left)
+        splitter.addWidget(left)
+        search = QLineEdit(parent=left)
+        search.setPlaceholderText("Filter inputs")
+        left_layout.addWidget(search)
+        mapped = QDataCheckbox("Mapped inputs only", parent=left)
+        left_layout.addWidget(mapped)
+        scroll, panel = _configuration_scroll_area()
+        self.mapping_layout = panel.layout()
+        splitter.addWidget(scroll)
+        splitter.setSizes([300, 700])
+        self.view = InputItemListView(
+            parent=left,
+            device_guid=shared_state.plugins_tab_guid,
+            model=self.model,
+            name=plugin.name,
+            page_size=10,
+            selection_changed_handler=self._selection_changed,
+        )
+        left_layout.addWidget(self.view, 1)
+        left_layout.addWidget(PaginationWidget(self.view))
+        self.model.setFilterCallback(
+            lambda item, _: search.text().casefold() in item.short_display_name.casefold() and (not mapped.isChecked() or bool(item.containers))
+        )
+
+        def apply_filter():
+            self.model.applyFilter()
+            self.view.showIndex(0)
+            self.view.selectItemAt(0, force=True)
+            if not self.model.count():
+                self._selection_changed(None, None)
+
+        search.textChanged.connect(apply_filter)
+        mapped.toggled.connect(apply_filter)
+        close = QDataPushButton("Close", clicked=self.reject, parent=self)
+        layout.addWidget(close, alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+        self.view.redraw(force=True)
+        apply_filter()
+
+    def _selection_changed(self, old_widget, widget, emit=True):
+        clear_layout(self.mapping_layout)
+        if widget is not None:
+            mapping = InputItemMappingWidget(widget.input_item, spacer_height=0)
+            self.mapping_layout.addWidget(mapping)
+            mapping.create_ui()
+
+    def done(self, result):
+        clear_layout(self.mapping_layout)
+        self.view._cleanup_ui()
+        super().done(result)
+
+
+def _plugin_osc_bindings(profile, *, exclude=None, drafts=None):
+    """Yield the owner, OSC address, and configured OSC input key for each trigger."""
+    osc_type = InputType.to_string(InputType.OpenSoundControl)
+    for plugin in profile.plugins:
+        for instance in plugin.instances:
+            if instance.plugin_module is None:
+                ModuleManagementController._load_plugin_instance(instance)
+            module = instance.plugin_module
+            if module is not None:
+                for trigger in module.triggers.values():
+                    if drafts is not None:
+                        trigger = drafts.get(trigger, trigger)
+                    if trigger is not exclude:
+                        binding = trigger.binding
+                        key = binding.identifier if binding is not None and binding.event_type == InputType.OpenSoundControl else None
+                        yield f"{instance.name} / {trigger.name}", trigger.osc_address, key
+            elif instance.plugin_xml is not None:
+                for node in instance.plugin_xml.findall("triggers/trigger"):
+                    key = node.get("code") if node.get("type") == osc_type else None
+                    yield f"{instance.name} / {node.get('name')}", node.get("osc-address"), key
+
+
+def find_plugin_osc_address_conflict(profile, address, *, exclude=None, drafts=None):
+    address = (address or "").strip().casefold()
+    if address:
+        for owner, other_address, _ in _plugin_osc_bindings(profile, exclude=exclude, drafts=drafts):
+            if (other_address or "").strip().casefold() == address:
+                return owner
+    return None
+
+
+def _find_osc_device_address_conflict(profile, address):
+    device = profile.getDeviceNode(shared_state.osc_tab_guid)
+    if device is not None:
+        for mode_name, mode in device.modes.items():
+            for item in mode.config.get(InputType.OpenSoundControl, {}).values():
+                if not item.is_telemetry and (item.message or "").strip().casefold() == address:
+                    return f"OSC device ({mode_name})"
+    return None
+
+
+def warn_osc_conflict(command, owner, parent):
+    MessageBoxWarning("OSC Input Conflict", f"OSC command {command!r} is already used by {owner}. Choose a unique OSC command.", parent=parent)
+
+
+class PluginOscAddressEdit(QLineEdit):
+    """Edit a trigger's OSC address in either binding dialog."""
+
+    def __init__(self, profile, parent=None, *, drafts=None):
+        super().__init__(parent=parent)
+        self._profile = profile
+        self._drafts = drafts
+        self._trigger = None
+        self.setToolTip("Send 1 to press and 0 to release. Clear the field to restore the default address.")
+        self.editingFinished.connect(self.save_address)
+
+    def set_trigger(self, trigger):
+        if trigger is self._trigger:
+            return
+        self.save_address()
+        self._trigger = trigger
+        self.setText(trigger.osc_address)
+
+    def save_address(self):
+        trigger = self._trigger
+        if trigger is None or self.text() == trigger.osc_address:
+            return True
+        try:
+            address = normalize_trigger_address(self.text())
+        except ValueError as error:
+            QtWidgets.QToolTip.showText(self.mapToGlobal(self.rect().bottomLeft()), str(error), self)
+            self.setText(trigger.osc_address)
+            return False
+
+        command = address or trigger.default_osc_address
+        if command and command != trigger.osc_address:
+            owner = _find_osc_device_address_conflict(self._profile, command) or find_plugin_osc_address_conflict(
+                self._profile, command, exclude=trigger, drafts=self._drafts,
+            )
+            if owner:
+                self.setText(trigger.osc_address)
+                warn_osc_conflict(command, owner, self)
+                return False
+        trigger.osc_address = address
+        self.setText(trigger.osc_address)
+        return True
+
+
+class PluginOscBindingsDialog(QtWidgets.QDialog):
+    """List the plugin-owned inputs on the OSC device."""
+
+    def __init__(self, profile, parent=None):
+        super().__init__(parent)
+        self._drafts = {}
+        self._editors = []
+        self.setWindowTitle("Plugin OSC Bindings")
+        self.resize(650, 340)
+        layout = QtWidgets.QVBoxLayout(self)
+        scroll, panel = _configuration_scroll_area()
+        layout.addWidget(scroll, 1)
+        form = QtWidgets.QFormLayout()
+        panel.layout().addLayout(form)
+        for plugin in profile.plugins:
+            for instance in plugin.instances:
+                ModuleManagementController._load_plugin_instance(instance)
+                module = instance.plugin_module
+                if module is None:
+                    continue
+                for trigger in module.triggers.values():
+                    draft = copy(trigger)
+                    self._drafts[trigger] = draft
+                    editor = PluginOscAddressEdit(profile, panel, drafts=self._drafts)
+                    editor.set_trigger(draft)
+                    self._editors.append(editor)
+                    label = QLabel(f"{module.name} ({instance.name}) / {trigger.name}")
+                    label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+                    form.addRow(label, editor)
+        if not form.rowCount():
+            panel.layout().addWidget(QLabel("No plugin bindings in this profile."))
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def done(self, result):
+        if result == QtWidgets.QDialog.DialogCode.Accepted:
+            if not all(editor.save_address() for editor in self._editors):
+                return
+            for trigger, draft in self._drafts.items():
+                trigger._osc_address = draft._osc_address
+        super().done(result)
+
+
+class PluginTriggerDialog(QtWidgets.QDialog):
+    _input_received = QtCore.Signal(object)
+
+    def __init__(self, plugin, parent=None):
+        super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(f"{plugin.name} Trigger Bindings")
+        self.resize(760, 420)
+        self.plugin = plugin
+        self._drafts = {trigger: copy(trigger) for trigger in plugin.triggers.values()}
+        listener = event_handler.EventListener()
+        self._input_signals = (listener.joystick_event_ui, listener.osc_event, listener.midi_event)
+        self._listening = False
+        self._input_received.connect(self._input_detected, QtCore.Qt.ConnectionType.QueuedConnection)
+        layout = QtWidgets.QVBoxLayout(self)
+        splitter = QtWidgets.QSplitter()
+        layout.addWidget(splitter, 1)
+        self.triggers = QtWidgets.QListWidget()
+        for name in plugin.triggers:
+            self.triggers.addItem(name)
+        splitter.addWidget(self.triggers)
+
+        right = QtWidgets.QWidget()
+        form = QtWidgets.QFormLayout(right)
+        splitter.addWidget(right)
+        splitter.setSizes([250, 510])
+        self.description = QLabel("")
+        self.description.setWordWrap(True)
+        form.addRow(self.description)
+        self.binding = QLabel("")
+        self.binding.setWordWrap(True)
+        self.binding_keys = QKeyboardKeysWidget()
+        form.addRow("Current binding:", getHContainer([self.binding, self.binding_keys], widget_only=True))
+        self.osc_address = None
+        if Configuration().startup_osc_enabled:
+            self.osc_address = PluginOscAddressEdit(plugin.profile, self, drafts=self._drafts)
+            form.addRow("OSC address", self.osc_address)
+        self.mode = QDataComboBox(parent=right, auto_adjust=False)
+        self.mode.addItem("All modes", None)
+        for mode in plugin.profile.mode_list():
+            if mode != shared_state.master_mode:
+                self.mode.addItem(mode, mode)
+        self.mode.currentIndexChanged.connect(self._change_mode)
+        form.addRow("Mode", self.mode)
+        self.device_widget = QDataComboBox(parent=right, auto_adjust=False)
+        self.device_widget.addItem("Keyboard", None)
+        self.device_widget.addItem("OSC", shared_state.osc_tab_guid)
+        self.device_widget.addItem("MIDI", shared_state.midi_tab_guid)
+        devices = joystick_handling.getValidJoystickDevicesMap().values()
+        for device in sorted(devices, key=lambda item: item.name.casefold()):
+            if not device.connected or device.disabled or not device.button_count:
+                continue
+            if device.device_type in (DeviceType.VJoy, DeviceType.Maestro) and device.is_virtual and not plugin.profile.settings.getVirtualAsInput(device):
+                continue
+            self.device_widget.addItem(device.name, device.device_guid)
+        form.addRow("Device", self.device_widget)
+        self.inputs = QDataComboBox(parent=right, auto_adjust=False)
+        form.addRow("Input", self.inputs)
+        self.keyboard_input_widget = KeyboardInputWidget(self._current_keys, allow_mouse=False, parent=self)
+        self.keyboard_input_widget.listen_button.hide()
+        self.keyboard_input_widget.keys_selected.connect(self._key_selected)
+        self.listen_button = Buttons.getListenWidget(
+            tooltip="Detect a joystick or gamepad button, OSC input, or MIDI input",
+        )
+        self.listen_button.clicked.connect(self._toggle_listen)
+        self.assign_widget = QDataPushButton("Set Binding", clicked=self._assign, parent=right, tooltip="Assign the selected binding")
+        self.clear_widget = QDataPushButton(
+            "Clear Binding", clicked=lambda: self._update_binding(None), parent=right, icon="mdi.delete", tooltip="Clear (unassign) the current binding"
+        )
+
+        form.addRow(getHContainer([self.keyboard_input_widget, self.listen_button, self.assign_widget, self.clear_widget], widget_only=True))
+        self.hint_widget = QLabel("")
+        self.hint_widget.setWordWrap(True)
+        form.addRow(self.hint_widget)
+        info_box = QInfoBox("State, voice and other specialized inputs can use the Map to OSC feature to trigger the OSC command above to trigger this binding.")
+        form.addRow(info_box)
+        self.device_widget.currentIndexChanged.connect(self._load_device)
+        self.triggers.currentRowChanged.connect(self._show_trigger)
+        self.triggers.setCurrentRow(0)
+        self._load_device()
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    @property
+    def trigger(self):
+        return self._drafts[self.plugin.triggers[self.triggers.currentItem().text()]]
+
+    def _show_trigger(self):
+        self._stop_listen()
+        trigger = self.trigger
+        self.description.setText(trigger.description or "")
+        keys = trigger.keyboard_keys()
+        # Use the same text fallback as the Keyboard device for long chords.
+        show_keycaps = 0 < len(keys) < 8
+        self.binding_keys.setKeys(keys if show_keycaps else [])
+        self.binding_keys.setVisible(show_keycaps)
+        self.binding.setVisible(not show_keycaps)
+        if not show_keycaps:
+            self.binding.setText(trigger.display_name())
+        if self.osc_address is not None:
+            self.osc_address.set_trigger(trigger)
+        with QtCore.QSignalBlocker(self.mode):
+            index = self.mode.findData(trigger.mode)
+            if index < 0:
+                self.mode.addItem(trigger.mode, trigger.mode)
+                index = self.mode.count() - 1
+            self.mode.setCurrentIndex(index)
+        self.clear_widget.setEnabled(trigger.binding is not None)
+
+    def _change_mode(self):
+        self.trigger.mode = self.mode.currentData()
+
+    def _device_inputs(self, guid):
+        if guid in (shared_state.osc_tab_guid, shared_state.midi_tab_guid):
+            input_type = InputType.OpenSoundControl if guid == shared_state.osc_tab_guid else InputType.Midi
+            device = self.plugin.profile.getDeviceNode(guid)
+            entries = {}
+            if device:
+                for mode in device.modes.values():
+                    for item in mode.config.get(input_type, {}).values():
+                        if not item.is_axis and item.input_id.message_key:
+                            entries.setdefault(item.input_id.message_key, item)
+            for item in sorted(entries.values(), key=lambda item: item.display_name.casefold()):
+                yield (
+                    item.display_name,
+                    event_handler.Event(
+                        event_type=input_type,
+                        device_guid=guid,
+                        identifier=item.input_id,
+                    ),
+                )
+        elif guid is not None:
+            device = joystick_handling.getDevice(guid)
+            if device is not None:
+                for button_id in device.get_button_input_ids():
+                    yield (
+                        device.get_button_name(button_id),
+                        event_handler.Event(
+                            event_type=InputType.JoystickButton,
+                            device_guid=guid,
+                            identifier=button_id,
+                        ),
+                    )
+
+    def _load_device(self):
+        self._stop_listen()
+        self.inputs.clear()
+        guid = self.device_widget.currentData()
+        self.inputs.setVisible(guid is not None)
+        self.keyboard_input_widget.setVisible(guid is None)
+        self.assign_widget.setVisible(guid is not None)
+        for label, event in self._device_inputs(guid):
+            self.inputs.addItem(label, event)
+        self.assign_widget.setEnabled(self.inputs.count() > 0)
+        self._show_listen_hint()
+
+    def _show_listen_hint(self):
+        if self._listening:
+            self.hint_widget.setText("Press a joystick or gamepad button, or send a configured OSC or MIDI trigger.")
+        elif self.device_widget.currentData() in (shared_state.osc_tab_guid, shared_state.midi_tab_guid) and not self.inputs.count():
+            self.hint_widget.setText("Add a button, trigger, or on-change input in the device tab first.")
+        else:
+            self.hint_widget.clear()
+
+    def _toggle_listen(self):
+        if self._listening:
+            self._stop_listen()
+            return
+        self._listening = True
+        for signal in self._input_signals:
+            signal.connect(self._queue_input)
+        self.listen_button.setText("Cancel Listen")
+        self.keyboard_input_widget.setEnabled(False)
+        self._show_listen_hint()
+
+    def _stop_listen(self):
+        if self._listening:
+            self._listening = False
+            for signal in self._input_signals:
+                signal.disconnect(self._queue_input)
+            self.listen_button.setText("Listen")
+            self.keyboard_input_widget.setEnabled(True)
+            self._show_listen_hint()
+
+    @staticmethod
+    def _input_key(event):
+        return event.event_type, getattr(event.identifier, "message_key", event.identifier)
+
+    def _queue_input(self, event):
+        self._input_received.emit(event)
+
+    @QtCore.Slot(object)
+    def _input_detected(self, event):
+        if not self._listening or not event.is_pressed or event.is_axis:
+            return
+        if event.event_type not in (InputType.JoystickButton, InputType.OpenSoundControl, InputType.Midi):
+            return
+        guid = normalize_guid(event.device_guid)
+        for device_index in range(1, self.device_widget.count()):
+            selected_guid = self.device_widget.itemData(device_index)
+            if normalize_guid(selected_guid) != guid:
+                continue
+            key = self._input_key(event)
+            for input_index, (_, binding) in enumerate(self._device_inputs(selected_guid)):
+                if self._input_key(binding) == key:
+                    self._stop_listen()
+                    self.device_widget.setCurrentIndex(device_index)
+                    self.inputs.setCurrentIndex(input_index)
+                    self._update_binding(binding)
+                    return
+            return
+
+    def keyPressEvent(self, event):
+        if self._listening and event.key() == QtCore.Qt.Key.Key_Escape:
+            self._stop_listen()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def done(self, result):
+        self._stop_listen()
+        if result == QtWidgets.QDialog.DialogCode.Accepted:
+            if self.osc_address is not None and not self.osc_address.save_address():
+                return
+            for trigger, draft in self._drafts.items():
+                trigger.binding = draft.binding
+                trigger.label = draft.label
+                trigger.mode = draft.mode
+                trigger._osc_address = draft._osc_address
+        super().done(result)
+
+    def _assign(self):
+        self._update_binding(self.inputs.currentData())
+
+    def _current_keys(self):
+        return self.trigger.keyboard_keys()
+
+    def _key_selected(self, keys):
+        primary = keyboard.KeyMap.get_latched_key(keys)
+        event = None
+        if primary is not None:
+            event = event_handler.Event(
+                event_type=InputType.Keyboard,
+                device_guid=shared_state.keyboard_tab_guid,
+                identifier=primary,
+                virtual_code=primary.virtual_code,
+            )
+        self._update_binding(event)
+
+    def _update_binding(self, event):
+        if event is not None and event.event_type == InputType.OpenSoundControl:
+            _, key = self._input_key(event)
+            command = key.partition(" ")[0]
+            for owner, address, other_key in _plugin_osc_bindings(self.plugin.profile, exclude=self.trigger, drafts=self._drafts):
+                if other_key == key or (address and address.strip().casefold() == command.casefold()):
+                    warn_osc_conflict(command, owner, self)
+                    return
+        self.trigger.bind(event)
+        self._show_trigger()
+
+
+class PluginTrigger:
+    """A press binding and the plugin callback associated with it."""
+
+    def __init__(self, name, description, tooltip, callback, *, default_osc_address=""):
+        self.name = name
+        self.description = description
+        self.tooltip = tooltip
+        self.callback = callback
+        self.binding = None
+        self.mode = None
+        self.label = None
+        self.default_osc_address = default_osc_address
+        self._osc_address = ""
+
+    @property
+    def osc_address(self):
+        return self._osc_address or self.default_osc_address
+
+    @osc_address.setter
+    def osc_address(self, address):
+        self._osc_address = normalize_trigger_address(address)
+
+    def bind(self, event):
+        if event is None:
+            self.binding = None
+            self.label = None
+            return
+        input_type = event.event_type
+        if input_type == InputType.KeyboardLatched:
+            input_type = InputType.Keyboard
+        if input_type not in BINDING_TYPES:
+            raise ValueError(f"Unsupported plugin trigger input: {input_type}")
+        identifier = event.identifier
+        extra_keys = (event.extra_data or {}).get("plugin_chord_keys", ())
+        virtual_code = event.virtual_code
+        self.label = None
+        if input_type in (InputType.OpenSoundControl, InputType.Midi):
+            self.label = getattr(identifier, "display_name", None)
+            identifier = getattr(identifier, "message_key", identifier)
+        elif input_type == InputType.Keyboard and isinstance(identifier, keyboard.Key):
+            extra_keys = tuple(key.index_tuple() for key in identifier.latched_keys)
+            virtual_code = identifier.virtual_code
+            identifier = identifier.index_tuple()
+        self.binding = event_handler.Event(
+            event_type=input_type,
+            device_guid=event.device_guid,
+            identifier=identifier,
+            virtual_code=virtual_code,
+            extra_data={"plugin_chord_keys": extra_keys},
+        )
+
+    def keyboard_keys(self):
+        event = self.binding
+        if event is None or event.event_type != InputType.Keyboard:
+            return []
+        keys = (keyboard.key_from_code(*key_id) for key_id in (event.identifier, *event.extra_data["plugin_chord_keys"]))
+        return keyboard.sort_keys([key for key in keys if key is not None])
+
+    def display_name(self):
+        if self.binding is None:
+            return "Unbound"
+        event = self.binding
+        if event.event_type == InputType.Keyboard:
+            return " + ".join(key.name for key in self.keyboard_keys()) or str(event.identifier)
+        if event.event_type in (InputType.OpenSoundControl, InputType.Midi):
+            return self.label or str(event.identifier)
+        device = joystick_handling.getDevice(event.device_guid)
+        button = device.get_button_name(event.identifier) if device else f"Button {event.identifier}"
+        return f"{device.name if device else event.device_guid} {button}"
+
+    def to_xml(self, parent):
+        node = etree.SubElement(parent, "trigger", name=self.name)
+        if self._osc_address and self._osc_address != self.default_osc_address:
+            node.set("osc-address", self._osc_address)
+        if self.mode:
+            node.set("mode", self.mode)
+        if self.label:
+            node.set("label", self.label)
+        if self.binding is not None:
+            event = self.binding
+            node.set("device-guid", str(event.device_guid))
+            node.set("type", InputType.to_string(event.event_type))
+            if event.event_type == InputType.Keyboard:
+                code, extended = event.identifier
+                node.set("code", str(code))
+                node.set("extended", str(extended))
+                for scan_code, is_extended in event.extra_data["plugin_chord_keys"]:
+                    etree.SubElement(node, "key", code=str(scan_code), extended=str(is_extended))
+            else:
+                node.set("code", str(event.identifier))
+
+    def from_xml(self, node):
+        self.bind(None)
+        self.mode = node.get("mode")
+        self._osc_address = ""
+        try:
+            self.osc_address = node.get("osc-address", "")
+        except ValueError:
+            syslog.warning("Invalid OSC address for plugin trigger %s", self.name)
+        if "type" not in node.attrib:
+            return
+        input_type = InputType.to_enum(node.get("type"))
+        code = node.get("code")
+        extra_keys = ()
+        if input_type in (InputType.Keyboard, InputType.KeyboardLatched):
+            identifier = (int(code), read_bool(node, "extended", False))
+            extra_keys = tuple((int(child.get("code")), read_bool(child, "extended", False)) for child in node.findall("key"))
+        elif input_type == InputType.JoystickButton:
+            identifier = int(code)
+        else:
+            identifier = code
+        self.bind(
+            event_handler.Event(
+                event_type=input_type,
+                device_guid=parse_guid(node.get("device-guid")),
+                identifier=identifier,
+                extra_data={"plugin_chord_keys": extra_keys},
+            )
+        )
+        self.label = node.get("label")
+
+    def execute(self):
+        return self.callback(self.name)
+
+
+class PluginWebPanel:
+    def __init__(self, name, prefix, handler, post_handler, widget):
+        self.name = name
+        self.prefix = prefix
+        self.handler = handler
+        self.post_handler = post_handler
+        self.widget = widget
+        self.mounted_prefix = None
+
+    def mount(self, fallback_prefix):
+        from gremlin.ui.obs_overlay.websocket_server import register_http_get_mount
+
+        if self.mounted_prefix:
+            return
+        for prefix in (self.prefix or fallback_prefix, fallback_prefix):
+            if register_http_get_mount(prefix, self.handler, page_name=self.name, post_handler=self.post_handler, replace=False):
+                self.mounted_prefix = prefix
+                return
+        raise ValueError(f"Web panel is already mounted: {self.name}")
+
+    def unmount(self):
+        from gremlin.ui.obs_overlay.websocket_server import unregister_http_get_mount
+
+        if self.mounted_prefix:
+            unregister_http_get_mount(self.mounted_prefix, self.handler)
+            self.mounted_prefix = None
+
+
+class AbstractPluginModule:
+    """Base for a profile-scoped plugin with triggers, mapped outputs and panels."""
+
+    name = "<plugin_name>"
+    version = "<plugin_version>"
+    TAG = "PLUGIN"
+
+    def __init__(self, profile=None, *, instance_id=None):
+        self.profile = profile if profile is not None else shared_state.current_profile
+        self.id = instance_id or get_guid()
+        self.model = pluginInputItemListModel(self.profile)
+        self.triggers = {}
+        self.panels = {}
+        self.web_panels = []
+        self._web_events = None
+        self._inputs = {}
+
+    def registerTrigger(
+        self,
+        trigger_name: str,
+        description: str | None = None,
+        tooltip: str | None = None,
+        callback: Callable[[str], bool] | None = None,
+    ):
+        """Add a bindable press trigger.
+
+        The callback receives the registered name and returns whether it handled the trigger.
+        """
+        if not callable(callback):
+            raise TypeError("A plugin trigger requires a callable")
+        if not trigger_name or trigger_name in self.triggers:
+            raise ValueError(f"Invalid or duplicate trigger name: {trigger_name!r}")
+        plugin_segment = re.sub(r"[^a-z0-9_-]+", "-", self.name.casefold()).strip("-") or "plugin"
+        trigger_segment = re.sub(r"[^a-z0-9_-]+", "-", trigger_name.casefold()).strip("-") or "trigger"
+        trigger = PluginTrigger(
+            trigger_name,
+            description,
+            tooltip,
+            callback,
+            default_osc_address=f"/plugin/{plugin_segment}/{trigger_segment}",
+        )
+        self.triggers[trigger_name] = trigger
+        return trigger
+
+    def registerInputItem(
+        self,
+        name: str,
+        mode: str = "master",
+        description: str | None = None,
+        tooltip: str | None = None,
+        callback: Callable[[str], bool] | None = None,
+    ):
+        """Expose a mappable button in the given mode. Master applies in every mode.
+
+        The optional callback receives the input name. Returning false cancels the pulse.
+        """
+        if not name or name in self._inputs:
+            raise ValueError(f"Invalid or duplicate plugin input name: {name!r}")
+        if callback is not None and not callable(callback):
+            raise TypeError("A plugin input callback must be callable")
+        mode = shared_state.master_mode if mode == "master" else mode
+        mode_node = self.profile.getModeNode(
+            shared_state.plugins_tab_guid,
+            mode,
+            is_system=mode == shared_state.master_mode,
+            autocreate=True,
+        )
+        item = pluginInputItem(mode_node, self._input_id(name), self.name, name, description, tooltip)
+        mode_node.addInputItem(item)
+        self._inputs[name] = (item, callback)
+        self.model.add(item)
+        return item
+
+    def _input_id(self, name):
+        return uuid5(UUID(self.id), name).int
+
+    def registerPanelWidget(self, name: str | None, widget: QtWidgets.QWidget):
+        """Add a configuration widget. Widgets may implement to_xml and from_xml."""
+        if not isinstance(widget, QtWidgets.QWidget):
+            raise TypeError("A plugin configuration panel must be a QWidget")
+        if name in self.panels or widget in self.panels.values():
+            raise ValueError(f"Duplicate plugin panel: {name!r}")
+        self.panels[name] = widget
+        return widget
+
+    def registerWebPanel(self, name, widget=None, *, prefix=None, handler, post_handler=None):
+        """Register an HTTP page with optional JSON POST and an optional embedded view.
+
+        Handlers run on the GEX web server threads. GET receives the relative
+        path, POST receives the path and JSON object. Return status, bytes and MIME type.
+        """
+        if widget is not None:
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+
+            if not isinstance(widget, QWebEngineView):
+                raise TypeError("An embedded web panel must be a QWebEngineView")
+        if not callable(handler) or (post_handler is not None and not callable(post_handler)):
+            raise TypeError("A plugin web panel requires a GET handler and an optional POST handler")
+        name = name or self.name
+        if any(page.name == name for page in self.web_panels):
+            raise ValueError(f"Duplicate plugin web panel: {name}")
+        panel = PluginWebPanel(name, prefix, handler, post_handler, widget)
+        self.web_panels.append(panel)
+        return panel
+
+    def _mount_web_panels(self):
+        if not self.web_panels or self.profile is not shared_state.current_profile:
+            return None
+        from gremlin.ui.obs_overlay import OverlayManager
+
+        config = Configuration()
+        if not (config.startup_overlay_enabled and config.overlay_web_services_enabled):
+            return None
+        if not shared_state.is_running and not config.overlay_web_server_in_design_mode:
+            return None
+        try:
+            for index, panel in enumerate(self.web_panels, 1):
+                panel.mount(f"/plugin-{UUID(self.id).hex}-{index}/")
+            url = OverlayManager().web_index_url()
+            if not url:
+                self._unmount_web_panels()
+                return None
+            if self._web_events is None:
+                self._web_events = event_handler.EventListener()
+                self._web_events.profile_unloaded.connect(self._unmount_web_panels)
+                self._web_events.shutdown.connect(self._unmount_web_panels)
+                self._web_events.config_option_changed.connect(self._check_web_panels)
+            return QtCore.QUrl(url)
+        except Exception:
+            self._unmount_web_panels()
+            syslog.exception("Could not mount web panels for %s", self.name)
+            return None
+
+    def _check_web_panels(self, *args):
+        config = Configuration()
+        if not (config.startup_overlay_enabled and config.overlay_web_services_enabled):
+            self._unmount_web_panels()
+        elif not shared_state.is_running and not config.overlay_web_server_in_design_mode:
+            self._unmount_web_panels()
+
+    def _unmount_web_panels(self, *args):
+        for panel in self.web_panels:
+            panel.unmount()
+        if self._web_events is not None:
+            self._web_events.profile_unloaded.disconnect(self._unmount_web_panels)
+            self._web_events.shutdown.disconnect(self._unmount_web_panels)
+            self._web_events.config_option_changed.disconnect(self._check_web_panels)
+            self._web_events = None
+
+    def open_web_panel(self, panel, parent=None):
+        url = self._mount_web_panels()
+        if url is None:
+            MessageBoxWarning(panel.name, "The GEX Web server is unavailable. Check Overlay Web Services and design-mode settings.")
+            return
+        url = url.resolved(QtCore.QUrl(panel.mounted_prefix))
+        if panel.widget is None:
+            QtGui.QDesktopServices.openUrl(url)
+            return
+        dialog = QtWidgets.QDialog(parent)
+        dialog.setWindowTitle(panel.name)
+        dialog.resize(1000, 700)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        layout.addWidget(panel.widget)
+        panel.widget.setUrl(url)
+        panel.widget.show()
+        try:
+            dialog.exec()
+        finally:
+            panel.widget.hide()
+            panel.widget.setParent(None)
+            dialog.deleteLater()
+
+    def start(self):
+        """Start this instance's runtime services."""
+
+    def stop(self):
+        """Stop this instance's runtime services."""
+
+    def _start_runtime(self):
+        try:
+            self.start()
+            self._mount_web_panels()
+        except Exception:
+            syslog.exception("Could not start plugin %s", self.name)
+            self._stop_runtime()
+            self._unmount_web_panels()
+
+    def _stop_runtime(self):
+        try:
+            self.stop()
+        except Exception:
+            syslog.exception("Could not stop plugin %s", self.name)
+        finally:
+            if not Configuration().overlay_web_server_in_design_mode:
+                self._unmount_web_panels()
+
+    def migrate_variables(self, variables):
+        """Return the names of legacy profile variables consumed by this instance."""
+        return ()
+
+    def triggerInputItem(self, name: str) -> bool:
+        """Emit a press and release so the input's configured containers can run."""
+        item, callback = self._inputs[name]
+        if not shared_state.is_running or self.profile is not shared_state.current_profile:
+            return False
+        handler = event_handler.EventHandler()
+        runtime_mode = handler.runtime_mode
+        if item.profile_mode != shared_state.master_mode and item.profile_mode not in self.profile.get_mode_ancestors(runtime_mode, include_self=True):
+            return False
+        if callback is not None and not callback(name):
+            return False
+
+        emit = event_handler.EventListener().virtual_event.emit
+        for pressed in (True, False):
+            emit(
+                event_handler.Event(
+                    event_type=item.input_type,
+                    device_guid=item.device_guid,
+                    identifier=item.input_id,
+                    mode=item.profile_mode,
+                    is_pressed=pressed,
+                    value=pressed,
+                    extra_data={"input_item": item},
+                )
+            )
+        return True
+
+    def register_runtime(self, handler):
+        osc_enabled = Configuration().startup_osc_enabled
+        for trigger in self.triggers.values():
+            binding = trigger.binding
+            if osc_enabled:
+                handler.add_plugin_osc_trigger(trigger.osc_address, trigger.execute, trigger.mode)
+                if binding is not None and binding.event_type == InputType.OpenSoundControl and binding.identifier == trigger.osc_address:
+                    # The same address can be configured as both the alias and a device binding.
+                    continue
+            if binding is not None:
+                handler.add_plugin_trigger(binding, trigger.execute, trigger.mode)
+
+    def detach(self):
+        """Remove the instance's services and outputs."""
+        self._unmount_web_panels()
+        for item, _ in self._inputs.values():
+            self.profile.removeInputItem(item)
+
+    def to_xml(self, parent_node=None):
+        """Save the registered trigger bindings, input mappings and panel data."""
+        node = etree.Element(self.TAG, name=self.name, id=self.id)
+        triggers = etree.SubElement(node, "triggers")
+        for trigger in self.triggers.values():
+            trigger.to_xml(triggers)
+
+        inputs = etree.SubElement(node, "inputs")
+        for name, (item, _) in self._inputs.items():
+            mode_node = etree.SubElement(inputs, "mode", name=item.profile_mode)
+            item.to_xml(etree.SubElement(mode_node, "button", name=name))
+
+        panels = etree.SubElement(node, "panels")
+        for name, panel in self.panels.items():
+            serialize = getattr(panel, "to_xml", None)
+            if callable(serialize):
+                payload = serialize()
+                if payload is not None:
+                    entry = etree.SubElement(panels, "panel")
+                    if name is not None:
+                        entry.set("name", name)
+                    entry.append(payload)
+        if parent_node is not None:
+            parent_node.append(node)
+        return node
+
+    def from_xml(self, node, data=None, extra_data: dict | None = None):
+        """Restore profile data into this instance's registrations."""
+        instance_id = node.get("id", self.id)
+        if instance_id != self.id:
+            UUID(instance_id)
+            self.detach()
+            self.id = instance_id
+            for name, (item, _) in self._inputs.items():
+                item.setInputId(self._input_id(name))
+                item.parent.addInputItem(item)
+
+        for entry in node.findall("triggers/trigger"):
+            trigger = self.triggers.get(entry.get("name"))
+            if trigger is not None:
+                trigger.from_xml(entry)
+
+        for entry in node.findall("inputs/mode/button"):
+            registered = self._inputs.get(entry.get("name"))
+            if registered is not None:
+                item, _ = registered
+                mode = entry.getparent().get("name")
+                if mode and mode != item.profile_mode and (mode == shared_state.master_mode or self.profile.get_mode_object(mode)):
+                    self.profile.removeInputItem(item)
+                    item.parent = self.profile.getModeNode(
+                        item.device_guid,
+                        mode,
+                        is_system=mode == shared_state.master_mode,
+                        autocreate=True,
+                    )
+                    item.parent.addInputItem(item)
+                item.from_xml(entry, data, {**(extra_data or {}), "mode_object": item.parent})
+
+        for entry in node.findall("panels/panel"):
+            panel = self.panels.get(entry.get("name"))
+            deserialize = getattr(panel, "from_xml", None)
+            if callable(deserialize) and len(entry):
+                deserialize(entry[0], data, extra_data)

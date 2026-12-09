@@ -241,7 +241,7 @@ class MapToTriggerWidget(gremlin.input_item.AbstractActionWidget):
         syslog.info(f"received: {dev.name} [{dev.device_id}] input: {self.action_data.input_id} type: {self.action_data.input_type}")
         self._update_ui()
 
-    def _handle_pulse_delay_changed(self, value: float):
+    def _handle_pulse_delay_changed(self, value: int):
         self.action_data.pulse_delay = value
 
     def _handle_button_state_changed(self, widget, checked : bool):

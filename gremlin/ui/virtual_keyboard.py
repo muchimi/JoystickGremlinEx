@@ -34,7 +34,6 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.keyboard import Key
 from gremlin.ui.ui_common import (
-    Buttons,
     Color,
     QDataPushButton,
     QDataRadioButton,
@@ -934,12 +933,14 @@ class InputKeyboardDialog(QShowAtCursorDialog):
 
     closed = QtCore.Signal()  # sent when the dialog closes
 
-    def __init__(self, sequence=None, parent=None, select_single=False, allow_modifiers=True, index=None):
+    def __init__(self, sequence=None, parent=None, select_single=False, allow_modifiers=True, index=None, *, allow_mouse=True):
         """
         :param sequence - input keys to use
         :param select_single - if set, only can select a single key
         :param allow_modifiers - if set - modifier keys along with regular keys are allowed
         """
+        from gremlin.ui.keyboard_input import KeyboardInputWidget
+
         super().__init__(parent=parent)
 
         # Disable ui input selection on joystick input
@@ -958,10 +959,9 @@ class InputKeyboardDialog(QShowAtCursorDialog):
 
         self._key_map = {}  # map of (scancode, extended) to keys  (scancode, extended) -> key
         self._key_widget_map = {}  # map of keys to widgets  key -> widget
-        self._current_keys = []  # used to save the current selection on new input
         self._keys = []  # list of keys selected
         self.keyboard_widget = self._get_keyboard_widget()  # populate the two maps
-        self.mouse_widget = self._get_mouse_widget()
+        self.mouse_widget = self._get_mouse_widget() if allow_mouse else None
         self.media_widget = self._get_media_widget()
 
         self._keys = None  # return data
@@ -975,7 +975,10 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         self.clear_widget.clicked.connect(self._clear_button_cb)
         self.clear_widget.setToolTip("Clears the selection")
 
-        self.listen_widget = Buttons.getListenWidget(label="Listen (multi)", callback=self._listen_cb)
+        self.listen_widget = KeyboardInputWidget(
+            allow_mouse=allow_mouse, single=select_single, show_select=False, parent=self,
+        )
+        self.listen_widget.keys_selected.connect(self._set_keyboard_state)
 
         self._size_map = {"Small": 1.0, "Medium": 1.5, "Large": 2.0}
 
@@ -992,7 +995,10 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         self.size_container_widget = getHContainer(widgets, widget_only=True)
 
         self.numlock_widget = QtWidgets.QCheckBox("Force numlock Off")
-        self.numlock_widget.setChecked(gremlin.shared_state.current_profile.get_force_numlock())
+        profile = gremlin.shared_state.current_profile
+        self.numlock_widget.setEnabled(profile is not None)
+        if profile is not None:
+            self.numlock_widget.setChecked(profile.get_force_numlock())
         self.numlock_widget.clicked.connect(self._force_numlock_cb)
 
         self.key_description = QtWidgets.QLabel()
@@ -1013,7 +1019,8 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         self.button_layout.addWidget(self.cancel_widget)
 
         main_layout.addWidget(self.keyboard_widget)
-        main_layout.addWidget(self.mouse_widget)
+        if self.mouse_widget is not None:
+            main_layout.addWidget(self.mouse_widget)
         main_layout.addWidget(self.media_widget)
         main_layout.addWidget(QHLine())
         main_layout.addWidget(self.button_widget)
@@ -1091,42 +1098,6 @@ class InputKeyboardDialog(QShowAtCursorDialog):
     def _force_numlock_cb(self, checked: bool):
         gremlin.shared_state.current_profile.set_force_numlock(checked)
 
-    def _listen_cb(self):
-        gremlin.util.InvokeUiMethod(self._listen_ui)
-
-    def _listen_ui(self):
-        """Handles adding of new keyboard keys to the list.  runs on UI thread
-
-        Asks the user to press the key they wish to add bindings for.
-        """
-
-        from gremlin.ui.ui_common import InputListenerWidget
-
-        self.button_press_dialog = InputListenerWidget(
-            [InputType.Keyboard, InputType.Mouse],
-            return_kb_event=False,
-            multi_keys=True,  # allow key combinations
-        )
-
-        # save the current state
-        self._current_keys = self._get_keyboard_state()
-
-        self.button_press_dialog.item_selected.connect(self._add_keyboard_listener_key_cb)
-        self.button_press_dialog.closed.connect(self._handle_close)
-        # self.closed.connect(self._handle_close)
-
-        # Display the dialog centered in the middle of the UI
-        root = self
-        while root.parent():
-            root = root.parent()
-        geom = root.geometry()
-
-        w = 300
-        h = 150
-        self.button_press_dialog.setGeometry(int(geom.x() + geom.width() / 2 - w / 2), int(geom.y() + geom.height() / 2 - h / 2), w, h)
-
-        self.button_press_dialog.show()
-
     @QtCore.Slot()
     def _size_changed(self):
         widget = self.sender()
@@ -1139,39 +1110,6 @@ class InputKeyboardDialog(QShowAtCursorDialog):
             w.setSizeMode(value)
         # resize window to fit the new size
         gremlin.util.singleShot(self.adjustSize)
-
-    def _add_keyboard_listener_key_cb(self, data):
-        gremlin.util.InvokeUiMethod(self._add_keyboard_listener_key_ui, data)
-
-    def _add_keyboard_listener_key_ui(self, data):
-        """Adds the provided key to the list of keys.
-
-        :param key the new key to add, either a single key or a combo-key
-
-        """
-        import gremlin.keyboard
-        import gremlin.windows_event_hook
-
-        if isinstance(data, gremlin.windows_event_hook.MouseEvent):
-            if not data.is_pressed:
-                return  # ignore releases
-            # mouse input
-            key = gremlin.keyboard.key_from_mousebutton(data.button_id)
-            if not key:
-                return
-            data = [key]
-
-        # the new entry will be a new index
-        self._set_keyboard_state(data)
-
-    def _handle_close(self, accepted):
-        if accepted:
-            # data is ok
-            self._do_close()
-
-    def _do_close(self):
-        gremlin.shared_state.pop_suspend_highlighting()
-        self.close()
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -1226,20 +1164,20 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         # returned keys
         keys = self._get_keyboard_state()
         self._keys = keys
-        return_key = gremlin.keyboard.KeyMap.get_latched_key(keys)
+        return_key = gremlin.keyboard.KeyMap.get_latched_key([key.duplicate() for key in keys])
 
         # print (f"Return key: {return_key}")
         self._latched_key = return_key
 
-        gremlin.shared_state.pop_suspend_highlighting()
         self.accept()
-        self._do_close()
 
     def _cancel_button_cb(self):
-        """cancel button pressed"""
-        gremlin.shared_state.pop_suspend_highlighting()
         self.reject()
-        self._do_close()
+
+    def done(self, result):
+        gremlin.shared_state.pop_suspend_highlighting()
+        super().done(result)
+        self.closed.emit()
 
     def _clear_button_cb(self):
         """clear button pressed - clear all entries"""

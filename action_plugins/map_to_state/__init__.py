@@ -825,8 +825,8 @@ class MapToStateWidget(gremlin.input_item.AbstractActionWidget):
         self.container_randomize_widget.setEnabled(randomize_enabled)
         self.randomize_weight_widget.setEnabled(self.action_data.randomize_mode)
 
-    @QtCore.Slot()
-    def _handle_pulse_delay_changed(self, value):
+    @QtCore.Slot(int)
+    def _handle_pulse_delay_changed(self, value: int):
         self.action_data.pulse_delay = value
 
     def _create_hat_mapping(self):

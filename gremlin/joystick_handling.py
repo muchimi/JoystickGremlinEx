@@ -2843,7 +2843,7 @@ class VirtualDeviceUsageState:
         assert isinstance(state, bool), "invalid state"
         self.set_usage_state(device_guid, button_id, key, state)
 
-    @QtCore.Slot(object, object, object)
+    @QtCore.Slot(object)
     def _handle_action_deleted(self, action):
         """called when an action is deleted in the profile"""
         self.delete_action(action)

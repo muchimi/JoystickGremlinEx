@@ -408,8 +408,8 @@ class TempoExContainerWidget(AbstractContainerWidget):
         for widget in self.double_layout_widget_list:
             widget.redraw()
 
-    @QtCore.Slot()
-    def _delay_changed_cb(self, value):
+    @QtCore.Slot(int)
+    def _delay_changed_cb(self, value: int):
         """Updates the activation delay value.
 
         :param value the value after which the long press action activates
@@ -427,8 +427,8 @@ class TempoExContainerWidget(AbstractContainerWidget):
         self.container.doubletap_delay = value / 1000  # to seconds
         self._update_warnings()
 
-    @QtCore.Slot()
-    def _autorelease_delay_changed_cb(self, value):
+    @QtCore.Slot(int)
+    def _autorelease_delay_changed_cb(self, value: int):
         """Updates the activation delay value.
 
         :param value the value after which the long press action activates

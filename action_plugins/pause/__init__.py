@@ -95,7 +95,7 @@ class PauseActionWidget(gremlin.input_item.AbstractActionWidget):
         mode = cb.data
         self.action_data.mode = mode
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _value_changed(self, value: int):
         """called when the delay value changes - the value is in milliseconds"""
         self.action_data.delay = value

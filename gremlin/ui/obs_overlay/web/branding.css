@@ -22,7 +22,17 @@
   right: calc(10px + env(safe-area-inset-right, 0px));
   bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   width: var(--watermark-width);
-  height: auto;
   opacity: 0.72;
-  pointer-events: none;
+}
+
+.gex-watermark img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.gex-watermark:hover,
+.gex-watermark:focus-visible {
+  opacity: 1;
 }

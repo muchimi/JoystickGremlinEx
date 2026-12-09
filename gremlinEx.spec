@@ -26,6 +26,12 @@ for root, _, files in os.walk("container_plugins"):
         if fname.endswith(".pyc"):
             continue
         container_plugins_files.append((os.path.join(root, fname), root))
+public_plugin_files = []
+for root, dirs, files in os.walk("plugins"):
+    dirs[:] = [name for name in dirs if name != "__pycache__" and not name.startswith(".")]
+    for fname in files:
+        if not fname.startswith(".") and not fname.endswith((".pyc", ".pyo")):
+            public_plugin_files.append((os.path.join(root, fname), root))
 doc_files = []
 for root, _, files in os.walk("gremlin"):
     for fname in files:
@@ -81,6 +87,7 @@ added_files.extend(action_plugins_files)
 added_files.extend(icon_files)
 added_files.extend(sound_files)
 added_files.extend(container_plugins_files)
+added_files.extend(public_plugin_files)
 added_files.extend(doc_files)
 added_files.extend(xml_files)
 _binary_candidates = [

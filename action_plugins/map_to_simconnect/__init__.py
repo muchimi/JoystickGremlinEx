@@ -3606,9 +3606,9 @@ class MapToSimConnectWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.is_release_command = checked
         self._update_visible()
 
-    @QtCore.Slot()
-    def _auto_repeat_delay_changed(self):
-        self.action_data.auto_repeat_interval = self._autorepeat_delay_widget.value()
+    @QtCore.Slot(int)
+    def _auto_repeat_delay_changed(self, value: int):
+        self.action_data.auto_repeat_interval = value
 
     @QtCore.Slot()
     def _command_mode_changed_cb(self):

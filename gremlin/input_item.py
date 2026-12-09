@@ -127,6 +127,7 @@ from gremlin.ui.ui_common import (
     QUsedPushButton,
     QWarningWidget,
     StateTracker,
+    TitleBarButton,
     VJoySelector,
     clear_layout,
     get_text_width,
@@ -9857,89 +9858,6 @@ class AbstractActionWrapper(QtWidgets.QDockWidget):
         return None
 
 
-class TitleBarButton(QtWidgets.QAbstractButton):
-    """Button usable in the titlebar of dock widgets."""
-
-    def __init__(self, parent=None):
-        """Creates a new instance.
-
-        :param parent the parent of this widget
-        """
-        super().__init__(parent)
-
-    def sizeHint(self):
-        """Returns the ideal size of this widget.
-
-        :return ideal size of the widget
-        """
-        self.ensurePolished()
-
-        size = 2 * self.style().pixelMetric(QtWidgets.QStyle.PM_DockWidgetTitleBarButtonMargin)
-
-        if not self.icon().isNull():
-            icon_size = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
-            sz = self.icon().actualSize(QtCore.QSize(icon_size, icon_size))
-            size += max(sz.width(), sz.height())
-
-        size = max(size, 12)
-
-        return QtCore.QSize(size, size)
-
-    def enterEvent(self, event):
-        """Handles the event of the widget being entered.
-
-        :param event the event to handle
-        """
-        if self.isEnabled():
-            self.update()
-        super().enterEvent(event)
-
-    def leaveEvent(self, event):
-        """Handles the event of leaving the widget.
-
-        :param event the event to handle
-        """
-        if self.isEnabled():
-            self.update()
-        super().leaveEvent(event)
-
-    def paintEvent(self, event):
-        """Render the widget based on its current state.
-
-        :param event the rendering event
-        """
-
-        # syslog.info("title paint start")
-        p = QtGui.QPainter(self)
-
-        options = QtWidgets.QStyleOptionToolButton()
-        options.initFrom(self)
-        options.state |= QtWidgets.QStyle.State_AutoRaise
-
-        if self.style().styleHint(QtWidgets.QStyle.SH_DockWidget_ButtonsHaveFrame):
-            if self.isEnabled() and self.underMouse() and not self.isChecked() and not self.isDown():
-                options.state |= QtWidgets.QStyle.State_Raised
-            if self.isChecked():
-                options.state |= QtWidgets.QStyle.State_On
-            if self.isDown():
-                options.state |= QtWidgets.QStyle.State_Sunken
-            self.style().drawPrimitive(QtWidgets.QStyle.PE_PanelButtonTool, options, p, self)
-
-        options.icon = self.icon()
-        options.subControls = QtWidgets.QStyle.SC_None
-        options.activeSubControls = QtWidgets.QStyle.SC_None
-        options.features = QtWidgets.QStyleOptionToolButton.None_
-        options.arrowType = QtCore.Qt.NoArrow
-        size = self.style().pixelMetric(QtWidgets.QStyle.PM_SmallIconSize)
-        size = max(size, 12)
-        options.iconSize = QtCore.QSize(size, size)
-        self.style().drawComplexControl(QtWidgets.QStyle.CC_ToolButton, options, p, self)
-
-        p.end()
-
-        # syslog.info("title paint end")
-
-
 class TitleBar(QtWidgets.QWidget):
     """Represents a titlebar for use with dock widgets.
 
@@ -11390,7 +11308,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         self.action_selector_layout.addWidget(self.action_selector)
         layout.addWidget(self.action_selector_widget)
 
-    @QtCore.Slot()
+    @QtCore.Slot(str)
     def _edit_description_cb(self, text):
         """Handles changes to the description text field.
 
@@ -12224,7 +12142,6 @@ class ConditionView(AbstractView):
         items = [f"{name} Condition" for name in self.condition_map]
         self.condition_selector = QDataComboBox(source=items, value=last_selector, callback=self._handle_condition_selector_changed)
 
-        self.condition_selector.currentIndexChanged.connect(self._handle_condition_selector_changed)
         self.condition_add_button = Buttons.getAddWidget(tooltip="Adds a condition", callback=self._add_condition)
 
         self.controls_layout.addWidget(self.condition_selector)

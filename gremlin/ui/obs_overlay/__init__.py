@@ -609,12 +609,13 @@ class OverlayManager:
     def _sync_web_servers(self):
         if self._suspend_web_sync or not self.web_services_enabled:
             return
+        _, _, enabled_in_design, port = self._web_options
         pages = [page for page in self.scene.pages if is_websocket_mode(page["canvas"])]
         restart = {}
         for page in pages:
             page_id = page["id"]
             session = self._ws_sessions.get(page_id)
-            if session is not None and session.running and session.http_port != self._web_options[3]:
+            if session is not None and session.running and session.http_port != port:
                 restart[page_id] = session.visible
                 self._stop_ws_session(page_id)
 
@@ -626,9 +627,9 @@ class OverlayManager:
                 session.set_design_mode(not self._profile_active)
             elif keep or page_id in restart:
                 self._start_ws_session(page_id, visible=restart.get(page_id, False))
-        if self._web_index_requested and not pages and not self._ws_directory_sessions:
+        if (enabled_in_design or self._web_index_requested) and not pages and not self._ws_directory_sessions:
             session = self._new_ws_session("")
-            if session.start(self._web_options[3], visible=False):
+            if session.start(port, visible=False):
                 self._ws_directory_sessions.append(session)
             else:
                 session.deleteLater()

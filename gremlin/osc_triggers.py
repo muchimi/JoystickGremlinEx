@@ -18,8 +18,22 @@
 
 """Conditions and outputs shared by UDP OSC and game telemetry inputs."""
 
+import re
 from dataclasses import dataclass
 from math import isfinite
+
+OSC_TRIGGER_PULSE_MS = 125
+
+
+def normalize_trigger_address(address: str) -> str:
+    """Validate an OSC trigger address and return its case-insensitive key."""
+    if not isinstance(address, str):
+        raise TypeError("The OSC address must be a string")
+    address = address.strip().casefold()
+    if address and (address == "/noop" or not re.fullmatch(r"/[^\x00-\x20\x7f\s#,?*\[\]{}]+", address)):
+        raise ValueError("Enter a literal OSC address starting with /")
+    return address
+
 
 GATE_CONDITIONS = {
     "gate": "Gate crossed",

@@ -31,10 +31,9 @@ import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.input_devices import CallbackActions
 from gremlin.input_types import InputType
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
-    Buttons,
     Color,
-    InputListenerWidget,
     QIconLabel,
     getHContainer,
 )
@@ -57,7 +56,8 @@ class MapToKeyboardWidget(gremlin.input_item.AbstractActionWidget):
         if not Shiboken.isValid(self):
             return
         self.key_combination = QtWidgets.QLabel()
-        self.record_button = Buttons.getListenWidget(callback=self._record_keys_cb)
+        self.record_button = KeyboardInputWidget(self._current_keys, allow_mouse=False, offer_both=True, parent=self)
+        self.record_button.keys_selected.connect(self._update_keys_ui)
 
         self.main_layout.addWidget(self.key_combination)
         self.main_layout.addWidget(self.record_button, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -83,8 +83,8 @@ class MapToKeyboardWidget(gremlin.input_item.AbstractActionWidget):
 
         self.key_combination.setText(text)
 
-    def _update_keys(self, keys):
-        gremlin.util.InvokeUiMethod(self._update_keys_ui, keys)
+    def _current_keys(self):
+        return [gremlin.keyboard.key_from_code(*key_id) for key_id in self.action_data.keys]
 
     def _update_keys_ui(self, keys):
         """Updates the storage with a new set of keys.
@@ -95,27 +95,6 @@ class MapToKeyboardWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.keys = [(key.scan_code, key.is_extended) for key in keys]
         self._populate_ui()
         self.action_modified.emit()
-
-    def _record_keys_cb(self):
-        """Prompts the user to press the desired key combination."""
-
-        self.button_press_dialog = InputListenerWidget(
-            [InputType.Keyboard],
-            return_kb_event=False,
-            multi_keys=False,
-        )
-
-        self.button_press_dialog.item_selected.connect(self._update_keys)
-
-        # Display the dialog centered in the middle of the UI
-        root = self
-        while root.parent():
-            root = root.parent()
-        geom = root.geometry()
-
-        self.button_press_dialog.setGeometry(int(geom.x() + geom.width() / 2 - 150), int(geom.y() + geom.height() / 2 - 75), 300, 150)
-        self.button_press_dialog.show()
-
 
 class MapToKeyboardFunctor(gremlin.base_profile.AbstractFunctor):
     def __init__(self, action, parent=None):

@@ -221,7 +221,7 @@ class DoubleTapContainerWidget(AbstractContainerWidget):
         self.container.execute_on_release = checked
         self._update_ui()
 
-    def _auto_release_delay_changed_cb(self, value: bool):
+    def _auto_release_delay_changed_cb(self, value: int):
         self.container.autorelease_delay = value
         self._update_ui()
 

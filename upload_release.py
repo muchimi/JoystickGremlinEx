@@ -99,8 +99,8 @@ class GitHubRelease:
 
     def release(self) -> dict:
         release = self.request("GET", f"/repos/{REPOSITORY}/releases/tags/{quote(RELEASE_TAG, safe='')}")
-        if release["tag_name"] != RELEASE_TAG or release["draft"] or not release["prerelease"]:
-            raise ValueError(f"Expected the published M77 test prerelease: {RELEASE_URL}")
+        if release["tag_name"] != RELEASE_TAG or release["draft"]:
+            raise ValueError(f"Expected a published release tagged {RELEASE_TAG}: {RELEASE_URL}")
         if release.get("immutable"):
             raise ValueError("The M77 release is immutable and cannot accept new assets")
         return release

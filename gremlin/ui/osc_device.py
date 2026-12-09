@@ -107,6 +107,7 @@ from gremlin.ui.ui_common import (
     QDataComboBox,
     QDataLabel,
     QDataLineEdit,
+    QDataPushButton,
     QDataRadioButton,
     QDelayWidget,
     QHLine,
@@ -3769,6 +3770,13 @@ class OscInputConfigDialog(QShowAtCursorDialog):
         self._validate()
         if not self._valid:
             return
+        if not self.is_telemetry:
+            from gremlin.ui.user_plugin_management import find_plugin_osc_address_conflict, warn_osc_conflict
+
+            owner = find_plugin_osc_address_conflict(gremlin.shared_state.current_profile, self._command)
+            if owner:
+                warn_osc_conflict(self._command, owner, self)
+                return
         self.accept()
 
     def _cancel_button_cb(self):
@@ -4273,6 +4281,9 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
         load_button.setIcon(icon)
         load_button.clicked.connect(self._handle_bulk_load)
         button_container_layout.addWidget(load_button)
+
+        plugin_inputs = QDataPushButton("Plugin Bindings", clicked=self._show_plugin_osc_bindings)
+        button_container_layout.addWidget(plugin_inputs)
 
         self.addLeftPanelHeaderWidget(button_container_widget)
 
@@ -4802,6 +4813,12 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
 
         show_telemetry_settings(self)
 
+    @QtCore.Slot()
+    def _show_plugin_osc_bindings(self):
+        from gremlin.ui.user_plugin_management import PluginOscBindingsDialog
+
+        PluginOscBindingsDialog(self.profile, parent=self).exec()
+
     def _add_input(self, *, telemetry):
         profile: gremlin.base_profile.Profile = gremlin.shared_state.current_profile
         device_node = profile.getDeviceNode(self._device_guid)
@@ -4873,6 +4890,12 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
 
         finally:
             self.popSuspended()
+
+        if operation == "add":
+            index = self.indexOf(input_item)
+            if index == -1:
+                index = self.revealFilteredInput(input_item)
+            self.selectInputItemIndex(index)
 
     def _dialog_rejected_cb(self):
         if self._edit_dialog.extra_data.get("operation") == "add":
@@ -5390,6 +5413,7 @@ class InputOscClient(QtCore.QObject):
             self._process_triggers(item, args, telemetry=False, sample=sample)
 
         if gremlin.shared_state.is_running:
+            self._event_handler.dispatch_plugin_osc(message, args)
             callbacks = gremlin.input_devices.callback_registry.registry
             device = gremlin.shared_state.osc_tab_guid
             mode = gremlin.shared_state.runtime_mode

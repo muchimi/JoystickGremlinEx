@@ -44,6 +44,7 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.keyboard import key_from_code, key_from_name
 from gremlin.remote import VjoyAction
+from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -398,8 +399,9 @@ class MacroActionEditor(QtWidgets.QWidget):
         if action is None or action.key is None:
             return
         self.ui_elements["key_label"] = QtWidgets.QLabel("Key")
-        self.ui_elements["key_input"] = NoKeyboardPushButton(action.key.name)
-        self.ui_elements["key_input"].clicked.connect(lambda: self._request_user_input([InputType.Keyboard]))
+        self.ui_elements["key_input"] = QtWidgets.QLabel(action.key.name)
+        keyboard_input = KeyboardInputWidget(lambda: [action.key], allow_mouse=False, single=True, parent=self)
+        keyboard_input.keys_selected.connect(self._set_keyboard_key)
         self.ui_elements["key_press"] = QtWidgets.QRadioButton("Press")
         self.ui_elements["key_release"] = QtWidgets.QRadioButton("Release")
 
@@ -432,6 +434,7 @@ class MacroActionEditor(QtWidgets.QWidget):
 
         self.action_layout.addWidget(self.ui_elements["key_label"])
         self.action_layout.addWidget(self.ui_elements["key_input"])
+        self.action_layout.addWidget(keyboard_input)
         self.action_layout.addWidget(self.ui_elements["key_press"])
         self.action_layout.addWidget(self.ui_elements["key_release"])
 
@@ -439,9 +442,8 @@ class MacroActionEditor(QtWidgets.QWidget):
         self.action_layout.addWidget(widget)
         self.action_layout.addWidget(container)
 
-    @QtCore.Slot()
-    def _key_delay_changed(self):
-        value = self.ui_elements["key_delay"].value()
+    @QtCore.Slot(int)
+    def _key_delay_changed(self, value: int):
         gremlin.config.Configuration().macro_key_delay = value
 
     def _mouse_button_ui(self):
@@ -1151,14 +1153,8 @@ class MacroActionEditor(QtWidgets.QWidget):
         """Prompts the user for the input to bind to this item."""
         import gremlin.joystick_handling
         import gremlin.ui.ui_common
-        from gremlin.ui.virtual_keyboard import InputKeyboardDialog
 
-        if InputType.Keyboard in input_types:
-            dialog = InputKeyboardDialog(parent=self, select_single=True, index=-1)
-            dialog.accepted.connect(self._keyboard_dialog_cb)
-            dialog.setModal(True)
-            dialog.showNormal()
-        elif InputType.Mouse in input_types:
+        if InputType.Mouse in input_types:
             dialog = InputListenerWidget([InputType.Mouse], return_kb_event=False)
             dialog.closed.connect(self._handle_mouse_button_selected)
             root = self
@@ -1217,19 +1213,13 @@ class MacroActionEditor(QtWidgets.QWidget):
                 config.macro_last_input_type = input_type
                 config.macro_last_input_id = input_id
 
-    def _keyboard_dialog_cb(self):
-        """callled when the dialog completes"""
-
-        # grab a new data index as this is a new entry
-        # index = self._keyboard_dialog.index
-        # keys = self._keyboard_dialog.keys
-        dialog = self.sender()
-        latched_key = dialog.latched_key
-        self.model.get_entry(self.index.row()).key = latched_key
+    def _set_keyboard_key(self, keys):
+        if not keys:
+            return
+        key = keys[0]
+        self.model.get_entry(self.index.row()).key = key
+        self.ui_elements["key_input"].setText(key.name)
         self._update_model()
-        clear_layout(self.action_layout)
-        self.ui_elements = {}
-        self._keyboard_ui()
 
     @QtCore.Slot()
     def _add_key_press(self):

@@ -47,6 +47,7 @@ from gremlin import execution_guard
 from gremlin.fastqueue import FastQueue
 from gremlin.filter import EMAFilter
 from gremlin.input_types import InputType
+from gremlin.osc_triggers import OSC_TRIGGER_PULSE_MS
 from gremlin.profiler import ignore_function
 from gremlin.runtime_timers import RuntimeTimers
 from gremlin.types import CallbackMode, DeviceType, EventSourceType
@@ -2669,6 +2670,7 @@ class EventHandler(QtCore.QObject):
         self._mode_change_callbacks = []  # holds callbacks to validate if mode changes should occur
         self._keyboard_callback_map = {}  # holds callbacks for keyboard event by latched key
 
+        self._plugin_osc_lock = threading.Lock()
         self.reset()
 
     def _profile_start(self):
@@ -2733,6 +2735,11 @@ class EventHandler(QtCore.QObject):
             syslog.info("EventHandler: reset()")
 
         self.process_callbacks = True
+        self.plugin_session = object()
+        self._plugin_triggers = {}
+        with self._plugin_osc_lock:
+            self._plugin_osc_triggers = {}
+            self._plugin_osc_pressed_until = {}
         self._mode_lookup_cache.clear()
         self.callbacks = {}
         self.callback_key_map = {}  # map of event callbackKey to event
@@ -3298,14 +3305,16 @@ class EventHandler(QtCore.QObject):
                 verbose = gremlin.config.Configuration().verbose
                 if event.event_type != InputType.ModeControl and device_guid not in valid_devices_map:
                     device = gremlin.joystick_handling.getDevice(device_guid)
-                    telemetry_button = (
-                        event.event_type == InputType.StarCitizen
-                        and device is not None
-                        and device.device_type == DeviceType.StarCitizen
+                    special_button = (
+                        device is not None
                         and device.connected
                         and not device.disabled
+                        and (
+                            (device.device_type == DeviceType.StarCitizen and event.event_type == InputType.StarCitizen)
+                            or (device.device_type == DeviceType.Plugins and event.event_type == InputType.JoystickButton)
+                        )
                     )
-                    if not telemetry_button:
+                    if not special_button:
                         if verbose:
                             syslog.info(f"CALLBACK: device [{device_guid}] is unavailable for callbacks")
                         return
@@ -3832,8 +3841,80 @@ class EventHandler(QtCore.QObject):
         self.process_callbacks = not self.process_callbacks
         self.is_active.emit(self.process_callbacks)
 
+    @staticmethod
+    def _plugin_trigger_key(event):
+        if event.event_type in (InputType.OpenSoundControl, InputType.Midi):
+            identifier = getattr(event.identifier, "message_key", event.identifier)
+            return (event.device_guid, event.event_type, identifier)
+        return event.callbackKey
+
+    def add_plugin_trigger(self, event, callback, mode=None):
+        """Register a press callback alongside the normal mode-specific mappings."""
+        trigger_key = self._plugin_trigger_key(event)
+        extra_keys = (event.extra_data or {}).get("plugin_chord_keys", ())
+        if not extra_keys:
+            self._plugin_triggers.setdefault(trigger_key, []).append((mode, callback, ()))
+            return
+
+        device_guid, input_type, primary_key, _ = trigger_key
+        chord = (primary_key, *extra_keys)
+        for scan_code, extended in chord:
+            key_id = (scan_code, extended)
+            required = tuple(member for member in chord if member != key_id)
+            self._plugin_triggers.setdefault((device_guid, input_type, key_id, int(extended)), []).append(
+                (mode, callback, required)
+            )
+
+    def add_plugin_osc_trigger(self, address, callback, mode=None):
+        """Register an internal input on the same OSC stream as device mappings."""
+        with self._plugin_osc_lock:
+            self._plugin_osc_triggers.setdefault(address, []).append((mode, callback, ()))
+
+    @execution_guard.boundary
+    def dispatch_plugin_osc(self, address, args):
+        """Handle a plugin's OSC press and release packets."""
+        if not self._plugin_osc_triggers or len(args) != 1 or type(args[0]) not in (int, float) or args[0] not in (0, 1):
+            return
+        with self._plugin_osc_lock:
+            triggers = tuple(self._plugin_osc_triggers.get(address, ()))
+            if not triggers:
+                return
+            if args[0] == 0:
+                self._plugin_osc_pressed_until.pop(address, None)
+                return
+            now = time.monotonic()
+            if now < self._plugin_osc_pressed_until.get(address, 0):
+                return
+            # Re-arm after a standard pulse even if the release packet was lost.
+            self._plugin_osc_pressed_until[address] = now + OSC_TRIGGER_PULSE_MS / 1000
+        if self.process_callbacks:
+            event = Event(
+                event_type=InputType.OpenSoundControl, device_guid=gremlin.shared_state.osc_tab_guid,
+                identifier=address, is_pressed=True, value=1, source=EventSourceType.OSC,
+            )
+            execution_guard.checkpoint(event=event)
+            self._execute_plugin_triggers(event, triggers)
+
+    def _execute_plugin_triggers(self, event, triggers):
+        for mode, callback, required in triggers:
+            if required and not all((event.data or {}).get(key_id) for key_id in required):
+                continue
+            if mode and mode not in self._mode_lookup_chain(event):
+                continue
+            try:
+                callback()
+            except execution_guard.ExecutionAborted:
+                raise
+            except Exception:
+                syslog.exception("User plugin trigger failed")
+
     def clear(self):
         """Removes all attached callbacks."""
+        self.plugin_session = object()
+        self._plugin_triggers.clear()
+        with self._plugin_osc_lock:
+            self._plugin_osc_triggers.clear()
+            self._plugin_osc_pressed_until.clear()
         self.callbacks = {}
         self.callback_key_map.clear()
         self.latched_callbacks = {}
@@ -3865,6 +3946,8 @@ class EventHandler(QtCore.QObject):
 
         execution_guard.checkpoint(event=event)
         self.registry.update(event)  # record the event
+        if self._plugin_triggers and self.process_callbacks and not skip_execute and event.is_pressed:
+            self._execute_plugin_triggers(event, self._plugin_triggers.get(self._plugin_trigger_key(event), ()))
 
         input_item: gremlin.input_item.InputItem = None
         callback: Callable = None

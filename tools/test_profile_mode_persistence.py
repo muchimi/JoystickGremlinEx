@@ -30,7 +30,7 @@ class NestedAction(SimpleNamespace):
 
 plugin_variable_types = SimpleNamespace(Mode="mode", String="string")
 NAMESPACE = dict(
-    AbstractContainerAction=NestedAction, PluginVariableType=plugin_variable_types, InputType=SimpleNamespace(State="state"),
+    AbstractContainerAction=NestedAction, PluginInstance=type('PluginInstance', (), {}), PluginVariableType=plugin_variable_types, InputType=SimpleNamespace(State="state"),
     anytree=anytree, Node=anytree.Node, etree=etree, html=html, logging=logging, syslog=logging.getLogger(__name__),
     safe_read=lambda node, key, cast, default: cast(node.get(key)) if key in node.attrib else default,
     gremlin=SimpleNamespace(
@@ -72,7 +72,7 @@ Profile = load_class("gremlin/base_profile.py", "Profile", {
     "registry", "sync", "_ensure_mode_tree", "mode_list", "get_modes", "add_mode", "modeExists",
     "build_inheritance_tree", "mode_tree", "reload_modes", "rename_mode", "_rename_mode_references", "to_xml",
     "_mode_conditions", "_iter_mode_mappings", "_mode_plugin_variables", "get_missing_mode_references", "getDeviceLabel",
-    "remove_mode", "_mode_mapping_removals", "get_mode_removal_usage", "_remove_mode_references",
+    "remove_mode", "_mode_mapping_removals", "get_mode_removal_usage", "_remove_mode_references", "_class_plugin_instances",
 })
 CycleModes = load_class("action_plugins/cycle_modes/__init__.py", "CycleModes", {"_parse_xml"}, "object")
 GraphRoot = load_class("gremlin/profile_graph.py", "ProfileRootNode", {"from_xml"}, "object")
@@ -103,6 +103,7 @@ def profile_fixture():
         )
     profile.vjoy_devices = {}
     profile._profile_graph = None
+    profile.loopback = SimpleNamespace(to_xml=lambda: None, annotate_references=lambda root: None)
     profile._profile_fname = None
     profile._start_mode = profile._default_start_mode = "Default"
     profile._last_runtime_mode = profile._last_edit_mode = profile.override_start_mode = None

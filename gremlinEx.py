@@ -2591,7 +2591,7 @@ class GremlinUi(QRememberMainWindow):
             self._refresh_tab()
         self._enable_ui_after_refresh_ui()
 
-    @QtCore.Slot(str, str, object)
+    @QtCore.Slot(str, str, object, object)
     def registerStatusModule(self, key, label: str, state: object, callback):
         """registersor updates a module with a state"""
         if key:
@@ -6645,7 +6645,7 @@ class GremlinUi(QRememberMainWindow):
         eh = gremlin.event_handler.EventListener()
         eh.toggle_highlight.emit(None, is_enabled, None)
 
-    @QtCore.Slot(object, object)
+    @QtCore.Slot(object, object, object)
     def _handle_highlight_state(self, autoswitch_state, axis_state, button_state):
         gremlin.util.InvokeUiMethod(self._handle_highlight_state_ui, autoswitch_state, axis_state, button_state)
 

@@ -243,11 +243,11 @@ class TextToSpeechWidget(gremlin.input_item.AbstractActionWidget):
         with QtCore.QSignalBlocker(self.rate_widget):
             self.rate_widget.setValue(self.action_data.rate)
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _volume_changed_cb(self, value):
         self.action_data.volume = value
 
-    @QtCore.Slot()
+    @QtCore.Slot(int)
     def _rate_changed_cb(self, value):
         self.action_data.rate = value
 

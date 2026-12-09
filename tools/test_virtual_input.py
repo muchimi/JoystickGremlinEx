@@ -209,7 +209,7 @@ class VirtualInputChecks(unittest.TestCase):
         self.ui["_all_joystick_devices"] = self.devices
         for name in ("virtual_input_candidates", "virtual_input_devices"):
             setattr(self.services.joystick_handling, name, self.ui[name])
-        load("gremlin/ui/ui_common.py", {"QDataCheckbox", "QScrollableWidget"}, self.ui)
+        load("gremlin/ui/ui_common.py", {"QDataCheckbox", "QScrollableWidget", "_callback_positional_count"}, self.ui)
         load("gremlin/ui/ui_common.py", {"Icons"}, self.ui, {"deviceMappingIcon"})
         self.services.ui = NS(
             ui_common=NS(

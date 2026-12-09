@@ -848,8 +848,8 @@ class MapToOverlayWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.button_mode = mode
         self._update_visibility()
 
-    @QtCore.Slot(object)
-    def _on_pulse(self, value):
+    @QtCore.Slot(int)
+    def _on_pulse(self, value: int):
         try:
             self.action_data.pulse_delay = max(1, int(value))
         except (TypeError, ValueError):

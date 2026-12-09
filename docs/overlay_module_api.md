@@ -191,6 +191,27 @@ Import the decorators you need from `gremlin.overlay_api`.
 | `@on_telemetry(address)` | `handler(ctx, *args)` | When an exact GEX telemetry address has a new value. If a reading is already available at startup, the handler receives it after the startup callbacks. Arguments come in the source’s order. |
 | `@on_input(device_guid=None, input_type=None, identifier=None)` | `handler(ctx, event)` | When GEX receives a matching joystick or keyboard event. Omitted filters match any value. `input_type` accepts a GEX `InputType` member or its name, such as `JoystickButton`. Check `event.is_pressed` for press-only actions, or read `event.value` for an axis. |
 
+### Trigger a local OSC mapping
+
+A page backing module can call `send_osc_trigger` from `gremlin.user_plugin`.
+Name a button **Announce** under **Geometry → Name** on an Interactive page,
+then add the following handler to the page's Python module.
+
+```python
+from gremlin.overlay_api import on_widget_click
+from gremlin.user_plugin import send_osc_trigger
+
+@on_widget_click("Announce")
+def announce(ctx):
+    send_osc_trigger("/panel/announce")
+```
+
+With OSC enabled, map `/panel/announce` in the **OSC** device using argument 1.
+The click sends integer `1`, then `0` after 125 ms. Assign the voice prompt
+to the press. See the [OSC trigger API](user_plugin_api.md#send-an-osc-trigger)
+for timing and validation. Profile plugins that serve their own HTML use
+the [HTTP mount API](user_plugin_api.md#mount-an-html-page-from-a-plugin).
+
 ### Find pages and widgets
 
 | Call or property | Result |

@@ -24,9 +24,12 @@ const number = new Intl.NumberFormat();
 const kilometers = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
 const DISCORD_LIMIT = 2000;
 const START_LOCATION_KEY = "gex-sc-hauling-start-location";
+const SHIP_CAPACITY_KEY = "gex-sc-hauling-ship-capacity";
+const MISSION_SIZES_KEY = "gex-sc-hauling-mission-sizes";
 const discordActionColors = {"Pickup": "🟠", "Drop-off": "🟢"};
 const discordBoxColors = {32: "🟪", 24: "🟦", 16: "🩵", 8: "🟩", 4: "🟨", 2: "🟧", 1: "🩷"};
 const haulingImagePreview = createHaulingImagePreview(discordActionColors, discordBoxColors);
+const haulingDiscordUpload = createHaulingDiscordUpload(discordActionColors, discordBoxColors);
 const selectedIds = new Set();
 const checkedAnchors = new Map();
 const chartNames = new Map();
@@ -34,8 +37,19 @@ let catalog = [], selected = [], boxSizes = [];
 let routePlan = null;
 let catalogKey = "", refreshVersion = 0, selectionVersion = 0, routeVersion = 0;
 let managing = false, chartReady = false;
-let homeBase, loadingSelection = false, routing = false;
+let chartRevision = null;
+let homeBase, defaultCapacity, loadingSelection = false, routing = false;
 let discordKey = "", copyingDiscord = false;
+
+function readMissionSizes() {
+  try {
+    return new Map(JSON.parse(localStorage.getItem(MISSION_SIZES_KEY)));
+  } catch {
+    return new Map();
+  }
+}
+
+const missionSizes = readMissionSizes();
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -88,7 +102,7 @@ function applyHomeBase(value) {
   homeBase = value;
   if (start === input.value) return false;
   input.value = start;
-  invalidateRoute();
+  invalidateRoute(false);
   return true;
 }
 
@@ -100,10 +114,50 @@ function rememberStart(start) {
   }
 }
 
-async function loadChart() {
+function applyDefaultCapacity(capacity) {
+  if (capacity === defaultCapacity) return false;
+  let effective = capacity;
+  if (defaultCapacity === undefined) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SHIP_CAPACITY_KEY));
+      if (saved?.defaultCapacity === capacity && Number.isInteger(saved.capacity) &&
+          saved.capacity >= 0 && saved.capacity <= Number($("ship-capacity").max)) {
+        effective = saved.capacity;
+      }
+    } catch {
+      // The plugin default also works without browser storage.
+    }
+  }
+  defaultCapacity = capacity;
+  const input = $("ship-capacity");
+  const value = effective ? String(effective) : "";
+  if (input.value === value) return false;
+  input.value = value;
+  invalidateRoute(false);
+  return true;
+}
+
+function changeCapacity() {
+  const input = $("ship-capacity");
+  if (input.reportValidity()) {
+    try {
+      localStorage.setItem(SHIP_CAPACITY_KEY, JSON.stringify({
+        capacity: Number(input.value), defaultCapacity: defaultCapacity ?? 0,
+      }));
+    } catch {
+      // The capacity still applies while this page is open.
+    }
+  }
+  recalculateRoute();
+}
+
+async function loadChart(revision, version) {
   try {
     const data = await json("chart.json");
+    if (version !== refreshVersion) return false;
     const systems = new Map(data.systems.map(system => [system.id, system.name]));
+    chartNames.clear();
+    $("chart-locations").replaceChildren();
     for (const point of data.points) {
       const system = systems.get(point.system);
       const label = point.name + " (" + system + ")";
@@ -123,12 +177,14 @@ async function loadChart() {
     source.target = "_blank";
     source.rel = "noopener";
     $("chart-source").replaceChildren(source, " · " + data.source.build);
+    chartRevision = revision;
     chartReady = true;
-    updateControls();
+    invalidateRoute(false);
     renderStops();
-    findRoute();
+    return true;
   } catch {
-    $("route-status").textContent = "Star chart data could not be loaded.";
+    if (version === refreshVersion) $("route-status").textContent = "Star chart data could not be loaded.";
+    return false;
   }
 }
 
@@ -143,70 +199,205 @@ function containerLots(quantity, maximum) {
   return boxes;
 }
 
-function loadingPlan() {
-  const override = Number($("size").value);
-  const groups = new Map();
-  let needsQuantity = false, needsSize = false, exceedsSize = false, needsReview = false;
+function missionKey(contract) {
+  return contract.id + "/" + contract.captured_at;
+}
 
-  function add(location, direction, commodity, quantity, inferred, contract) {
-    const label = groupingLocation(location);
-    const place = locationKey(label);
-    if (!groups.has(place)) groups.set(place, {label, rows: new Map()});
-    const {rows} = groups.get(place);
+function missionSize(contract) {
+  const size = missionSizes.get(missionKey(contract));
+  return boxSizes.includes(size) ? size : 0;
+}
+
+function boxLimit(contract) {
+  return missionSize(contract) || Number($("size").value) || contract.max_box_scu;
+}
+
+function missionSizeSelect(contract) {
+  const key = missionKey(contract);
+  const select = node("select");
+  select.dataset.missionSize = key;
+  const stated = contract.max_box_scu ? contract.max_box_scu + " SCU stated" : "Size unstated";
+  select.add(new Option("Use default · " + stated, ""));
+  for (const size of boxSizes) select.add(new Option(size + " SCU", size));
+  select.value = missionSize(contract) || "";
+  select.addEventListener("change", () => {
+    if (select.value) missionSizes.set(key, Number(select.value));
+    else missionSizes.delete(key);
+    try {
+      localStorage.setItem(MISSION_SIZES_KEY, JSON.stringify([...missionSizes]));
+    } catch {
+      // Overrides still apply while this page is open.
+    }
+    for (const other of document.querySelectorAll(`[data-mission-size="${CSS.escape(key)}"]`)) {
+      other.value = select.value;
+    }
+    changeBoxSize();
+  });
+  return select;
+}
+
+function renderMissionSizes() {
+  const container = $("mission-sizes");
+  container.replaceChildren();
+  for (const contract of selected) {
+    const field = node("label", contract.title);
+    if (contract.captured_at) field.append(" ", node("small", new Date(contract.captured_at).toLocaleString()));
+    field.append(missionSizeSelect(contract));
+    container.append(field);
+  }
+}
+
+function numberedVisits(plan) {
+  const first = plan.visits[0];
+  const startOnly = first && !first.pickup.length && !first.dropoff.length ? 1 : 0;
+  return plan.visits.map((visit, index) => ({
+    ...visit,
+    label: index < startOnly ? visit.location :
+      visit.location + " (" + (index + 1 - startOnly) + "/" + (plan.visits.length - startOnly) + ")",
+  }));
+}
+
+function loadingPlan() {
+  const totals = {scu: 0, boxes: new Map(), incomplete: false, unestimated: false};
+  let needsQuantity = false, needsSize = false, exceedsSize = false, needsReview = false;
+  const maximums = new Map(selected.map(contract => [contract.id, boxLimit(contract)]));
+
+  function add(rows, direction, commodity, quantity, inferred, maximum, boxes) {
     const key = direction + "\n" + commodity.toLowerCase();
     if (!rows.has(key)) rows.set(key, {
       direction, commodity, known: 0, unknown: 0, inferred: false, unestimated: false, boxes: new Map(),
     });
     const row = rows.get(key);
-    const maximum = override || contract.max_box_scu;
-    exceedsSize ||= Boolean(override && contract.max_box_scu && override > contract.max_box_scu);
+    const delivery = direction === "Drop-off";
     if (quantity == null) {
       row.unknown++;
-      needsQuantity = true;
+      if (delivery) totals.incomplete = true;
+      else needsQuantity = true;
     } else {
       row.known += quantity;
       row.inferred ||= inferred;
-      if (!maximum) row.unestimated = needsSize = true;
-      else for (const [size, count] of containerLots(quantity, maximum)) {
+      if (delivery) totals.scu += quantity;
+      if (!boxes && !maximum && quantity) {
+        row.unestimated = needsSize = true;
+        if (delivery) totals.unestimated = true;
+      }
+      const estimate = boxes ? Object.entries(boxes).map(([size, count]) => [Number(size), count]) :
+        containerLots(quantity, maximum);
+      for (const [size, count] of estimate) {
         row.boxes.set(size, (row.boxes.get(size) || 0) + count);
+        if (delivery) totals.boxes.set(size, (totals.boxes.get(size) || 0) + count);
       }
     }
   }
 
   for (const contract of selected) {
-    for (const delivery of contract.deliveries) {
-      needsReview ||= !delivery.pickups.length;
-      for (const pickup of delivery.pickups) {
-        const inferred = pickup.scu == null && delivery.pickups.length === 1;
-        add(pickup.location, "Pickup", delivery.commodity, inferred ? delivery.scu : pickup.scu, inferred, contract);
+    const maximum = maximums.get(contract.id);
+    exceedsSize ||= Boolean(contract.max_box_scu && maximum > contract.max_box_scu);
+    const incomplete = contract.unresolved_objectives.length > 0 || !contract.deliveries.length;
+    totals.incomplete ||= incomplete;
+    needsReview ||= incomplete || contract.deliveries.some(delivery => !delivery.pickups.length);
+  }
+
+  const groups = new Map();
+  function addAt(location, contractId, ...cargo) {
+    const label = groupingLocation(location);
+    const place = locationKey(label);
+    if (!groups.has(place)) groups.set(place, {label, rows: new Map(), contractIds: new Set()});
+    const group = groups.get(place);
+    group.contractIds.add(contractId);
+    add(group.rows, ...cargo);
+  }
+
+  if (routePlan?.visits.every(visit => Array.isArray(visit.cargo))) {
+    for (const [index, visit] of numberedVisits(routePlan).entries()) {
+      if (!visit.cargo.length) continue;
+      const rows = new Map();
+      const contractIds = new Set(visit.cargo.map(action => action.contract_id));
+      groups.set(index, {label: visit.label, rows, load: visit.load_scu, contractIds});
+      for (const action of visit.cargo) {
+        add(rows, action.direction, action.commodity, action.scu, action.inferred,
+          maximums.get(action.contract_id), action.boxes);
       }
-      add(delivery.destination, "Drop-off", delivery.commodity, delivery.scu, false, contract);
     }
-    needsReview ||= contract.unresolved_objectives.length > 0 || !contract.deliveries.length;
-    for (const pickup of contract.unresolved_objectives) {
-      if (pickup.location) add(pickup.location, "Pickup", pickup.commodity, pickup.scu, false, contract);
+  } else {
+    for (const contract of selected) {
+      const maximum = maximums.get(contract.id);
+      for (const delivery of contract.deliveries) {
+        for (const pickup of delivery.pickups) {
+          const inferred = pickup.scu == null && delivery.pickups.length === 1;
+          addAt(pickup.location, contract.id, "Pickup", delivery.commodity,
+            inferred ? delivery.scu : pickup.scu, inferred, maximum);
+        }
+        addAt(delivery.destination, contract.id, "Drop-off", delivery.commodity, delivery.scu, false, maximum);
+      }
+      for (const pickup of contract.unresolved_objectives) {
+        if (pickup.location) addAt(pickup.location, contract.id, "Pickup", pickup.commodity, pickup.scu, false, maximum);
+      }
     }
   }
 
-  const stops = [...groups.values()].sort((a, b) => a.label.localeCompare(b.label)).map(({label, rows}) => ({
-    label,
-    rows: [...rows.values()].sort((a, b) => Number(a.direction === "Drop-off") -
-      Number(b.direction === "Drop-off") || a.commodity.localeCompare(b.commodity)),
-  }));
+  const stops = [...groups.values()].map(({label, rows, load, contractIds}) => {
+    const later = load == null ? "Drop-off" : "Pickup";
+    return {label, load, contractIds, rows: [...rows.values()].sort((a, b) => Number(a.direction === later) -
+      Number(b.direction === later) || a.commodity.localeCompare(b.commodity))};
+  });
+  if (!routePlan) stops.sort((a, b) => a.label.localeCompare(b.label));
   const notes = [];
   if (needsQuantity) notes.push("Some pickups have no per-location quantity in the contract.");
   if (needsSize) notes.push("Choose a box size to estimate shipments with no recognized container size.");
   if (exceedsSize) notes.push("The selected estimate size exceeds the stated container size on at least one contract.");
   if (needsReview) notes.push("Some objectives could not be matched. Check the recognized text against the screenshot.");
-  return {stops, notes};
+  if (routePlan?.assumed_box_size) notes.push("Where box size is unstated, capacity planning estimates the largest boxes that fit.");
+  if (routePlan?.capacity_scu && [...maximums.values()].some(size => size > routePlan.capacity_scu)) {
+    notes.push("Capacity planning estimates smaller boxes where the box limit exceeds ship capacity.");
+  }
+  return {stops, notes, totals};
+}
+
+function boxLabel(size, count) {
+  return number.format(count) + " × " + size + " SCU";
+}
+
+function boxBadges(boxes) {
+  return boxSizes.filter(size => boxes.has(size)).map(size => {
+    const badge = node("span", boxLabel(size, boxes.get(size)), "box");
+    badge.dataset.size = size;
+    return badge;
+  });
+}
+
+function cargoTotal(totals) {
+  return (totals.incomplete ? "Known delivery quantity" : "Total delivery quantity") +
+    " · " + number.format(totals.scu) + " SCU";
+}
+
+function boxSubtotalLabel(totals) {
+  return totals.incomplete || totals.unestimated ? "Known delivery box estimates" : "Estimated delivery boxes";
+}
+
+function emptyBoxSubtotal(totals) {
+  return totals.incomplete || totals.unestimated ? "Unavailable" : "0 boxes";
+}
+
+function loadAfterStop(load, capacity) {
+  return "Ship load after stop · " + number.format(load) + " / " + number.format(capacity) + " SCU";
 }
 
 function renderStops() {
   const container = $("stops");
+  const active = document.activeElement;
+  const activeHeading = container.contains(active) ? active.closest(".stop-heading") : null;
+  const activeStop = activeHeading?.querySelector("h3").textContent;
   container.replaceChildren();
   if (!selected.length) return;
-  const {stops, notes} = loadingPlan();
-  for (const {label, rows} of stops) {
+  const {stops, notes, totals} = loadingPlan();
+  const subtotal = node("p");
+  subtotal.append(boxSubtotalLabel(totals) + " · ", ...boxBadges(totals.boxes));
+  if (!totals.boxes.size) {
+    subtotal.append(emptyBoxSubtotal(totals));
+  }
+  $("cargo-summary").replaceChildren(node("p", cargoTotal(totals)), subtotal);
+  for (const {label, rows, load, contractIds} of stops) {
     const stop = node("section", null, "stop");
     const table = node("table");
     const header = table.createTHead().insertRow();
@@ -228,19 +419,34 @@ function renderStops() {
       if (row.inferred) amount.append(node("small", "Includes inferred pickup "));
       if (row.unknown) amount.append(node("small", row.known ? "+ unknown" : "Unknown"));
       const boxes = cells.insertCell();
-      for (const size of boxSizes) {
-        if (!row.boxes.has(size)) continue;
-        const badge = node("span", number.format(row.boxes.get(size)) + " × " + size + " SCU", "box");
-        badge.dataset.size = size;
-        boxes.append(badge);
-      }
+      boxes.append(...boxBadges(row.boxes));
       if (!row.boxes.size) boxes.textContent = row.unknown ? "Quantity needed" : "—";
       else if (row.unknown || row.unestimated) boxes.append(node("small", "Known estimates only"));
     }
     const scroll = node("div", null, "scroll");
     scroll.append(table);
-    stop.append(node("h3", label), scroll);
+    const stopHeading = node("div", null, "stop-heading");
+    stopHeading.append(node("h3", label));
+    const limits = node("div", null, "stop-box-sizes");
+    const contracts = selected.filter(contract => contractIds.has(contract.id));
+    for (const contract of contracts) {
+      const field = node("label");
+      field.append(node("small", contracts.length === 1 ? "Max box size" : "Max box size · " + contract.title));
+      if (contract.captured_at && contracts.some(other => other !== contract && other.title === contract.title)) {
+        field.append(" ", node("small", new Date(contract.captured_at).toLocaleString()));
+      }
+      field.append(missionSizeSelect(contract));
+      limits.append(field);
+    }
+    stopHeading.append(limits);
+    stop.append(stopHeading);
+    if (load != null) stop.append(node("p", loadAfterStop(load, routePlan.capacity_scu), "muted"));
+    stop.append(scroll);
     container.append(stop);
+    if (label === activeStop) {
+      const key = CSS.escape(active.dataset.missionSize);
+      stopHeading.querySelector(`[data-mission-size="${key}"]`)?.focus({preventScroll: true});
+    }
   }
   $("review").textContent = notes.join(" ");
   $("review").hidden = !notes.length;
@@ -272,13 +478,29 @@ function renderEvidence() {
   }
 }
 
-function invalidateRoute() {
+function invalidateRoute(update = true) {
   routeVersion++;
+  const hadRoute = Boolean(routePlan);
   routePlan = null;
   routing = false;
   $("route-result").replaceChildren();
   $("route-status").textContent = "";
+  if (hadRoute) renderStops();
+  if (update) updateControls();
+}
+
+function recalculateRoute() {
+  invalidateRoute(false);
+  findRoute();
   updateControls();
+}
+
+function changeBoxSize() {
+  if (Number($("ship-capacity").value)) recalculateRoute();
+  else {
+    renderStops();
+    renderDiscordSections();
+  }
 }
 
 function updateControls() {
@@ -319,9 +541,10 @@ async function loadSelection({keepRoute = false} = {}) {
     $("evidence-contract").replaceChildren(...selected.map(contract => new Option(contract.title, contract.id)));
     if (ids.some(id => String(id) === previous)) $("evidence-contract").value = previous;
     renderEvidence();
+    renderMissionSizes();
     renderStops();
-    updateControls();
     if (!routePlan) findRoute();
+    updateControls();
   } catch (error) {
     if (version !== selectionVersion) return;
     loadingSelection = false;
@@ -367,7 +590,11 @@ async function refresh() {
   try {
     const data = await json("catalog.json");
     if (version !== refreshVersion) return;
+    const revision = data.chart_revision || "";
+    const chartChanged = revision !== chartRevision && await loadChart(revision, version);
+    if (version !== refreshVersion) return;
     const startChanged = applyHomeBase(data.home_base || "");
+    const capacityChanged = applyDefaultCapacity(data.ship_capacity_scu || 0);
     $("status").textContent = data.status;
     if (!boxSizes.length) {
       boxSizes = data.box_sizes_scu;
@@ -376,7 +603,10 @@ async function refresh() {
     }
     const key = JSON.stringify(data.contracts);
     if (catalogKey === key) {
-      if (startChanged) findRoute();
+      if (chartChanged || startChanged || capacityChanged) {
+        findRoute();
+        updateControls();
+      }
       return;
     }
     const before = new Map(catalog.map(record => [record.id, record]));
@@ -399,7 +629,7 @@ async function refresh() {
       before.get(record.id)?.has_screenshot !== record.has_screenshot);
     populateList();
     if (selectionChanged || evidenceChanged) loadSelection({keepRoute: !selectionChanged});
-    else if (startChanged) findRoute();
+    else if (chartChanged || startChanged || capacityChanged) findRoute();
   } catch {
     if (version === refreshVersion) {
       $("status").textContent = "Catalog unavailable. Check that the GEX profile and Overlay/Web are running.";
@@ -425,14 +655,15 @@ async function manage(path, prompt, success) {
   }
 }
 
-function showMissing(locations) {
+function showProxies(missing, proxies) {
   const anchors = $("route-anchors");
+  const defaults = new Map(proxies);
   anchors.replaceChildren();
-  for (const location of locations) {
+  for (const location of new Set([...defaults.keys(), ...missing])) {
     const label = node("label", location + " · chart proxy");
     const input = node("input");
     input.setAttribute("list", "chart-locations");
-    input.value = checkedAnchors.get(location) || "";
+    input.value = checkedAnchors.get(location) || defaults.get(location) || "";
     input.addEventListener("input", () => {
       checkedAnchors.set(location, input.value.trim());
       invalidateRoute();
@@ -445,20 +676,33 @@ function showMissing(locations) {
 async function findRoute() {
   const start = $("current-location").value.trim();
   if (!start || !selected.length || !chartReady || loadingSelection || routing) return;
+  const capacity = $("ship-capacity");
+  if (!capacity.validity.valid) {
+    $("route-status").textContent = "Enter a positive whole number for the ship capacity, or leave it blank.";
+    return;
+  }
   const version = ++routeVersion;
   routing = true;
+  const hadRoute = Boolean(routePlan);
   routePlan = null;
   $("plan-route").disabled = true;
   $("route-status").textContent = "Finding a route…";
   $("route-result").replaceChildren();
+  if (hadRoute) renderStops();
   renderDiscordSections();
   try {
     const anchors = Object.fromEntries(checkedAnchors);
-    const result = await json("route", {ids: selected.map(contract => contract.id), start, anchors});
+    const boxLimits = Object.fromEntries(selected.map(contract => [contract.id, boxLimit(contract)])
+      .filter(([, size]) => boxSizes.includes(size)));
+    const result = await json("route", {
+      ids: selected.map(contract => contract.id), start, anchors,
+      capacity_scu: Number(capacity.value) || null, box_limits: boxLimits,
+    });
     if (version !== routeVersion) return;
     rememberStart(result.visits?.[0]?.location || start);
+    const proxies = result.proxies || [];
+    showProxies(result.missing || [], proxies);
     if (!result.visits) {
-      showMissing(result.missing);
       const notes = [];
       if (result.missing.length) notes.push("Choose a chart proxy for each unrecognized stop, then retry.");
       if (result.incomplete.length) notes.push("Some contracts have missing or unresolved objectives: " +
@@ -466,16 +710,16 @@ async function findRoute() {
       $("route-status").textContent = notes.join(" ");
       return;
     }
-    routePlan = {...result, proxies: Object.entries(anchors).filter(([location]) =>
-      result.visits.some(visit => visit.location === location))};
+    routePlan = {...result, proxies};
     $("route-status").textContent = routeSummary(routePlan);
-    for (const [index, visit] of result.visits.entries()) {
+    for (const [index, visit] of numberedVisits(routePlan).entries()) {
       const row = node("li", null, "waypoint");
-      row.append(node("strong", (index === 0 ? "Start at " : "") + visit.location));
+      row.append(node("strong", (index === 0 ? "Start at " : "") + visit.label));
       if (visit.via.length) row.append(node("div", "Via " + visit.via.join(" → "), "muted"));
       if (index) row.append(node("div", routeDistance(visit), "muted"));
       if (visit.pickup.length) row.append(node("div", "Pickup: " + visit.pickup.join(", "), "pickup"));
       if (visit.dropoff.length) row.append(node("div", "Drop-off: " + visit.dropoff.join(", "), "dropoff"));
+      if (visit.load_scu != null) row.append(node("div", loadAfterStop(visit.load_scu, result.capacity_scu), "muted"));
       $("route-result").append(row);
     }
   } catch (error) {
@@ -483,6 +727,7 @@ async function findRoute() {
   } finally {
     if (version === routeVersion) {
       routing = false;
+      renderStops();
       updateControls();
     }
   }
@@ -494,7 +739,8 @@ function routeDistance(leg) {
 }
 
 function routeSummary(route) {
-  return (route.exact ? "Shortest chart route" : "Approximate route (search limit reached)") + " · " + routeDistance(route);
+  return (route.exact ? "Shortest chart route" : "Approximate chart route") + " · " + routeDistance(route) +
+    (route.capacity_scu ? " · Ship capacity " + number.format(route.capacity_scu) + " SCU" : "");
 }
 
 function markdownText(value) {
@@ -504,19 +750,20 @@ function markdownText(value) {
 }
 
 function discordSections() {
-  const {stops, notes} = loadingPlan();
+  const {stops, notes, totals} = loadingPlan();
   const route = [], cargo = [], contracts = [];
   if (routePlan) {
     route.push(routeSummary(routePlan));
-    for (const [index, visit] of routePlan.visits.entries()) {
+    for (const [index, visit] of numberedVisits(routePlan).entries()) {
       const actions = [
         visit.pickup.length ? discordActionColors.Pickup + " **Pickup** " + visit.pickup.map(markdownText).join(", ") : "",
         visit.dropoff.length ? discordActionColors["Drop-off"] + " **Drop-off** " + visit.dropoff.map(markdownText).join(", ") : "",
       ].filter(Boolean);
-      const lines = [(index + 1) + ". **" + markdownText(visit.location) + "**" +
+      const lines = ["- **" + markdownText(visit.label) + "**" +
         (index ? " · " + routeDistance(visit) : " · Start")];
       if (visit.via.length) lines.push("   - Via " + visit.via.map(markdownText).join(" → "));
       if (actions.length) lines.push("   - " + actions.join(" · "));
+      if (visit.load_scu != null) lines.push("   - " + loadAfterStop(visit.load_scu, routePlan.capacity_scu));
       route.push(lines.join("\n"));
     }
     for (const [location, anchor] of routePlan.proxies) {
@@ -525,15 +772,24 @@ function discordSections() {
   }
 
   const maximum = Number($("size").value);
-  cargo.push(maximum ? "Box estimates use up to **" + maximum + " SCU**." :
-    "Box estimates use each contract’s stated container size.");
+  const summaryBoxes = boxSizes.filter(size => totals.boxes.has(size))
+    .map(size => discordBoxColors[size] + " " + boxLabel(size, totals.boxes.get(size)));
+  const summary = [
+    "### Cargo summary",
+    "**" + cargoTotal(totals) + "**",
+    boxSubtotalLabel(totals) + " · " + (summaryBoxes.join(" + ") || emptyBoxSubtotal(totals)),
+    maximum ? "Default box limit · **" + maximum + " SCU**" :
+      "Default box limit uses each contract’s stated container size.",
+  ];
+  cargo.push(summary.join("\n"));
   for (const stop of stops) {
     const lines = ["### " + markdownText(stop.label)];
+    if (stop.load != null) lines.push(loadAfterStop(stop.load, routePlan.capacity_scu));
     for (const row of stop.rows) {
       const known = row.known || !row.unknown ? number.format(row.known) + " SCU" : "Unknown SCU";
       const quantity = known + (row.unknown && row.known ? " + unknown" : "") + (row.inferred ? " (includes inferred pickup)" : "");
       const boxes = boxSizes.filter(size => row.boxes.has(size))
-        .map(size => discordBoxColors[size] + " " + number.format(row.boxes.get(size)) + " × " + size + " SCU");
+        .map(size => discordBoxColors[size] + " " + boxLabel(size, row.boxes.get(size)));
       lines.push("- " + discordActionColors[row.direction] + " **" + row.direction + "** " +
         markdownText(row.commodity) + " · " + quantity +
         (boxes.length ? " · Est. " + boxes.join(" + ") + (row.unknown || row.unestimated ? " (known estimates only)" : "") : ""));
@@ -555,6 +811,8 @@ function discordSections() {
         "Stated sizes " + contract.mentioned_box_sizes_scu.map(size => (discordBoxColors[size] || "") + " " + size + " SCU").join(", ") :
         "Box size unstated or unreadable",
     ].filter(Boolean).map(markdownText);
+    const override = missionSize(contract);
+    if (override) metadata.push("Box limit override **" + override + " SCU**");
     const lines = ["### " + markdownText(contract.title), metadata.join(" · ")];
     for (const delivery of contract.deliveries) {
       lines.push("- " + discordActionColors["Drop-off"] + " Deliver " + number.format(delivery.scu) + " SCU of " +
@@ -625,11 +883,14 @@ function renderDiscordSections() {
   const ready = selectedIds.size && selected.length === selectedIds.size &&
     selected.every(record => selectedIds.has(record.id));
   $("discord-share").hidden = !ready;
+  haulingDiscordUpload.setRouteReady(Boolean(ready && !loadingSelection && !routing && routePlan));
+  if (ready && (loadingSelection || routing)) return;
   const sections = ready ? discordSections() : [];
   const key = JSON.stringify(sections);
   if (key === discordKey) return;
   discordKey = key;
-  haulingImagePreview.reset();
+  haulingImagePreview.update(sections);
+  haulingDiscordUpload.update(sections);
   $("discord-sections").replaceChildren();
   $("discord-status").hidden = true;
   $("discord-markdown").hidden = true;
@@ -697,22 +958,6 @@ async function writeDiscordPart(markdown, label, button) {
     "Automatic copying is unavailable. Copy the selected Markdown for " + label + ".";
 }
 
-function downloadShareFile(file, filename) {
-  const url = URL.createObjectURL(file);
-  const link = node("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function downloadDiscordMarkdown() {
-  const markdown = ["# Star Citizen Hauling Plan", ...discordSections().map(section =>
-    ["## " + section.title, ...(section.blocks.length ? section.blocks : ["No route calculated."])].join("\n\n"))];
-  const file = new Blob([markdown.join("\n\n")], {type: "text/markdown;charset=utf-8"});
-  downloadShareFile(file, "star-citizen-hauling-plan.md");
-}
-
 async function refreshDesignMode() {
   try {
     const info = await json("/api/session");
@@ -741,24 +986,18 @@ $("delete-contracts").addEventListener("click", () =>
 $("clear").addEventListener("click", () =>
   manage("manage/clear", "Permanently delete all contracts and screenshots from this catalog?",
     count => "Catalog cleared. " + count + (count === 1 ? " record deleted." : " records deleted.")));
-$("discord-download").addEventListener("click", downloadDiscordMarkdown);
-$("discord-download-complete-image").addEventListener("click", () => haulingImagePreview.show(discordSections(), downloadShareFile));
-$("discord-preview-images").addEventListener("click", () => haulingImagePreview.show(discordSections()));
 $("evidence-contract").addEventListener("change", renderEvidence);
-$("size").addEventListener("change", () => {
-  renderStops();
-  renderDiscordSections();
-});
+$("size").addEventListener("change", changeBoxSize);
+$("ship-capacity").addEventListener("change", changeCapacity);
 $("route-form").addEventListener("submit", event => {
   event.preventDefault();
   findRoute();
 });
-$("current-location").addEventListener("input", invalidateRoute);
+$("current-location").addEventListener("input", () => invalidateRoute());
 $("current-location").addEventListener("change", findRoute);
-loadChart();
-
 async function poll() {
   await Promise.all([refreshDesignMode(), managing ? null : refresh()]);
+  haulingDiscordUpload.checkConnection();
   setTimeout(poll, 2000);
 }
 poll();
