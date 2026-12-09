@@ -13,7 +13,7 @@
         <link rel="prev" href="../resources/">
       
       
-        <link rel="next" href="../credits/">
+        <link rel="next" href="../user_plugin_api/">
       
       
         
@@ -24,7 +24,7 @@
     
     
       
-        <title>Scripting - GremlinEx</title>
+        <title>Advanced Scripting - GremlinEx</title>
       
     
     
@@ -123,7 +123,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Scripting
+              Advanced Scripting
             
           </span>
         </div>
@@ -413,17 +413,18 @@
     
   
   
-    <li class="md-tabs__item md-tabs__item--active">
-      <a href="./" class="md-tabs__link">
-        
-  
-  
     
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
   
   Scripting
 
-      </a>
-    </li>
+        </a>
+      </li>
+    
   
 
       
@@ -1979,6 +1980,61 @@
   
   
   
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Scripting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+    
+  
+  
+  
     <li class="md-nav__item md-nav__item--active">
       
       <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
@@ -1994,7 +2050,7 @@
   <span class="md-ellipsis">
     
   
-    Scripting
+    Advanced Scripting
   
 
     
@@ -2012,7 +2068,7 @@
   <span class="md-ellipsis">
     
   
-    Scripting
+    Advanced Scripting
   
 
     
@@ -2195,6 +2251,42 @@
     </ul>
   
 </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user_plugin_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
       
     </li>
   
@@ -2427,6 +2519,8 @@
 
 <h1 id="advanced-scripting">Advanced Scripting<a class="headerlink" href="#advanced-scripting" title="Permanent link">¶</a></h1>
 <p>Scripting in GremlinEx (GEX) requires at least a basic understanding of Python programming and the Python language.  As such it is an advanced feature.</p>
+<p>The plugin reference covers configuration variables, input and lifecycle decorators, OSC triggers, and custom HTTP pages. <a href="../user_plugin_api/">User Plugin API</a></p>
+<p>ScreenSnapShot shows how to define a settings panel, register a user-configured binding, and expose an input users can map to actions. <a href="../user_plugin_api/#example-using-screensnapshot">ScreenSnapShot walkthrough</a></p>
 <h2 id="script-an-overlayweb-page">Script an Overlay/Web page<a class="headerlink" href="#script-an-overlayweb-page" title="Permanent link">¶</a></h2>
 <p>Use a Python backing module to change a panel while the profile is running. Attach the file to a page under <strong>Canvas → Python module</strong>. Use the <strong>Plugins</strong> tab for profile-wide input mappings and automation.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-python-module.png" data-desc-position="bottom"><img alt="Overlay/Web Canvas inspector showing Python module with Choose and Clear." src="../assets/overlay-python-module.png"></a></p>
