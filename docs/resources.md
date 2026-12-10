@@ -79,7 +79,7 @@ While the setup and usage of Companion is beyond the scope of this document, the
 
 ### Glass Surface control tools
 
-GremlinEx includes an interactive Web panel designer for browser-based touchscreens. External tools such as Open Stage Control and TouchOSC can also exchange data with GremlinEx over OSC. [Create a Web panel](web_overlay_user_guide.md#create-and-open-a-web-page) · [Try the bundled panel demo](web_overlay_user_guide.md#loopback-demo-profile) · [OSC setup](usage.md#osc-device-open-sound-control)
+GremlinEx includes an interactive Web panel designer for browser-based touchscreens. External tools such as Open Stage Control and TouchOSC can also exchange data with GremlinEx over OSC. [Create a Web panel](web_overlay_user_guide.md#create-and-open-a-web-page) · [Try the bundled panel demo](use_cases_and_solutions.md#loopback-demo-profile) · [OSC setup](usage.md#osc-device-open-sound-control)
 
 #### Open Stage Control
 

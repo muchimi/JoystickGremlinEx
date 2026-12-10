@@ -11,7 +11,7 @@ The purpose of Virtual Remap is to take an input and when the input is changed (
 
 Older versions called this action **Map to vJoy** or **Vjoy Remap**. The available controls depend on the source input and the mode you select.
 
-This guide applies to GEX m77 and later. For a single-axis example, follow [Map a joystick to a GEX device](../quick_start/joystick_to_gex.md). For an existing profile, see [Convert a vJoy profile to GEX devices](../quick_start/migrate_vjoy_to_gex.md).
+This guide applies to GEX m77 and later. For a single-axis example, follow [Map a joystick to a GEX device](../use_cases_and_solutions.md#map-a-joystick-or-hotas). For an existing profile, see [Convert a vJoy profile to GEX devices](../use_cases_and_solutions.md#migrate-vjoy-to-maestro).
 
 ## Contents
 
@@ -52,12 +52,12 @@ This guide applies to GEX m77 and later. For a single-axis example, follow [Map 
     - [Startup state](#startup-state)
     - [Local and remote output](#local-and-remote-output)
     - [Release and display options](#release-and-display-options)
-  - [Worked examples](#worked-examples)
-    - [A throttle with a high-end detent button](#a-throttle-with-a-high-end-detent-button)
-    - [Five discrete flap positions](#five-discrete-flap-positions)
-    - [Smooth flap transitions](#smooth-flap-transitions)
-    - [Smooth trim adjustment](#smooth-trim-adjustment)
-    - [One hat, separate command buttons](#one-hat-separate-command-buttons)
+  - [Worked examples](../use_cases_and_solutions.md#virtual-remap-examples)
+    - [A throttle with a high-end detent button](../use_cases_and_solutions.md#a-throttle-with-a-high-end-detent-button)
+    - [Five discrete flap positions](../use_cases_and_solutions.md#five-discrete-flap-positions)
+    - [Smooth flap transitions](../use_cases_and_solutions.md#smooth-flap-transitions)
+    - [Smooth trim adjustment](../use_cases_and_solutions.md#smooth-trim-adjustment)
+    - [One hat, separate command buttons](../use_cases_and_solutions.md#one-hat-separate-command-buttons)
   - [Troubleshooting](#troubleshooting)
 
 ## Before you start
@@ -552,51 +552,7 @@ Maestro bridge connections and GEX client routing are configured separately. Loc
 
 ## Worked examples
 
-### A throttle with a high-end detent button
-
-Create two actions on the throttle input:
-
-1. A direct Absolute mapping to the virtual throttle axis.
-2. An axis-to-button mapping to a separate virtual button, using a range of `0.90` to `1.00` and Hold behavior.
-
-The virtual axis follows the throttle. The virtual button turns on near the high end and off when the throttle leaves the zone. Adjust the boundary using the live value on your hardware.
-
-### Five discrete flap positions
-
-1. Add the stepped-axis action to the increase control.
-2. Select **Stepped** and the virtual flap axis.
-3. Choose **Presets... → 5 steps**, giving `-1.0`, `-0.5`, `0.0`, `0.5`, and `1.0`.
-4. Set **Use step preset: Start Index** to **1** and verify that **Initial axis value** is `-1.0`.
-5. Configure a secondary reverse control.
-6. Start the profile and verify that each trigger moves to the adjacent preset and stops at the ends.
-
-### Smooth flap transitions
-
-1. Configure the five flap presets from the previous example.
-2. Change the mode from **Stepped** to **Stepped+PID**.
-3. Verify **Initial axis value** and the secondary reverse control.
-4. Start the profile and press the increase control once. The output should travel smoothly toward `-0.5`.
-5. Press again during that movement to request `0.0`, then test the reverse control while the axis is moving.
-
-The target positions remain the configured detents, while the virtual axis travels through intermediate values. Bind this output to a game control that accepts an axis. Use **PID response time (s)** and the **Smooth** preset to tune the movement between detents.
-
-### Smooth trim adjustment
-
-1. Add the stepped-axis action to the trim-increase control.
-2. Select **PID** and the virtual trim axis.
-3. Set **Initial axis value** to `0.0`, **Setpoint change per press** to `0.02`, and **PID response time (s)** to `0.5`.
-4. Select **Primary increases** and assign trim-decrease as the secondary input.
-5. Leave acceleration off for the initial test.
-
-Each press moves the target by `0.02`; the virtual axis follows smoothly. These are example settings, not the supplied defaults.
-
-### One hat, separate command buttons
-
-1. Select the physical hat and choose hat-to-button mapping.
-2. Assign a different virtual button to each direction you need.
-3. Use Hold for commands that should remain active while held, or Pulse for brief commands.
-4. Leave unused directions unassigned and configure center deliberately.
-5. Test transitions through diagonals before binding the buttons in the target application.
+[See Virtual Remap examples in Use Cases and Solutions](../use_cases_and_solutions.md#virtual-remap-examples).
 
 ## Troubleshooting
 
@@ -626,4 +582,3 @@ Each press moves the target by `0.02`; the virtual axis follows smoothly. These 
 | Maestro output goes to the wrong computer | Check the Maestro Bridge host for the instance that is running the output. |
 
 When diagnosing a problem, temporarily reduce the mapping to one action with no extra curve or merge. Verify the input event, the virtual output, and then the target application's binding in that order.
-

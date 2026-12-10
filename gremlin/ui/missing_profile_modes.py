@@ -44,7 +44,7 @@ def show_missing_profile_modes(missing_modes, parent=None):
 
     ok_button = Buttons.getOkWidget(label="OK", no_keyboard=False)
     ok_button.clicked.connect(dialog.accept)
-    layout.addWidget(getHContainer(["||", ok_button], widget_only=True))
+    layout.addWidget(getHContainer(["||", ok_button], widget_only=True, auto_size=True))
     ok_button.setDefault(True)
     try:
         dialog.exec()

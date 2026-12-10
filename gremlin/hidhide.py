@@ -71,7 +71,7 @@ def _control_device():
         # GENERIC_READ, share read/write/delete, OPEN_EXISTING.
         handle = api.CreateFileW(r"\\.\HidHide", 0x80000000, 7, None, 3, 0x80, None)
         if handle == c.c_void_p(-1).value:
-            raise c.WinError(c.get_last_error())
+            raise c.WinError(c.get_last_error()) # @IgnoreException
         try:
             yield handle
         finally:

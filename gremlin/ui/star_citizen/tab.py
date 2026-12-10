@@ -116,7 +116,7 @@ class StarCitizenConfigurationDialog(QRememberDialog):
         self._refresh_button.clicked.connect(self._refresh)
         close_button = QDataPushButton("Close")
         close_button.clicked.connect(self.reject)
-        button_row = getHContainer([self._refresh_button, "||", close_button], widget_only=True)
+        button_row = getHContainer([self._refresh_button, "||", getHContainer([close_button], auto_size=True, widget_only=True)], widget_only=True)
 
         self._status = QWrapableLabel()
         self._status.setTextFormat(QtCore.Qt.TextFormat.PlainText)

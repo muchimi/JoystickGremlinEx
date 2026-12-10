@@ -30,6 +30,7 @@ from PySide6 import QtCore, QtWidgets
 
 import gremlin.config
 import gremlin.shared_state
+from gremlin.ui.ui_common import QDataDialogButtonBox
 
 syslog = logging.getLogger("system")
 
@@ -348,7 +349,7 @@ class CompanionExportTipDialog(QtWidgets.QDialog):
         layout.addWidget(label)
         self._again = QtWidgets.QCheckBox("Don't show this again")
         layout.addWidget(self._again)
-        buttons = QtWidgets.QDialogButtonBox(
+        buttons = QDataDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)
@@ -406,7 +407,7 @@ class CompanionPageSelectDialog(QtWidgets.QDialog):
         sel_row.addStretch()
         layout.addLayout(sel_row)
 
-        buttons = QtWidgets.QDialogButtonBox(
+        buttons = QDataDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)

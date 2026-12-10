@@ -118,7 +118,7 @@ class SimConnectSituationsDialog(QRememberDialog):
         layout.addWidget(self._selection.details_label)
         layout.addWidget(self._status)
         folder = QDataPushButton("Open Folder", clicked=self._open_folder)
-        layout.addWidget(getHContainer([folder, "||", QDataPushButton("Close", clicked=self.reject)], widget_only=True))
+        layout.addWidget(getHContainer([folder, "||", getHContainer([QDataPushButton("Close", clicked=self.reject)], auto_size=True, widget_only=True)], widget_only=True))
 
         self._name.textChanged.connect(self._update_buttons)
         self._selection.currentIndexChanged.connect(self._update_buttons)

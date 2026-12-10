@@ -1386,7 +1386,7 @@ class GremlinUi(QRememberMainWindow):
 
         if self._context_menu_tab_index is None:
             # no hardware tab found
-            gremlin.ui.dialogs.ok_message_box("No input hardware was found to substitute.")
+            MessageBoxWarning(prompt="No input hardware was found to substitute.", parent=self)
             return
 
         # verify we have hardware to substitute with
@@ -1404,11 +1404,11 @@ class GremlinUi(QRememberMainWindow):
 
     def _remap_profile_devices_cb(self):
         if gremlin.shared_state.is_running:
-            MessageBoxWarning("Deactivate the profile before remapping device GUIDs.")
+            MessageBoxWarning(prompt="Deactivate the profile before remapping device GUIDs.", parent=self)
             return
         profile = gremlin.shared_state.current_profile
         if not profile or not profile.profile_file or not os.path.isfile(profile.profile_file):
-            gremlin.ui.dialogs.ok_message_box("Save the profile before remapping device GUIDs.")
+            MessageBoxWarning(prompt="Save the profile before remapping device GUIDs.", parent=self)
             return
         self._show_profile_device_remap(profile)
 
@@ -1476,7 +1476,7 @@ class GremlinUi(QRememberMainWindow):
 
         if self._context_menu_tab_index is None:
             # no hardware tab found
-            gremlin.ui.dialogs.ok_message_box("No input hardware was found to substitute.")
+            MessageBoxWarning(prompt="No input hardware was found to substitute.", parent=self)
             return
 
         # verify we have hardware to substitute with
@@ -2305,12 +2305,12 @@ class GremlinUi(QRememberMainWindow):
         if not os.path.isdir(path):
             path = os.path.join(gremlin.util.get_root_folder(), "examples")
         if not os.path.isdir(path):
-            MessageBoxWarning("The GremlinEx examples folder could not be found.")
+            MessageBoxWarning(prompt="The GremlinEx examples folder could not be found.", parent=self)
             return
         try:
             gremlin.util.open_folder(path)
         except OSError as error:
-            MessageBoxWarning(f"Could not open the examples folder in File Explorer.\n\n{error}")
+            MessageBoxWarning(prompt=f"Could not open the examples folder in File Explorer.\n\n{error}", parent=self)
 
     # +---------------------------------------------------------------
     # | Create UI elements
@@ -6379,6 +6379,8 @@ class GremlinUi(QRememberMainWindow):
         if self.ui.tray_icon is not None:
             self.ui.tray_icon.hide()
         self.close()
+
+    def _arm_exit_watchdog(self):
         # safety net: some background threads may not release the process
         # promptly after quit(), leaving it alive in Task Manager with no
         # window or tray icon. External watchdog guarantees termination.
@@ -7253,17 +7255,38 @@ if __name__ == "__main__":
         if config.check_for_updates_enabled:
             QTimer.singleShot(0, ui.update_checker.check)
 
+        exit_code = 1
         try:
             # integrate twisted with QT framework
             # twisted framework
             # syslog.info("starting app exec")
-            app.exec()
+            exit_code = app.exec()
         except Exception as err:
             syslog.error(f"{err}\n{traceback.format_exc()}")
 
         syslog.info("GremlinEx UI terminated")
 
         gremlin.shared_state.terminating = True
+
+        # Check the Web ports before the tray quit watchdog can end the process.
+        overlay_module = sys.modules.get("gremlin.ui.obs_overlay")
+        overlay = overlay_module.OverlayManager.instance if overlay_module is not None else None
+        if overlay is not None:
+            web_shutdown_error = ""
+            try:
+                blocked_ports = overlay.stop_web_for_exit()
+                if blocked_ports:
+                    ports = ", ".join(str(port) for port in blocked_ports)
+                    web_shutdown_error = f"GEX could not release the Overlay/Web server port(s) {ports} before exiting."
+            except Exception as err:
+                web_shutdown_error = f"GEX could not shut down the Overlay/Web server: {err}"
+            if web_shutdown_error:
+                syslog.error(web_shutdown_error)
+                QtWidgets.QMessageBox.critical(None, "Overlay/Web shutdown failed", web_shutdown_error)
+                exit_code = 1
+
+        if getattr(ui, "_really_quitting", False):
+            ui._arm_exit_watchdog()
 
         try:
             # Terminate potentially running EventListener loop
@@ -7285,7 +7308,7 @@ if __name__ == "__main__":
 
         syslog.info("Terminating GremlinEx")
         # gc.collect()
-        sys.exit(0)
+        sys.exit(exit_code)
 
     except Exception as e:
         syslog.error(f"{e}\n{traceback.format_exc()}")

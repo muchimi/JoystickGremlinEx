@@ -22,9 +22,9 @@ For example, target a Loopback button named `gear-command` from both a physical 
   - [Monitor Loopback in the Input Viewer](#monitor-loopback-in-the-input-viewer)
   - [Set startup values](#set-startup-values)
   - [Rename or delete inputs](#rename-or-delete-inputs)
-  - [Worked examples](#worked-examples)
-    - [Share one command between two buttons](#share-one-command-between-two-buttons)
-    - [Enable a mapping within a lever range](#enable-a-mapping-within-a-lever-range)
+  - [Worked examples](../use_cases_and_solutions.md#loopback-examples)
+    - [Share one command between two buttons](../use_cases_and_solutions.md#share-one-command-between-two-buttons)
+    - [Enable a mapping within a lever range](../use_cases_and_solutions.md#enable-a-mapping-within-a-lever-range)
 
 ## Open the Loopback tab
 
@@ -93,10 +93,4 @@ Click **Delete** on the input’s toolbar to remove that control, or use **Delet
 
 ## Worked examples
 
-### Share one command between two buttons
-
-Create a Loopback button named `Radio Menu`. Add a held-button Virtual Remap on each physical button and point both to **Loopback → Radio Menu**. On the Loopback button, add the keyboard action for opening the radio menu. Test each physical button independently. Both use the same downstream action, so you only need to change the keyboard binding in one place.
-
-### Enable a mapping within a lever range
-
-Create a Loopback axis named `Lever Position`. Map the physical lever to it using an absolute axis mapping. On a separate button's action, add a **Joystick Condition** for **Loopback → Lever Position** and set **Inside** to the range `0.5` through `1.0`. Start the profile and press the button with the lever inside and outside the range to check both outcomes.
+[See Loopback examples in Use Cases and Solutions](../use_cases_and_solutions.md#loopback-examples).

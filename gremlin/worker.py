@@ -36,6 +36,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 
 # from concurrent.futures import ThreadPoolExecutor, Future
 from threading import Thread
@@ -109,6 +110,7 @@ class WorkManager(QObject):
         self._cursor_release_deadline = 0.0
         self._cursor_level = []
         self._cursor_wait = False
+        self._cursor_suppressed = False
         self._qt_wait_cursor: QtGui.QCursor = None
         self._monitor: QThread = None  # monitoring thread
         self._threadpool = QThreadPool.globalInstance()
@@ -213,7 +215,7 @@ class WorkManager(QObject):
     def _pushCursor_ui(self):
         self._cursor_timer.stop()
         # syslog.info(f"PUSH CURSOR: [{_cursor_push}]")
-        if not self._cursor_wait:
+        if not self._cursor_wait and not self._cursor_suppressed:
             self._cursor_wait = True
 
             if not self._qt_wait_cursor:
@@ -298,6 +300,19 @@ class WorkManager(QObject):
     def isWaitCursor(self) -> bool:
         """true if the cursor is an hourglass"""
         return self._cursor_wait
+
+    @contextmanager
+    def without_wait_cursor(self):
+        """Keep the normal cursor while a UI prompt waits for an answer."""
+        was_suppressed = self._cursor_suppressed
+        self._cursor_suppressed = True
+        self._popCursor_ui()
+        try:
+            yield
+        finally:
+            self._cursor_suppressed = was_suppressed
+            if not was_suppressed and self._cursor_push > 0 and not self._cursor_timer.isActive():
+                self._pushCursor_ui()
 
     def pushCursorLevel(self, pop=True):
         """saves the cursor level"""

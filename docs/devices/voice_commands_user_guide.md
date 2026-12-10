@@ -29,7 +29,7 @@ The model does not need to be trained, but does require a way to capture clear, 
 
 1. Activate the profile. Hold your push-to-talk control and say “check comms” clearly.
 2. Leave a short pause after the phrase before releasing the control so GEX can detect the end of speech. The confirmation WAV should play once. Try “radio check” to verify that the alternate phrase works too.
-3. Once the audio test works, add or replace the action on that same Voice input. To send a game shortcut, use **Map to Keyboard/Mouse Ex**, select the key combination from your game’s controls, and use **Pulse Single** with **Execute on press**. Test with the game focused or configure the action to target the game’s process. [Send one shortcut](../actions/keyboard_ex_user_guide.md#send-one-shortcut) · [Target a process](../actions/keyboard_ex_user_guide.md#target-a-process)
+3. Once the audio test works, add or replace the action on that same Voice input. To send a game shortcut, use **Map to Keyboard/Mouse Ex**, select the key combination from your game’s controls, and use **Pulse Single** with **Execute on press**. Test with the game focused or configure the action to target the game’s process. [Send one shortcut](../use_cases_and_solutions.md#send-one-shortcut) · [Target a process](../actions/keyboard_ex_user_guide.md#target-a-process)
 
 A recognized phrase acts like a brief button press followed by an automatic release, about a quarter of a second later. Use an action’s pulse, toggle, or sequence when the output needs different timing.
 

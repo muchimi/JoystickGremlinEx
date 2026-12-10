@@ -999,9 +999,9 @@ class ProfileTreeDialogUI(BaseDialogUi):
         except Exception as exc:  # pragma: no cover - optional dependency may be missing
             syslog.warning(f"ProfileTreeDialogUI: unable to initialize NodeGraphQt: {exc}")
             self._fallback_widget.setVisible(True)
-            close_button = QtWidgets.QPushButton("Close")
+            close_button = QDataPushButton("Close")
             close_button.clicked.connect(self.close)
-            self.main_layout.addWidget(close_button)
+            self.main_layout.addWidget(getHContainer(close_button, left_stretch=True, auto_size=True, widget_only=True))
 
     # def apply_networkx_layout(self, node_map: dict, rankdir="LR", nodesep=0.8, ranksep=1.5, scale=100.0, padding=50, min_x_gap=100.0, min_y_gap=60.0):
     #     """
@@ -1385,11 +1385,11 @@ class DeviceCopyDialogUI(QShowAtCursorDialog):
         self.main_layout.addWidget(widget)
 
         self.main_layout.addWidget(QtWidgets.QWidget())  # separator
-        ok_button_widget = QtWidgets.QPushButton("Ok")
+        ok_button_widget = QDataPushButton("Ok")
         ok_button_widget.clicked.connect(self._execute_cb)
-        cancel_button_widget = QtWidgets.QPushButton("Cancel")
+        cancel_button_widget = QDataPushButton("Cancel")
         cancel_button_widget.clicked.connect(self._close_cb)
-        button_container_widget = getHContainer([ok_button_widget, cancel_button_widget], left_stretch=True, widget_only=True)
+        button_container_widget = getHContainer([ok_button_widget, cancel_button_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         self.main_layout.addWidget(button_container_widget)
 

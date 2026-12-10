@@ -52,7 +52,7 @@ class StateContainerWidget(AbstractContainerWidget):
 
     """
 
-    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : StateContainer, parent=None):
+    def __init__(self, input_item : gremlin.input_item.AbstractInputItem, container : "StateContainer", parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget

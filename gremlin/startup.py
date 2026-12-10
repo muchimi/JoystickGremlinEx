@@ -36,7 +36,7 @@ from PySide6 import QtWidgets
 
 import gremlin.shared_state
 import gremlin.util
-from gremlin.ui.ui_common import MessageBoxWarning
+from gremlin.ui.ui_common import MessageBoxWarning, QDataDialogButtonBox
 
 syslog = logging.getLogger("system")
 
@@ -78,7 +78,7 @@ class _MessageParser(argparse.ArgumentParser):
         help_view = QtWidgets.QTextBrowser(dialog)
         help_view.setMarkdown(help_text)
         layout.addWidget(help_view)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(dialog.reject)
         buttons.accepted.connect(dialog.accept)
         layout.addWidget(buttons)
@@ -174,7 +174,7 @@ class CommandLineProcessor:
             profile_to_load = os.path.join(app_path, profile_to_load)
             if not os.path.isfile(profile_to_load):
                 msg = f"Profile file not found: {profile_to_load}"
-                MessageBoxWarning(msg)
+                MessageBoxWarning(prompt=msg)
                 syslog.error(msg)
                 os._exit(1)
 

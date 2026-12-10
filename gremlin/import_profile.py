@@ -68,6 +68,7 @@ from gremlin.ui.ui_common import (
     QIntLineEdit,
     QPathLineItem,
     QRememberDialog,
+    getHContainer,
     get_text_width,
 )
 from gremlin.util import safe_read
@@ -675,8 +676,7 @@ class ImportProfileDialog(QRememberDialog):
 
         self.container_buttons_layout.addStretch()
         self.container_buttons_layout.addWidget(self.clear_profile_widget)
-        self.container_buttons_layout.addWidget(self.import_button_widget)
-        self.container_buttons_layout.addWidget(self.close_button_widget)
+        self.container_buttons_layout.addWidget(getHContainer([self.import_button_widget, self.close_button_widget], auto_size=True, widget_only=True))
 
         self.container_mode_layout.addWidget(self.create_mode_widget)
         self.container_mode_layout.addWidget(self.target_mode_label_widget)
@@ -2408,8 +2408,7 @@ class Mapper:
                                                                      callback=self.close)
 
             self.container_button_layout.addStretch()
-            self.container_button_layout.addWidget(self.execute_button)
-            self.container_button_layout.addWidget(self.cancel_button)
+            self.container_button_layout.addWidget(getHContainer([self.execute_button, self.cancel_button], auto_size=True, widget_only=True))
 
             self.main_layout.addWidget(self.container_info_widget)
             self.main_layout.addWidget(self.container_selector_widget)

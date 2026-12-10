@@ -4823,7 +4823,7 @@ class InputListenerWidget(QBoxFrame):
         if self._multi_keys:
             self.cancel_widget = Buttons.getCancelWidget(callback=self._cancel)
             self.ok_widget = Buttons.getOkWidget(callback=self._accept)
-            widget = getHContainer([self.ok_widget, self.cancel_widget], widget_only=True)
+            widget = getHContainer([self.ok_widget, self.cancel_widget], widget_only=True, auto_size=True)
             self.main_layout.addWidget(widget, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
             msg = """<center>Press Ok to accept, Cancel to quit.</center>"""
         else:
@@ -5280,11 +5280,11 @@ class ConfirmBoxEx(QtWidgets.QDialog):
             self._cb = QtWidgets.QCheckBox(again_prompt_text if again_prompt_text else "Don't show this again")
             layout.addWidget(self._cb)
 
-        ok_button_widget = QtWidgets.QPushButton("Ok")
+        ok_button_widget = QDataPushButton("Ok")
         ok_button_widget.clicked.connect(self._execute_cb)
-        cancel_button_widget = QtWidgets.QPushButton("Cancel")
+        cancel_button_widget = QDataPushButton("Cancel")
         cancel_button_widget.clicked.connect(self._close_cb)
-        button_container_widget = getHContainer([ok_button_widget, cancel_button_widget], left_stretch=True, widget_only=True)
+        button_container_widget = getHContainer([ok_button_widget, cancel_button_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         layout.addWidget(button_container_widget)
 
@@ -5406,6 +5406,7 @@ def _message_box_ui(
     if informative_text:
         msgbox.setInformativeText(informative_text)
     msgbox.setStandardButtons(buttons)
+    AutoSize(msgbox.buttons())
     if default_button is not None:
         msgbox.setDefaultButton(default_button)
     # bracket min size
@@ -12658,7 +12659,7 @@ class QCustomThemeDialog(QRememberDialog):
         self._status = QtWidgets.QLabel()
         self._status.setWordWrap(True)
         layout.addWidget(self._status)
-        self._buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Save | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        self._buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Save | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         self._buttons.accepted.connect(self.accept)
         self._buttons.rejected.connect(self.reject)
         layout.addWidget(self._buttons)
@@ -12999,7 +13000,7 @@ def getHContainer(
     :param min_height: min height in pixels (optional)
     :param alignment: alignment
     :param set_alignment: if set, forces the alignment set with the alignment parameter
-    :param auto_size: if set, the widgets will automatically adjust to the minimum size of the other widgets in the container (use this for button groups)
+    :param auto_size: match widget widths to the widest item. Push button rows have a Cancel-sized minimum.
 
     """
     widget = QWidget(parent=parent)
@@ -13085,10 +13086,7 @@ def getHContainer(
         widget.setToolTip(tooltip)
 
     if auto_size:
-        widgets = [w for w in widgets if w and Shiboken.isValid(w)]
-        width = max(w.sizeHint().width() for w in widgets)
-        for w in widgets:
-            w.setMinimumWidth(width)
+        AutoSize(widgets)
 
     if widget_only:
         return widget
@@ -16517,11 +16515,12 @@ class QJoystickSelectorDialog(QShowAtCursorDialog):
 
         listen_widget = Buttons.getListenWidget(callback=self._handle_listen_request)
 
-        ok_button_widget = QtWidgets.QPushButton("Ok")
+        ok_button_widget = QDataPushButton("Ok")
         ok_button_widget.clicked.connect(self._execute_cb)
-        cancel_button_widget = QtWidgets.QPushButton("Cancel")
+        cancel_button_widget = QDataPushButton("Cancel")
         cancel_button_widget.clicked.connect(self._close_cb)
-        button_container_widget, _ = getHContainer([listen_widget, "||", ok_button_widget, cancel_button_widget])
+        buttons = getHContainer([ok_button_widget, cancel_button_widget], auto_size=True, widget_only=True)
+        button_container_widget = getHContainer([listen_widget, "||", buttons], widget_only=True)
 
         main_layout.addWidget(button_container_widget)
 
@@ -16744,15 +16743,14 @@ class FindWindowDialog(BaseDialogUi):
         # self.table.customContextMenuRequested.connect(self._context_menu_cb)
         # self.table.viewport().installEventFilter(self)
 
-        self.ok_button = QtWidgets.QPushButton("Ok")
+        self.ok_button = QDataPushButton("Ok")
         self.ok_button.clicked.connect(self._handle_ok)
 
-        close_button = QtWidgets.QPushButton("Cancel")
+        close_button = QDataPushButton("Cancel")
         close_button.clicked.connect(self._handle_cancel)
 
-        widgets = [refresh_widget, "||", self.ok_button, close_button]
-
-        widget = getHContainer(widgets, widget_only=True)
+        buttons = getHContainer([self.ok_button, close_button], auto_size=True, widget_only=True)
+        widget = getHContainer([refresh_widget, "||", buttons], widget_only=True)
         self.main_layout.addWidget(widget)
 
         self._update_data()
@@ -18829,12 +18827,42 @@ class QTabHeader(FixedTabBar):
 
 
 def AutoSize(widgets):
-    """Automatically set the same width for a list of widgets based on the widest one."""
-    if not isinstance(widgets, (list, tuple)) or not widgets:
+    """Match widget widths, with a style-aware Cancel minimum for push button rows."""
+    if not isinstance(widgets, (list, tuple)):
         return
-    max_width = max(widget.sizeHint().width() for widget in widgets)
+    widgets = [widget for widget in widgets if widget is not None and Shiboken.isValid(widget)]
+    if not widgets:
+        return
+
+    width = max(max(widget.sizeHint().width(), widget.minimumWidth()) for widget in widgets)
+    button_row = all(isinstance(widget, QtWidgets.QPushButton) and widget.text() for widget in widgets)
+    if button_row:
+        cancel_text = QtCore.QCoreApplication.translate("QPlatformTheme", "Cancel")
+        for button in widgets:
+            option = QtWidgets.QStyleOptionButton()
+            button.initStyleOption(option)
+            option.text = cancel_text
+            option.icon = QtGui.QIcon()
+            text_size = option.fontMetrics.size(QtCore.Qt.TextFlag.TextShowMnemonic, cancel_text)
+            cancel_size = button.style().sizeFromContents(
+                QtWidgets.QStyle.ContentsType.CT_PushButton, option, text_size, button
+            )
+            width = max(width, cancel_size.width())
+
     for widget in widgets:
-        widget.setMinimumWidth(max_width)
+        widget.setMinimumWidth(width)
+        if button_row:
+            policy = widget.sizePolicy()
+            policy.setHorizontalPolicy(QtWidgets.QSizePolicy.Policy.Fixed)
+            widget.setSizePolicy(policy)
+
+
+class QDataDialogButtonBox(QtWidgets.QDialogButtonBox):
+    """Qt dialog roles and keyboard defaults with shared button sizing."""
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        AutoSize(self.buttons())
 
 
 class QEnabledWidget(QDataPushButton):

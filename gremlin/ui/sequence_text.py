@@ -28,6 +28,7 @@ from gremlin.device_remap import guid_key
 from gremlin.plugin_manager import ActionPlugins
 from gremlin.sequence_text import SequenceText
 from gremlin.types import DeviceType
+from gremlin.ui.ui_common import QDataDialogButtonBox
 
 _ALIASES = {
     "ctrl": "leftcontrol", "leftctrl": "leftcontrol", "rightctrl": "rightcontrol",
@@ -167,7 +168,7 @@ def import_sequence(parent, install, *, into_empty=False):
     status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
     status.setWordWrap(True)
     layout.addWidget(status)
-    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+    buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
     preview = buttons.addButton("Check Text", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole)
     create = buttons.addButton(
         "Import Text" if into_empty else "Create Sequence",
@@ -258,7 +259,7 @@ def export_sequence(parent, container):
         notice.setWordWrap(True)
         notice.setToolTip("\n".join(notes))
         layout.addWidget(notice)
-    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+    buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
     copy = buttons.addButton("Copy Text", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole)
     copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(text))
     buttons.rejected.connect(dialog.reject)

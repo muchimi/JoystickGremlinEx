@@ -221,8 +221,13 @@ class PublishedHidOrderChecks(unittest.TestCase):
         self.maestro._dirty = True
         with patch.object(self.maestro, "syncDinput"), patch.object(self.maestro, "populateDeviceList") as publish, patch.object(
             GREMLIN.joystick_handling, "joystick_devices_initialization", create=True
-        ) as initialize, patch.object(self.maestro._stopping, "wait") as wait, patch.object(MAESTRO, "syslog") as log:
+        ) as initialize, patch.object(GREMLIN.util, "InvokeUiMethod", create=True) as dispatch, patch.object(
+            self.maestro._stopping, "wait"
+        ) as wait, patch.object(MAESTRO, "syslog") as log:
             self.maestro._sync_worker_runner()
+            dispatch.assert_called_once()
+            initialize.assert_not_called()
+            dispatch.call_args.args[0]()
         publish.assert_called_once_with(inputs_scanned=True)
         initialize.assert_called_once_with()
         wait.assert_not_called()

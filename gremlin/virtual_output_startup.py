@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""checks  maestro bridge availability and optionally install"""
+"""Check virtual output availability and offer Maestro Bridge startup or setup."""
 
 import logging
 import os
@@ -85,16 +85,23 @@ def _machine_registry_value(path, name):
     return ""
 
 
+def _bridge_service_status():
+    """Return the local Windows service state if it can be queried."""
+    try:
+        return psutil.win_service_get(_BRIDGE_SERVICE).status()
+    except psutil.NoSuchProcess, psutil.AccessDenied, OSError:
+        return None
+
+
 def bridge_installed(require_running=False):
     """Find a registered bridge, optionally requiring a running Windows service."""
+    if require_running:
+        return _bridge_service_status() == "running"
     try:
-        service = psutil.win_service_get(_BRIDGE_SERVICE)
-        if require_running:
-            return service.status() == "running"
+        psutil.win_service_get(_BRIDGE_SERVICE)
         return True
     except psutil.NoSuchProcess, psutil.AccessDenied, OSError:
-        if require_running:
-            return False
+        pass
 
     # Service ImagePath can contain a quoted executable followed by arguments.
     image_path = _machine_registry_value(_BRIDGE_SERVICE_KEY, "ImagePath")
@@ -110,11 +117,46 @@ def install_bridge(parent=None):
     helper = Path(__file__).resolve().parents[1] / "installer" / "dependencies.ps1"
     if not helper.is_file():
         raise OSError(f"Bridge installation helper is missing: {helper}")
+    return _run_bridge_command(
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(helper), "-Component", "bridge"],
+        "Downloading and installing GEX Maestro Bridge...",
+        "GEX Maestro Bridge setup",
+        parent,
+    )
+
+
+def _start_bridge(parent):
+    """Start the registered service and wait for it to report Running."""
+    command = rf"""
+$ErrorActionPreference = 'Stop'
+$service = Get-Service -Name '{_BRIDGE_SERVICE}'
+if ($service.Status -eq 'Stopped') {{
+    $sc = Join-Path ([Environment]::SystemDirectory) 'sc.exe'
+    try {{
+        $process = Start-Process -FilePath $sc -ArgumentList 'start', '{_BRIDGE_SERVICE}' `
+            -Verb RunAs -WindowStyle Hidden -PassThru -Wait
+    }} catch {{
+        if ($_.Exception.GetBaseException().NativeErrorCode -eq 1223) {{ exit 1223 }}
+        throw
+    }}
+    if ($process.ExitCode -notin 0, 1056) {{ exit $process.ExitCode }}
+}}
+$service.WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
+"""
+    return _run_bridge_command(
+        ["-NoProfile", "-NonInteractive", "-Command", command],
+        "Starting the GEX Maestro Bridge service...",
+        "Start GEX Maestro Bridge",
+        parent,
+    )
+
+
+def _run_bridge_command(arguments, label, title, parent):
     powershell = (
         Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     )
-    progress = QtWidgets.QProgressDialog("Downloading and installing GEX Maestro Bridge...", "", 0, 0, parent)
-    progress.setWindowTitle("GEX Maestro Bridge setup")
+    progress = QtWidgets.QProgressDialog(label, "", 0, 0, parent)
+    progress.setWindowTitle(title)
     progress.setCancelButton(None)
     progress.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
     progress.setWindowFlag(QtCore.Qt.WindowType.WindowCloseButtonHint, False)
@@ -134,16 +176,14 @@ def install_bridge(parent=None):
 
     process.finished.connect(finished)
     process.errorOccurred.connect(failed)
-    process.start(
-        str(powershell), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(helper), "-Component", "bridge"]
-    )
+    process.start(str(powershell), arguments)
     progress.show()
     if not result:
         loop.exec()
     progress.close()
     output = bytes(process.readAllStandardOutput()).decode(errors="replace")
     if output:
-        syslog.info(f"GEX BRIDGE SETUP: {output.strip()}")
+        syslog.info("GEX BRIDGE: %s", output.strip())
     if process.error() == QtCore.QProcess.ProcessError.FailedToStart:
         raise OSError(process.errorString())
     return result[0]
@@ -154,6 +194,21 @@ def show_startup_ui(ui, config, maestro, vjoy_working):
     output_unavailable = not (
         vjoy_working or (not vjoy_installed(config) and maestro.enabled and maestro.service_running)
     )
+    if (
+        config.maestro_enabled
+        and config.maestro_use_localhost
+        and _bridge_service_status() == "stopped"
+        and not maestro.service_running
+    ):
+        # Wait for the answer and any connection before auto-activating a profile.
+        def offer_start():
+            _offer_bridge_start(config, maestro, ui)
+            ui.apply_user_settings(ignore_minimize=output_unavailable and not maestro.service_running)
+
+        ui.showNormal()
+        QtCore.QTimer.singleShot(0, ui, offer_start)
+        return
+
     ui.apply_user_settings(ignore_minimize=output_unavailable)
     if output_unavailable or not config.startup_start_minimized:
         ui.showNormal()
@@ -161,6 +216,46 @@ def show_startup_ui(ui, config, maestro, vjoy_working):
         # Run after the main event loop starts, with a visible parent. A missing
         # driver must not leave startup at a standalone warning or in the tray.
         QtCore.QTimer.singleShot(0, ui, lambda: check_virtual_output(config, maestro, vjoy_working, parent=ui))
+
+
+def _offer_bridge_start(config, maestro, parent):
+    from gremlin.worker import WorkManager
+
+    buttons = QtWidgets.QMessageBox.StandardButton
+    with WorkManager().without_wait_cursor():
+        answer = QtWidgets.QMessageBox.question(
+            parent,
+            "Start GEX Maestro Bridge?",
+            "The local GEX Maestro Bridge service is stopped. Start it now?\n\n"
+            "Windows may ask for administrator approval. You can continue without Maestro output.",
+            buttons.Yes | buttons.No,
+            buttons.No,
+        )
+    if answer != buttons.Yes:
+        return
+
+    try:
+        code = _start_bridge(parent)
+        if code == 1223:
+            return  # The user declined Windows elevation.
+        if code:
+            raise OSError(f"Windows returned exit code {code}.")
+    except OSError as error:
+        syslog.warning("Unable to start the GEX Maestro Bridge service: %s", error)
+        QtWidgets.QMessageBox.warning(
+            parent,
+            "GEX Maestro Bridge could not start",
+            f"{error} Check the GEX Maestro Bridge service in Windows Services.",
+        )
+        return
+
+    if not (maestro.enabled and maestro.service_running) and not _connect_maestro(config, maestro):
+        QtWidgets.QMessageBox.warning(
+            parent,
+            "GEX Maestro Bridge is not connected",
+            "The Windows service started, but GEX could not connect. "
+            "Check the bridge address and ports in Tools > Maestro Devices.",
+        )
 
 
 def _connect_maestro(config, maestro):

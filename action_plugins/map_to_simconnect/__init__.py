@@ -1631,16 +1631,17 @@ Please select the mode for this aicraft:
         main_layout.addWidget(widget)
 
         # button bar
-        cancel_button_widget = QtWidgets.QPushButton("Cancel")
+        cancel_button_widget = QDataPushButton("Cancel")
         cancel_button_widget.clicked.connect(self._cancel_cb)
 
-        ok_button_widget = QtWidgets.QPushButton("Ok")
+        ok_button_widget = QDataPushButton("Ok")
         ok_button_widget.clicked.connect(self._ok_cb)
 
         widget = getHContainer(
             [ok_button_widget, cancel_button_widget],
             left_stretch=True,
             widget_only=True,
+            auto_size=True,
         )
         main_layout.addWidget(widget)
 
@@ -1975,7 +1976,7 @@ class SimconnectOptionsUi(QRememberDialog):
 
         # end scrolling container widget definition
 
-        self.close_button_widget = QtWidgets.QPushButton("Close")
+        self.close_button_widget = QDataPushButton("Close")
         self.close_button_widget.clicked.connect(self.close_button_cb)
 
         # disables as MSFS 2024 doesn't have flight save/flight load in a working state currently
@@ -1991,7 +1992,7 @@ class SimconnectOptionsUi(QRememberDialog):
         # button_bar_layout.addWidget(self.save_flight_widget)
         # button_bar_layout.addWidget(self.load_flight_widget)
         button_bar_layout.addStretch()
-        button_bar_layout.addWidget(self.close_button_widget)
+        button_bar_layout.addWidget(getHContainer(self.close_button_widget, auto_size=True, widget_only=True))
 
         top_bar_container_widget = QtWidgets.QWidget()
         top_bar_container_layout = QtWidgets.QHBoxLayout(top_bar_container_widget)

@@ -22,13 +22,13 @@ Create and organize states in the [State Device](../devices/state_device_user_gu
 - [Map a hat to states](#map-a-hat-to-states)
 - [Use randomized state changes](#use-randomized-state-changes)
 - [Startup and stop settings](#startup-and-stop-settings)
-- [Worked examples](#worked-examples)
-  - [Track a panel switch](#track-a-panel-switch)
-  - [Trigger one state from another](#trigger-one-state-from-another)
-  - [Use a state as a condition](#use-a-state-as-a-condition)
-  - [Toggle an alternate command layer](#toggle-an-alternate-command-layer)
-  - [Clear a group of flags](#clear-a-group-of-flags)
-  - [Select one state in a category](#select-one-state-in-a-category)
+- [Worked examples](../use_cases_and_solutions.md#map-to-state-examples)
+  - [Track a panel switch](../use_cases_and_solutions.md#track-a-panel-switch)
+  - [Trigger one state from another](../use_cases_and_solutions.md#trigger-one-state-from-another)
+  - [Use a state as a condition](../use_cases_and_solutions.md#use-a-state-as-a-condition)
+  - [Toggle an alternate command layer](../use_cases_and_solutions.md#toggle-an-alternate-command-layer)
+  - [Clear a group of flags](../use_cases_and_solutions.md#clear-a-group-of-flags)
+  - [Select one state in a category](../use_cases_and_solutions.md#select-one-state-in-a-category)
 - [Test the mapping](#test-the-mapping)
 
 ## Create your first mapping
@@ -204,81 +204,7 @@ For a predictable switch setup, begin with Hold and Input. Test startup with the
 
 ## Worked examples
 
-### Track a panel switch
-
-1. Create `panel_power` with Default State Off.
-2. Add Map to State to the switch input.
-3. Select panel_power, choose Hold, and set State on profile start to Input.
-4. Leave Other State Mode on NoOp and Randomize off.
-5. Start with the switch Off, then repeat the test with it already On.
-
-Use panel_power in a condition or State container to enable the panel's commands.
-
-### Trigger one state from another
-
-Use one state as the input that changes a second state. In this example, a physical button holds `light_request` On, and each transition of light_request to On toggles `aux_lights`.
-
-1. In the State Device, create two ordinary states, `light_request` and `aux_lights`, both with Default State Off. Leave Autorelease and Mutually exclusive disabled.
-2. On a physical button, add Map to State. Select State (single), target light_request, and choose Hold.
-3. In the **State Device tab**, select **light_request** and add a **Basic** container to that state's mapping.
-4. Inside that container, add a second Map to State action. Set its target to **aux_lights**, choose **Toggle**, enable Execute on press, and disable Execute on release.
-5. Leave Other State Mode on NoOp and Randomize off on both actions. Use State on profile start: Ignore for this test.
-6. Save and start the profile. Display both states in the input viewer.
-7. Press the physical button. Light_request turns On, and its mapped action toggles aux_lights On.
-8. Release the physical button. Light_request turns Off; aux_lights stays On because its Toggle action executes only on the source state's press.
-9. Press again. Light_request turns On again and toggles aux_lights Off. Release to return light_request to Off.
-
-The second Map to State action belongs to **light_request's State Device mapping**, with aux_lights selected as its target. This placement makes the state transition trigger the next action in the chain.
-
-To observe a virtual output too, select aux_lights in the State Device and add a normal Hold-style [Virtual Remap button action](map_to_vjoy_user_guide.md#map-buttons). The virtual button follows aux_lights and stays pressed between the first and second requests.
-
-For a second state that should follow light_request On and Off instead of toggling independently, change the second Map to State action to Hold. Keep the chain directed from light_request to aux_lights; do not add a return mapping that changes light_request from aux_lights.
-
-### Use a state as a condition
-
-Use an enabling state to decide whether another input may set a command state. Here, `commands_enabled` gates a second button that holds `command_active` On.
-
-1. Create two ordinary states, commands_enabled and command_active, both with Default State Off.
-2. Map an enable button to commands_enabled using Toggle and execution on press only.
-3. On a separate command button, add a Basic container with Map to State targeting command_active. Choose Hold, Other State Mode NoOp, and Randomize off.
-4. Open the **conditions for that Map to State action** and add a **State condition**.
-5. Select **commands_enabled**, choose **Pressed** to require On, and enable **Apply condition on press only** so the command's release can still pass through.
-6. Save and start the profile, then watch both states in the input viewer.
-7. With commands_enabled Off, press and release the command button. Command_active remains Off.
-8. Press the enable button to turn commands_enabled On. Hold the command button: command_active turns On. Release it: command_active turns Off.
-9. Test release handling by holding the command button, turning commands_enabled Off with the enable button, and then releasing the command button. Command_active must return Off.
-
-Changing commands_enabled alone does not press command_active. The condition is checked when the command button's event arrives. The state-triggered mapping in the previous example is the setup to use when a state transition should initiate another action directly.
-
-You can place the same condition on another action, such as a virtual button or keyboard mapping, or select an expression state when several requirements must be met. See the [State Device condition example](../devices/state_device_user_guide.md#enable-a-command-only-when-ready) for a compound condition.
-
-### Toggle an alternate command layer
-
-1. Create `alternate_layer` with Default State Off.
-2. Map the layer button to it using Toggle and execution on press only.
-3. Put alternate commands in State containers requiring alternate_layer On/Pressed.
-4. Put ordinary commands in containers requiring alternate_layer Off/Released.
-5. Test switching layers with all command buttons released, then test the release handling needed by any held outputs.
-
-### Clear a group of flags
-
-1. Add the attribute `reset_on_command` to the ordinary states that should be cleared together.
-2. Add Map to State to the reset button and choose Apply to: Attributes.
-3. Pick reset_on_command and inspect the matched names.
-4. Choose Release (off), press-only execution, Other State Mode NoOp, and Randomize off.
-5. Turn several flags On in the viewer and press reset.
-
-Use Category instead when every ordinary state in one or more complete categories should be cleared.
-
-### Select one state in a category
-
-1. Create `radio_1`, `radio_2`, and `radio_3` in a `radios` category.
-2. Map each selection button to its own state using Press (on).
-3. On each action, choose Other State Mode Release (off) and enable Category Only.
-4. Use press-only execution.
-5. Test that selecting one radio clears its peers while states in other categories remain as configured.
-
-Use the State Editor's Mutually exclusive group instead when every writer of these states should apply the same peer-clearing rule.
+[See Map to State examples in Use Cases and Solutions](../use_cases_and_solutions.md#map-to-state-examples).
 
 ## Test the mapping
 

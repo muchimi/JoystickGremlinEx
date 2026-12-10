@@ -1003,10 +1003,10 @@ class InputKeyboardDialog(QShowAtCursorDialog):
 
         self.key_description = QtWidgets.QLabel()
 
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
         self.button_layout.addWidget(self.clear_widget)
@@ -1015,8 +1015,7 @@ class InputKeyboardDialog(QShowAtCursorDialog):
         self.button_layout.addWidget(QtWidgets.QLabel(" "))
         self.button_layout.addWidget(self.key_description)
         self.button_layout.addStretch(1)
-        self.button_layout.addWidget(self.ok_widget)
-        self.button_layout.addWidget(self.cancel_widget)
+        self.button_layout.addWidget(getHContainer([self.ok_widget, self.cancel_widget], auto_size=True, widget_only=True))
 
         main_layout.addWidget(self.keyboard_widget)
         if self.mouse_widget is not None:

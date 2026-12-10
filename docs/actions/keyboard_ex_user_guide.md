@@ -26,12 +26,12 @@
     - [Normal local output](#normal-local-output)
     - [Remote output](#remote-output)
     - [Target a process](#target-a-process)
-- [Worked examples](#worked-examples)
-    - [Hold a push-to-talk key](#hold-a-push-to-talk-key)
-    - [Send one shortcut](#send-one-shortcut)
-    - [Repeat an adjustment while held](#repeat-an-adjustment-while-held)
-    - [Separate “on” and “off” controls](#separate-on-and-off-controls)
-    - [Send a command when a button is released](#send-a-command-when-a-button-is-released)
+- [Worked examples](../use_cases_and_solutions.md#keyboard-and-mouse-output-examples)
+    - [Hold a push-to-talk key](../use_cases_and_solutions.md#hold-a-push-to-talk-key)
+    - [Send one shortcut](../use_cases_and_solutions.md#send-one-shortcut)
+    - [Repeat an adjustment while held](../use_cases_and_solutions.md#repeat-an-adjustment-while-held)
+    - [Separate “on” and “off” controls](../use_cases_and_solutions.md#separate-on-and-off-controls)
+    - [Send a command when a button is released](../use_cases_and_solutions.md#send-a-command-when-a-button-is-released)
 - [Test and troubleshoot](#test-and-troubleshoot)
 
 ## Before you start
@@ -40,7 +40,7 @@ Have a profile containing the source input and know the key or mouse command exp
 
 The action supports **joystick buttons and hats**. For a hat, configure a virtual-button activation condition for the direction you want to use.
 
-To trigger a key when an axis crosses a position or enters a range, use [Gated Axis](gated_axis_user_guide.md#send-different-shortcuts-across-a-detent).
+To trigger a key when an axis crosses a position or enters a range, use [Gated Axis](../use_cases_and_solutions.md#send-different-shortcuts-across-a-detent).
 
 For your first test:
 
@@ -59,7 +59,7 @@ GEX sends modifiers before the other selected keys so the receiving application 
 
 ## Create your first mapping
 
-If you want a physical key or chord to trigger the action, start with [Capture and map a keyboard input](../quick_start/capture_keyboard.md).
+If you want a physical key or chord to trigger the action, start with [Capture and map a keyboard input](../use_cases_and_solutions.md#capture-and-map-a-keyboard-input).
 
 1. Select the profile mode and source joystick button.
 2. Add **Map to Keyboard/Mouse Ex** to its action container.
@@ -265,53 +265,7 @@ Process-name and partial-match metadata are also passed with supported remote ke
 
 ## Worked examples
 
-### Hold a push-to-talk key
-
-1. Add Keyboard Ex to the desired joystick button.
-2. Select the target application's push-to-talk key, such as `F10`.
-3. Choose **Hold**.
-4. Leave startup state at Ignore for the first test.
-5. Start the profile and test the source press and release.
-
-Expected result: F10 is held while the source is held and released when the source is released.
-
-### Send one shortcut
-
-1. Select `Ctrl + Shift + A` using **Select...** or **Listen (multi)**.
-2. Choose **Pulse Single**.
-3. Set Duration to `120 ms`.
-4. Enable execute on press only.
-5. Test in an application where that shortcut has the intended effect.
-
-Expected result: one activation presses the combination, waits for the duration, and releases it in reverse order.
-
-### Repeat an adjustment while held
-
-1. Select the adjustment key expected by the target application, such as **Up**.
-2. Choose **Pulse Repeat**.
-3. Begin with Duration `80 ms` and Interval `250 ms`.
-4. Use execute on press, then verify that releasing the source stops the output.
-5. Adjust the timings to suit the receiving application.
-
-These timings are example starting values, not product defaults.
-
-### Separate “on” and “off” controls
-
-1. On the first source, select the required output and choose **Press**.
-2. On the second source, select the same output and choose **Release**.
-3. Match their routing and process settings.
-4. Activate the first source, then the second.
-
-Expected result: the first source holds the output on; the second explicitly releases it.
-
-### Send a command when a button is released
-
-1. Select the desired shortcut.
-2. Choose **Pulse Single**.
-3. Disable execute on press and enable execute on release.
-4. Set the duration and test a full source press/release cycle.
-
-Expected result: the shortcut is sent once when the source is released.
+[See Keyboard and mouse output examples in Use Cases and Solutions](../use_cases_and_solutions.md#keyboard-and-mouse-output-examples).
 
 ## Test and troubleshoot
 
@@ -339,4 +293,3 @@ You may find it helpful to not test your keyboard/mouse output to the game direc
 | Hat mapping triggers in the wrong direction | Review the surrounding virtual-button activation/direction configuration. |
 
 To recover during testing, release the source and stop the profile. For Press or Toggle outputs, use the configured Release action rather than assuming profile stop releases everything.
-

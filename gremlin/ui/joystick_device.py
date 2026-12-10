@@ -1762,10 +1762,10 @@ class JoystickFilterDialog(QRememberDialog):
             self.delete_default_widget.clicked.connect(self._handle_delete_default_for_device)
             self.delete_default_widget.setToolTip("Saves the current filter selection as default for new profiles for this device")
 
-            self.ok_widget = QtWidgets.QPushButton("Ok")
+            self.ok_widget = QDataPushButton("Ok")
             self.ok_widget.clicked.connect(self._ok_button_cb)
 
-            self.cancel_widget = QtWidgets.QPushButton("Cancel")
+            self.cancel_widget = QDataPushButton("Cancel")
             self.cancel_widget.clicked.connect(self._cancel_button_cb)
             widgets = [
                 self.save_default_widget,
@@ -1775,7 +1775,7 @@ class JoystickFilterDialog(QRememberDialog):
                 self.cancel_widget,
             ]
 
-            widget = getHContainer(widgets, widget_only=True)
+            widget = getHContainer(widgets, widget_only=True, auto_size=True)
             self.main_layout.addWidget(widget)
 
             if callback:

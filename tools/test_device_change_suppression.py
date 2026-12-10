@@ -44,7 +44,7 @@ class ControlledTimer:
         self.callback(*self.args)
 
 
-def listener_fixture():
+def listener_fixture(invoke_ui=lambda callback: callback()):
     source = Path(__file__).resolve().parents[1] / "gremlin/event_handler.py"
     tree = ast.parse(source.read_bytes())
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "EventListener")
@@ -56,6 +56,7 @@ def listener_fixture():
     reset = Mock()
     namespace = dict(threading=threading, Timer=ControlledTimer,
                      gremlin=NS(shared_state=NS(is_running=False, has_device_changes=False),
+                                util=NS(InvokeUiMethod=invoke_ui),
                                 joystick_handling=NS(reset_devices=reset)))
     exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), str(source), "exec"), namespace)
     listener = namespace["Listener"]()
@@ -66,7 +67,6 @@ def listener_fixture():
     listener._device_change_state_lock = threading.Lock()
     listener._process_device_change_lock = threading.Lock()
     listener.device_change_event = NS(emit=Mock())
-    listener._process_device_change = NS(emit=listener._process_device_change_cb)
     reset.side_effect = lambda **kwargs: listener.device_change_event.emit()
     listener.reset_devices = reset
     return listener
@@ -123,6 +123,16 @@ class DeviceChangeSuppressionChecks(unittest.TestCase):
         self.listener.popDeviceChangeSuppression()
         self.listener._device_update_timer.fire()
         self.listener.reset_devices.assert_called_once()
+
+    def test_timer_posts_rebuild_to_ui_dispatcher(self):
+        dispatcher = Mock()
+        listener = listener_fixture(invoke_ui=dispatcher)
+        listener._dinput_device_change_handler(self.device, 1)
+        listener._device_update_timer.fire()
+        dispatcher.assert_called_once_with(listener._process_device_change_cb)
+        listener.reset_devices.assert_not_called()
+        dispatcher.call_args.args[0]()
+        listener.reset_devices.assert_called_once_with(force=False)
 
     def test_native_callback_does_not_wait_for_registry_consumers(self):
         registry_lock = threading.Lock()

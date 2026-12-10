@@ -82,7 +82,7 @@ class LoopbackUsageDialog(BaseDialogUi):
         panel_layout = QVBoxLayout(self)
         panel_layout.addWidget(message)
         panel_layout.addWidget(panel, 1)
-        panel_layout.addWidget(getHContainer([close_button], left_stretch=True, widget_only=True))
+        panel_layout.addWidget(getHContainer([close_button], left_stretch=True, widget_only=True, auto_size=True))
 
 
 class LoopbackInputListModel(InputItemListModel):

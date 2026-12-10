@@ -358,4 +358,4 @@ class HidHideDialog(BaseDialogUi):
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(HidHideDeviceWidget(self))
         close = QDataPushButton("Close", clicked=self.accept)
-        layout.addWidget(getHContainer(["||", close], widget_only=True))
+        layout.addWidget(getHContainer(["||", close], widget_only=True, auto_size=True))

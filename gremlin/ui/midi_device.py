@@ -41,6 +41,7 @@ from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import DeviceType, EventSourceType
 from gremlin.ui.ui_common import (
+    QDataPushButton,
     Buttons,
     Color,
     ConfirmPushButton,
@@ -990,7 +991,8 @@ class MidiInputListenerWidget(QBoxFrame):
 
         cancel_widget = Buttons.getCancelWidget(callback=self._cancel_cb)
 
-        self.main_layout.addWidget(cancel_widget, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        buttons = getHContainer(cancel_widget, widget_only=True, auto_size=True)
+        self.main_layout.addWidget(buttons, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self.setWindowModality(QtCore.Qt.ApplicationModal)
         self.setWindowFlags(QtCore.Qt.FramelessWindowHint)
@@ -1083,7 +1085,7 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
         self._handle_port_refresh()
 
         if not self._midi_port_selector_widget.count():
-            MessageBoxWarning("MIDI CONFIG: No MIDI ports available")
+            MessageBoxWarning(prompt="No MIDI ports available.", title="MIDI configuration", parent=self)
             self.close()
             return
 
@@ -1140,10 +1142,10 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
 
         # port refresh
         refresh_widget = Buttons.getRefreshWidget("Refresh Ports", callback=self._handle_port_refresh, tooltip="Refresh the list of available MIDI ports")
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
-        cancel_widget = QtWidgets.QPushButton("Cancel")
+        cancel_widget = QDataPushButton("Cancel")
         cancel_widget.clicked.connect(self._cancel_button_cb)
 
         self.button_widget = QtWidgets.QWidget()
@@ -1159,8 +1161,7 @@ class MidiInputConfigDialog(QShowAtCursorDialog):
         self.button_layout.addWidget(listen_widget)
         self.button_layout.addWidget(self.listen_filter_widget)
         self.button_layout.addStretch(1)
-        self.button_layout.addWidget(self.ok_widget)
-        self.button_layout.addWidget(cancel_widget)
+        self.button_layout.addWidget(getHContainer([self.ok_widget, cancel_widget], auto_size=True, widget_only=True))
 
         # midi message repeater
         self._midi_message_widget = QtWidgets.QLabel()

@@ -7,7 +7,7 @@ description: "Map throttle detents, split joystick axis ranges, and trigger keyb
 
 **Gated Axis** divides an axis into boundaries called **gates** and the **ranges** between them. Each gate or range can contain its own action containers. Use it to send commands when a throttle crosses a detent, hold a button while a lever is in a zone, or remap part of an axis to a different output span.
 
-Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as [Virtual Remap](map_to_vjoy_user_guide.md) or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the [Mapping Guide](../mapping.md#general-approach-to-mapping).
+Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as [Virtual Remap](map_to_vjoy_user_guide.md) or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the [Mapping Guide](../use_cases_and_solutions.md#general-approach-to-mapping).
 
 ## Contents
 
@@ -42,11 +42,11 @@ Gated Axis decides **when** nested actions run and **which axis value** they rec
   - [Monitor and test events](#monitor-and-test-events)
     - [Recommended test sequence](#recommended-test-sequence)
   - [Startup and runtime behavior](#startup-and-runtime-behavior)
-  - [Worked examples](#worked-examples)
-    - [Hold a virtual button above a throttle detent](#hold-a-virtual-button-above-a-throttle-detent)
-    - [Send different shortcuts across a detent](#send-different-shortcuts-across-a-detent)
-    - [Use the upper half of an axis for a full virtual-axis span](#use-the-upper-half-of-an-axis-for-a-full-virtual-axis-span)
-    - [Select discrete axis presets with lever zones](#select-discrete-axis-presets-with-lever-zones)
+  - [Worked examples](../use_cases_and_solutions.md#gated-axis-examples)
+    - [Hold a virtual button above a throttle detent](../use_cases_and_solutions.md#hold-a-virtual-button-above-a-throttle-detent)
+    - [Send different shortcuts across a detent](../use_cases_and_solutions.md#send-different-shortcuts-across-a-detent)
+    - [Use the upper half of an axis for a full virtual-axis span](../use_cases_and_solutions.md#use-the-upper-half-of-an-axis-for-a-full-virtual-axis-span)
+    - [Select discrete axis presets with lever zones](../use_cases_and_solutions.md#select-discrete-axis-presets-with-lever-zones)
   - [Edit an existing layout safely](#edit-an-existing-layout-safely)
   - [Troubleshooting](#troubleshooting)
 
@@ -379,45 +379,7 @@ The action participates in profile-mode handling. If behavior changes after a mo
 
 ## Worked examples
 
-### Hold a virtual button above a throttle detent
-
-1. Add an interior gate at `0.80`.
-2. Open the upper range, `0.80` to `1.00`.
-3. Select **Condition: Range Hold**.
-4. Add **Virtual Remap** with a normal button-hold mapping to the required destination button.
-5. Save, start the profile, and move across the detent in both directions.
-
-Expected result: the virtual button is on while the throttle is in the upper zone and off after it leaves. Verify the exact boundary and startup position on your device.
-
-### Send different shortcuts across a detent
-
-1. Add a gate at the desired threshold, such as `0.50`.
-2. Open **Condition: Cross (inc)** and add Keyboard Ex Pulse with the command for increasing travel.
-3. Open **Condition: Cross (dec)** and add a second Pulse action with the command for decreasing travel.
-4. Leave Crossed empty unless a separate both-directions command is also required.
-5. Test the actual command sent in each direction.
-
-Use the condition-tab names and the direction of the live axis value when testing. The event history has a direction-label issue in the reviewed handler; see the version notes below.
-
-### Use the upper half of an axis for a full virtual-axis span
-
-1. Create gates at `-1.0`, `0.0`, and `1.0`.
-2. Open the upper range's **In Range** tab.
-3. Select **Rebased to [-1,1]**.
-4. Add **Virtual Remap** in Absolute axis mode and choose the destination axis.
-5. Move from just above `0.0` to `1.0` and verify full virtual travel.
-
-Normal output on that interval would use only `0.0` to `1.0`; rebasing expands the interval to the full normalized span. Configure the lower range separately. If it is filtered, the destination may retain its last value while the source is there.
-
-### Select discrete axis presets with lever zones
-
-1. Add gates to divide the travel into the desired zones.
-2. On each range's **In Range** tab, select **Output Fixed Value**.
-3. Enter a different output value for each zone, such as `-1.0`, `0.0`, and `+1.0` for three zones.
-4. Add a **Virtual Remap** axis action in each zone, all targeting the intended axis.
-5. Check each zone and start the profile with the lever in different positions.
-
-Expected result: the virtual axis receives the configured preset for the occupied zone. Use descriptions to keep the zones recognizable after editing.
+[See Gated Axis examples in Use Cases and Solutions](../use_cases_and_solutions.md#gated-axis-examples).
 
 ## Edit an existing layout safely
 
@@ -449,4 +411,3 @@ The editor provides a **Ctrl+Z** snapshot undo mechanism while the profile is st
 | Range cannot be configured sensibly | Separate coincident gates and check adjacent boundaries. |
 | No event-history text | Enable Show events and at least one display filter; test in the editor. The history is not a complete runtime log. |
 | Analog output looks scaled twice | Review the range Output Mode and the nested action's own range/curve processing. |
-

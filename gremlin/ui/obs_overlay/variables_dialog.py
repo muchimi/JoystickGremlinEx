@@ -22,7 +22,7 @@ from __future__ import annotations
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
-from gremlin.ui.ui_common import QDataPushButton
+from gremlin.ui.ui_common import QDataPushButton, QDataDialogButtonBox
 
 from .model import (
     OverlayScene,
@@ -140,7 +140,7 @@ class OverlayVariableEditDialog(QtWidgets.QDialog):
         self._reset_timer.toggled.connect(self._sync_timer_enabled)
         self._sync_timer_enabled(self._reset_timer.isChecked())
 
-        buttons = QtWidgets.QDialogButtonBox(
+        buttons = QDataDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel,
             self,
         )
@@ -203,7 +203,7 @@ class OverlayVariablesDialog(QtWidgets.QDialog):
         add_row.addWidget(add_btn)
         root.addLayout(add_row)
 
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close, self)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.Close, self)
         buttons.rejected.connect(self.accept)
         buttons.accepted.connect(self.accept)
         root.addWidget(buttons)

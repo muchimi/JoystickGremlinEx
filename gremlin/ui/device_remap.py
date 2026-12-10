@@ -196,7 +196,7 @@ class ProfileDeviceRemapDialog(QRememberDialog):
         self._apply_button.clicked.connect(self._apply_confirmation)
         cancel = QDataPushButton("Cancel")
         cancel.clicked.connect(self.reject)
-        layout.addWidget(getHContainer([self._apply_button, cancel], left_stretch=True, widget_only=True))
+        layout.addWidget(getHContainer([self._apply_button, cancel], left_stretch=True, widget_only=True, auto_size=True))
         self._validate()
 
     @property

@@ -27,6 +27,7 @@ import logging
 import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -53,7 +54,7 @@ class ServiceImports(ast.NodeTransformer):
 namespace = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, QObject=QtCore.QObject,
                  QThread=QtCore.QThread, Slot=QtCore.Slot, QRunnable=QtCore.QRunnable,
                  QThreadPool=QtCore.QThreadPool, Callable=object, InvokeUiMethod=invoke,
-                 gremlin=SERVICES, functools=functools, time=time, threading=threading,
+                 gremlin=SERVICES, functools=functools, time=time, threading=threading, contextmanager=contextmanager,
                  syslog=logging.getLogger("cursor-checks"))
 module = ast.Module(body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *nodes], type_ignores=[])
 exec(compile(ast.fix_missing_locations(ServiceImports().visit(module)), "gremlin/worker.py", "exec"), namespace)
@@ -117,6 +118,18 @@ class CursorTests(unittest.TestCase):
         self.manager.pushCursor()  # must invalidate that release
         for _ in range(4):
             APP.processEvents()
+        self.assertTrue(showing_wait())
+        self.manager.popCursor()
+        pump_until(lambda: not showing_wait())
+
+    def test_prompt_suppresses_existing_and_new_busy_cursor_holds(self):
+        self.manager.pushCursor()
+        with self.manager.without_wait_cursor():
+            self.assertFalse(showing_wait())
+            QtCore.QTimer.singleShot(0, self.manager.pushCursor)
+            pump_until(lambda: self.manager._cursor_push == 2)
+            self.assertFalse(showing_wait())
+            self.manager.popCursor()
         self.assertTrue(showing_wait())
         self.manager.popCursor()
         pump_until(lambda: not showing_wait())

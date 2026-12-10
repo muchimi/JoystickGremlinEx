@@ -14,7 +14,7 @@ Actions are contained in [containers](containers.md#containers).
 | Cycle Modes | Changes profile modes as a sequence | Each trigger of the input advances to the next mode in the list |
 | Description | Adds a descriptive note to actions in a container, optionally placing an output to the log file | Used in sequence or chain containers to document/add a comment to profile logic |
 | [Gated Axis](actions/gated_axis_user_guide.md) | This action is an advanced linear axis mapper and executes actions based on axis movement, such as crossing a particular point on an axis, entering or exiting a range between two points. | Use for advanced axis mapping if you need something to happen at specific points on an axis, or specific ranges.  The action can also scale, remap or split up an axis into multiple outputs |
-| [Macro](quick_start/macros.md) | Record or build an event list such as keyboard presses, releases, and pauses. | For steps that run full GEX actions, see the [Sequence container](containers/sequence_user_guide.md). |
+| [Macro](use_cases_and_solutions.md#record-and-edit-a-macro) | Record or build an event list such as keyboard presses, releases, and pauses. | For steps that run full GEX actions, see the [Sequence container](containers/sequence_user_guide.md). |
 | Map to Gamepad | This action lets you map to a console game controller output via VIGEM | Use this if your target application only understands game controllers |
 | Map to Keyboard (legacy) | This action is a legacy action to create keyboard output, included here to be compatible with original Joystick Gremlin profiles |
 | [Map to Keyboard/Mouse Ex](actions/keyboard_ex_user_guide.md) | This action lets you output keyboard, and mouse button or mouse wheel to the output.  Supports advanced options for auto-repeat, hold, latching and various other controls.  Support multimedia key output such as volume control. | Use this when you need to send keyboard / mouse output to the target application |
@@ -259,13 +259,7 @@ You can use the default range to your advantage by only configuring special rang
 
 ### Use-cases and scenarios
 
-The gated axis plugin can be useful for a number of scenarios where more sophistication is needed on input axis data.
-
-The plugin can be used for complex axis to button mapping, for establishing complex setups for latched output, for scaling purposes, to suppress output for some input values, allows for stepped throttle settings, and allow for different scale and sensitivity (curves) based on input positions.
-
-Examples for ranges include mapping beta-range for turbo props simulations, trigger fuel cutoff at the bottom of a range, thrust reverser toggle, introduce dead zones along the axis, or split a single axis into multiple axes.
-
-Examples for gates include triggering a mode or setting up a state based on how a gate is crossed (directional) as well as bi-directional.
+[See Choose a Gated Axis mapping in Use Cases and Solutions](use_cases_and_solutions.md#choose-a-gated-axis-mapping).
 
 ### Action priority
 
@@ -331,7 +325,7 @@ Using the SimConnect mapper from sim variables to calculator expressions require
 
 The recommended setup is to have a single profile for Microsoft Flight Simulator, and have a mode for each aircraft type, and under that if needed, a mode for each subtype/variant.  Recommendations including having a setup for Boeing, Airbus, single prop, dual prop, single turboprop and dual turboprop, and quad engine as the base.  The Simconnect options page in GremlinEx while the sim is running will pull the current aircraft and let you associate a mode with that aircraft.  If you find the aircraft uses the default mode, it means it's being reported as a new type and likely needs to be associated with a profile mode for that type.
 
-For spoiler or throttle levers with detents, use **Gated Axis** to map commands at crossings or within ranges. [Throttle detent example](actions/gated_axis_user_guide.md#hold-a-virtual-button-above-a-throttle-detent)
+For spoiler or throttle levers with detents, use **Gated Axis** to map commands at crossings or within ranges. [Throttle detent example](use_cases_and_solutions.md#hold-a-virtual-button-above-a-throttle-detent)
 
 It is also recommended to use calculator expressions as much as a possible due to the capabilities to access add-on variables that are not in SimConnect.  A [guide to calculator expressions can be found here](https://hubhop.mobiflight.com/presets/) with examples for commond add-ons.  All these work as-is in GremlinEx and allow you to access variables defined by each add-on.
 
@@ -363,7 +357,7 @@ This action sends output to the Octavie IFR 1 to control LEDs and modes.
 
 ### Macro
 
-Follow the [Macro quick start](quick_start/macros.md) for recording and editing steps, configuring repetition, and deciding when to use Sequence.
+Follow the [macro walkthrough](use_cases_and_solutions.md#record-and-edit-a-macro) for recording and editing steps, configuring repetition, and deciding when to use Sequence.
 
 ![macro action](assets/action_macro.png)
 

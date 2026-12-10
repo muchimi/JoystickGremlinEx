@@ -9,7 +9,7 @@ Use the **Button Designer** in **Overlay/Web** to build a push button, a latchin
 3. To start from a preset, choose one at the top of the dialog and click **Load example**. To reuse a control from a saved layout, click **Load from overlay…**, open a `.gexoverlay` package or a layout JSON such as **Overlay Demo.json**, and choose a button by page and name. Check the bindings before using a control from another profile.
 4. Click **Add button** for a new control or **Apply** for an existing one. Position and resize it on the canvas, then save the profile.
 
-Start with the standalone demo if you want to try a control with working bindings. Its custom buttons include a spring-return switch and guarded **Eject** keys with local audio feedback. [Load the Overlay Demo profile](web_overlay_user_guide.md#loopback-demo-profile)
+Start with the standalone demo if you want to try a control with working bindings. Its custom buttons include a spring-return switch and guarded **Eject** keys with local audio feedback. [Load the Overlay Demo profile](use_cases_and_solutions.md#loopback-demo-profile)
 
 ## Set the positions and layout
 
@@ -60,7 +60,7 @@ All layers fill the same widget rectangle. Give your files matching canvas dimen
 
 ![Button tab showing the Eject example with its protective cover enabled and starting closed](assets/button-designer-guard.png)
 
-In the standalone demo, open either Star Citizen panel from **Demo Home**. Double-tap the **Eject** guard to hear the Edge TTS warning on the GEX PC. The demo routes the guard and button mapping through local Loopback inputs. [Try the bundled demo](web_overlay_user_guide.md#loopback-demo-profile)
+In the standalone demo, open either Star Citizen panel from **Demo Home**. Double-tap the **Eject** guard to hear the Edge TTS warning on the GEX PC. The demo routes the guard and button mapping through local Loopback inputs. [Try the bundled demo](use_cases_and_solutions.md#loopback-demo-profile)
 
 ## Save, share, and troubleshoot
 

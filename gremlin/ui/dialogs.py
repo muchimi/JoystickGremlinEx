@@ -61,6 +61,7 @@ from gremlin.tabstate import TabData
 from gremlin.types import DeviceType
 from gremlin.ui import ui_about
 from gremlin.ui.ui_common import (
+    QDataDialogButtonBox,
     BaseDialogUi,
     Buttons,
     Color,
@@ -175,7 +176,7 @@ class ProfileOptionsUi(QRememberDialog):
 
         self.close_button = QDataPushButton("Close", callback=self._close_cb)
 
-        close_button_widget = getHContainer([self.close_button, "||"], widget_only=True)
+        close_button_widget = getHContainer([self.close_button, "||"], widget_only=True, auto_size=True)
         self.main_layout.addWidget(self.numlock_off_widget)
         self.main_layout.addWidget(self.numlock_on_widget)
         self.main_layout.addWidget(self.activate_restore_mode)
@@ -265,8 +266,7 @@ class NetworkComputerPicker(QOperationDialog):
         self._select = QDataPushButton("Select", clicked=self.accept)
         self._cancel = QDataPushButton("Cancel", clicked=self.reject)
         self.button_layout.addStretch()
-        self.button_layout.addWidget(self._select)
-        self.button_layout.addWidget(self._cancel)
+        self.button_layout.addWidget(getHContainer([self._select, self._cancel], auto_size=True, widget_only=True))
 
         self._submit(
             operation=discover_windows_computers,
@@ -480,7 +480,7 @@ class RemoteClientsDialog(QOperationDialog):
         self.button_layout.addWidget(self._auto_discover)
         self.button_layout.addWidget(self._refresh)
         self.button_layout.addStretch()
-        self.button_layout.addWidget(self._close)
+        self.button_layout.addWidget(getHContainer(self._close, auto_size=True, widget_only=True))
 
         catalog_changed = gremlin.event_handler.EventListener().remote_control_client_change
         refresh = self._refresh_catalog
@@ -875,7 +875,7 @@ class OverlayWebConfigureDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("Configure Web Server")
         self._settings = OverlayWebSettingsWidget(gremlin.config.Configuration())
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QtWidgets.QVBoxLayout(self)
@@ -894,7 +894,7 @@ class OverlayFirewallDialog(QOperationDialog):
         self.content_layout.addWidget(QLabel(f"GEX Web Server on TCP port {port} · Private networks"))
         self._close_button = QDataPushButton("Close", clicked=self.reject)
         self.button_layout.addStretch()
-        self.button_layout.addWidget(self._close_button)
+        self.button_layout.addWidget(getHContainer(self._close_button, auto_size=True, widget_only=True))
         QtCore.QTimer.singleShot(
             0,
             self,
@@ -991,7 +991,7 @@ class OptionsDialog(BaseDialogUi):
 
         options_layout.addWidget(clear_windows)
         options_layout.addStretch()
-        options_layout.addWidget(close_button)
+        options_layout.addWidget(getHContainer(close_button, auto_size=True, widget_only=True))
 
         self.main_layout.addWidget(options_container)
 
@@ -2587,7 +2587,7 @@ This setting is also available on a profile by profile basis on the profile tab,
 
         page_layout.addWidget(widget)
         container_widget.setEnabled(verbose)
-        self._verbose_container_widget: QtCore.Widget = container_widget
+        self._verbose_container_widget: QtWidgets.QWidget = container_widget
 
         # info box
 
@@ -4508,10 +4508,8 @@ class ProcessWindow(BaseDialogUi):
 
         self.cancel_button = QDataPushButton("Cancel", callback=self._cancel)
 
-        self.button_bar_layout.addWidget(self.refresh_button)
-        self.button_bar_layout.addWidget(self.select_button)
-        self.button_bar_layout.addWidget(self.browse_button)
-        self.button_bar_layout.addWidget(self.cancel_button)
+        buttons = [self.refresh_button, self.select_button, self.browse_button, self.cancel_button]
+        self.button_bar_layout.addWidget(getHContainer(buttons, auto_size=True, widget_only=True))
 
         self.main_layout.addWidget(self.button_bar_widget)
 
@@ -4860,7 +4858,7 @@ The setting can be overriden by the global mode reload option set in Options for
         self.mode_restore_flag.setChecked(gremlin.shared_state.current_profile.get_restore_mode())
         self.mode_restore_flag.clicked.connect(self._profile_restore_flag_cb)
 
-        widget, layout = getHContainer(close_button_widget, left_stretch=True)
+        widget, layout = getHContainer(close_button_widget, left_stretch=True, auto_size=True)
 
         _button_container_layout = layout
         button_container_widget = widget
@@ -5245,10 +5243,10 @@ class DeviceInformationDialog(BaseDialogUi):
             "||",
             self.refresh_widget,
             self.script_copy_button,
-            self.close_button,
+            getHContainer(self.close_button, right_stretch=False, auto_size=True, widget_only=True),
         ]
 
-        widget = getHContainer(widgets, widget_only=True, auto_size=True)
+        widget = getHContainer(widgets, widget_only=True)
         self.main_layout.addWidget(widget)
 
         # load the data
@@ -5483,17 +5481,13 @@ class SwapDevicesUi(BaseDialogUi):
             device_layout.addLayout(layout, i, 1)
             device_layout.addWidget(record_button, i, 2, QtCore.Qt.AlignTop)
 
-        # cancel icon
-        self.option_container_widget = QtWidgets.QWidget()
-        self.option_container_layout = QtWidgets.QHBoxLayout(self.option_container_widget)
-
         self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok)
         self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel)
-        self.option_container_layout.addStretch()
-        self.option_container_layout.addWidget(self.ok_widget)
-        self.option_container_layout.addWidget(self.cancel_widget)
+        self.option_container_widget, self.option_container_layout = getHContainer(
+            [self.ok_widget, self.cancel_widget], left_stretch=True, auto_size=True
+        )
 
         self.main_layout.addLayout(device_layout)
         self.main_layout.addWidget(self.option_container_widget)
@@ -5625,14 +5619,6 @@ class SubstituteDialog(QRememberDialog):
     def sizeHint(self):
         return QtCore.QSize(700, 150)
 
-    def ok_message_box(self, content):
-        message_box = QtWidgets.QMessageBox()
-        message_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
-        message_box.setText(content)
-        message_box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Ok)
-        gremlin.util.centerDialog(message_box)
-        _result = message_box.exec()
-
     def confirm_message_box(self, content):
         message_box = QtWidgets.QMessageBox()
         message_box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
@@ -5684,7 +5670,7 @@ class SubstituteDialog(QRememberDialog):
                 shutil.copyfile(xml_file, backup_file)
             except Exception as err:
                 syslog.error(f"Error backing up profile to :{backup_file}\n{err}")
-                self.ok_message_box("Error backing up the profile")
+                MessageBoxWarning(prompt="Error backing up the profile", parent=self)
                 return
 
             parser = etree.XMLParser(remove_blank_text=True)
@@ -5713,7 +5699,7 @@ class SubstituteDialog(QRememberDialog):
                 tree.write(out_file, pretty_print=True, xml_declaration=True, encoding="utf-8")
             except Exception as err:
                 syslog.error(f"Error writing updated profile: {out_file}\n{err}")
-                self.ok_message_box("Error writing new profile")
+                MessageBoxWarning(prompt="Error writing new profile", parent=self)
                 return
 
             # reload the profile with the new changes
@@ -5794,7 +5780,7 @@ class CreateReportDialog(QRememberDialog):
         self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         self.main_layout.addWidget(widget)
 
@@ -6030,6 +6016,7 @@ class DeviceDisplayDialog(QRememberDialog):
             [ok_button_widget, cancel_button_widget],
             left_stretch=True,
             widget_only=True,
+            auto_size=True,
         )
 
         self.main_layout.addWidget(button_container_widget)

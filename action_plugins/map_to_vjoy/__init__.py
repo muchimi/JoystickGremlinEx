@@ -917,7 +917,7 @@ class GridPopupWindow(QShowAtCursorDialog):
         self.main_layout.addWidget(widget)
 
         close_widget = QDataPushButton("Close", callback=self._handle_close)
-        widget = getHContainer(close_widget, widget_only=True, left_stretch=True)
+        widget = getHContainer(close_widget, widget_only=True, left_stretch=True, auto_size=True)
         self.main_layout.addWidget(widget)
 
     def _handle_close(self, widget):

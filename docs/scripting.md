@@ -4,7 +4,7 @@ Scripting in GremlinEx (GEX) requires at least a basic understanding of Python p
 
 The plugin reference covers configuration variables, input and lifecycle decorators, OSC triggers, and custom HTTP pages. [User Plugin API](user_plugin_api.md)
 
-ScreenSnapShot shows how to define a settings panel, register a user-configured binding, and expose an input users can map to actions. [ScreenSnapShot walkthrough](user_plugin_api.md#example-using-screensnapshot)
+ScreenSnapShot shows how to define a settings panel, register a user-configured binding, and expose an input users can map to actions. [ScreenSnapShot walkthrough](use_cases_and_solutions.md#screenshot-plugin)
 
 ## Script an Overlay/Web page
 
@@ -14,31 +14,7 @@ Use a Python backing module to change a panel while the profile is running. Atta
 
 ### Drive a gauge with a Web fader
 
-1. Create an **Interactive** Web page with a **Fader**, a **Label**, and a **Custom Gauge**. Under **Geometry → Name**, name the fader `Level Fader` and the label `Level Status`.
-2. Bind the fader to the **Custom module** value `fader_position`. In the gauge’s **Needles** tab, bind one needle to the **Custom module** value `level` and set its input minimum and maximum to `0` and `100`.
-3. With the profile stopped, save this code as a `.py` file and choose it under **Canvas → Python module**. Start the profile, open the page in a browser, and drag the fader. The needle and label follow the same value.
-
-```python
-from gremlin.overlay_api import on_start, on_widget_change
-
-
-def set_level(ctx, position):
-    # The fader reports -1 to +1. The gauge expects 0 to 100.
-    level = (position + 1) * 50
-    ctx.publish("fader_position", position)
-    ctx.publish("level", level)
-    ctx.page.widget("Level Status").update(label=f"Level {level:.0f} / 100")
-
-
-@on_start
-def initialize(ctx):
-    set_level(ctx, 0)
-
-
-@on_widget_change("Level Fader")
-def move_fader(ctx, position):
-    set_level(ctx, position)
-```
+[See Drive a gauge with a Web fader in Use Cases and Solutions](use_cases_and_solutions.md#drive-a-gauge-with-a-web-fader).
 
 ### Other events and widget changes
 
@@ -46,7 +22,7 @@ def move_fader(ctx, position):
 - Use `ctx.find_page(name_or_id)` to look up another page. A widget handle can show or hide a widget, update its label or style, or set a gauge needle’s range. A Web button can link to another page with `widget.link_to(page_name_or_id)`.
 - Published values feed bindings on the page that owns the module. Live widget changes clear when the profile stops. After editing the Python file, restart the profile to reload it. When sharing an overlay package, include the Python file separately so the recipient can assign it.
 
-[Overlay/Web Backing Module API reference](overlay_module_api.md#api-reference) · [Two-page demo](overlay_module_api.md#run-the-two-page-demo) · [Thermometer example](overlay_module_api.md#build-a-thermometer-with-a-fader-and-two-rockers) · [Gauge Designer User Guide](gauge_designer_user_guide.md)
+[Overlay/Web Backing Module API reference](overlay_module_api.md#api-reference) · [Two-page demo](use_cases_and_solutions.md#run-the-two-page-demo) · [Thermometer example](use_cases_and_solutions.md#build-a-thermometer-with-a-fader-and-two-rockers) · [Gauge Designer User Guide](gauge_designer_user_guide.md)
 
 ## Plugins
 
@@ -107,108 +83,7 @@ As with modes, the plugins tab may not be available until if the profile is save
 
 ### Sample code
 
-The top of the file should reference GEX components that will be used by the plugin.  The usual suspects includes macros.
-
-```python
-from __future__ import annotations
-from gremlin.macro import Macro, MacroManager # import macro functionality for key output 
-
-```
-
-
-
-
-GEX user plugins use decorators to "hool" GEX inputs easily.  A python decorator starts with the @ sign and adds the required behind the scenes functionality to register a particular method to a GEX input.  When GEX triggers the input, the method in the plugin will be executed.
-
-To facilitate this, GEX has a decorator factory that easily lets you create the required decorators for your input devices.
-
-The recommended method is to define constants corresponding to your hardware name and globally unique identifier (GUID) as text strings:
-
-```python
-
-VPC_LEFT_NAME = "LEFT VPC Stick WarBRD"
-VPC_LEFT_GUID = "{DD8C51A0-6B27-11EC-800B-444553540000}"
-VPC_RIGHT_NAME = "RIGHT VPC Stick WarBRD"
-VPC_RIGHT_GUID = "{6AD0CFE0-6B2E-11EC-800D-444553540000}"
-```
-
-These define two joysticks.  The names and GUIDs will be different for your system (more on this in a bit):
-
-It is also helpful to define the modes in your profile as constants, so that it becomes easy to create the necessary decorators for each mode.
-
-```python
-MODE_DEFAULT = "Default"
-
-MODE_FLIGHT = "Flight"
-```
-
-You can then create decorators for these two devices.  A decorator should be created for each device, and each mode (if the mode is used).
-
-```python
-right_vpc = gremlin.input_devices.JoystickDecorator( VPC_RIGHT_NAME, VPC_RIGHT_GUID, MODE_DEFAULT ) # decorator for the right stick, default mode
-left_vpc = gremlin.input_devices.JoystickDecorator( VPC_LEFT_NAME, VPC_LEFT_GUID, MODE_DEFAULT ) # decorator for the left stick, default mode
-right_vpc_flight = gremlin.input_devices.JoystickDecorator( VPC_RIGHT_NAME, VPC_RIGHT_GUID, MODE_FLIGHT ) # decorateor for the right stick, flight mode
-left_vpc_flight = gremlin.input_devices.JoystickDecorator( VPC_LEFT_NAME, VPC_LEFT_GUID, MODE_FLIGHT ) # decorator for the left stick, flight mode
-
-```
-
-The plugin should include any code necessary to define specific uses.  For example, a macro can be defined as follows:
-
-```python
-
-''' macro member functions "add" a macro step - multiple calls add a step to the macro
-    press(key) # issue a key make (press) - presses a key down until it's released
-    release(key) # issue a key break (release) - releases a key if it was pressed 
-    tap(key) # press/release a key with the default delay (250ms)
-    pause(seconds) # pause between steps
-
-    For keys, they can be a text string by name, or they can be a gremlin.keyboard.Key object.  Supported keys are all listed in gremlin.keymap.  Special keys are listed in _g_name_map.
-    Normal keys are the normal keys like "A" to "Z" and "0" to "9".  
-    Note that keys are mapped as scan codes, and are mapped currently to US QUERTY layouts.  Internally named keys get mapped to the corresponding scan code and extended flag.
-
-    Keys can also be defined as my_key = gremlin.keyboard.Key(scancode = , is_extended = ) to use scan codes and flags directly.
-
-'''
-
-cruise_toggle_macro = Macro() # define a macro that taps the "C" key on the keyboard whenever triggered
-cruise_toggle_macro.tap("C")
-
-```
-
-You can then attach methods to each device as follows:
-
-```python
-@left_vpc.axis(3) # hook left stick axis 3 (axes are base 1, so are 1 to 8 - not that some devices don't have 8 axes and may skip them, so it could be 1,2,3,5,8 - they are not necessarily in sequence as defined by the device )
-def positive_only(event, vjoy):
-    """
-    :param event: the event data for the trigger - see gremlin.event_handler.Event() for the definition of that object
-    :param vjoy: the vjoy proxy object - provides access to output vjoy axis, buttons and hats
-    """
-    vjoy[1].axis(1).value = abs(event.value) # assign vjoy device 1, axis 1 the absolute value of the input device - in this case - the left stick in default mode
-
-
-@right_vpc_flight.axis(2)
-def negative_only(event, vjoy):
-    """
-    :param event: the event data for the trigger - see gremlin.event_handler.Event() for the definition of that object
-    :param vjoy: the vjoy proxy object - provides access to output vjoy axis, buttons and hats
-    """
-    vjoy[1].axis(1).value = -abs(event.value) # assign vjoy device 1, axis 1 the negative absolute value of the input device - in this case - the left stick in flight mode
-
-
-
-@left_vpc.button(1) # hook left stick button 1 (1 based to 128 if supported)
-def cruise_toggle(event, vjoy):
-    """
-    :param event: the event data for the trigger - see gremlin.event_handler.Event() for the definition of that object
-    :param vjoy: the vjoy proxy object - provides access to output vjoy axis, buttons and hats
-    """
-    MacroManager().queue_macro(cruise_toggle_macro) # run the cruise toggle macro define dabove
-        
-
-```
-
-
+[See Map a mode-aware joystick with a Python plugin in Use Cases and Solutions](use_cases_and_solutions.md#mode-aware-joystick-plugin).
 
 ## Generating Python device headers
 
@@ -219,16 +94,4 @@ The 'Generate plugin script header' button will place the relevant Python code i
 
 ## Advanced sample plugin - hook any input event (no decorators)
 
-This [referenced GIST code](https://gist.github.com/muchimi/f5f0197eb96b755a9e5548c5db232eb7) contains a full working sample using the GremlinEx API that lets you hook keyboard, mouse, joystick, OSC, MIDI and state changes from within a profile.
-
-The sample plugin should be placed in the same folder as your profile as a .py file and referenced in the profile in the plugin device page.
-
-When the profile runs, the plugin will load and automatically start running.  Monitored inputs will cause a log entry to be created for what was detected.
-
-Note that for OSC, MIDI and STATE inputs, an input entry must be created in the profile for GEX to make them available to you in the plugin.
-
-The instance class should be unique to each profile, so be sure to change the name of the class if you re-use this sample and you use multiple scripts in the same profile.
-
-The sample also demonstrates how to hook/unhook the GEX event model, and what data is passed to each event handler based on what the input is.
-
-[Example .PY code](https://gist.github.com/muchimi/f5f0197eb96b755a9e5548c5db232eb7)
+[See Handle any input event in a Python plugin in Use Cases and Solutions](use_cases_and_solutions.md#advanced-sample-plugin-hook-any-input-event-no-decorators).

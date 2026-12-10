@@ -18,11 +18,11 @@ Create the states in the State Device tab, change ordinary states with [Map to S
 - [Set the startup values](#set-the-startup-values)
 - [Inspect and test states](#inspect-and-test-states)
 - [Edit or remove states](#edit-or-remove-states)
-- [Worked examples](#worked-examples)
-  - [Combine two controls into one output](#combine-two-controls-into-one-output)
-  - [Trigger one state from another](#trigger-one-state-from-another)
-  - [Enable a command only when ready](#enable-a-command-only-when-ready)
-  - [Choose one control bank](#choose-one-control-bank)
+- [Worked examples](../use_cases_and_solutions.md#state-device-examples)
+  - [Combine two controls into one output](../use_cases_and_solutions.md#combine-two-controls-into-one-output)
+  - [Trigger one state from another](../use_cases_and_solutions.md#state-device-examples-trigger-one-state-from-another)
+  - [Enable a command only when ready](../use_cases_and_solutions.md#enable-a-command-only-when-ready)
+  - [Choose one control bank](../use_cases_and_solutions.md#choose-one-control-bank)
 
 ![Annotated GEX State tab showing Add State, search, edit and delete controls, and the mapping pane.](../assets/state_device_ui.png)
 
@@ -220,47 +220,4 @@ Before removing a state, remove or replace references in expressions, Map to Sta
 
 ## Worked examples
 
-### Combine two controls into one output
-
-1. Create `left_trigger` and `right_trigger`, both with an Off default.
-2. Map each physical button to its own state using Map to State Hold.
-3. Create an expression state named `either_trigger`:
-
-   ```text
-   left_trigger or right_trigger
-   ```
-
-4. Select `either_trigger` in the State Device and add a normal virtual button mapping.
-5. Test each physical button, then hold both and release one at a time.
-
-The virtual button stays pressed while either source is held. Separate source states let the expression track overlapping holds correctly.
-
-### Trigger one state from another
-
-Follow the [Map to State worked example](../actions/map_to_state_user_guide.md#trigger-one-state-from-another) to make a `light_request` state toggle an `aux_lights` state. The example shows where to attach the second action, how to select its target, and how to test both state transitions in the viewer.
-
-### Enable a command only when ready
-
-1. Create `panel_power` and `safety_open`, and map their switches with Hold and startup Input synchronization.
-2. Create `panel_ready` with `panel_power and safety_open`.
-3. Add a Basic container to a separate command button, then add a normal Hold-style **Virtual Remap** action targeting an unused virtual button, such as button 5.
-4. Open that action's condition controls and add a **State condition**.
-5. Select **panel_ready**, choose **Pressed**, and enable **Apply condition on press only** to let the output's release pass through.
-6. Save and start the profile. Test the command button with both switches Off, each switch On separately, and both switches On.
-7. Confirm that the virtual button activates only when both switches are On.
-8. Hold the command button while both switches are On, turn one switch Off, and release the command button. Verify that the virtual output releases.
-
-Turning the switches On makes panel_ready true; pressing the command button then issues the command. To condition a whole group of actions, use a State container with panel_ready and On/Pressed, and test its press/release handling as well.
-
-For a simpler example using one ordinary enabling state, follow [Use a state as a condition](../actions/map_to_state_user_guide.md#use-a-state-as-a-condition).
-
-### Choose one control bank
-
-1. Create `bank_1`, `bank_2`, and `bank_3` in a `banks` category.
-2. Set bank_1's default to On and the other defaults to Off.
-3. Configure the three states as one mutually exclusive group.
-4. Map three selection buttons to the corresponding states using Press (on).
-5. Add State containers to the controls whose commands depend on the selected bank.
-6. Select the required bank state in each container and choose On/Pressed.
-
-Each selection button activates its bank and clears the other members. Check the selected bank in the viewer before testing its command mappings.
+[See State Device examples in Use Cases and Solutions](../use_cases_and_solutions.md#state-device-examples).

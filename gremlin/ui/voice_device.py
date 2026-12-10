@@ -501,13 +501,13 @@ class VoiceSettingsDialog(QRememberDialog):
         self._update_ptt_input_selector()
 
         # button bar
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._accept_cb)
 
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._reject_cb)
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         self.main_layout.addWidget(widget)
 
@@ -1765,7 +1765,7 @@ class VoiceInputItemConfigDialog(QShowAtCursorDialog):
         self.cancel_widget = Buttons.getCancelWidget()
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         self.main_layout.addWidget(widget)
 

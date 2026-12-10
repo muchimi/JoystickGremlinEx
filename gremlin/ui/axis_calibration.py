@@ -107,14 +107,13 @@ class CalibrationUi(BaseDialogUi):
         self.setWindowTitle("Calibration")
 
         # Various buttons
-        self.button_close = QtWidgets.QPushButton("Close")
+        self.button_close = QDataPushButton("Close")
         self.button_close.pressed.connect(self.close)
-        self.button_save = QtWidgets.QPushButton("Save")
+        self.button_save = QDataPushButton("Save")
         self.button_save.pressed.connect(self._save_calibration)
         self.button_centered = QtWidgets.QPushButton("Centered")
         self.button_centered.pressed.connect(self._calibrate_centers)
-        self.button_layout.addWidget(self.button_save)
-        self.button_layout.addWidget(self.button_close)
+        self.button_layout.addWidget(getHContainer([self.button_save, self.button_close], auto_size=True, widget_only=True))
         self.button_layout.addStretch(0)
         self.button_layout.addWidget(self.button_centered)
 
@@ -927,7 +926,8 @@ class CalibrationListenerWidget(QtWidgets.QFrame):
         self.result = False
 
         ok_widget = Buttons.getOkWidget(callback=self._accept_ui)
-        self.main_layout.addWidget(ok_widget, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        buttons = getHContainer(ok_widget, widget_only=True, auto_size=True)
+        self.main_layout.addWidget(buttons, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
 
         # capture the events
         el = gremlin.event_handler.EventListener()
@@ -1234,7 +1234,7 @@ class CalibrationDialogEx(QtWidgets.QDialog):
 
         widgets = [save_global_widget, save_profile_widget, delete_calibration_widget, close_widget]
 
-        button_container = getHContainer(widgets, left_stretch=True, widget_only=True)
+        button_container = getHContainer(widgets, left_stretch=True, widget_only=True, auto_size=True)
 
         self.main_layout.addWidget(self._options_container_repeater_widget)
         self.main_layout.addWidget(self._input_slider_widget)

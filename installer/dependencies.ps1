@@ -442,6 +442,16 @@ function Invoke-DependencyInstall {
             return 0
         }
         $exitCode = Invoke-DependencySetup $Name $InstallerPath $Quiet $installDirectory
+        if ($Name -eq 'bridge') {
+            # Inno Setup reports user cancellation as 2 or 5.
+            if ($exitCode -in 2, 5) {
+                $exitCode = 1602
+            } elseif ($status.Action -eq 'upgrade' -and $exitCode -notin 0, 1602, 1641, 3010) {
+                Write-Warning "The existing bridge could not be upgraded (bridge setup exit code $exitCode)."
+                # Tell the parent installer to show the manual reinstall instructions.
+                $exitCode = 10001
+            }
+        }
     } catch {
         Write-Warning "Optional $Name installation failed: $_"
         $exitCode = 1

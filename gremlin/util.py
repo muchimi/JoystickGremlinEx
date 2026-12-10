@@ -1838,8 +1838,6 @@ def centerDialog(dialog: QtWidgets.QDialog, width: int | None = None, height: in
     # Display the dialog centered in the middle of the UI
     import gremlin.shared_state
 
-    if gremlin.shared_state.ui is None:
-        return  # no UI yet
     root = dialog
 
     if width is None:
@@ -1854,7 +1852,10 @@ def centerDialog(dialog: QtWidgets.QDialog, width: int | None = None, height: in
             if gremlin.shared_state.ui is not None:
                 geom = gremlin.shared_state.ui.geometry()
             else:
-                geom = QtWidgets.QApplication.desktop().screen().rect()
+                screen = root.screen() or QtGui.QGuiApplication.primaryScreen()
+                if screen is None:
+                    return
+                geom = screen.availableGeometry()
         else:
             while root.parent():
                 root = root.parent()

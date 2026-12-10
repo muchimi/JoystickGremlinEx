@@ -19,7 +19,7 @@ The tab previews telemetry while the profile is stopped. Activate the profile to
 
 If Windows reserves port 2942 and the game’s log reports a gRPC startup failure, configure the game to use a free loopback port and set the matching port in GEX. Fully exit the RSI Launcher, Star Citizen, and GEX before restarting them so they pick up your changes.
 
-To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../web_overlay_user_guide.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
+To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../use_cases_and_solutions.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
 
 ## Choose the right input
 

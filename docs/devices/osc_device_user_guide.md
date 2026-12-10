@@ -79,50 +79,11 @@ To gate a specific action or container using an OSC argument, add a [Telemetry C
 
 ### Example low-altitude announcement in MSFS
 
-1. On the **OSC** tab select **Add Telemetry**. Choose **MSFS**, **Altitude above ground** (`/msfs/altitude/agl-ft`), and **Trigger**.
-2. Open **Triggers…**. Set **Argument** to `1`, **Condition** to **Less than**, **Target** to `500`, **Offset** to `25`, and **Output** to **Condition state**. The input presses below 500 ft AGL and rearms at 525 ft AGL.
-3. Add **Play Sound/TTS** to a **Basic** container. Use **TTS (edgeAI) with the text “Warning, low altitude” and execute on press. [Play Sound/TTS User Guide](../actions/play_sound_user_guide.md)
-
-An active mapping can press as soon as MSFS reports a value below the threshold. Put the warning in an airborne profile mode if it should stay quiet on the ground.
-
-![OSC Triggers dialog with argument 1, Less than, target 500, offset 25, and Condition state output.](../assets/osc-trigger-controls.png)
+[See Example low-altitude announcement in MSFS in Use Cases and Solutions](../use_cases_and_solutions.md#example-low-altitude-announcement-in-msfs).
 
 ## Bitfocus Companion example
 
-For Stream Deck setup and the full button walkthrough, see the [Bitfocus Companion Setup Guide](bitfocus_companion_setup_guide.md).
-
-In this setup, Companion and GEX run on the same Windows PC. Companion sends button events to GEX, and GEX uses the profile’s keyboard ex bindings to control Star Citizen.
-
-| Connection | Settings from this setup |
-| --- | --- |
-| Companion **Generic → OSC** connection, named `osc` | **UDP**, target `192.168.1.95:8000`, feedback listener enabled on UDP `8001`. |
-| GEX **Options → OSC/MIDI** | **GremlinEx IP** `192.168.1.95`, **Input port** `8000`. |
-| Companion web admin | `http://127.0.0.1:8010` on this PC. Open it to edit the connection and buttons. |
-
-Use your GEX computer’s selected listener address in Companion’s target settings. `192.168.1.95` is the address used in this example. [Bitfocus Generic OSC documentation](https://bitfocus.io/connections/generic-osc)
-
-### Toggle the landing gear
-
-1. In Companion, edit the gear button. Under **Press actions**, add the `osc` connection’s **Send float** action with path `/gear_toggle` and value `1.0`. Under **Release actions**, use **Send float** with the same path and value `0.0`.
-2. In GEX, open the SC Ex profile’s **Default** mode and select `/gear_toggle` in the **OSC** tab. To recreate the input in another profile, use **Message only**, **Button**, and the first argument. Leave **Trigger on message** off because Companion sends the release.
-3. Add **Map to Keyboard/Mouse Ex** in a **Basic** container. Select **N**, choose **Pulse**, set the duration to **125 ms**, and configure the action to execute on press only. The saved SC Ex mapping also plays a sound on press to acknowledge the command. [Map to Keyboard/Mouse Ex User Guide](../actions/keyboard_ex_user_guide.md)
-4. Verify that `N` is bound to the landing gear in Star Citizen, activate the profile, and press the Companion button in the game. GEX sends one key pulse even if you hold the Companion button. Releasing the Companion button resets the OSC input for the next press.
-
-### More SC Ex button mappings
-
-These Companion buttons also send a float `1.0` on press and `0.0` on release. In GEX they use **Message only**, **Button**, and **Map to Keyboard/Mouse Ex**. Use the keys assigned in your Star Citizen controls if they differ from the saved profile.
-
-| Star Citizen control | OSC path | SC Ex keyboard output | **Trigger on message** |
-| --- | --- | --- | --- |
-| Toggle ship lights | `/lights_toggle` | **L**, Hold | Off |
-| Toggle VTOL | `/vtol_toggle` | **K**, Hold | On, with a 250 ms autorelease delay |
-| Flight ready | `/flight_ready` | **Right Alt + R**, Hold | Off |
-
-These mappings send keyboard input. For commands advertised by the game’s local server or for feedback driven by actual ship state, see the [Star Citizen Device User Guide](star_citizen_user_guide.md).
-
-### Send a profile-start message back to Companion
-
-SC Ex includes a **Map to OSC Ex** action on **Profile Start**. It sends `/switch_sc` with no arguments to `192.168.1.95:8001`. The Companion `osc` connection listens for that path with **Listen for OSC messages (No Arguments)** feedback. To recreate the route, set the action target to your Companion computer’s address and its **Feedback Port**, then match the path in the Companion feedback. [Send feedback to a panel](#send-feedback-to-a-panel)
+[See Bitfocus Companion example in Use Cases and Solutions](../use_cases_and_solutions.md#bitfocus-companion-example).
 
 ## Test a button from the same PC
 

@@ -18,27 +18,9 @@ The example also receives return messages on Companion UDP port `8001`. To repro
 
 ![Companion Generic OSC connection with target 192.168.1.95, UDP target port 8000, and feedback source port 8001](../assets/bitfocus_companion_osc_connection.png)
 
-## Set up the Gear button
+## Map a Stream Deck button
 
-1. In Companion, open **Buttons** and choose **SC_SD**. The saved gear button is at row `1`, column `3` in Companion’s zero-based grid. To make your own, select an empty position, create a **Regular button**, and label it **Gear**.
-2. Under **Press actions**, add **Send float** from the `osc` connection. Set the OSC path to `/gear_toggle` and the value to `1.0`.
-3. Under **Release actions**, add a second **Send float** action with the same path and value `0.0`. Each physical press and release now sends one message. [Companion button actions](https://companion.free/user-guide/v5.1/config/buttons/creating/actions/)
-
-| Stream Deck event | OSC path | Float value |
-| --- | --- | --- |
-| Press | `/gear_toggle` | `1.0` |
-| Release | `/gear_toggle` | `0.0` |
-
-![Saved Gear button on Companion’s SC_SD page with the Send float action set to 1 on press and 0 on release](../assets/bitfocus_companion_gear_actions.png)
-
-## Map the OSC input in GEX
-
-1. With the profile stopped, select **Default** mode and open the **OSC** tab. Use the existing `/gear_toggle` input in SC Ex. To recreate it, click **Add** and enter `/gear_toggle` in **Cmd**. You can also click **Listen for input** and press the Stream Deck key to capture the message.
-2. Choose **Message only** and **Button**, and use the first argument. Leave **Trigger on message** off so Companion’s `0.0` releases the input.
-3. Add a **Basic** container and **Map to Keyboard/Mouse Ex**. Set the key to **N**, choose **Pulse** with a **125 ms** duration, and enable execution on press only. If you changed the Star Citizen landing gear binding, use your own key or chord. [Map to Keyboard/Mouse Ex User Guide](../actions/keyboard_ex_user_guide.md)
-4. Save and activate the profile. With Star Citizen focused, press and release the Stream Deck key. The press sends a single key pulse and the release resets the OSC input for the next press.
-
-![GEX OSC Input Mapper showing the Cmd field, Button action mode, Message only, and the Listen button.](../assets/osc-input-mapper.png)
+[Follow the Gear button walkthrough](../use_cases_and_solutions.md#map-a-stream-deck-gear-button).
 
 ## Check where a signal stops
 
@@ -49,4 +31,4 @@ The example also receives return messages on Companion UDP port `8001`. To repro
 | The button presses but never releases | Check that **Release actions** sends float `0.0` on the same address as the press. |
 | GEX sees both values but the game does nothing | Check that the profile is active in the mapped mode and that the key or chord matches the in-game binding. |
 
-For faders, additional SC Ex mappings, and the `/switch_sc` message sent back to Companion on profile start, see the [OSC Device User Guide](osc_device_user_guide.md#bitfocus-companion-example).
+For faders, additional SC Ex mappings, and the `/switch_sc` message sent back to Companion on profile start, see the [OSC Device User Guide](../use_cases_and_solutions.md#bitfocus-companion-example).

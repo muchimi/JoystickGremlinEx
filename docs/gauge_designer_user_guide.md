@@ -11,7 +11,7 @@ Use **Custom Gauge** to build an analog instrument for a windowed overlay, an on
 
 ![Overlay/Web editor with Custom Gauge in the Meters palette on the left and Edit Gauge in the inspector on the right.](assets/overlay-editor-workspace.png)
 
-Use a square widget for a round dial. For a sliding bar needle, choose a [rectangular layout](#build-a-rectangular-gauge). The artwork scales with the widget, so unequal width and height stretch a circular face.
+Use a square widget for a round dial. For a sliding bar needle, choose a [rectangular layout](use_cases_and_solutions.md#build-a-rectangular-gauge). The artwork scales with the widget, so unequal width and height stretch a circular face.
 
 ![Gauge Designer on Face and artwork, showing the example picker, package buttons, artwork rows, dial preview, and Add gauge button](assets/gauge-editor-face.png)
 
@@ -24,13 +24,7 @@ Use a square widget for a round dial. For a sliding bar needle, choose a [rectan
 
 ## Build a CPU usage gauge
 
-1. In **Face and artwork**, set **Widget name** to `CPU Gauge`, **Dial caption** to `CPU`, and **Units** to `%`. Leave the artwork rows empty for the built-in face and bezel.
-2. In **Tick marks**, set **Scale start** to `0` and **Scale end** to `100`. Set **First tick angle** to `-135°`, **Last tick angle** to `135°`, **Major divisions** to `5`, and **Minor ticks per division** to `3`. The dial has major marks at 0, 20, 40, 60, 80, and 100.
-3. On **Needles**, select the first needle and open **Input and calibration**.
-4. Set the needle’s **Input minimum** and **Input maximum** to `0` and `100`. Set **Angle at minimum** and **Angle at maximum** to `-135°` and `135°`. Under **Appearance**, leave both anchor coordinates at `50%` for a centered pivot.
-5. Set **Fixed or fallback value** to `35` to check the needle position. Enable **Preview live inputs** to switch the preview to live readings where available. Use a fallback such as `0` if you want a missing reading to park the needle at the low end. Add the gauge, select it on the canvas, and open **Input Bindings…**. Select the first needle, choose **Game telemetry**, select **CPU utilization** from **Hardware monitoring** at `/hardware/cpu/utilization`, and set **Argument** to `1`.
-
-Choose **Polling → Interval** in the selected gauge’s inspector to change how often it reads its inputs. The default is **500 ms**. The telemetry source still determines when fresh data is available. For a complete panel using several of these instruments, try the [Hardware Monitor example](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Hardware%20Monitor.gexoverlay).
+[See Build a CPU usage gauge in Use Cases and Solutions](use_cases_and_solutions.md#build-a-cpu-usage-gauge).
 
 ## Set the face and artwork
 
@@ -47,11 +41,7 @@ Use **Browse…** by each layer to select PNG or SVG artwork. **Clear** removes 
 
 ## Build a rectangular gauge
 
-1. In **Face and artwork**, set **Gauge layout** to **Rectangular — horizontal** or **Rectangular — vertical**. The preview and widget dimensions switch to match.
-2. In **Tick marks**, set **Scale start** and **Scale end** to `0` and `100`. Set **Travel start** and **Travel end** to `10%` and `90%`. The first and last ticks and the needle endpoints share these positions. Travel is measured from the left edge on a horizontal gauge and from the bottom edge on a vertical gauge. Swap the travel values to reverse the scale.
-3. In **Needles → Input and calibration**, set **Input minimum** to `0`, and **Input maximum** to `100`. Try **Fixed or fallback value** at `0`, `50`, and `100` to see the bar move across the scale.
-4. Under **Appearance**, set **Bar length** and **Bar thickness** to size the marker. **Bar center Y** shifts a horizontal gauge's marker up or down. **Bar center X** shifts a vertical gauge's marker left or right. These percentages are measured from the top and left edges, respectively. Use these controls to offset multiple needles or align them with custom artwork.
-5. Add the gauge and choose the live input for each needle under **Input Bindings…**. You can use the built-in marks or supply a PNG or SVG **Tick mark plate** and use the travel endpoints to line the bars up with its scale.
+[See Build a rectangular gauge in Use Cases and Solutions](use_cases_and_solutions.md#build-a-rectangular-gauge).
 
 ## Generate ticks or set custom labels
 
@@ -105,65 +95,11 @@ With **Repeat around the dial** off, values beyond the input endpoints park at t
 
 ### Fuel gauge with an off-center needle
 
-This fuel gauge puts the pivot near the bottom so the needle sweeps from **E** on the left to **F** on the right. Use a square gauge and a single needle. In **Needles → Appearance**, select **Pointer**. Enter the settings below in **Input and calibration**. Set the source to **Fixed value** in **Input Bindings…** after adding the gauge.
-
-![Fuel gauge in the Needles tab, with callouts for the off-center anchor coordinates, sweep angles, and the resulting preview at half full](assets/gauge-editor-fuel.png)
-
-1. **Anchor X** and **Anchor Y** place the pivot near the bottom of the gauge.
-2. **Angle at minimum** and **Angle at maximum** set the sweep from empty to full.
-3. The preview shows the needle at half full, pointing up from the lower pivot.
-
-| Setting | Value |
-| --- | --- |
-| **Anchor X** and **Anchor Y** | `50%` and `80%` |
-| **Needle length** and **Needle width** | `95%` and `5` |
-| **Input minimum** and **Input maximum** | `0` and `100` |
-| **Angle at minimum** and **Angle at maximum** | `-50°` and `50°` |
-| **Fixed or fallback value** | `50` |
-| **Repeat around the dial** | Off |
-
-Generated ticks always use the center of the gauge. To align the marks with an off-center needle, save the following as `fuel-ticks.svg` and select it as the **Tick mark plate** in **Face and artwork**. The plate uses the same pivot as the needle at (100, 160) in a 200 × 200 image.
-
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
-  <g transform="translate(100 160)" stroke="#e9eef2" stroke-width="2">
-    <path d="M0 -88V-96" transform="rotate(-50)"/>
-    <path d="M0 -91V-96" transform="rotate(-25)"/>
-    <path d="M0 -88V-96"/>
-    <path d="M0 -91V-96" transform="rotate(25)"/>
-    <path d="M0 -88V-96" transform="rotate(50)"/>
-  </g>
-  <g fill="#e9eef2" font-family="sans-serif" font-size="12" text-anchor="middle">
-    <text x="27" y="90">E</text>
-    <text x="100" y="58">½</text>
-    <text x="173" y="90">F</text>
-  </g>
-</svg>
-```
-
-Set **Fixed or fallback value** to `0`, `50`, and `100` in turn to check that the needle points to empty, half, and full. Then choose the live input source and match the needle’s input range to the units it supplies.
-
-For a different mounting edge, use the corresponding anchors and angles below. Rotate the tick artwork by the listed amount around the **center of the plate** (100, 100), and keep the label text upright at its new positions. The anchors are inset to leave room for the pivot and needle tail.
-
-| Pivot near | Anchor X | Anchor Y | Angle at minimum | Angle at maximum | Plate rotation |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Bottom | 50% | 80% | −50° | 50° | 0° |
-| Left | 20% | 50% | 40° | 140° | 90° |
-| Right | 80% | 50% | −140° | −40° | −90° |
-| Top | 50% | 20% | 130° | 230° | 180° |
+[See Fuel gauge with an off-center needle in Use Cases and Solutions](use_cases_and_solutions.md#fuel-gauge-with-an-off-center-needle).
 
 ### Dual-tank aviation fuel gauge
 
-Choose **Dual-tank aviation fuel gauge** and click **Load example**. Two needles sweep from **E** at the bottom to **F** at the top, each on its own side. The **Tick mark plate** holds the red, yellow, black, and green scales. The **Cover panels** image places the vertically lettered **LEFT** and **RIGHT** half-circle plates above the needle pivots.
-
-![Dual-tank aviation fuel gauge with mirrored colored scales, two needles, and vertical LEFT and RIGHT cover panels](assets/gauge-dual-tank-fuel.png)
-
-| Needle | OSC input | Pivot | Empty → full |
-| --- | --- | --- | --- |
-| Left tank | `/gauge/fuel/left` | X `42%`, Y `50%` | `-145°` to `-35°` |
-| Right tank | `/gauge/fuel/right` | X `58%`, Y `50%` | `145°` to `35°` |
-
-Both inputs use the first OSC argument and expect a percentage from 0 to 100. The example previews the left tank at 78% and the right tank at 24%. To test the wiring, enable **Preview live inputs** and change one address value at a time. Only its corresponding needle should move. The color bands illustrate the design and can be edited in the SVG tick plate to match your input ranges.
+[See Dual-tank aviation fuel gauge in Use Cases and Solutions](use_cases_and_solutions.md#dual-tank-aviation-fuel-gauge).
 
 ## Built-in examples
 

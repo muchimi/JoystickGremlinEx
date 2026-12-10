@@ -1,6 +1,6 @@
 # Sequence Container — User Guide
 
-The **Sequence** container runs groups of GremlinEx actions as a series of steps. Use it for a command sequence, a loop, one step per trigger, or a random choice of commands. Each step can contain one or more actions, including a [Macro](../quick_start/macros.md#choose-between-macro-and-sequence).
+The **Sequence** container runs groups of GremlinEx actions as a series of steps. Use it for a command sequence, a loop, one step per trigger, or a random choice of commands. Each step can contain one or more actions, including a [Macro](../use_cases_and_solutions.md#choose-between-macro-and-sequence).
 
 The container controls when steps receive press and release events. The actions inside each step determine the actual output, such as a keyboard shortcut, a virtual joystick button, an OSC message, or a sound.
 
@@ -23,11 +23,11 @@ The container controls when steps receive press and release events. The actions 
 - [Set startup and resume behavior](#set-startup-and-resume-behavior)
 - [Conditions and action behavior](#conditions-and-action-behavior)
 - [Runtime settings](#runtime-settings)
-- [Worked examples](#worked-examples)
-  - [Send two virtual button commands in order](#send-two-virtual-button-commands-in-order)
-  - [Toggle a repeating sequence](#toggle-a-repeating-sequence)
-  - [Choose one random command](#choose-one-random-command)
-  - [Cycle commands one press at a time](#cycle-commands-one-press-at-a-time)
+- [Worked examples](../use_cases_and_solutions.md#sequence-examples)
+  - [Send two virtual button commands in order](../use_cases_and_solutions.md#send-two-virtual-button-commands-in-order)
+  - [Toggle a repeating sequence](../use_cases_and_solutions.md#toggle-a-repeating-sequence)
+  - [Choose one random command](../use_cases_and_solutions.md#choose-one-random-command)
+  - [Cycle commands one press at a time](../use_cases_and_solutions.md#cycle-commands-one-press-at-a-time)
 - [Troubleshooting](#troubleshooting)
 
 ## Before you start
@@ -319,45 +319,7 @@ Each individual Sequence container can have only one active runner regardless of
 
 ## Worked examples
 
-### Send two virtual button commands in order
-
-1. Add Sequence to a joystick button and select Normal.
-2. Add a **Virtual Remap** action in Step 1, targeting virtual button 1 with normal Hold behavior.
-3. Add another in Step 2, targeting virtual button 2 with Hold behavior.
-4. Leave both steps on No Repeat. Set autorelease to `125 ms` and interval to `300 ms`.
-5. Use press-only execution with Continue on trigger reset enabled.
-6. Start the profile and tap the source once.
-
-Button 1 turns on, releases, and then button 2 turns on and releases. Bind the two virtual buttons in the target application after verifying the order in a monitor.
-
-### Toggle a repeating sequence
-
-1. Configure the two steps above.
-2. In Normal mode, set autorelease to `125 ms` and interval to `500 ms`.
-3. Switch to Toggle, use press-only execution, and leave Resume at last step off.
-4. Start the profile. Press once to repeat the two commands and press again to stop.
-
-The next activation starts at Step 1. Enable Resume at last step if continuing from the stored step position is preferable.
-
-### Choose one random command
-
-1. Create one step per possible command and leave each on No Repeat.
-2. Select Wiggle and enable Randomize Steps.
-3. Enable Random Step Count and set both Min and Max to `1`.
-4. Disable Random Delay and set Step Interval Delay to `0 ms`.
-5. Set Step Autorelease Delay to `125 ms`.
-6. Use press-only execution and enable Continue on trigger reset so a quick tap can finish the selected command.
-
-Each trigger runs one randomly chosen step and stops. Consecutive triggers may choose the same step.
-
-### Cycle commands one press at a time
-
-1. Add three steps with different outputs and leave each on No Repeat.
-2. In Normal mode, set the desired autorelease duration, such as `125 ms`.
-3. Select Step and enable Reset step execution on profile start.
-4. Use press-only execution, start the profile, and test three presses followed by a fourth.
-
-The first three triggers run Steps 1, 2, and 3. The fourth wraps to Step 1. Test the source's release timing as well, since releasing can shorten the active pulse.
+[See Sequence examples in Use Cases and Solutions](../use_cases_and_solutions.md#sequence-examples).
 
 ## Troubleshooting
 

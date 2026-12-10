@@ -79,7 +79,7 @@ class MsfsTelemetryPointDialog(QRememberDialog):
         layout.addWidget(self._error)
         ok = Buttons.getOkWidget(label="OK", callback=self._apply)
         cancel = Buttons.getCancelWidget(callback=self.reject)
-        layout.addWidget(getHContainer(["||", ok, cancel], widget_only=True))
+        layout.addWidget(getHContainer(["||", ok, cancel], widget_only=True, auto_size=True))
 
     def _update_unit(self):
         self._unit.setEnabled(self._kind.currentData() == "number")
@@ -137,7 +137,7 @@ class TelemetrySettingsDialog(QRememberDialog):
 
         ok = Buttons.getOkWidget(label="OK", callback=self._apply)
         cancel = Buttons.getCancelWidget(callback=self.reject)
-        layout.addWidget(getHContainer(["||", ok, cancel], widget_only=True))
+        layout.addWidget(getHContainer(["||", ok, cancel], widget_only=True, auto_size=True))
 
     def _point_checkbox(self, address, definition, parent, checked):
         used_by = []

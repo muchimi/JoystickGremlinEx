@@ -3917,7 +3917,8 @@ class RemoteClientWidget(QtWidgets.QWidget):
         cancel = Buttons.getCancelWidget(callback=dialog.reject)
         ok = Buttons.getOkWidget(no_keyboard=False)
         ok.clicked.connect(dialog.accept)
-        layout.addWidget(getHContainer([refresh, "||", cancel, ok], widget_only=True))
+        buttons = getHContainer([cancel, ok], right_stretch=False, widget_only=True, auto_size=True)
+        layout.addWidget(getHContainer([refresh, "||", buttons], widget_only=True))
         ok.setDefault(True)
         try:
             if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:

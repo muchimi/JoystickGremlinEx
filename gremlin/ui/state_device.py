@@ -2510,10 +2510,10 @@ class StateCategoryEditor(QtWidgets.QDialog):
         self.setModal(True)
 
         self._widget = QtWidgets.QLineEdit(text)
-        self.ok_widget = QtWidgets.QPushButton("Ok")
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.ok_widget = QDataPushButton("Ok")
+        self.cancel_widget = QDataPushButton("Cancel")
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         self.ok_widget.clicked.connect(self.accept)
         self.cancel_widget.clicked.connect(self.reject)
@@ -2613,13 +2613,13 @@ class StateCategoryConfigDialog(QShowAtCursorDialog):
         widget = getHContainer([self._edit_widget, self._add_button, self._delete_button], "New Category:", widget_only=True)
         main_layout.addWidget(widget)
 
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
 
         main_layout.addWidget(widget)
 
@@ -2976,11 +2976,11 @@ class StateExclusivePickerDialog(QShowAtCursorDialog):
         layout.addWidget(self._list, 1)
         layout.addWidget(self._count_widget)
 
-        ok = QtWidgets.QPushButton("Ok")
+        ok = QDataPushButton("Ok")
         ok.clicked.connect(self.accept)
-        cancel = QtWidgets.QPushButton("Cancel")
+        cancel = QDataPushButton("Cancel")
         cancel.clicked.connect(self.reject)
-        layout.addWidget(getHContainer([ok, cancel], left_stretch=True, widget_only=True))
+        layout.addWidget(getHContainer([ok, cancel], left_stretch=True, widget_only=True, auto_size=True))
 
         self._list.itemChanged.connect(self._item_changed)
         self._search_widget.textChanged.connect(self._search_changed)

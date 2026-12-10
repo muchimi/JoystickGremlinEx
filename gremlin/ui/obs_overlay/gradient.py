@@ -530,7 +530,7 @@ class GradientEditorDialog(QRememberDialog):
 
         ok_btn = Buttons.getOkWidget(label="Ok", callback=self.accept)
         cancel_btn = Buttons.getCancelWidget(callback=self.reject)
-        layout.addWidget(getHContainer(["||", ok_btn, cancel_btn], widget_only=True))
+        layout.addWidget(getHContainer(["||", ok_btn, cancel_btn], widget_only=True, auto_size=True))
 
         self._sync_angle_enabled()
         self._refresh_stop_editors()

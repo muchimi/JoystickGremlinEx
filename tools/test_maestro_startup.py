@@ -83,6 +83,7 @@ COMMON = dict(
 load_definitions(
     "gremlin/ui/ui_common.py",
     {
+        "AutoSize",
         "IntValidator",
         "QIntLineEdit",
         "QDataLabel",

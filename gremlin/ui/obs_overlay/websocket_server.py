@@ -158,6 +158,18 @@ def find_free_http_ws_ports(preferred: int | None = None) -> tuple[int, int]:
     raise RuntimeError("No free HTTP/WebSocket port pair available")
 
 
+def wait_for_released_ports(ports: set[int], timeout: float = 5.0) -> tuple[int, ...]:
+    """Return the listener ports that still cannot be rebound after shutdown."""
+    deadline = time.monotonic() + timeout
+    while ports:
+        ports = {port for port in ports if not port_is_bindable(port)}
+        remaining = deadline - time.monotonic()
+        if not ports or remaining <= 0:
+            break
+        time.sleep(min(0.05, remaining))
+    return tuple(sorted(ports))
+
+
 class _OverlayHttpHandler(SimpleHTTPRequestHandler):
     """Serves static web/ assets, session JSON, JPEG frames, and input POSTs."""
 
@@ -393,6 +405,35 @@ class _OverlayHttpServer(ThreadingHTTPServer):
     # Windows SO_REUSEADDR can allow a second listener to claim the same port.
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
 
+    def __init__(self, *args, **kwargs):
+        self._requests = set()
+        self._requests_lock = threading.Lock()
+        super().__init__(*args, **kwargs)
+
+    def get_request(self):
+        request, address = super().get_request()
+        with self._requests_lock:
+            self._requests.add(request)
+        return request, address
+
+    def close_request(self, request):
+        with self._requests_lock:
+            self._requests.discard(request)
+        super().close_request(request)
+
+    def server_close(self):
+        # Close client connections as well as the listening socket. Idle browser
+        # sockets can otherwise keep the Windows exclusive bind unavailable.
+        with self._requests_lock:
+            requests = tuple(self._requests)
+        for request in requests:
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            request.close()
+        super().server_close()
+
     def try_bind(self) -> bool:
         if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.server_bind()
@@ -476,13 +517,18 @@ class OverlayWebListener:
         self._http, self._ws_server, self.http_port, self.ws_port = bound
         if self._ws_server is not None:
             self._ws_server.newConnection.connect(self._on_new_connection)
+        self._http_stopping = threading.Event()
+        self._http.timeout = 0.1
         self._http_thread = threading.Thread(
-            target=self._http.serve_forever,
-            kwargs={"poll_interval": 0.1},
+            target=self._serve_http,
             name=f"overlay-web-http-{self.http_port}",
             daemon=True,
         )
         self._http_thread.start()
+
+    def _serve_http(self):
+        while not self._http_stopping.is_set():
+            self._http.handle_request()
 
     def attach(self, session: OverlayWebsocketSession):
         self._sessions = (*self._sessions, session)
@@ -495,10 +541,13 @@ class OverlayWebListener:
             self._ws_server.close()
             self._ws_server.deleteLater()
             self._ws_server = None
-        self._http.shutdown()
+        self._http_stopping.set()
+        self._http_thread.join(timeout=1)
         self._http.server_close()
-        self._http_thread.join()
-        syslog.info(f"WEB: listener on port {self.http_port} stopped")
+        if self._http_thread.is_alive():
+            syslog.warning("WEB: HTTP thread on port %s did not stop", self.http_port)
+        else:
+            syslog.info("WEB: listener on port %s stopped", self.http_port)
 
     def page_session(self, page_id: str | None) -> OverlayWebsocketSession | None:
         return next(
@@ -715,7 +764,10 @@ class OverlayWebsocketSession(QtCore.QObject):
             "ws_port": self._ws_port,
         }
 
-    def start(self, port: int, *, visible: bool = True, listener: OverlayWebListener | None = None) -> bool:
+    def start(
+        self, port: int, *, visible: bool = True,
+        listener: OverlayWebListener | None = None, report_error: bool = True,
+    ) -> bool:
         if self._running:
             if visible:
                 self.set_visible(True)
@@ -727,9 +779,10 @@ class OverlayWebsocketSession(QtCore.QObject):
             except (OSError, RuntimeError) as err:
                 error = str(err)
             if listener is None:
-                self._last_error = error
-                syslog.error(f"WEB: {self._last_error}")
-                self.status_changed.emit()
+                if report_error:
+                    self._last_error = error
+                    syslog.error(f"WEB: {error}")
+                    self.status_changed.emit()
                 return False
 
         self.listener = listener
@@ -778,7 +831,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         self._running = False
         self._frame_timer.stop()
         for sock in list(self._clients):
-            self._silence_socket(sock)
+            self._silence_socket(sock, abort=True)
         self._clients.clear()
         listener = self.listener
         self.listener = None
@@ -861,7 +914,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         self._last_frame_key = None
         self._on_frame_tick(force=True)
 
-    def _silence_socket(self, sock: QtWebSockets.QWebSocket) -> None:
+    def _silence_socket(self, sock: QtWebSockets.QWebSocket, *, abort: bool = False) -> None:
         """Close a client without letting it call back into this session."""
         try:
             sock.blockSignals(True)
@@ -873,7 +926,10 @@ class OverlayWebsocketSession(QtCore.QObject):
             except Exception:
                 pass
         try:
-            sock.close()
+            if abort:
+                sock.abort()
+            else:
+                sock.close()
             sock.deleteLater()
         except Exception:
             pass

@@ -158,7 +158,7 @@ These widgets appear under **Other**. Live-source widgets use icons in the galle
 
 ### Standalone Loopback demo profile
 
-Open **Overlay Demo.xml** to explore all the bundled demo pages and three dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. [Open the profile](web_overlay_user_guide.md#loopback-demo-profile)
+Open **Overlay Demo.xml** to explore all the bundled demo pages and three dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. [Open the profile](use_cases_and_solutions.md#loopback-demo-profile)
 
 ![Switch Gallery showing push buttons, rockers, momentary switches, and a landing gear lever](assets/loopback-demo-switch-gallery.png)
 
@@ -209,16 +209,16 @@ Four Custom Gauges show CPU and GPU utilization and temperature. History charts 
 
 ### Overlay Module Demo
 
-Web buttons call Python to change the dial’s range, feed the History widget and Counter, and control an LED and alert label. **Open details** and **Back to demo** link the two pages. Try this when you want to see how **Custom module** inputs and browser clicks work together. [Download and run the two-page demo](overlay_module_api.md#run-the-two-page-demo)
+Web buttons call Python to change the dial’s range, feed the History widget and Counter, and control an LED and alert label. **Open details** and **Back to demo** link the two pages. Try this when you want to see how **Custom module** inputs and browser clicks work together. [Download and run the two-page demo](use_cases_and_solutions.md#run-the-two-page-demo)
 
 ### Fenix A320 FCU
 
-Segment Displays show the selected speed, heading, altitude, vertical speed, and pressure. Airbus knobs and GPS Push Buttons handle the controls, and Backlit Labels show managed modes. The demo uses SimConnect telemetry and named Loopback controls. [Fenix A320 FCU demo and setup](actions/map_to_simconnect_user_guide.md#fenix-a320-series-fcu-demo)
+Segment Displays show the selected speed, heading, altitude, vertical speed, and pressure. Airbus knobs and GPS Push Buttons handle the controls, and Backlit Labels show managed modes. The demo uses SimConnect telemetry and named Loopback controls. [Fenix A320 FCU demo and setup](use_cases_and_solutions.md#fenix-a320-series-fcu-demo)
 
 ![Fenix A320 demo with cockpit readouts, Airbus knobs, and an autopilot button row](assets/fenix_a320_fcu_overlay.png)
 
 ### Star Citizen Flight Operations
 
-GPS Push Buttons and status lights put common flight functions on a tablet. The other pages show flight control, power allocation, targeting, scanning, and mining. [Star Citizen Flight Operations demo and setup](web_overlay_user_guide.md#star-citizen-flight-operations-demo)
+GPS Push Buttons and status lights put common flight functions on a tablet. The other pages show flight control, power allocation, targeting, scanning, and mining. [Star Citizen Flight Operations demo and setup](use_cases_and_solutions.md#star-citizen-flight-operations-demo)
 
 ![Star Citizen Flight Operations demo with backlit keys, a dual-shaft knob, and page navigation](assets/sc_flight_operations.png)

@@ -47,20 +47,4 @@ Options use slash (Windows style) prefixes or dash (Python style) prefixes. The 
 
 ## Examples
 
-Start with voice recognition disabled for this session:
-
-```text
-gremlinex.exe /no-voice
-```
-
-Load a profile and automatically start it for this session:
-
-```text
-gremlinex.exe /profile "C:\Profiles\Example.xml" /run
-```
-
-Save the selected theme and module settings for future launches:
-
-```text
-gremlinex.exe /theme dark /voice /persist
-```
+[See Launch GremlinEx from the command line in Use Cases and Solutions](use_cases_and_solutions.md#command-line-examples).

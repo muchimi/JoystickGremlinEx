@@ -2687,7 +2687,7 @@ class GenerateDialog(QtWidgets.QDialog):
         ok_widget = QDataPushButton("Ok", callback=self._handle_ok)
         cancel_widget = QDataPushButton("Cancel", callback=self._handle_cancel)
         widgets = ["||", ok_widget, cancel_widget, "||"]
-        button_container = getHContainer(widgets, widget_only=True)
+        button_container = getHContainer(widgets, widget_only=True, auto_size=True)
         self.main_layout.addWidget(button_container)
 
     def _handle_save_on_generate_changed(self, checked: bool):

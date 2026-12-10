@@ -23,7 +23,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 import gremlin.input_item
 import gremlin.util
-from gremlin.ui.ui_common import Color, QDataPushButton, QDataTab, QRememberDialog
+from gremlin.ui.ui_common import Color, QDataPushButton, QDataTab, QRememberDialog, getHContainer
 
 from .model import ocr_rule_input_id, widget_display_name
 from .overlay_input import (
@@ -75,7 +75,7 @@ class OverlayMappingDialog(QRememberDialog):
             layout.addWidget(self._scroll, 1)
 
         close_button = QDataPushButton("Close", parent=self, clicked=self.accept)
-        layout.addWidget(close_button, 0, QtCore.Qt.AlignRight)
+        layout.addWidget(getHContainer(close_button, left_stretch=True, auto_size=True, widget_only=True))
         self._show_mapping(triggers[0] if triggers else None)
         # Set the geometry before exec() lets Qt place the native dialog.
         self.apply_window_settings()

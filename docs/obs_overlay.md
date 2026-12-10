@@ -103,7 +103,7 @@ Check **Interactive** on the Overlay/Web toolbar or in the Canvas inspector. It 
 - **3-way switch:** press an end; lift returns to center.
 - **Sticks / radar / circular / hat:** drag; lift returns to center.
 - **Bar / fader / radio / radial / encoder:** drag; lift keeps the value.
-- In **Output mappings…**, add **Map to Overlay**, choose **Switch Page**, and select the destination. With **Interactive** enabled, you can test a **Switch Page** action in a **Basic** container in the live overlay or Web preview while the profile is stopped. Other mapped actions run when the profile is active. You can also assign a Web destination with the [Backing Module API](overlay_module_api.md#example-link-two-web-pages).
+- In **Output mappings…**, add **Map to Overlay**, choose **Switch Page**, and select the destination. With **Interactive** enabled, you can test a **Switch Page** action in a **Basic** container in the live overlay or Web preview while the profile is stopped. Other mapped actions run when the profile is active. You can also assign a Web destination with the [Backing Module API](use_cases_and_solutions.md#example-link-two-web-pages).
 - **Module buttons** can run a Python handler on click or tap. The profile must be active.
 - Multi-touch supports one finger per widget. Empty space on the desktop overlay is click-through.
 
@@ -264,7 +264,7 @@ Select one interactive widget and click **Output mappings…** in the inspector.
 
 Use **Virtual Remap** for Maestro, vJoy, or Loopback. Select the device and its target axis, button, or hat. Loopback controls appear by name when the module is enabled. Use **Map to Keyboard/Mouse Ex** for a key or mouse command and **Map to State** to update a GEX state. In **Map to Overlay**, use **Switch Page** for navigation, **Show/Hide Page, Group, or Widget** for visibility, or **Enable/Disable Widget** for interaction. You can test **Switch Page** actions in a **Basic** container in the live overlay and Web preview while the profile is stopped.
 
-For a worked example with two containers on one trigger, open **Display Gallery → Count +** in the bundled demo. One container sends a Loopback button event and the other plays the click sound. [Load the Overlay Demo profile](web_overlay_user_guide.md#loopback-demo-profile)
+For a worked example with two containers on one trigger, open **Display Gallery → Count +** in the bundled demo. One container sends a Loopback button event and the other plays the click sound. [Load the Overlay Demo profile](use_cases_and_solutions.md#loopback-demo-profile)
 
 During an upgrade to V18, GEX backs up the old profile XML and converts supported keyboard/mouse, GEX state, virtual axis, button, and hat outputs, and Web page links to mappings under the Overlay/Web device. Existing input bindings still provide feedback. Direct profile-mode bindings keep their existing behavior. If a destination is unavailable, GEX can retry the conversion on a later profile load.
 
@@ -285,7 +285,7 @@ Select one widget and click **Input Bindings…** in the inspector. The tabs dep
 - a **keyboard/mouse** combination (buttons, Toggle overlay, Stopwatch, and Counter increment/decrement/reset): **Select...** opens the Keyboard & Mouse Input Mapper; the inspector shows the current key combination
 - telemetry data (axis or button): inbound telemetry data from telemetry modules can be mapped here to adjust visuals on the canvas.
 - OSC events: events received from other devices on the network including things like Bitfocus or other stage control equipment can be mapped here as well.
-- **Custom module** reads a named value from the page’s [backing Python module](overlay_module_api.md#example-feed-a-history-widget-from-telemetry).
+- **Custom module** reads a named value from the page’s [backing Python module](use_cases_and_solutions.md#example-feed-a-history-widget-from-telemetry).
 
 Button widgets also have **Appearance from**: **Pressed / released** (default) uses the binding above for Released/Pressed fill and border, or **GEX state** to drive State OFF / State ON colors from a state you pick (independent of the binding used for touch/output).
 

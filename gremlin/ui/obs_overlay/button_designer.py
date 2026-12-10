@@ -40,6 +40,7 @@ from .images import image_intrinsic_size, overlay_images_dir
 from .model import default_page, new_widget
 from .overlay_package import PackageImport, read_package, review_import
 from .package_media import collect_media, install_media
+from gremlin.ui.ui_common import QDataDialogButtonBox
 
 
 def _combo(entries, value):
@@ -114,7 +115,7 @@ class ButtonDesigner(QtWidgets.QDialog):
         body.addLayout(preview_column, 2)
         root.addLayout(body, 1)
 
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok |
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok |
                                              QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setText("Apply" if item else "Add button")
         buttons.accepted.connect(self.accept)

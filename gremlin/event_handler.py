@@ -599,9 +599,6 @@ class EventListener(QtCore.QObject):
     # fires when the number of gamepad devices changes
     gamepad_change_event = Signal()
 
-    # called when a process device change should be handled
-    _process_device_change = Signal()
-
     # Signal emitted when the icon needs to be refreshed
     icon_changed = Signal(DeviceChangeEvent)
 
@@ -890,9 +887,6 @@ class EventListener(QtCore.QObject):
 
         self.device_change_event.connect(self._device_changed_cb)
         self.refresh_devices.connect(self._device_changed_cb)
-
-        # internal event on process change
-        self._process_device_change.connect(self._process_device_change_cb)
 
         # calibration data access
         self._calibrationManager = None
@@ -2354,7 +2348,8 @@ class EventListener(QtCore.QObject):
                 self._device_change_pending = True
                 return
             self._device_change_pending = False
-        self._process_device_change.emit()
+        # Joystick initialization can call vJoy, which must run on the UI thread.
+        gremlin.util.InvokeUiMethod(self._process_device_change_cb)
 
     def _process_device_change_cb(self):
         if self.deferDeviceChanges():

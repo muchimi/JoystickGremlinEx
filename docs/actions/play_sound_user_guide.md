@@ -27,11 +27,11 @@ This guide applies to GEX m77 and later.
   - [Control overlapping and queued audio](#control-overlapping-and-queued-audio)
   - [Suppress duplicate speech](#suppress-duplicate-speech)
   - [Apply settings across the profile](#apply-settings-across-the-profile)
-  - [Worked examples](#worked-examples)
-    - [Play a confirmation sound](#play-a-confirmation-sound)
-    - [Speak one of several acknowledgements](#speak-one-of-several-acknowledgements)
-    - [Send announcements to a headset](#send-announcements-to-a-headset)
-    - [Play two announcements in order](#play-two-announcements-in-order)
+  - [Worked examples](../use_cases_and_solutions.md#play-sound-and-tts-examples)
+    - [Play a confirmation sound](../use_cases_and_solutions.md#play-a-confirmation-sound)
+    - [Speak one of several acknowledgements](../use_cases_and_solutions.md#speak-one-of-several-acknowledgements)
+    - [Send announcements to a headset](../use_cases_and_solutions.md#send-announcements-to-a-headset)
+    - [Play two announcements in order](../use_cases_and_solutions.md#play-two-announcements-in-order)
   - [Troubleshooting](#troubleshooting)
 
 ## Before you start
@@ -243,42 +243,7 @@ Some Sync operations also update application defaults. Save the profile after ap
 
 ## Worked examples
 
-### Play a confirmation sound
-
-1. Add Play Sound/TTS to the confirmation button and select Audio file.
-2. Select a short WAV file, set Volume to `60`, and Loops to `1`.
-3. Use system-default output and press-only execution.
-4. Leave maximum playback and fades at `0`, and leave blocking and Stop previous audio off.
-5. Preview, then start the profile and test one press followed by several rapid presses.
-
-Each accepted press requests a sound. Enable Stop previous audio if a new confirmation should replace one still playing.
-
-### Speak one of several acknowledgements
-
-1. Select TTS (local) or AI (Edge-TTS), then choose a voice.
-2. Enter `Confirmed.|Acknowledged.|Done.` in Text.
-3. Select Generate and verify that three phrases are generated.
-4. Select Random under Multi mode and disable Suppress Duplicate Playback for the first test.
-5. Use press-only execution and trigger several times.
-
-One phrase plays per trigger. Choose Round Robin for an ordered cycle or Timed Random to prefer recently unused alternatives.
-
-### Send announcements to a headset
-
-1. Disable Use system default playback device.
-2. Select the headset in Playback device.
-3. Preview the sound, then change the Windows default device and preview again.
-4. Keep ordinary feedback actions on the system default if they should use another output.
-
-Check the headset connection before relying on the route: a missing fixed device can cause fallback to the default output.
-
-### Play two announcements in order
-
-1. Create two Play Sound/TTS actions with short clips or generated phrases.
-2. Enable Block playback on the first action and keep Stop previous audio off on the second.
-3. Trigger the first action, then the second.
-
-The second queued sound waits for the first blocking clip to finish. Other profile mappings continue running. If these actions are in a Sequence container, allow enough sequence time for the audio, since the sequence's end notification can stop shared playback. Blocking delay is not currently an added pause between them.
+[See Play Sound and text-to-speech examples in Use Cases and Solutions](../use_cases_and_solutions.md#play-sound-and-tts-examples).
 
 ## Troubleshooting
 

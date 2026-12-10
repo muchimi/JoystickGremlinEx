@@ -183,7 +183,7 @@ class ProfileStatisticsDialog(BaseDialogUi):
         layout.addWidget(note)
         export = QDataPushButton("Export Report...", clicked=self._export)
         close = QDataPushButton("Close", clicked=self.reject)
-        layout.addWidget(getHContainer([export, close], left_stretch=True, right_stretch=False, widget_only=True))
+        layout.addWidget(getHContainer([export, close], left_stretch=True, right_stretch=False, widget_only=True, auto_size=True))
 
     def _export(self):
         dialog = ProfileMarkdownDialog(self._statistics, self._export_path, parent=self)
@@ -225,8 +225,9 @@ class ProfileMarkdownDialog(QOperationDialog):
         self._pdf_button = QDataPushButton("Export PDF...", icon=qta.icon("fa6s.file-pdf"), clicked=lambda: self._save("pdf"))
         self._close_button = QDataPushButton("Close", clicked=self.reject)
         self.button_layout.addStretch()
-        for button in (self._save_button, self._pdf_button, self._close_button):
-            self.button_layout.addWidget(button)
+        self.button_layout.addWidget(self._save_button)
+        self.button_layout.addWidget(self._pdf_button)
+        self.button_layout.addWidget(getHContainer(self._close_button, auto_size=True, widget_only=True))
         self._update_preview()
 
     def _update_preview(self):

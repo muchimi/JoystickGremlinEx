@@ -34,35 +34,15 @@ GEX loads the plugin catalog and overlays matching entries from the user catalog
 
 ## Map a button to the landing gear
 
-1. Select a button and add **Map to SimConnect**. Select **SimVar**, then **Block**.
-2. In **Selected command**, type and select `GEAR_TOGGLE`.
-3. Set **Output mode** to **Trigger** and **Trigger Mode** to **Trigger Only**. Enable **Trigger on press** and clear **Trigger on release** so each press sends one toggle.
-4. Connect to MSFS with the profile stopped, then click **Test Command** once. This sends a live command to the selected aircraft. Check the gear handle or indicator in a situation where the aircraft allows gear movement.
-5. Save and activate the profile. Press the physical button and confirm that each press toggles the gear once. Clear any duplicate MSFS binding for that button if both GEX and the simulator are handling it.
-
-Use **Value** for a command that expects a specific number, such as a set event that accepts `0` for off and `1` for on. Check the selected command’s description and the aircraft documentation for the supported values.
+[See Map a button to the landing gear in Use Cases and Solutions](../use_cases_and_solutions.md#map-a-button-to-the-landing-gear).
 
 ## Map a throttle axis
 
-1. Select the physical throttle axis and add **Map to SimConnect**. Choose **SimVar → Block** and select `AXIS_THROTTLE1_SET` for engine 1 on an aircraft that responds to the standard event.
-2. Choose **Ranged**. GEX maps the normalized input range of `−1…+1` to the command’s output range. The catalogue lists `−16383…+16383` for this event. Check the displayed output range and use the inversion control if the throttle moves backward.
-3. With the profile stopped and MSFS connected, move the lever to a safe position and click **Test Command** to send the current axis value once. Save and activate the profile, then check both ends of the lever’s travel. Clear any overlapping throttle assignment in MSFS if the cockpit lever jumps or fights the GEX mapping.
-
-![Map to SimConnect axis example showing Selected command, Ranged output, inversion, and input and output ranges.](../assets/action_map_to_simconnect.png)
-
-If the lever needs separate commands at detents, see [Gated Axis gate-crossing actions](gated_axis_user_guide.md#configure-gate-crossing-actions) and [ranged scaling](gated_axis_user_guide.md#ranged-scaling).
-
-Aircraft can respond to different events for the same control. If the standard event has no effect, use the event or calculator expression documented for that aircraft.
+[See Map a throttle axis in Use Cases and Solutions](../use_cases_and_solutions.md#map-a-throttle-axis).
 
 ## Fenix A320 series FCU demo
 
-The **Fenix A320 FCU** Web overlay in the local **msfs** profile uses named Loopback buttons and Map to SimConnect calculator actions in the **FENIX A320** mode. Load the Fenix aircraft, activate that profile and mode, then select **Fenix A320 FCU** under **Overlay** and choose **Open in browser**. The profile publishes the Fenix display values and annunciators under `/msfs/custom/fenix-fcu/`.
-
-![Fenix FCU and captain barometric controls with sample telemetry](../assets/fenix_a320_fcu_overlay.png)
-
-Drag a knob’s rim or scroll over it to change its setting. Right-click a knob to pull it. On a touchscreen, hold **PUSH** or **PULL** on the cap. The altitude outer selector sets **100** or **1000** ft steps. Select **inHg** or **hPa** using the labeled buttons above the captain’s barometric knob or the outer ring. Push the barometric knob for the local reference and pull for **STD**. The button lights and display windows reflect simulator data. [Fenix autopilot presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/autopilot/) · [Fenix EFIS presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/efis/)
-
-The [Fenix A320 FCU overlay package](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
+[See Fenix A320 series FCU demo in Use Cases and Solutions](../use_cases_and_solutions.md#fenix-a320-series-fcu-demo).
 
 ## Install the WASM bridge for calculator code
 

@@ -277,6 +277,14 @@ try {
     Invoke-DependencyInstall bridge $true | Out-Null
     Assert-True ($script:LastArguments -contains '/DIR="C:\Bridge Test Folder"' -and $script:LastArguments -contains '/VERYSILENT') 'Upgrade in the registered service folder during silent setup.'
 
+    $script:ChildExitCode = 10
+    Assert-True ((Invoke-DependencyInstall bridge $false) -eq 10001) 'Request manual uninstall instructions when the bridge installer fails an upgrade.'
+    foreach ($code in 2, 5, 1602) {
+        $script:ChildExitCode = $code
+        Assert-True ((Invoke-DependencyInstall bridge $false) -eq 1602) 'Keep upgrade cancellation separate from an upgrade failure.'
+    }
+    $script:ChildExitCode = 3010
+
     $script:VersionAfterDownload = '0.1.11'
     $script:SetupsStarted = 0
     Assert-True ((Invoke-DependencyInstall bridge $false) -eq 0 -and $script:SetupsStarted -eq 0) 'Do not launch an older installer if another process upgrades the bridge during download.'
@@ -289,6 +297,8 @@ try {
     $script:InstalledKeys = @()
     $script:RegistryValues = @{}
     $script:ExecutableVersions = @{}
+    $script:ChildExitCode = 10
+    Assert-True ((Invoke-DependencyInstall bridge $false) -eq 10) 'Keep fresh install failures separate from upgrade failures.'
 
     foreach ($name in @('hidhide', 'bridge')) {
         $repo = if ($name -eq 'hidhide') { 'nefarius/HidHide' } else { 'muchimi/GEXMaestroBridgeService' }

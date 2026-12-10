@@ -2,9 +2,9 @@
 
 Use this guide to build and test an m77 profile that drives a virtual joystick or gamepad, sends keyboard and mouse commands, or controls an OSC device or simulator directly. See the [Overview](overview.md) for the major features and the [Action Reference](actions.md) for individual mapping controls.
 
-## Quick starts
+## Use Cases and Solutions
 
-Browse the [Quick Start guides](quick_start/index.md) for step-by-step examples.
+Browse [Use Cases and Solutions](use_cases_and_solutions.md) for step-by-step examples.
 
 ## Set up an m77 profile
 
@@ -100,7 +100,7 @@ Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepa
 2. On the source input, add **Virtual Remap** for Maestro or vJoy. For an existing ViGEm gamepad, use **Map to Gamepad**. Pick the device and the control to drive. For a joystick, that can be an axis, button, or hat. For a Maestro gamepad, it can be a stick axis, trigger, button, or D-pad direction.
 3. Start the profile and check the destination in **Tools → Input Viewer**. Use **Select Used** to focus the viewer on controls the profile references. Assign the virtual output in the game once it responds in GremlinEx.
 
-If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. Follow the [vJoy migration quick start](quick_start/migrate_vjoy_to_gex.md) for a worked example. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) for device setup and mapping modes.
+If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. Follow the [vJoy migration walkthrough](use_cases_and_solutions.md#migrate-vjoy-to-maestro) for a worked example. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) for device setup and mapping modes.
 
 ### Loopback device
 

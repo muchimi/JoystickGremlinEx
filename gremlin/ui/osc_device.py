@@ -96,6 +96,7 @@ from gremlin.telemetry import TelemetryHub
 from gremlin.telemetry.picker import TelemetryCommandPicker
 from gremlin.types import DeviceType, EventSourceType
 from gremlin.ui.ui_common import (
+    QDataDialogButtonBox,
     Buttons,
     Color,
     ConfirmPushButton,
@@ -2938,7 +2939,8 @@ class OscInputListenerWidget(QtWidgets.QFrame):
         event_listener = gremlin.event_handler.EventListener()
         event_listener.keyboard_event.connect(self._kb_event_cb)
 
-        self.main_layout.addWidget(cancel_widget, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        buttons = getHContainer(cancel_widget, widget_only=True, auto_size=True)
+        self.main_layout.addWidget(buttons, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
 
         # start listening on all ports
         self._interface.start()
@@ -3008,7 +3010,8 @@ class OscTriggerDialog(QRememberDialog):
         remove = Buttons.getRemoveWidget(label="Remove selected", callback=self._remove_triggers)
         ok = Buttons.getOkWidget(label="OK", callback=self._save)
         cancel = Buttons.getCancelWidget(callback=self.reject)
-        layout.addWidget(getHContainer([add, remove, "||", ok, cancel], widget_only=True))
+        buttons = getHContainer([ok, cancel], right_stretch=False, widget_only=True, auto_size=True)
+        layout.addWidget(getHContainer([add, remove, "||", buttons], widget_only=True))
         for trigger in triggers or (default,):
             self._add_trigger(trigger)
 
@@ -3056,7 +3059,7 @@ class OscTriggerDialog(QRememberDialog):
         layout.addRow("Delay (ms)", delay)
         if interval is not None:
             layout.addRow("Interval (ms)", interval)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         layout.addRow(buttons)
 
         def validate():
@@ -3295,10 +3298,10 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
         self._container_option_layout.addStretch()
 
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
         self.button_widget = QtWidgets.QWidget()
@@ -3309,8 +3312,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
 
         self.button_layout.addWidget(self.listen_widget)
         self.button_layout.addStretch(1)
-        self.button_layout.addWidget(self.ok_widget)
-        self.button_layout.addWidget(self.cancel_widget)
+        self.button_layout.addWidget(getHContainer([self.ok_widget, self.cancel_widget], auto_size=True, widget_only=True))
 
         main_layout.addWidget(self._config_widget)
         main_layout.addWidget(self._telemetry_form)
@@ -4073,16 +4075,17 @@ Existing entries will be ignored.
         info_box = QInfoBox(msg)
         main_layout.addWidget(info_box)
 
-        cancel_button_widget = QtWidgets.QPushButton("Cancel")
+        cancel_button_widget = QDataPushButton("Cancel")
         cancel_button_widget.clicked.connect(self._cancel_cb)
 
-        ok_button_widget = QtWidgets.QPushButton("Ok")
+        ok_button_widget = QDataPushButton("Ok")
         ok_button_widget.clicked.connect(self._close_cb)
 
         widget = getHContainer(
             [ok_button_widget, cancel_button_widget],
             left_stretch=True,
             widget_only=True,
+            auto_size=True,
         )
         button_container_widget = widget
 

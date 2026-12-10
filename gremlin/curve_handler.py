@@ -2596,7 +2596,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
         layout.addWidget(values)
         fit_button = QDataPushButton("Fit Bézier", clicked=import_values)
         close_button = QDataPushButton("Close", clicked=dialog.reject)
-        layout.addWidget(getHContainer(["||", fit_button, close_button], widget_only=True))
+        layout.addWidget(getHContainer(["||", fit_button, close_button], widget_only=True, auto_size=True))
         export_values()
         dialog.exec()
         dialog.deleteLater()

@@ -1229,7 +1229,7 @@ making changes that impact the order of gates or ranges."""
         ok_button.setDefault(True)
         cancel_button = QDataPushButton("Cancel", clicked=dialog.reject)
         cancel_button.setAutoDefault(False)
-        layout.addRow(getHContainer(["||", ok_button, cancel_button], widget_only=True))
+        layout.addRow(getHContainer(["||", ok_button, cancel_button], widget_only=True, auto_size=True))
         dialog.exec()
         dialog.deleteLater()
 
@@ -1502,7 +1502,7 @@ making changes that impact the order of gates or ranges."""
         ok_button.setDefault(True)
         cancel_button = QDataPushButton("Cancel", clicked=dialog.reject)
         cancel_button.setAutoDefault(False)
-        layout.addRow(getHContainer(["||", ok_button, cancel_button], widget_only=True))
+        layout.addRow(getHContainer(["||", ok_button, cancel_button], widget_only=True, auto_size=True))
         dialog.exec()
         dialog.deleteLater()
 

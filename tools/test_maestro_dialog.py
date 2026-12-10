@@ -122,6 +122,7 @@ class MaestroFixture:
 
     def __init__(self, bridge):
         self.client = bridge
+        self.version = None
         self._default_devices_prompted = False
         self._controller_map = {}
         self._lock = threading.RLock()
@@ -180,6 +181,8 @@ class DialogHarness(UI["MaestroDialog"]):
         self._busy = False
         self._completion = None
         self._tested_settings = ("127.0.0.1", 8010, "127.0.0.1", 8011)
+        self._bridge_version = None
+        self.bridge_version_widget = QtWidgets.QLabel(self)
         self._selected_service_device_ids = set(self.config.maestro_device_map)
         self._definitions_by_service_id, self._profiles_by_profile_id, self._selection_widgets_by_service_id = {}, {}, {}
         self._signals = UI["_MaestroDialogSignals"](self)
@@ -203,6 +206,7 @@ class DialogHarness(UI["MaestroDialog"]):
         self.delete_all_button = UI["QDataPushButton"](
             "Delete Selected", parent=self, clicked=self._handle_delete_selected_devices)
         self._load_snapshot(self.snapshot())
+        self._update_ui()
 
     def snapshot(self):
         return self._read_snapshot()
@@ -225,6 +229,21 @@ class DeviceListChecks(unittest.TestCase):
         self.addCleanup(service_ids.stop)
         self.dialog = DialogHarness([joystick("gex-1")])
         self.addCleanup(self.cleanup_dialog)
+
+    def test_refresh_displays_bridge_version_for_tested_endpoint(self):
+        self.assertEqual(self.dialog.bridge_version_widget.text(), "Bridge version: Unavailable")
+        self.dialog.maestro.version = "0.1.5"
+        self.dialog._refresh_devices()
+        pump_until(lambda: not self.dialog._busy)
+        self.assertEqual(self.dialog.bridge_version_widget.text(), "Bridge version: 0.1.5")
+
+        self.dialog._invalidate_connection()
+        self.assertEqual(self.dialog.bridge_version_widget.text(), "Bridge version: Unavailable")
+
+        self.dialog.port_widget = NS(value=lambda: 8012)
+        self.dialog._refresh_devices()
+        pump_until(lambda: not self.dialog._busy)
+        self.assertEqual(self.dialog.bridge_version_widget.text(), "Bridge version: Unavailable")
 
     def cleanup_dialog(self):
         pump_until(lambda: not self.dialog._busy)

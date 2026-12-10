@@ -48,6 +48,7 @@ from gremlin.plugin_manager import clone_xml_for_paste
 from gremlin.types import DeviceType, PluginVariableType
 from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
+    QDataDialogButtonBox,
     Buttons,
     Color,
     Icons,
@@ -307,7 +308,8 @@ class ModuleManagementController(QtCore.QObject):
         layout = QtWidgets.QVBoxLayout(dialog)
         scroll, panel = _configuration_scroll_area()
         layout.addWidget(scroll)
-        layout.addWidget(QDataPushButton("Close", clicked=dialog.reject), alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+        close = QDataPushButton("Close", clicked=dialog.reject)
+        layout.addWidget(getHContainer(close, left_stretch=True, auto_size=True, widget_only=True))
         try:
             self._populate_instance_form(instance, panel.layout())
             dialog.resize(550, 480)
@@ -952,7 +954,7 @@ class PluginMappingDialog(QtWidgets.QDialog):
         search.textChanged.connect(apply_filter)
         mapped.toggled.connect(apply_filter)
         close = QDataPushButton("Close", clicked=self.reject, parent=self)
-        layout.addWidget(close, alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(getHContainer(close, left_stretch=True, auto_size=True, widget_only=True))
         self.view.redraw(force=True)
         apply_filter()
 
@@ -1088,7 +1090,7 @@ class PluginOscBindingsDialog(QtWidgets.QDialog):
                     form.addRow(label, editor)
         if not form.rowCount():
             panel.layout().addWidget(QLabel("No plugin bindings in this profile."))
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -1182,7 +1184,7 @@ class PluginTriggerDialog(QtWidgets.QDialog):
         self.triggers.currentRowChanged.connect(self._show_trigger)
         self.triggers.setCurrentRow(0)
         self._load_device()
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

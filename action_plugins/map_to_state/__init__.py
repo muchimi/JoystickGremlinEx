@@ -121,13 +121,13 @@ class StateAddDialog(QRememberDialog):
         widget = getHContainer(["Default:", self._default_on_widget, self._default_off_widget], widget_only=True)
         main_layout.addWidget(widget)
 
-        self.ok_widget = QtWidgets.QPushButton("Ok")
+        self.ok_widget = QDataPushButton("Ok")
         self.ok_widget.clicked.connect(self._ok_button_cb)
 
-        self.cancel_widget = QtWidgets.QPushButton("Cancel")
+        self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel_button_cb)
 
-        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True)
+        widget = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, widget_only=True, auto_size=True)
         main_layout.addWidget(widget)
 
     @QtCore.Slot(bool)
@@ -207,7 +207,8 @@ class StateSelectDialog(QRememberDialog):
         layout.addWidget(self._filters)
         layout.addWidget(self._match_any)
         layout.addWidget(self._results, 1)
-        layout.addWidget(getHContainer([self._count, clear, "||", self._select, cancel], widget_only=True))
+        buttons = getHContainer([self._select, cancel], right_stretch=False, widget_only=True, auto_size=True)
+        layout.addWidget(getHContainer([self._count, clear, "||", buttons], widget_only=True))
 
         self._filters.searchChanged.connect(self._update_results)
         self._filters.categoryChanged.connect(self._update_results)

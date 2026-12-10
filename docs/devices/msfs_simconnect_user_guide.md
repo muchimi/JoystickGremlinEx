@@ -20,7 +20,7 @@ Use GremlinEx (GEX) with Microsoft Flight Simulator 2020 or 2024 to send cockpit
 
 ![Landing lights example in the Map to SimConnect action, showing a SimVar Block trigger on press and the Connect to MSFS and Test Command buttons.](../assets/simconnect-button-action.png)
 
-For a lever or axis, use **Ranged** and check the command’s minimum, maximum, and direction. [Throttle axis walkthrough](../actions/map_to_simconnect_user_guide.md#map-a-throttle-axis)
+For a lever or axis, use **Ranged** and check the command’s minimum, maximum, and direction. [Throttle axis walkthrough](../use_cases_and_solutions.md#map-a-throttle-axis)
 
 ## Add an airspeed readout
 
@@ -39,7 +39,7 @@ Open **Command Catalog** in **Map to SimConnect** and filter by the exact aircra
 
 Standard SDK events and simulator variables use the SimConnect connection you set up above. For calculator expressions and the associated custom variables, install the optional **GremlinEx WASM** module into the simulator’s **Community** folder, then restart MSFS. If you have both editions installed, use the Community folder for the edition you intend to fly. [GEX WASM installation](../actions/map_to_simconnect_user_guide.md#install-the-wasm-bridge-for-calculator-code) · [Find Community in MSFS 2020](https://flightsimulator.zendesk.com/hc/en-us/articles/7058492594588-How-to-install-mods-in-Microsoft-Flight-Simulator-2020) · [Find Community in MSFS 2024](https://flightsimulator.zendesk.com/hc/en-us/articles/17046732768796-3rd-party-add-ons-and-Community-folder)
 
-To reuse a profile across aircraft, put common bindings in a parent mode and aircraft-specific bindings in child modes. In **Simconnect Options**, assign the exact title shown under **Current Aircraft** to its mode. [Aircraft-to-mode setup](../actions/simconnect_configuration_user_guide.md#find-and-assign-aircraft) · [Fenix A320 FCU demo](../actions/map_to_simconnect_user_guide.md#fenix-a320-series-fcu-demo)
+To reuse a profile across aircraft, put common bindings in a parent mode and aircraft-specific bindings in child modes. In **Simconnect Options**, assign the exact title shown under **Current Aircraft** to its mode. [Aircraft-to-mode setup](../actions/simconnect_configuration_user_guide.md#find-and-assign-aircraft) · [Fenix A320 FCU demo](../use_cases_and_solutions.md#fenix-a320-series-fcu-demo)
 
 ## Troubleshooting
 

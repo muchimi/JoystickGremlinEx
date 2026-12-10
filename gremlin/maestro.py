@@ -1337,7 +1337,10 @@ class Maestro:
             if not self._initialized or self.client is None:
                 return False
             result = self.client.request("/maestro_ping", timeout=1.0, attempts=1)
-            return bool(result) and list(result.args)[:2] == ["MaestroOscService", 1]
+            if not result or list(result.args)[:2] != ["MaestroOscService", 1]:
+                return False
+            self._version = result.args[2] if len(result.args) > 2 else None
+            return True
 
     def testConnection(self) -> bool:
         """Test the connection to the Maestro service."""
@@ -1965,7 +1968,7 @@ class Maestro:
                     if gremlin.event_handler.EventListener().deferDeviceChanges():
                         return
                     self.populateDeviceList(inputs_scanned=True)
-                    gremlin.joystick_handling.joystick_devices_initialization()
+                    gremlin.util.InvokeUiMethod(lambda: gremlin.joystick_handling.joystick_devices_initialization())
                     return
                 if time.monotonic() >= deadline:
                     config = gremlin.config.Configuration()
@@ -3267,6 +3270,7 @@ class MaestroDialog(QRememberDialog):
 
         self._busy = False
         self._tested_settings = None
+        self._bridge_version = None
         self._definitions_by_service_id = {}  # service_device_id -> device/definition JSON
         self._profiles_by_profile_id = {}  # shared profile_id -> profile JSON
         self._selected_service_device_ids = set()  # device IDs, never names or profile IDs
@@ -3285,6 +3289,8 @@ class MaestroDialog(QRememberDialog):
         )
 
         self.connection_group = QGroupBoxV("Maestro Bridge service")
+        self.bridge_version_widget = QtWidgets.QLabel()
+        self.bridge_version_widget.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.host_widget = QDataLineEdit(
             self.config.maestro_osc_host, tooltip="Host name or IPv4 address of the Maestro service"
         )
@@ -3355,6 +3361,7 @@ class MaestroDialog(QRememberDialog):
                     self.host_container,
                     "Port:",
                     self.port_widget,
+                    self.bridge_version_widget,
                     self.refresh_button,
                     # self.ping_button,
                     self.discover_widget,
@@ -3893,6 +3900,8 @@ class MaestroDialog(QRememberDialog):
         """updates dialog widget state based on connection status and device availability"""
         connected = self._tested_settings is not None
         not_localhost_mode = not self.config.maestro_use_localhost
+        version = self._bridge_version if connected and self.maestro.client is not None else None
+        self.bridge_version_widget.setText(f"Bridge version: {version or 'Unavailable'}")
 
         if self.test_devices_button:
             self.test_devices_button.setEnabled(connected)
@@ -4008,12 +4017,18 @@ class MaestroDialog(QRememberDialog):
                 syslog.warning("MAESTRO: device refresh failed - not connected")
                 return None
             self.maestro.connect(*settings)
-            return self._read_snapshot()
+            snapshot = self._read_snapshot()
+            try:
+                destination = (socket.gethostbyname(settings[0]), settings[1])
+            except OSError:
+                destination = None
+            version = self.maestro.version if self.maestro.client.destination == destination else None
+            return snapshot, version
 
-        def complete(snapshot):
-            if not snapshot:
-                # no data available (can happen if the bridge is not connected)
+        def complete(result):
+            if result is None:
                 return
+            snapshot, self._bridge_version = result
             self._tested_settings = settings
             if not retain_selection:
                 same_host = settings[:2] == (self.config.maestro_osc_host, self.config.maestro_osc_port)

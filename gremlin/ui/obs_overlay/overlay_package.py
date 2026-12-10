@@ -43,6 +43,7 @@ from .bindings import (
 from .images import overlay_images_dir
 from .model import OverlayScene, strip_custom_module_paths
 from .package_media import collect_media, install_media, read_media
+from gremlin.ui.ui_common import QDataDialogButtonBox
 
 PACKAGE_SUFFIX = ".gexoverlay"
 PACKAGE_FILTER = f"Overlay/Web package (*{PACKAGE_SUFFIX})"
@@ -325,7 +326,7 @@ def review_import(parent, plan=None, *, gauge=False):
             states[name] = checkbox
             form.addRow(checkbox)
 
-    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+    buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
     buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setText("Import")
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)

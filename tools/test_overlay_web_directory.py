@@ -5,6 +5,7 @@ import json
 import socket
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from unittest.mock import ANY, Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtTest, QtWebSockets, QtWidgets
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -25,6 +26,9 @@ from gremlin.ui.obs_overlay import OverlayManager, websocket_server
 from gremlin.ui.obs_overlay.model import DEFAULT_WEB_BACKGROUND, OverlayScene
 from gremlin.ui.obs_overlay.overlay_window import OverlayView
 from gremlin.ui.obs_overlay.widgets import canvas_fill_color
+
+
+LISTEN_PAIR = websocket_server._try_listen_pair
 
 
 class Scene:
@@ -85,6 +89,11 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         manager._page_chrome = {}
         manager._ws_sessions = {}
         manager._ws_directory_sessions = []
+        manager._web_pending_starts = {}
+        manager._web_bind_deadline = None
+        manager._web_bind_retry = QtCore.QTimer()
+        manager._web_bind_retry.setSingleShot(True)
+        manager._web_bind_retry.timeout.connect(manager._sync_web_servers)
         manager._emit_visibility = Mock()
         manager._sync_telemetry_settings = Mock()
         manager._apply_all_onscreen = Mock()
@@ -414,6 +423,91 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.assertEqual(session_info(self.port)["page_id"], "restarted")
         self.assertEqual(self.manager._ws_sessions["restarted"].http_port, self.port)
 
+    def test_exit_releases_both_http_and_websocket_ports(self):
+        port, ws_port = websocket_server.find_free_http_ws_ports(19100)
+        self.manager._web_options = (True, True, True, port)
+        with patch.object(websocket_server, "_try_listen_pair", side_effect=LISTEN_PAIR):
+            self.load_profile(web_page("panel", "Panel"))
+        session = self.manager._ws_sessions["panel"]
+        self.assertEqual(session.ws_port, ws_port)
+        listener = session.listener
+        server = listener._ws_server
+        server.newConnection.disconnect(listener._on_new_connection)
+
+        def accept_test_client():
+            sock = server.nextPendingConnection()
+            sock.disconnected.connect(lambda: None)
+            sock.textMessageReceived.connect(lambda _message: None)
+            session._clients.append(sock)
+
+        server.newConnection.connect(accept_test_client)
+        client = QtWebSockets.QWebSocket()
+        self.addCleanup(client.abort)
+        client.open(QtCore.QUrl(f"ws://127.0.0.1:{ws_port}/"))
+        for _ in range(40):
+            if session.client_count:
+                break
+            QtTest.QTest.qWait(50)
+        self.assertEqual(session.client_count, 1)
+        self.assertEqual(self.manager.stop_web_for_exit(), ())
+        self.assertEqual(session.client_count, 0)
+        self.assertTrue(websocket_server.port_is_bindable(port))
+        self.assertTrue(websocket_server.port_is_bindable(ws_port))
+
+    def test_shutdown_port_check_waits_and_reports_a_port_still_in_use(self):
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            port = blocker.getsockname()[1]
+            self.assertEqual(websocket_server.wait_for_released_ports({port}, timeout=0), (port,))
+            release = threading.Timer(0.1, blocker.close)
+            release.start()
+            try:
+                self.assertEqual(websocket_server.wait_for_released_ports({port}, timeout=2), ())
+            finally:
+                release.join()
+
+    def test_shutdown_disconnects_an_idle_http_client_before_rebinding(self):
+        self.load_profile(web_page("first", "First"))
+        server = self.manager._ws_sessions["first"].listener._http
+        accepted = threading.Event()
+        get_request = server.get_request
+
+        def signal_accept():
+            request = get_request()
+            accepted.set()
+            return request
+
+        with patch.object(server, "get_request", side_effect=signal_accept):
+            with socket.create_connection(("127.0.0.1", self.port), timeout=2) as client:
+                self.assertTrue(accepted.wait(2))
+                self.manager._stop_all_ws_sessions()
+                self.assertEqual(client.recv(1), b"")
+                self.assertTrue(websocket_server.port_is_bindable(self.port))
+
+    def test_retries_a_temporarily_busy_port_for_all_pages(self):
+        self.manager._overlays = {}
+        with (
+            self.assertNoLogs("system", level="ERROR"),
+            patch("gremlin.ui.obs_overlay.apply_onscreen_geometry"),
+            patch.object(websocket_server.OverlayWebsocketSession, "set_visible", autospec=True) as set_visible,
+        ):
+            with socket.socket() as blocker:
+                blocker.bind(("127.0.0.1", self.port))
+                blocker.listen()
+                self.load_profile(web_page("first", "First"), web_page("second", "Second"))
+                self.assertTrue(self.manager._web_bind_retry.isActive())
+                self.assertEqual(self.manager.websocket_last_error(), "")
+                self.manager._show_page_ui("second", auto=True)
+
+            for _ in range(20):
+                if not self.manager._web_bind_retry.isActive():
+                    break
+                QtTest.QTest.qWait(50)
+            set_visible.assert_called_once_with(self.manager._ws_sessions["second"], True)
+        self.assertEqual([page["id"] for page in session_info(self.port)["pages"]], ["first", "second"])
+        self.assertIs(self.manager._ws_sessions["first"].listener, self.manager._ws_sessions["second"].listener)
+
     @unittest.skipUnless(hasattr(socket, "SO_EXCLUSIVEADDRUSE"), "Windows socket regression")
     def test_busy_port_skips_binding_without_a_first_chance_exception(self):
         with socket.socket() as blocker:
@@ -421,6 +515,7 @@ class OverlayWebDirectoryTests(unittest.TestCase):
             blocker.bind(("127.0.0.1", 0))  # A bound client socket need not be listening.
             port = blocker.getsockname()[1]
             self.manager._web_options = (True, True, True, port)
+            self.manager._web_bind_deadline = 0  # The retry window has elapsed.
             errors = []
 
             def trace(frame, event, args):

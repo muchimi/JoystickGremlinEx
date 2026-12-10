@@ -34,6 +34,7 @@ import gremlin.ui.ui_common
 from gremlin.input_types import InputType
 from gremlin.ui.octavi_device import OctaviButton, OctaviInterface
 from gremlin.ui.ui_common import (
+    QDataComboBox,
     QDataRadioButton,
     getHContainer,
 )
@@ -54,7 +55,7 @@ class MapToOctaviIfr1Widget(gremlin.input_item.AbstractActionWidget):
 
         # LED selector
 
-        widget = QtWidgets.QDataComboBox()
+        widget = QDataComboBox()
         buttons = (OctaviButton.MODEAP, OctaviButton.MODEHDG, OctaviButton.MODENAV, OctaviButton.MODEAPR, OctaviButton.MODEALT, OctaviButton.MODEVS)
 
         for button in buttons:

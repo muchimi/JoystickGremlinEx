@@ -658,7 +658,7 @@ class IconLibraryDialog(QRememberDialog):
         self._ok = Buttons.getOkWidget(callback=self._accept_selection)
         self._ok.setEnabled(False)
         cancel_btn = Buttons.getCancelWidget(callback=self.reject)
-        footer.addWidget(getHContainer([self._ok, cancel_btn], widget_only=True))
+        footer.addWidget(getHContainer([self._ok, cancel_btn], widget_only=True, auto_size=True))
         layout.addLayout(footer)
 
     def _update_color_swatch(self):
@@ -885,7 +885,7 @@ class IconSourceDialog(QRememberDialog):
         layout.addLayout(row)
 
         cancel_btn = Buttons.getCancelWidget(callback=self.reject)
-        layout.addWidget(getHContainer(["||", cancel_btn], widget_only=True))
+        layout.addWidget(getHContainer(["||", cancel_btn], widget_only=True, auto_size=True))
 
     def _persist_tip(self):
         if self._again is not None and self._again.isChecked():

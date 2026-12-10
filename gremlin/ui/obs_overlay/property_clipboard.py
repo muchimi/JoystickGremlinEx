@@ -131,7 +131,7 @@ class PropertyGroupsDialog(QRememberDialog):
         ok_btn = Buttons.getOkWidget(label=action, callback=self.accept)
         cancel_btn = Buttons.getCancelWidget(callback=self.reject)
         layout.addWidget(
-            getHContainer(["||", ok_btn, cancel_btn], widget_only=True)
+            getHContainer(["||", ok_btn, cancel_btn], widget_only=True, auto_size=True)
         )
 
     def selected_groups(self) -> list[str]:

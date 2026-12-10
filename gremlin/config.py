@@ -4410,7 +4410,7 @@ class Configuration(QtCore.QObject):
     @property
     def maestro_enabled(self) -> bool:
         """returns true if Maestro is enabled"""
-        return self._get_data("maestro_enabled", False) or GEX_MAESTRO_ENABLED
+        return self._get_data("maestro_enabled", GEX_MAESTRO_ENABLED)
 
     @maestro_enabled.setter
     def maestro_enabled(self, value: bool):

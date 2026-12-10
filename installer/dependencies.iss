@@ -209,6 +209,16 @@ begin
     end;
     exit;
   end
+  else if (Component = 'bridge') and (ExitCode = 10001) then begin
+    ErrorText := 'The automatic GEX Maestro Bridge upgrade failed. Uninstall the old bridge manually before trying again.' + #13#10 + #13#10 +
+      '1. Close GremlinEx and any open GEX Maestro Bridge console window.' + #13#10 +
+      '2. Open Windows Settings > Apps > Installed apps (Apps & features on Windows 10).' + #13#10 +
+      '3. Find GEX Maestro Bridge, choose Uninstall, and follow the prompts.' + #13#10 +
+      '4. When the uninstall finishes, restart Windows if prompted. Then rerun GremlinEx Setup and select GEX Maestro Bridge under Optional dependencies.';
+    Log(ErrorText);
+    SuppressibleMsgBox(ErrorText, mbError, MB_OK, IDOK);
+    exit;
+  end
   else if ExitCode = 1602 then ErrorText := 'was cancelled'
   else ErrorText := 'failed (exit code ' + IntToStr(ExitCode) + ')';
   Log(DisplayName + ' ' + ErrorText);

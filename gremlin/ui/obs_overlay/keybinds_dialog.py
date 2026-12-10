@@ -35,6 +35,7 @@ from gremlin.ui.ui_common import (
     InputListenerWidget,
     QDataComboBox,
     QDataPushButton,
+    getHContainer,
 )
 
 from .bindings import (
@@ -412,7 +413,7 @@ class OverlayRuntimeKeybindsDialog(QtWidgets.QDialog):
         self._rebuild_editors()
 
         close_btn = QDataPushButton("Close", parent=self, clicked=self.accept)
-        root.addWidget(close_btn, 0, QtCore.Qt.AlignRight)
+        root.addWidget(getHContainer(close_btn, left_stretch=True, auto_size=True, widget_only=True))
 
     def _on_page_changed(self, _index: int):
         data = self._page_box.currentData()

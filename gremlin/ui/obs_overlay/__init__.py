@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from psygnal import Signal
 from PySide6 import QtCore
@@ -48,7 +49,7 @@ from .model import (
     normalize_runtime_bindings,
 )
 from .overlay_window import OverlayWindow, apply_onscreen_geometry
-from .websocket_server import OverlayWebsocketSession
+from .websocket_server import OverlayWebsocketSession, wait_for_released_ports
 from .widgets import live_window_is_layered
 
 syslog = logging.getLogger("system")
@@ -57,6 +58,9 @@ syslog = logging.getLogger("system")
 @SingletonDecorator
 class OverlayManager:
     """Owns the shared scene, designer, and overlay windows (one per visible page)."""
+
+    _WEB_BIND_GRACE_SECONDS = 5
+    _WEB_BIND_RETRY_MS = 250
 
     visibility_changed = Signal()
     websocket_status_changed = Signal()
@@ -69,6 +73,11 @@ class OverlayManager:
         self._overlays: dict[str, OverlayWindow] = {}
         self._ws_sessions: dict[str, OverlayWebsocketSession] = {}
         self._ws_directory_sessions: list[OverlayWebsocketSession] = []
+        self._web_pending_starts: dict[str, bool] = {}
+        self._web_bind_deadline = None
+        self._web_bind_retry = QtCore.QTimer()
+        self._web_bind_retry.setSingleShot(True)
+        self._web_bind_retry.timeout.connect(self._sync_web_servers)
         self._profile_active = bool(gremlin.shared_state.is_running)
         self._suspend_web_sync = False
         self._web_index_requested = False
@@ -127,6 +136,18 @@ class OverlayManager:
         except Exception as err:
             syslog.warning(f"OBS OVERLAY: shutdown sync failed: {err}")
         self._stop_all_ws_sessions()
+
+    def stop_web_for_exit(self) -> tuple[int, ...]:
+        """Stop Web sessions and wait for their ports before quitting GEX."""
+        self._suspend_web_sync = True
+        ports = {
+            port
+            for session in (*self._ws_sessions.values(), *self._ws_directory_sessions)
+            for port in (session.http_port, session.ws_port)
+            if port
+        }
+        self._stop_all_ws_sessions()
+        return wait_for_released_ports(ports)
 
     def _apply_all_onscreen(self):
         for page in self.scene.pages:
@@ -585,6 +606,9 @@ class OverlayManager:
         _, _, was_enabled_in_design, previous_port = self._web_options
         self._web_options = options
         _, _, enabled_in_design, port = options
+        if port != previous_port:
+            self._web_bind_retry.stop()
+            self._web_bind_deadline = None
         if not self.web_services_enabled:
             self._web_index_requested = False
             self._stop_all_ws_sessions()
@@ -607,35 +631,54 @@ class OverlayManager:
         )
 
     def _sync_web_servers(self):
-        if self._suspend_web_sync or not self.web_services_enabled:
+        if self._suspend_web_sync or not self.web_services_enabled or self._web_bind_retry.isActive():
             return
         _, _, enabled_in_design, port = self._web_options
         pages = [page for page in self.scene.pages if is_websocket_mode(page["canvas"])]
-        restart = {}
+        page_ids = {page["id"] for page in pages}
+        for page_id in self._web_pending_starts.keys() - page_ids:
+            self._web_pending_starts.pop(page_id)
         for page in pages:
             page_id = page["id"]
             session = self._ws_sessions.get(page_id)
             if session is not None and session.running and session.http_port != port:
-                restart[page_id] = session.visible
+                self._web_pending_starts[page_id] = session.visible
                 self._stop_ws_session(page_id)
 
         keep = self._keeping_web_servers()
+        report_error = self._web_bind_deadline is not None and time.monotonic() >= self._web_bind_deadline
         for page in pages:
             page_id = page["id"]
             session = self._ws_sessions.get(page_id)
+            visible = self._web_pending_starts.get(page_id, False)
             if session is not None and session.running:
+                if visible:
+                    session.set_visible(True)
                 session.set_design_mode(not self._profile_active)
-            elif keep or page_id in restart:
-                self._start_ws_session(page_id, visible=restart.get(page_id, False))
+            elif keep or page_id in self._web_pending_starts:
+                if not self._start_ws_session(page_id, visible=visible, report_error=report_error):
+                    self._retry_web_bind(report_error)
+                    return
+            self._web_pending_starts.pop(page_id, None)
         if (enabled_in_design or self._web_index_requested) and not pages and not self._ws_directory_sessions:
             session = self._new_ws_session("")
-            if session.start(port, visible=False):
+            if session.start(port, visible=False, report_error=report_error):
                 self._ws_directory_sessions.append(session)
             else:
                 session.deleteLater()
+                self._retry_web_bind(report_error)
+                return
+        self._web_bind_deadline = None
         for session in self._ws_directory_sessions:
             session.set_design_mode(not self._profile_active)
         self._refresh_websocket_directory()
+
+    def _retry_web_bind(self, reported_error: bool):
+        if reported_error:
+            return
+        if self._web_bind_deadline is None:
+            self._web_bind_deadline = time.monotonic() + self._WEB_BIND_GRACE_SECONDS
+        self._web_bind_retry.start(self._WEB_BIND_RETRY_MS)
 
     def _sync_telemetry_settings(self):
         profile = gremlin.shared_state.current_profile
@@ -772,7 +815,7 @@ class OverlayManager:
         session.page_requested.connect(self._show_websocket_requested)
         return session
 
-    def _start_ws_session(self, page_id: str, *, visible: bool = True) -> bool:
+    def _start_ws_session(self, page_id: str, *, visible: bool = True, report_error: bool = True) -> bool:
         if self._suspend_web_sync or not self.web_services_enabled:
             return False
         # Keep page Visible so the scene change handler does not immediately tear down.
@@ -802,9 +845,12 @@ class OverlayManager:
                 None,
             )
             session = self._new_ws_session(page_id)
-            if not session.start(port, visible=visible, listener=listener):
-                self._ws_sessions[page_id] = session
-                self._emit_ws_status()
+            if not session.start(port, visible=visible, listener=listener, report_error=report_error):
+                if report_error:
+                    self._ws_sessions[page_id] = session
+                    self._emit_ws_status()
+                else:
+                    session.deleteLater()
                 return False
         self._ws_sessions[page_id] = session
         self._page_chrome[page_id] = self._page_chrome_tuple(page_id)
@@ -887,6 +933,9 @@ class OverlayManager:
         self._emit_ws_status()
 
     def _stop_all_ws_sessions(self):
+        self._web_bind_retry.stop()
+        self._web_bind_deadline = None
+        self._web_pending_starts.clear()
         for page_id in list(self._ws_sessions):
             self._stop_ws_session(page_id)
         self._stop_web_directory_sessions()
@@ -943,8 +992,12 @@ class OverlayManager:
                     gremlin.util.delete_widget(window)
                 except Exception:
                     pass
-            if self.web_services_enabled and not self._start_ws_session(page_id):
-                syslog.error("WEB: Show overlay could not start the LAN server")
+            if self.web_services_enabled:
+                if auto:
+                    self._web_pending_starts[page_id] = True
+                    self._sync_web_servers()
+                elif not self._start_ws_session(page_id):
+                    syslog.error("WEB: Show overlay could not start the LAN server")
             return
 
         # Windowed / on-screen: tear down any websocket session for this page.
@@ -1009,6 +1062,7 @@ class OverlayManager:
         self._emit_visibility()
 
     def _hide_page_ui(self, page_id: str):
+        self._web_pending_starts.pop(page_id, None)
         if self._keeping_web_servers() and is_websocket_mode(self.scene.canvas_for(page_id)):
             session = self._ws_sessions.get(page_id)
             if session is not None:

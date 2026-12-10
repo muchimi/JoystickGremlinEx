@@ -150,6 +150,7 @@ class CatalogEntryDialog(QRememberDialog):
                     Buttons.getOkWidget(label="Save", callback=self._save),
                     Buttons.getCancelWidget(callback=self.reject),
                 ],
+                auto_size=True,
                 widget_only=True,
             )
         )
@@ -282,13 +283,16 @@ class SimConnectCatalogDialog(QOperationDialog):
         self.read = QDataPushButton("Read from MSFS", clicked=self._read)
         self.reference = QDataPushButton("Open reference", clicked=self._open_reference)
         self.use = Buttons.getOkWidget(label="Use command", callback=self._use)
-        self.use.setVisible(not manage)
+        if manage:
+            self.use.setParent(self)
+            self.use.hide()
         self.button_layout.addWidget(self.copy)
         self.button_layout.addWidget(self.read)
         self.button_layout.addWidget(self.reference)
         self.button_layout.addStretch()
-        self.button_layout.addWidget(self.use)
-        self.button_layout.addWidget(Buttons.getCancelWidget(label="Close", callback=self.reject))
+        close = Buttons.getCancelWidget(label="Close", callback=self.reject)
+        buttons = [close] if manage else [self.use, close]
+        self.button_layout.addWidget(getHContainer(buttons, widget_only=True, auto_size=True))
 
         self.timer = QtCore.QTimer(self, singleShot=True, interval=120)
         self.timer.timeout.connect(self._filter)

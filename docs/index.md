@@ -59,7 +59,7 @@ GEX is optimized for low latency at profile runtime.  The algorithms and data st
 
 ### Getting started
 
-Choose a [Quick Start guide](quick_start/index.md) to map a controller or keyboard, record a macro, or set up a Web panel.
+Browse [Use Cases and Solutions](use_cases_and_solutions.md) to map a controller or keyboard, record a macro, or set up a Web panel.
 
 
 ### Requirements

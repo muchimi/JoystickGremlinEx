@@ -248,7 +248,7 @@ class VisibilityPreviewDialog(QRememberDialog):
 
         close_btn = Buttons.getOkWidget(label="Close", callback=self.accept)
         layout.addWidget(
-            getHContainer(["||", close_btn], widget_only=True)
+            getHContainer(["||", close_btn], widget_only=True, auto_size=True)
         )
 
 
@@ -449,5 +449,5 @@ class BooleanOperatorsDialog(QRememberDialog):
 
         close_btn = Buttons.getOkWidget(label="Close", callback=self.accept)
         layout.addWidget(
-            getHContainer(["||", close_btn], widget_only=True)
+            getHContainer(["||", close_btn], widget_only=True, auto_size=True)
         )

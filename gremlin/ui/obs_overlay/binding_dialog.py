@@ -74,7 +74,7 @@ class WidgetBindingsDialog(QRememberDialog):
         layout.addWidget(panel, 1)
         self.finished.connect(panel._detach_scene)
         close_button = QDataPushButton("Close", parent=self, clicked=self.accept)
-        layout.addWidget(close_button, 0, QtCore.Qt.AlignRight)
+        layout.addWidget(getHContainer(close_button, left_stretch=True, auto_size=True, widget_only=True))
 
 
 class _CustomButtonBindingFields(QtWidgets.QWidget):
@@ -709,7 +709,7 @@ def add_condition_input_fields(form, parent, binding, scene, save):
 
         save_button = QDataPushButton("Save", parent=dialog, clicked=accept)
         cancel_button = QDataPushButton("Cancel", parent=dialog, clicked=dialog.reject)
-        layout.addWidget(getHContainer([save_button, cancel_button], left_stretch=True, right_stretch=False, widget_only=True))
+        layout.addWidget(getHContainer([save_button, cancel_button], left_stretch=True, right_stretch=False, widget_only=True, auto_size=True))
         if dialog.exec() == QtWidgets.QDialog.Accepted:
             new_rule = {"join": operation.currentData(), "expression": expression.text().strip()}
             saved = container.activation_condition.to_xml()

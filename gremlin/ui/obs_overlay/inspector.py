@@ -38,6 +38,7 @@ import gremlin.util
 from gremlin.input_types import InputType
 from gremlin.ui.key_combination import KeyCombinationWidget
 from gremlin.ui.ui_common import (
+    QDataDialogButtonBox,
     Buttons,
     Color,
     QDataComboBox,
@@ -2442,7 +2443,7 @@ class OverlayInspector(QtWidgets.QWidget):
             label="Interval (ms)",
         )
         layout.addWidget(delay)
-        buttons = QtWidgets.QDialogButtonBox(
+        buttons = QDataDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(lambda: delay.isValid() and dialog.accept())

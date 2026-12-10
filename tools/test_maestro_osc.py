@@ -413,13 +413,17 @@ class LocalhostProbeTests(unittest.TestCase):
         self.maestro._client = self.client
         self.maestro._initialized = True
         self.assertTrue(self.maestro.connected())
+        self.assertEqual(self.maestro.version, "0.1.3")
+        self.client.request.return_value = NS(args=("MaestroOscService", 1))
+        self.assertTrue(self.maestro.connected())
+        self.assertIsNone(self.maestro.version)
 
     def test_connect_accepts_service_version(self):
         result = MAESTRO.MaestroResult(True, "/maestro_ping", "/maestro_pong", ("MaestroOscService", 1, "0.1.3"))
         self.client.request.return_value = result
         self.maestro._shutdown_connected = True
         self.assertIs(self.maestro._connect("127.0.0.1", 8010, "127.0.0.1", 8011, throw_on_error=True), result)
-        self.assertEqual(self.client._version, "0.1.3")
+        self.assertEqual(self.maestro.version, "0.1.3")
         self.assertTrue(self.maestro.connected())
 
     def test_connect_without_service_version(self):
@@ -427,7 +431,7 @@ class LocalhostProbeTests(unittest.TestCase):
         self.client.request.return_value = result
         self.maestro._shutdown_connected = True
         self.assertIs(self.maestro._connect("127.0.0.1", 8010, "127.0.0.1", 8011, throw_on_error=True), result)
-        self.assertIsNone(self.client._version)
+        self.assertIsNone(self.maestro.version)
 
     def test_unsuccessful_temporary_probe_closes_its_transport(self):
         for result in (False, NS(args=("UnexpectedService", 1)), NS(args=("UnexpectedService", 1, "0.1.3")), NS(args=("MaestroOscService", 2, "0.1.3"))):

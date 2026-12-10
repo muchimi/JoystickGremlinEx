@@ -509,7 +509,8 @@ class LocalhostMaestroChecks(unittest.TestCase):
         window = STARTUP.QtWidgets.QMainWindow()
         window.apply_user_settings = Mock()
         try:
-            STARTUP.show_startup_ui(window, self.config, maestro, False)
+            with patch.object(STARTUP, '_bridge_service_status', return_value='running'):
+                STARTUP.show_startup_ui(window, self.config, maestro, False)
             self.assertFalse(maestro.enabled)
             STARTUP.QtWidgets.QApplication.instance().processEvents()
             self.assertTrue(maestro.enabled)
@@ -710,6 +711,96 @@ class StartupWindowChecks(unittest.TestCase):
         self.assertTrue(self.window.isVisible())
         self.assertFalse(self.window.isMinimized())
         self.assertEqual(self.applied_settings, [False])
+
+    def test_declining_to_start_the_stopped_bridge_preserves_minimized_startup(self):
+        self.config.maestro_enabled = True
+        self.config.startup_start_minimized = True
+        buttons = STARTUP.QtWidgets.QMessageBox.StandardButton
+
+        def decline(parent, title, prompt, choices, default):
+            self.assertIs(parent, self.window)
+            self.assertTrue(parent.isVisible())
+            self.assertFalse(parent.isMinimized())
+            self.assertEqual(default, buttons.No)
+            self.assertEqual(self.applied_settings, [])
+            return buttons.No
+
+        with (
+            patch.object(STARTUP, '_bridge_service_status', return_value='stopped') as status,
+            patch.object(STARTUP, '_start_bridge') as start,
+            patch.object(STARTUP.QtWidgets.QMessageBox, 'question', side_effect=decline) as question,
+        ):
+            STARTUP.show_startup_ui(self.window, self.config, self.maestro, True)
+            question.assert_not_called()
+            self.app.processEvents()
+            status.assert_called_once_with()
+            question.assert_called_once()
+            start.assert_not_called()
+        self.assertFalse(self.window.isVisible())
+        self.assertEqual(self.applied_settings, [False])
+
+    def test_accepting_starts_the_bridge_and_refreshes_devices_before_applying_settings(self):
+        self.config.maestro_enabled = True
+        self.config.startup_start_minimized = True
+        buttons = STARTUP.QtWidgets.QMessageBox.StandardButton
+
+        def connect(**kwargs):
+            self.assertEqual(self.applied_settings, [])
+            start.assert_called_once_with(self.window)
+            self.maestro.enabled = self.maestro.service_running = True
+            return object()
+
+        self.maestro.connect.side_effect = connect
+        with (
+            patch.object(STARTUP, '_bridge_service_status', return_value='stopped'),
+            patch.object(STARTUP, '_start_bridge', return_value=0) as start,
+            patch.object(STARTUP.QtWidgets.QMessageBox, 'question', return_value=buttons.Yes),
+            patch.object(STARTUP.QtWidgets.QMessageBox, 'warning') as warning,
+        ):
+            STARTUP.show_startup_ui(self.window, self.config, self.maestro, False)
+            self.app.processEvents()
+            self.maestro.connect.assert_called_once_with(throw_on_error=True)
+            self.maestro.refreshDevices.assert_called_once_with()
+            warning.assert_not_called()
+        self.assertEqual(self.applied_settings, [False])
+
+    def test_startup_does_not_offer_to_start_remote_disabled_or_nonstopped_services(self):
+        for enabled, local, status in (
+            (False, True, 'stopped'),
+            (True, False, 'stopped'),
+            (True, True, 'running'),
+            (True, True, 'start_pending'),
+            (True, True, None),
+        ):
+            with (
+                self.subTest(enabled=enabled, local=local, status=status),
+                patch.object(STARTUP, '_bridge_service_status', return_value=status) as service_status,
+                patch.object(STARTUP, '_offer_bridge_start') as offer,
+            ):
+                self.config.maestro_enabled = enabled
+                self.config.maestro_use_localhost = local
+                STARTUP.show_startup_ui(self.window, self.config, self.maestro, True)
+                self.app.processEvents()
+                self.assertEqual(service_status.call_count, int(enabled and local))
+                offer.assert_not_called()
+
+    def test_bridge_start_failures_and_cancelled_elevation_allow_startup_to_continue(self):
+        self.config.maestro_enabled = True
+        buttons = STARTUP.QtWidgets.QMessageBox.StandardButton
+        cases = [(1223, None, False), (1058, None, True), (None, OSError('Launch failed'), True)]
+        for result, error, warns in cases:
+            with (
+                self.subTest(result=result, error=error),
+                patch.object(STARTUP, '_bridge_service_status', return_value='stopped'),
+                patch.object(STARTUP, '_start_bridge', return_value=result, side_effect=error),
+                patch.object(STARTUP.QtWidgets.QMessageBox, 'question', return_value=buttons.Yes),
+                patch.object(STARTUP.QtWidgets.QMessageBox, 'warning') as warning,
+            ):
+                STARTUP.show_startup_ui(self.window, self.config, self.maestro, False)
+                self.app.processEvents()
+                self.assertEqual(warning.call_count, int(warns))
+                self.maestro.connect.assert_not_called()
+        self.assertEqual(self.applied_settings, [True, True, True])
 
     def test_destroying_window_cancels_pending_provider_prompt(self):
         with patch.object(STARTUP, 'check_virtual_output') as check:

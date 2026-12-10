@@ -27,6 +27,7 @@ from time import monotonic
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from gremlin.ui.ui_common import (
+    QDataDialogButtonBox,
     Buttons,
     QDataCheckbox,
     QDataComboBox,
@@ -186,7 +187,7 @@ class GaugeDesigner(QtWidgets.QDialog):
         body.addLayout(preview_column, 2)
         root.addLayout(body, 1)
 
-        buttons = QtWidgets.QDialogButtonBox(
+        buttons = QDataDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
         buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setText("Add gauge" if item is None else "Apply")

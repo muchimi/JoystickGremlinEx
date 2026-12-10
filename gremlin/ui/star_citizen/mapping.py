@@ -33,6 +33,7 @@ from gremlin.util import userprofile_path
 
 from .bindings import load_mapping_schema, read_default_bindings, save_mapping_schema
 from .installation import choose_build_file
+from gremlin.ui.ui_common import QDataDialogButtonBox
 
 _KEY_NAMES = {
     "lalt": "leftalt", "ralt": "rightalt",
@@ -240,7 +241,7 @@ class DefaultMappingDialog(QtWidgets.QDialog):
         self._selection_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self._selection_status.setWordWrap(True)
         root.addWidget(self._selection_status)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         self._add_button = buttons.addButton("Add Mapping", QtWidgets.QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.accepted.connect(self._add)
         buttons.rejected.connect(self.reject)

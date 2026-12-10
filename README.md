@@ -6,11 +6,11 @@ GremlinEx (GEX) is a Windows joystick and HOTAS remapper for flight simulators, 
 
 GEX also combines inputs across devices and computers. It accepts OSC (Open Sound Control), MIDI, keyboard, and mouse input alongside hardware controllers and sends output to games or other applications.
 
-See the [feature overview](https://muchimi.github.io/JoystickGremlinEx/overview/#key-features-what-is-gremlinex), or follow a quick start.
+See the [feature overview](https://muchimi.github.io/JoystickGremlinEx/overview/#key-features-what-is-gremlinex), or browse [Use Cases and Solutions](https://muchimi.github.io/JoystickGremlinEx/use_cases_and_solutions/).
 
-- [Map a joystick or HOTAS to a virtual joystick](https://muchimi.github.io/JoystickGremlinEx/quick_start/joystick_to_gex/)
-- [Migrate a vJoy profile to a Maestro virtual joystick](https://muchimi.github.io/JoystickGremlinEx/quick_start/migrate_vjoy_to_gex/)
-- [Open a flight sim button panel on a phone or tablet](https://muchimi.github.io/JoystickGremlinEx/quick_start/web_panel_lan/)
+- [Map a joystick or HOTAS to a virtual joystick](https://muchimi.github.io/JoystickGremlinEx/use_cases_and_solutions/#map-a-joystick-or-hotas)
+- [Migrate a vJoy profile to a Maestro virtual joystick](https://muchimi.github.io/JoystickGremlinEx/use_cases_and_solutions/#migrate-vjoy-to-maestro)
+- [Open a flight sim button panel on a phone or tablet](https://muchimi.github.io/JoystickGremlinEx/use_cases_and_solutions/#open-a-web-panel-on-a-phone-or-tablet)
 - [Use MSFS SimConnect and Star Citizen telemetry](https://muchimi.github.io/JoystickGremlinEx/telemetry_user_guide/)
 
 The **Gauge Designer** builds custom dials and sliding-bar gauges for desktop overlays and Web panels. Start with a built-in instrument, add your own artwork, and bind each needle independently. [Gauge Designer User Guide](docs/gauge_designer_user_guide.md) · [Overlay Designer](docs/obs_overlay.md) · [Overlay Widget Showcase](docs/overlay_widget_showcase.md) · [Overlay/Web Backing Module API](docs/overlay_module_api.md)
@@ -66,6 +66,18 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T125)
+- Change UI: Polish. Update older widgets and more consistent look/feel.
+- Change: Documentation.  Recipe guide updates.
+- Change: Installer: handle situations where the automatic bridge update may fail and provide instructions on manual uninstall.
+- Change: UI (Maestro): added the current bridge version number to the Maestro bridge configuration dialog (Tools/Maestro Devices...)
+- Fix: UI: invalid message box call on an empty profile.
+- Fix: API: when a hardware change occurs while GEX is starting, a deadlock may occur.
+- Fix: Installer (Bridge): a timeout on a bridge service stop before files are replaced could cause the installer to fail the upgrade and not report it back.  New update 1.0.5 for the service.
+- Fix: API (overlay): cleanup active HTTP requests on the local web server and wait for release.  
+- Fix: API: Update GEX teardown flow to ensure served running services finish cleanly before completing the shutdown.
+
+
 ### (m77T124)
 - Change: UI (plugins): Polish. Plugins distributed with GEX will be placed by the installer in the default profile folder on install.  The add plugin button will default to this folder.
 - Change: API (plugins): Added a new API mechanism to write GEX Python plugins by providing a set of simpler to use base classes.  These make it easier to write a plugin, hook into GEX functions without using decorators, and build a configuration UI for the plugin.  Legacy plugin API still supported.  The new classes also facilitate persistence, configuration UI hookups, and provide support for binding inputs to named actions a plugin does, and for the plugin to define mappable inputs that can use the containers and actions in GEX when the plugin triggers them.  The API documentation is also updated. 
@@ -86,7 +98,7 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 
 ### (m77T121)
-- Updated documentation and new step by step [Star Citizen demo panel setup guide](https://muchimi.github.io/JoystickGremlinEx/quick_start/star_citizen_panel/)  
+- Updated documentation and new step by step [Star Citizen demo panel setup guide](https://muchimi.github.io/JoystickGremlinEx/use_cases_and_solutions/#set-up-the-star-citizen-demo-panel)
 - New: Actions menu has a new entry to locate the examples folder.
 - Fix: Possible exception when unloading a profile.
 

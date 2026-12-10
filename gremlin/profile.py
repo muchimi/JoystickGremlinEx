@@ -149,7 +149,7 @@ class TTSDialog(QtWidgets.QDialog):
         cancel_button = QDataPushButton("Cancel", callback=self._handle_cancel)
 
         widgets = ["||", ok_button, cancel_button, "||"]
-        button_container = getHContainer(widgets, widget_only=True)
+        button_container = getHContainer(widgets, widget_only=True, auto_size=True)
         self.main_layout.addWidget(button_container)
 
     def _handle_tts_speed_changed(self, value: float):
