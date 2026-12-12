@@ -632,6 +632,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../conditions_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditions User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../profile_startup_user_guide/" class="md-nav__link">
         
   
@@ -1616,7 +1644,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+      <a href="../actions/map_to_virtual_user_guide/" class="md-nav__link">
         
   
   
@@ -1844,6 +1872,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#module-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Module conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#example-using-screensnapshot" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1983,6 +2022,17 @@
   
     <nav class="md-nav" aria-label="Class-based plugins">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#module-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Module conditions
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#example-using-screensnapshot" class="md-nav__link">
@@ -2131,6 +2181,67 @@ The second method exposes the features of GEX and is more in line with the C++ c
 </tbody>
 </table>
 <p>Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.</p>
+<h3 id="module-conditions">Module conditions<a class="headerlink" href="#module-conditions" title="Permanent link">¶</a></h3>
+<p>The plugin can define optional module conditions that allow a profile to test for a plugin specific feature.  The condition will show when the module is loaded in the list of available module conditions.  The callback has no parameters and returns True if the condition succeeds, or False if it fails (which will terminate the mapping).</p>
+<p>Note that should the module not be loaded by the user, and the condition persist in the profile, that condition when evaluated by GEX will fail automatically.  GEX will always fail module conditions that cannot be located.</p>
+<p>Override <code>register_conditions()</code> to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings.</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>registerCondition(condition_id, name, callback, description="")</code></td>
+<td>Registers a condition using a unique GUID string, a display name, a callback, and an optional description shown in the picker.</td>
+</tr>
+<tr>
+<td><code>unregisterCondition(condition_id)</code></td>
+<td>Removes the instance's registration. Returns <code>True</code> if it removed a condition.</td>
+</tr>
+</tbody>
+</table>
+<p>This example exposes a condition that is true while the plugin is running.</p>
+<pre><code class="language-python">from uuid import UUID, uuid5
+
+from gremlin.ui.user_plugin_management import AbstractPluginModule
+
+
+class ExamplePlugin(AbstractPluginModule):
+    name = "Example Plugin"
+    version = "1.0"
+
+    def __init__(self, profile=None, *, instance_id=None):
+        super().__init__(profile, instance_id=instance_id)
+        self.running = False
+
+    def register_conditions(self):
+        self.running_condition_id = str(uuid5(UUID(self.id), "example-plugin.running"))
+        self.registerCondition(
+            self.running_condition_id,
+            "Example Plugin running",
+            callback=self.is_running,
+            description="True between this plugin instance's start and stop hooks.",
+        )
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+    def is_running(self):
+        return self.running
+
+
+plugin_class = ExamplePlugin
+</code></pre>
+<p>Add the file through the <strong>Plugins</strong> tab. In a container or action's <strong>Conditions</strong> editor, add <strong>Module Condition</strong>, select <strong>Example Plugin running</strong>, and choose <strong>Is true</strong> or <strong>Is false</strong>.</p>
+<p>GEX saves the GUID in the mapping. Keep the GUID stable across profile reloads and plugin updates. The example derives it from the saved instance ID and a fixed string, so multiple instances can each register their own condition. GEX calls the callback without arguments on the thread evaluating the mapping. Return a boolean and keep the callback fast. If the registration is unavailable or the callback raises, GEX treats the predicate as false, which can satisfy an <strong>Is false</strong> comparison.</p>
+<p>To remove the example condition at runtime, call <code>self.unregisterCondition(self.running_condition_id)</code>. Registration changes take effect the next time the mapping is evaluated. GEX removes a plugin instance's registrations when the instance is detached or its profile is unloaded.</p>
+<p>Internal modules and module-level scripts can publish an application-wide condition with <code>gremlin.module_conditions.module_conditions.register(condition_id, name, callback, description="")</code> and remove it with <code>.unregister(condition_id)</code>.</p>
 <h3 id="example-using-screensnapshot">Example using ScreenSnapShot<a class="headerlink" href="#example-using-screensnapshot" title="Permanent link">¶</a></h3>
 <p><a href="../use_cases_and_solutions/#screenshot-plugin">See Build a screenshot plugin in Use Cases and Solutions</a>.</p>
 <h2 id="decorators">Decorators<a class="headerlink" href="#decorators" title="Permanent link">¶</a></h2>

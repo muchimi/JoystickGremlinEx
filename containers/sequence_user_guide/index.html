@@ -632,6 +632,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../conditions_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditions User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../profile_startup_user_guide/" class="md-nav__link">
         
   
@@ -1961,7 +1989,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+      <a href="../../actions/map_to_virtual_user_guide/" class="md-nav__link">
         
   
   
@@ -2954,7 +2982,7 @@ set gex-1 a1 0.25
 <h2 id="conditions-and-action-behavior">Conditions and action behavior<a class="headerlink" href="#conditions-and-action-behavior" title="Permanent link">¶</a></h2>
 <p>Container conditions determine whether a source event reaches the Sequence container. Step/action conditions and each action's own execution settings also affect the output when a step is visited. A step that produces no output can still consume timing and a step-count visit.</p>
 <p>Keep trigger-reset events able to reach a running Loop or cancellable sequence. A condition that allows the initiating press but blocks its release can prevent the expected stop event from reaching the container.</p>
-<p>The events sent to steps are synthetic <strong>button press and release</strong> events. Actions should be configured for that behavior. For example, a normal Hold mapping can use the synthetic release, while an explicit Press, Toggle, or timed Pulse action manages its output differently. See the <a href="../../actions/map_to_vjoy_user_guide/#map-buttons">Virtual Remap button modes</a> and <a href="../../actions/keyboard_ex_user_guide/">Keyboard Ex guide</a> for their output modes.</p>
+<p>The events sent to steps are synthetic <strong>button press and release</strong> events. Actions should be configured for that behavior. For example, a normal Hold mapping can use the synthetic release, while an explicit Press, Toggle, or timed Pulse action manages its output differently. See the <a href="../../actions/map_to_virtual_user_guide/#map-buttons">Virtual Remap button modes</a> and <a href="../../actions/keyboard_ex_user_guide/">Keyboard Ex guide</a> for their output modes.</p>
 <p>Sequence controls step dispatch and timing. An action that starts its own background work, such as a macro or sound, may continue after its step has been dispatched. Allow enough time for the intended output and check that action's stop behavior; step order alone does not guarantee that every background effect has finished before the next step begins.</p>
 <p>When stopped during an autorelease wait, the container still sends the active step its release event. Normal, Toggle, and Loop also send end-of-sequence release notifications to the steps. Outputs deliberately latched by Press or Toggle actions still need the matching action behavior to clear them.</p>
 <h2 id="runtime-settings">Runtime settings<a class="headerlink" href="#runtime-settings" title="Permanent link">¶</a></h2>

@@ -7,7 +7,7 @@
       
       
       
-        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/actions/map_to_vjoy_user_guide/">
+        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/actions/map_to_virtual_user_guide/">
       
       
         <link rel="prev" href="../simconnect_configuration_user_guide/">
@@ -612,6 +612,34 @@
     
   
     Usage Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../conditions_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditions User Guide
   
 
     
@@ -2827,9 +2855,11 @@
 
 
 <h1 id="virtual-remap-user-guide">Virtual Remap User Guide<a class="headerlink" href="#virtual-remap-user-guide" title="Permanent link">¶</a></h1>
-<p><strong>Virtual Remap</strong> drives axes, buttons, and hats on a virtual joystick from <strong>vJoy</strong> or <strong>HIDMaestro</strong>, or the corresponding sticks, triggers, buttons, and D-pad on a Maestro XInput gamepad. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.</p>
-<p>The purpose of Virtual Remap is to take an input and when the input is changed (called a trigger such as, moving an input axis, pressing a keyboard sequence, receiving an OSC message, pressing a button or hearing a voice command), the action will update one of the virtual output devices based on the options selected.</p>
-<p>Older versions called this action <strong>Map to vJoy</strong> or <strong>Vjoy Remap</strong>. The available controls depend on the source input and the mode you select.</p>
+<p><strong>Virtual Remap</strong> drives axes, buttons, and hats on a virtual joystick or virtual gamepad.  The virtual devices are either <strong>vJoy</strong> (legacy) devices,  <strong>GEX Bridge Maestro</strong> devices (recommended), or the <strong>GEX Loopback</strong> device.
+The virtual remap action takes either linear or momentary type inputs, and via its options lets you drive axes, triggers, buttons on the output virtual device.  The action also converts inputs from momentary to linear, and linear to momentary, and it can merge multple inputs together such as axis merging, scaling.  It can also latch multiple momentary inputs such as an up/rotate right primary button, and a secondary down/rotate left latched input for encoder to axis modes.</p>
+<p>The input into the action is called a trigger.  The trigger can be moving an input axis, pressing a keyboard sequence, pressing a button on a panel/joystick/gamepad, rotating an encoder, receiving an OSC message, or a recognized voice command.  The trigger can be a physical device, a virtual or software devices.</p>
+<p>The action will then convert the input into an output to a virtual devices based on the options you select.  The functionality of the action depends on the trigger type and the options you select.</p>
+<p>Older versions of this action were called this action <strong>Map to vJoy</strong> or <strong>Vjoy Remap</strong> as GEX evolved, and older profiles using these names will automatically convert to the new version.</p>
 <p>This guide applies to GEX m77 and later. For a single-axis example, follow <a href="../../use_cases_and_solutions/#map-a-joystick-or-hotas">Map a joystick to a GEX device</a>. For an existing profile, see <a href="../../use_cases_and_solutions/#migrate-vjoy-to-maestro">Convert a vJoy profile to GEX devices</a>.</p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
@@ -2884,14 +2914,7 @@
 <li><a href="#release-and-display-options">Release and display options</a></li>
 </ul>
 </li>
-<li><a href="../../use_cases_and_solutions/#virtual-remap-examples">Worked examples</a><ul>
-<li><a href="../../use_cases_and_solutions/#a-throttle-with-a-high-end-detent-button">A throttle with a high-end detent button</a></li>
-<li><a href="../../use_cases_and_solutions/#five-discrete-flap-positions">Five discrete flap positions</a></li>
-<li><a href="../../use_cases_and_solutions/#smooth-flap-transitions">Smooth flap transitions</a></li>
-<li><a href="../../use_cases_and_solutions/#smooth-trim-adjustment">Smooth trim adjustment</a></li>
-<li><a href="../../use_cases_and_solutions/#one-hat-separate-command-buttons">One hat, separate command buttons</a></li>
-</ul>
-</li>
+<li><a href="#worked-examples">Worked examples</a></li>
 <li><a href="#troubleshooting">Troubleshooting</a></li>
 </ul>
 <h2 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">¶</a></h2>

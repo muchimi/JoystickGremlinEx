@@ -632,6 +632,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../conditions_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditions User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../profile_startup_user_guide/" class="md-nav__link">
         
   
@@ -1616,7 +1644,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../actions/map_to_vjoy_user_guide/" class="md-nav__link">
+      <a href="../actions/map_to_virtual_user_guide/" class="md-nav__link">
         
   
   
@@ -2238,7 +2266,7 @@ When GEX runs, it will scan specific folders for plugins and make them available
 <p>There are three plugin types supported:</p>
 <ul>
 <li>Container plugin - a plugin that contains actions.  GEX comes with a set of delivered container plugins.</li>
-<li>Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or <a href="../actions/map_to_vjoy_user_guide/">Virtual Remap</a>.   GEX comes with a set of delivered actions.</li>
+<li>Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or <a href="../actions/map_to_virtual_user_guide/">Virtual Remap</a>.   GEX comes with a set of delivered actions.</li>
 <li>User plugins - a plugin that is neither a container or an action, but allows easy programmatic extension of GEX using decorations to easily hook inputs and modes.</li>
 </ul>
 <h2 id="when-to-use-a-user-plugin">When to use a user plugin<a class="headerlink" href="#when-to-use-a-user-plugin" title="Permanent link">¶</a></h2>
@@ -2256,10 +2284,10 @@ When GEX runs, it will scan specific folders for plugins and make them available
 <p>Is is recommended to stay away from UI elements in a user plugin but it is completely possible to leverage the QT library inside a user plugin.  A user interface for a plugin is a very advanced feature and at this point, you are most likely considering a custom action or container plugin rather than a user plugin.  If this is the case, the source code for actions/containers should be examined as they require a very specific structure to be loaded and executed.</p>
 <p><code>ButtonVariable</code> (plugin variable type Action) can add a launch button to the Plugins tab configuration panel. The shipped <a href="../obs_overlay/">overlay</a> plugin uses this to switch to the Overlay tab.</p>
 <h2 id="load-behavior">Load behavior<a class="headerlink" href="#load-behavior" title="Permanent link">¶</a></h2>
-<p>A user plugin is loaded whenever a profile starts.  This will identify any exceptions/errors in the plugin when the profile starts.  </p>
+<p>A user plugin is loaded whenever a profile starts.  This will identify any exceptions/errors in the plugin when the profile starts.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/warning.png" data-desc-position="bottom"><img alt="warning" src="../assets/warning.png"></a> Imported Python packages by a user plugin, including for example another python source file, once imported will not get re-imported again because of the way the Python importer and package resolver works.  This is not a GEX limitation - it is a behavior of the Python interpreter.  To reload an imported package, GEX needs to exit and restart, and run a profile once to load the plugin with the import reference.</p>
 <h2 id="general-structure-of-a-plugin">General structure of a plugin<a class="headerlink" href="#general-structure-of-a-plugin" title="Permanent link">¶</a></h2>
-<p>A user plugin is, and should be, in most cases, a single python (.py) file. </p>
+<p>A user plugin is, and should be, in most cases, a single python (.py) file.</p>
 <p>There are use-cases if you have multiple plugins to have for example a configuration file containing data for your devices that are shared by multiple plugins to avoid repeating the information in every file.</p>
 <h2 id="plugin-file-location">Plugin file location<a class="headerlink" href="#plugin-file-location" title="Permanent link">¶</a></h2>
 <p>The .py file for your plugin should be in the same folder containing the profile.</p>
@@ -2271,7 +2299,7 @@ As with modes, the plugins tab may not be available until if the profile is save
 <p><a href="../use_cases_and_solutions/#mode-aware-joystick-plugin">See Map a mode-aware joystick with a Python plugin in Use Cases and Solutions</a>.</p>
 <h2 id="generating-python-device-headers">Generating Python device headers<a class="headerlink" href="#generating-python-device-headers" title="Permanent link">¶</a></h2>
 <p>For convenience, GEX can automatically generate the relevant Python constants and variables needed to hook devices.
-GEX will generate this for your complete device list.  This is done from the Device Information window in the tools menu.<br>
+GEX will generate this for your complete device list.  This is done from the Device Information window in the tools menu.
 The 'Generate plugin script header' button will place the relevant Python code into the clipboard that can be pasted into the plugin.  This will contain all required definitions and GUIDs.</p>
 <h2 id="advanced-sample-plugin-hook-any-input-event-no-decorators">Advanced sample plugin - hook any input event (no decorators)<a class="headerlink" href="#advanced-sample-plugin-hook-any-input-event-no-decorators" title="Permanent link">¶</a></h2>
 <p><a href="../use_cases_and_solutions/#advanced-sample-plugin-hook-any-input-event-no-decorators">See Handle any input event in a Python plugin in Use Cases and Solutions</a>.</p>
