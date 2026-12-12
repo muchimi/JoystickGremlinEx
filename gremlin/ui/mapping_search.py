@@ -1,4 +1,22 @@
-"""Modeless search and navigation for the loaded profile's mappings."""
+# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+#
+# Written for Gremlin Ex by Muchimi
+# Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+"""mapping search dialog"""
 
 import logging
 import re
@@ -165,9 +183,7 @@ class MappingSearchDialog(QRememberDialog):
             title = QDataLabel(label, parent=self)
             title.setBuddy(widget)
             filters.addWidget(title, 0, column)
-            field = getHContainer(
-                [(widget, 1), self._clear_button(label, clear_field)], right_stretch=False, widget_only=True
-            )
+            field = getHContainer([(widget, 1), self._clear_button(label, clear_field)], right_stretch=False, widget_only=True)
             filters.addWidget(field, 1, column)
         filters.setColumnStretch(0, 2)
         filters.setColumnStretch(3, 3)
@@ -442,11 +458,7 @@ class MappingSearchDialog(QRememberDialog):
         self._inputs.set_rows(inputs)
         self._outputs.set_rows(outputs)
         if self._batches is None:
-            self._status.setText(
-                f"{len(inputs)} input matches  •  {len(outputs)} output matches"
-                if self._profile
-                else "No profile loaded."
-            )
+            self._status.setText(f"{len(inputs)} input matches  •  {len(outputs)} output matches" if self._profile else "No profile loaded.")
 
     def _clear_device(self):
         self._device_key = ""
