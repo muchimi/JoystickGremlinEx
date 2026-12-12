@@ -119,7 +119,7 @@ Keep dependencies flowing from source states to expressions to outputs. Avoid se
 3. Configure the actions for the desired press and release events.
 4. Start the profile and change the state through its physical input or the input viewer.
 
-On corresponds to a button press; Off corresponds to a release. For example, a normal [Virtual Remap](../actions/map_to_vjoy_user_guide.md#map-buttons) button mapping can stay pressed while the state is On. A [Play Sound/TTS](../actions/play_sound_user_guide.md) action configured for press only can announce the transition to On.
+On corresponds to a button press; Off corresponds to a release. For example, a normal [Virtual Remap](../actions/map_to_virtual_user_guide.md#map-buttons) button mapping can stay pressed while the state is On. A [Play Sound/TTS](../actions/play_sound_user_guide.md) action configured for press only can announce the transition to On.
 
 Setting an ordinary state to a value it already has normally does not create another transition. Use Pulse when you need an On/Off event rather than a stored On value.
 

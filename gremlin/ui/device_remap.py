@@ -60,6 +60,7 @@ class ProfileDeviceRemapDialog(QRememberDialog):
         self._output_rows = []
         self._devices = list(devices)
         self._output_changes = []
+        self.replacement_devices = {}
         startup = startup_missing is not None
         if startup:
             startup_missing = {key if isinstance(key, int) else guid_key(key) for key in startup_missing}
@@ -321,6 +322,8 @@ class ProfileDeviceRemapDialog(QRememberDialog):
 
     def _replacement_root(self):
         self._output_changes = []
+        self.replacement_devices = {}
+        replacement_devices = {}
         self._validation_message = "Select an input or output device and choose its target. Changes will only be applied to selected (checked) items."
         replacements = {}
         for source, check, combo in self._rows:
@@ -333,7 +336,9 @@ class ProfileDeviceRemapDialog(QRememberDialog):
             if self._is_current_device(source, target):
                 self._validation_message = f'Choose a different device for "{source.get("name")}" or deselect it.'
                 return None
-            replacements[source.get("device-guid")] = (str(target.device_guid), target.name)
+            source_guid = source.get("device-guid")
+            replacements[source_guid] = (str(target.device_guid), target.name)
+            replacement_devices[guid_key(source_guid)] = target
         output_replacements = {}
         for source, check, combo in self._output_rows:
             if not check.isChecked():
@@ -346,12 +351,16 @@ class ProfileDeviceRemapDialog(QRememberDialog):
                 self._validation_message = f'Choose a different output device for "{source["name"]}" or deselect it.'
                 return None
             output_replacements[source["key"]] = target
+            replacement_devices[guid_key(source["device-guid"]) or source["key"]] = target
+            if source["provider"] == "vjoy":
+                replacement_devices[source["key"]] = target
         root = self._root
         if output_replacements:
             root, self._output_changes = remap_output_devices(root, self._devices, output_replacements, saved_root=self._saved_root)
         if replacements:
-            return remap_profile_devices(root, replacements)
-        if self._output_changes:
+            root = remap_profile_devices(root, replacements)
+        if replacements or self._output_changes:
+            self.replacement_devices = replacement_devices
             return root
         return None
 

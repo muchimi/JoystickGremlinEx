@@ -1,0 +1,124 @@
+# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+#
+# Written for Gremlin Ex by Muchimi
+# Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+
+"""Registry for named condition callbacks exposed by GEX modules and plugins."""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from threading import RLock
+from uuid import UUID
+
+syslog = logging.getLogger("system")
+_registry_lock = RLock()
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleConditionRegistration:
+    """module condition registrationentry"""
+
+    id: str  # unique ID of the module condition
+    name: str  # name of the module condition
+    callback: Callable[[], bool]  # callback - returns a boolean value indicating the condition's result when the condition is evaluated
+    description: str = ""  # optional description of the module condition
+
+
+class ModuleConditionRegistry:
+    """Store registrations for the application, a profile, or a plugin instance."""
+
+    def __init__(self):
+        self._entries = {}
+
+    def register(self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""):
+        """Register a unique GUID and return its registration."""
+        if not isinstance(condition_id, str):
+            raise TypeError("A module condition ID must be a GUID string")
+        if not name or not name.strip():
+            raise ValueError("A module condition requires a name")
+        if not callable(callback):
+            raise TypeError("A module condition requires a callable")
+        entry = ModuleConditionRegistration(str(UUID(condition_id)), name, callback, description or "")
+        self.add_entries((entry,))
+        return entry
+
+    def add_entries(self, entries):
+        """Publish a group of registrations atomically."""
+        additions = {}
+        with _registry_lock:
+            for entry in entries:
+                if entry.id in additions or entry.id in self._entries or (self is not module_conditions and module_conditions.get(entry.id)):
+                    raise ValueError(f"Duplicate module condition ID: {entry.id}")
+                additions[entry.id] = entry
+            self._entries.update(additions)
+
+    def unregister(self, condition_id: str):
+        """Remove a registration by GUID and return it if present."""
+        with _registry_lock:
+            return self._entries.pop(str(UUID(condition_id)), None)
+
+    def discard(self, entry):
+        """Remove a registration only if it is still the one supplied."""
+        with _registry_lock:
+            if self._entries.get(entry.id) is entry:
+                del self._entries[entry.id]
+
+    def get(self, condition_id):
+        with _registry_lock:
+            return self._entries.get(condition_id)
+
+    def entries(self):
+        with _registry_lock:
+            return tuple(self._entries.values())
+
+    def clear(self):
+        with _registry_lock:
+            self._entries.clear()
+
+
+# Application-wide registrations outlive any one profile or plugin instance.
+module_conditions = ModuleConditionRegistry()
+
+
+def get_module_condition(condition_id, profile=None):
+    """Resolve a canonical GUID for the current evaluation's profile."""
+    entry = module_conditions.get(condition_id)
+    if entry is None and profile is not None:
+        entry = profile.module_conditions.get(condition_id)
+    return entry
+
+
+def available_module_conditions(profile=None):
+    """Return a snapshot of registrations visible in the profile editor."""
+    with _registry_lock:
+        entries = module_conditions.entries()
+        if profile is not None:
+            entries += profile.module_conditions.entries()
+    return sorted(entries, key=lambda entry: (entry.name.casefold(), entry.id))
+
+
+def evaluate_module_condition(condition_id, profile=None) -> bool:
+    """Read the latest predicate. None indicates a missing or failed predicate."""
+    entry = get_module_condition(condition_id, profile)
+    if entry is None:
+        return False  # missing module condition is treated as False (failure)
+    try:
+        return bool(entry.callback())
+    except Exception:
+        syslog.exception("Module condition %s (%s) failed", entry.name, entry.id)
+        return False

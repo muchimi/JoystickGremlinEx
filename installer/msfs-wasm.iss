@@ -1,3 +1,10 @@
+// Inno Setup 6.4 renamed the Pascal Scripting copy function.
+#if Ver >= EncodeVer(6, 4, 0)
+  #define WasmCopyFile "CopyFile"
+#else
+  #define WasmCopyFile "FileCopy"
+#endif
+
 var
   WasmStage: String;
   WasmDetectionDone, WasmAvailable: Boolean;
@@ -15,7 +22,7 @@ begin
   WasmStage := Stage;
   Helper := 'msfs-wasm.ps1';
   ExtractTemporaryFile(Helper);
-  if not FileCopy(ExpandConstant('{tmp}\') + Helper, AddBackslash(WasmStage) + Helper, True) then
+  if not {#WasmCopyFile}(ExpandConstant('{tmp}\') + Helper, AddBackslash(WasmStage) + Helper, True) then
     RaiseException('Could not stage the MSFS WASM installer helper.');
 end;
 
@@ -58,10 +65,10 @@ begin
   ModulePath := AddBackslash(WasmStage) + ModuleName;
   try
     ExtractTemporaryFile(ArchiveName);
-    if not FileCopy(ExpandConstant('{tmp}\') + ArchiveName, ArchivePath, True) then
+    if not {#WasmCopyFile}(ExpandConstant('{tmp}\') + ArchiveName, ArchivePath, True) then
       RaiseException('Could not stage the MSFS WASM package.');
     ExtractTemporaryFile(ModuleName);
-    if not FileCopy(ExpandConstant('{tmp}\') + ModuleName, ModulePath, True) then
+    if not {#WasmCopyFile}(ExpandConstant('{tmp}\') + ModuleName, ModulePath, True) then
       RaiseException('Could not stage the compiled MSFS WASM module.');
     if not RunWasmHelper('-PackageZip "' + ArchivePath + '" -WasmPath "' + ModulePath + '"', ExitCode) then
       Reason := 'Setup could not start the WASM installer.'

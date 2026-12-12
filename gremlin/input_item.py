@@ -80,6 +80,7 @@ from gremlin.base_classes import (
 )
 from gremlin.clipboard import Clipboard, EncoderType, ObjectEncoder
 from gremlin.input_types import InputType
+from gremlin.module_conditions import available_module_conditions
 from gremlin.plugin_manager import ActionPlugins, ContainerPlugins
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ActivationRule, ContainerViewTypes, DeviceType, EventSourceType, Interactions, SendType
@@ -1014,6 +1015,8 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
     def _handle_content_changed(self, extra_data: dict | None = None, force: bool = False, operation: str | None = None):
         """called when the containers or container contents change"""
+        if self._initialized and not gremlin.shared_state.profile_loading:
+            gremlin.event_handler.EventListener().profile_mappings_changed.emit()
         if self._input_widget:
             self._input_widget.updateActionIcons(force=True)
 
@@ -6915,6 +6918,38 @@ class ABCMetaQObject(ABCMeta, type(QtCore.QObject)):
     pass
 
 
+class BaseModuleCondition(BaseAbstractCondition):
+    """Saved reference to a dynamically registered module conditions """
+
+    def __init__(self, extra_data=None, target=None):
+        super().__init__(extra_data, target)
+        self.module_condition_id = ""
+        self.comparison = "true"
+
+    def from_xml(self, node, data=None, extra_data=None):
+        super().from_xml(node, data, extra_data)
+        self.module_condition_id = safe_read(node, "module-condition-id", str, "")
+        try:
+            self.module_condition_id = str(uuid.UUID(self.module_condition_id))
+        except ValueError:
+            pass  # Preserve the saved reference for editing.
+        self.comparison = safe_read(node, "comparison", str, "true")
+
+    def to_xml(self):
+        node = super().to_xml()
+        node.set("condition-type", "module")
+        node.set("module-condition-id", self.module_condition_id)
+        node.set("comparison", self.comparison)
+        return node
+
+    def is_valid(self):
+        # A missing registration may appear after the execution graph is built.
+        return bool(self.module_condition_id) and self.comparison in ("true", "false")
+
+    def __str__(self):
+        return f"Module condition {self.module_condition_id or '(unselected)'} is {self.comparison}"
+
+
 class BaseTelemetryCondition(BaseAbstractCondition):
     """Saved condition for an exact OSC or GEX telemetry address."""
 
@@ -7288,6 +7323,7 @@ class BaseActivationCondition(gremlin.base_classes.BaseCallbacks):
             "state": gremlin.ui.state_device.BaseStateCondition,
             "mode": BaseModeCondition,
             "telemetry": BaseTelemetryCondition,
+            "module": BaseModuleCondition,
         }
 
     @property
@@ -7950,6 +7986,7 @@ class ActionSetView(AbstractView):
             # create the action widget from the plugin
             widget = data.widget(data)
             widget.action_modified.connect(self.model.data_changed.emit)
+            widget.action_modified.connect(gremlin.event_handler.EventListener().profile_mappings_changed.emit)
             self._widget_map[data.action_id] = widget
         else:
             widget = self._widget_map[data.action_id]
@@ -10430,15 +10467,16 @@ class ContainerView(AbstractView):
         """ensures the given action is visible in the UI"""
         container: AbstractContainer = action.parent_container
         # find the container widget
-        assert container.id in self._widget_map, f"Container widget for id {container.id} not found"
         container_widget: AbstractContainerWidget = self._widget_map.get(container.id)
-        action_set_view: ActionSetView
+        if container_widget is None or not Shiboken.isValid(container_widget):
+            return
+        container_widget.collapsible_widget.expand(animate=False)
+        container_widget._select_tab(ContainerViewTypes.Action)
         for action_set in container.action_sets:
-            if action in action_set:
+            if action_set and action in action_set:
                 action_set_view = container_widget.getActionSetView(action_set)
-                widget = action_set_view.getActionWidget(action)
-                if widget:
-                    self._scroll_to_item(widget)
+                widget = action_set_view.getActionWidget(action) if action_set_view is not None else None
+                self._scroll_to_item(widget if widget is not None else container_widget)
                 break
 
     def _scroll_to_item(self, widget):
@@ -11554,6 +11592,63 @@ class AbstractConditionWidget(QtWidgets.QGroupBox):
             self.deleted.emit(self.condition)
 
 
+class ModuleConditionPicker(QDataComboBox):
+    """Refresh available providers whenever the dropdown is opened."""
+
+    def __init__(self, condition, parent=None):
+        super().__init__(parent=parent)
+        self.condition = condition
+        self.refresh()
+        self.currentIndexChanged.connect(self._selection_changed)
+
+    def refresh(self):
+        selected_id = self.condition.module_condition_id
+        entries = available_module_conditions(gremlin.shared_state.current_profile)
+        counts = collections.Counter(entry.name for entry in entries)
+        with QtCore.QSignalBlocker(self):
+            self.clear()
+            self.addItem("Select a module condition", "")
+            for entry in entries:
+                label = f"{entry.name} ({entry.id})" if counts[entry.name] > 1 else entry.name
+                self.addItem(label, entry.id)
+                description = f"{entry.description}\n{entry.id}" if entry.description else entry.id
+                self.setItemData(self.count() - 1, description, Qt.ItemDataRole.ToolTipRole)
+            index = self.findData(selected_id)
+            if index == -1:
+                self.addItem(f"Unavailable ({selected_id})", selected_id)
+                index = self.count() - 1
+            self.setCurrentIndex(index)
+        self._selection_changed()
+
+    def showPopup(self):
+        self.refresh()
+        super().showPopup()
+
+    def _selection_changed(self):
+        self.condition.module_condition_id = self.currentData()
+        self.setToolTip(self.itemData(self.currentIndex(), Qt.ItemDataRole.ToolTipRole) or "")
+
+
+class ModuleConditionWidget(AbstractConditionWidget):
+    """Select a registered module predicate and the result required to pass."""
+
+    def _create_ui(self, extra_data=None):
+        self.setTitle("Module Condition")
+        delete = Buttons.getDeleteWidget(callback=self.handle_remove, tooltip="Delete condition")
+        self.main_layout.addWidget(getHContainer(delete, left_stretch=True, widget_only=True))
+        form = QtWidgets.QFormLayout()
+        self.main_layout.addLayout(form)
+        picker = ModuleConditionPicker(self.condition, self)
+        comparison = QDataComboBox(source=[("Is true", "true"), ("Is false", "false")], value=self.condition.comparison)
+
+        def update_comparison():
+            self.condition.comparison = comparison.currentData()
+
+        comparison.currentIndexChanged.connect(update_comparison)
+        form.addRow("Condition", picker)
+        form.addRow("Test", comparison)
+
+
 class TelemetryConditionWidget(AbstractConditionWidget):
     """Configure the source, address, and comparison for a message condition."""
 
@@ -11611,6 +11706,7 @@ class TelemetryConditionWidget(AbstractConditionWidget):
             condition.comparison = comparison.currentData()
             condition.parameter = argument.value() - 1
             condition.minimum, condition.maximum = minimum.value(), maximum.value()
+            gremlin.event_handler.EventListener().profile_mappings_changed.emit()
             refresh()
 
         source.currentIndexChanged.connect(update)
@@ -11845,6 +11941,7 @@ class VJoyConditionWidget(AbstractConditionWidget):
         self.condition.device_guid = event.device_guid
         self.condition.input_type = event.event_type
         self.condition.input_id = event.identifier
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
         if event.event_type == InputType.JoystickAxis:
             self.condition.comparison = "inside"
@@ -11949,6 +12046,7 @@ class VJoyConditionWidget(AbstractConditionWidget):
         self.condition.vjoy_id = data["device_id"]
         self.condition.input_type = data["input_type"]
         self.condition.input_id = data["input_id"]
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
         if data["input_type"] == InputType.JoystickAxis:
             if self.condition.comparison not in ("inside", "outside"):
@@ -12096,6 +12194,7 @@ class ConditionView(AbstractView):
             "State": [BaseStateCondition, StateConditionWidget],
             "Mode": [BaseModeCondition, ModeConditionWidget],
             "Telemetry": [BaseTelemetryCondition, TelemetryConditionWidget],
+            "Module": [BaseModuleCondition, ModuleConditionWidget],
         }
 
         for name in exclude:

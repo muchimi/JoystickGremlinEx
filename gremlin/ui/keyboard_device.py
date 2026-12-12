@@ -663,6 +663,7 @@ class KeyboardConditionWidget(AbstractConditionWidget):
         self.condition.key = key
         self.condition.comparison = self.comparison_dropdown.currentText().lower()
         self._update_keys()
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
     def _getKeyboardInputItem(self):
         import gremlin.shared_state

@@ -29,6 +29,7 @@ from lxml import etree
 from psygnal import Signal
 from PySide6 import QtCore
 
+from gremlin.module_conditions import module_conditions
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry.simconnect import SimConnectTelemetry
 from gremlin.util import ansiFail, ansiOk
@@ -2515,3 +2516,12 @@ class SimConnectBlock:
 
 
 _manager = SimConnectManager()
+
+module_conditions.register(
+    "242cf62e-1c4f-4f43-8317-34185e01f98d", "SimConnect available", lambda: _manager.simconnect_enabled,
+    "SimConnect support is enabled in GEX.",
+)
+module_conditions.register(
+    "a8d2889b-7eeb-4caf-9c62-728f3a39f2ae", "SimConnect simulator connected", lambda: _manager.connected,
+    "GEX currently has an open connection to the simulator.",
+)

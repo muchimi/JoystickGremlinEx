@@ -66,6 +66,22 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T126)
+- New: UI: Dynamic search window.  This window is accessible from the **Actions/Search...** menu or the toolbar's new search button.  The window displays inputs and outputs you can filter/search with various partial matching options. There are several use-cases for this new feature:
+
+1. Find what is in use for a given input or output type by partial matching across devices and outputs.
+2. Find what is not in use across devices and outputs.
+3. Quickly navigate to a particular entry - double click or click the view button on the row.
+4. Identify multiple inputs for the same output.
+5. Profile wide searches instead of per device searches.
+6. Reverse lookups: find the input for a given output.
+
+- New: API: Module Conditions. Internal modules and custom plugins can now register a module condition and callback that will be used to test the condition at runtime.  The internal conditions include tests for a particular module being enabled/available.  GEX internal modules define availability conditions by default. gd
+
+- Change: Screenshot plugin: added a mappable action when screen capture starts.  
+
+- Change: GEX will check for the bridge service state if installed and will prompt to start it if detected but not running, or will show an error if the service is detected, running, but GEX is unable to connect to it.
+
 ### (m77T125)
 - Change UI: Polish. Update older widgets and more consistent look/feel.
 - Change: Documentation.  Recipe guide updates.

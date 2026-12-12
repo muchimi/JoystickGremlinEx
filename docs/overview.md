@@ -31,7 +31,7 @@ This overview covers the m77 series.
 | --- | --- |
 | Virtual joystick | Axes, buttons, and hats through GEX Maestro Bridge (HIDMaestro) or vJoy. Use **Virtual Remap** to select the controller and control you want the game to see.  Games will recognize the output as one or more joysticks. |
 | Virtual gamepad | Xbox 360-style XInput controls through GEX Maestro Bridge, including sticks, triggers, buttons, and the D-pad.  Output to gamepads is unified in GEX via the virtual mapper that works with joysticks or gamepads and has the same features.  Games will recognize the output as up to four gamepads. |
-| Keyboard and mouse | Send keys, shortcuts, clicks, and wheel events with [Map to Keyboard/Mouse Ex](actions/keyboard_ex_user_guide.md). Use [Map to Mouse Ex](actions.md#map-to-mouse-ex) for pointer movement. To adjust a virtual axis with rotary encoder pulses, use [Virtual Remap’s Encoder mode](actions/map_to_vjoy_user_guide.md#encoder-adjust-with-pulses). Keyboard and mouse output can target a named application. |
+| Keyboard and mouse | Send keys, shortcuts, clicks, and wheel events with [Map to Keyboard/Mouse Ex](actions/keyboard_ex_user_guide.md). Use [Map to Mouse Ex](actions.md#map-to-mouse-ex) for pointer movement. To adjust a virtual axis with rotary encoder pulses, use [Virtual Remap’s Encoder mode](actions/map_to_virtual_user_guide.md#encoder-adjust-with-pulses). Keyboard and mouse output can target a named application. |
 | Direct simulator commands | Send Microsoft Flight Simulator events and writable values through SimConnect, or commands exposed by Star Citizen's experimental integration. |
 | Game displays and cockpit panels | Show game data and control status in a desktop HUD, an OBS capture layout, or a Web overlay on a tablet. Drive Stream Deck key feedback or play audio and spoken cues from the same profile. |
 | OSC messages | Send values and feedback to external control surfaces with **Map to OSC Ex**. |
@@ -40,7 +40,7 @@ This overview covers the m77 series.
 | Custom web based control panels | GEX includes a full editor to design web pages with buttons, knobs, sliders, custom gauges including a gauge editor, that send inputs to a game, and provide real time data back via telemetry from a game. |
 | Telemetry support | GEX supports game telemetry to read data from games like Microsoft Flight Simulator 2024 and Star Citizen, as well as hardware sensors like GPU usage and CPU temperature. |
 
-For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/muchimi/GEXMaestroBridgeService). Existing vJoy profiles can continue using vJoy or migrate their outputs to Maestro. Run one virtual controller stack at a time because Maestro and vJoy/ViGEm can conflict at the driver level. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) and the [Keyboard/Mouse Ex guide](actions/keyboard_ex_user_guide.md).
+For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/muchimi/GEXMaestroBridgeService). Existing vJoy profiles can continue using vJoy or migrate their outputs to Maestro. Run one virtual controller stack at a time because Maestro and vJoy/ViGEm can conflict at the driver level. See the [Virtual Remap guide](actions/map_to_virtual_user_guide.md) and the [Keyboard/Mouse Ex guide](actions/keyboard_ex_user_guide.md).
 
 ### Supported inputs
 
@@ -69,7 +69,7 @@ The bundled **Overlay Demo** profile is ready to use. Try a Stream Deck–style 
 | What you want to do | How GremlinEx handles it |
 | --- | --- |
 | Get finer aim or smoother steering | Calibrate the axis, add a deadzone, adjust the response curve, and filter noisy input. [Axis calibration](usage.md#axis-calibration) · [Curve Editor User Guide](curve_editor_user_guide.md) |
-| Combine controls from different devices | Merge two toe brakes into one axis, or scale a steering axis with another control. Use [Virtual Remap](actions/map_to_vjoy_user_guide.md#merge-axes) to merge axes and [AFCS](usage.md#afcs-axis-flow-designer) for graphs with several processing steps. |
+| Combine controls from different devices | Merge two toe brakes into one axis, or scale a steering axis with another control. Use [Virtual Remap](actions/map_to_virtual_user_guide.md#merge-axes) to merge axes and [AFCS](usage.md#afcs-axis-flow-designer) for graphs with several processing steps. |
 | Give a throttle detents | Use **Gated Axis** to split or rescale sections of travel and trigger an output when the throttle crosses a threshold. [Throttle detent example](use_cases_and_solutions.md#hold-a-virtual-button-above-a-throttle-detent) |
 | Use buttons or a dial as an axis | Step through flap positions with buttons or adjust a trim axis with an encoder. **Virtual Remap** can also use PID control to move smoothly to a target. |
 | Change what a control does in flight | Use a mode or condition to select the mapping. Use hold, toggle, or timed pulses for individual outputs and a sequence when several actions need to run in order. |

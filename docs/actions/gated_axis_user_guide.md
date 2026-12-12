@@ -7,7 +7,7 @@ description: "Map throttle detents, split joystick axis ranges, and trigger keyb
 
 **Gated Axis** divides an axis into boundaries called **gates** and the **ranges** between them. Each gate or range can contain its own action containers. Use it to send commands when a throttle crosses a detent, hold a button while a lever is in a zone, or remap part of an axis to a different output span.
 
-Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as [Virtual Remap](map_to_vjoy_user_guide.md) or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the [Mapping Guide](../use_cases_and_solutions.md#general-approach-to-mapping).
+Gated Axis decides **when** nested actions run and **which axis value** they receive. The nested actions—such as [Virtual Remap](map_to_virtual_user_guide.md) or Keyboard Ex—produce the actual output. Adding gates without adding actions does not create an output mapping by itself. For common throttle and mapping scenarios, see the [Mapping Guide](../use_cases_and_solutions.md#general-approach-to-mapping).
 
 ## Contents
 

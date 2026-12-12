@@ -11,6 +11,7 @@ Find step-by-step walkthroughs and working examples for controller mappings, coc
 - [Gauge designs](#gauges)
 - [Scripting and plugins](#scripting-and-plugins)
 - [Command line](#command-line)
+- [Taking a screenshot](#taking-a-screenshot)
 
 ## Getting started { #getting-started }
 
@@ -41,13 +42,13 @@ Use GremlinEx to map a physical stick’s X axis to the X axis of a GEX Maestro 
 5. Select the **target virtual device** from the device list in the mapper (in this case, gex-1)
 6. Select the **target button** on the **target virtual device** (in this case, Button 10).
 
-The mode of the mapper is important.  See the [virtual mapper guide for a list of modes and what they do.]( actions/map_to_vjoy_user_guide.md##choose-a-mapping-mode)
+The mode of the mapper is important.  See the [virtual mapper guide for a list of modes and what they do.]( actions/map_to_virtual_user_guide.md##choose-a-mapping-mode)
 
 #### Make the virtual joystick available { #make-the-virtual-joystick-available }
 
 1. Start the **GEX Maestro Bridge** service on the computer where the game runs. In GEX, enable **Maestro** under **Options → Modules**.
 2. Open **Tools → Maestro Devices…** and use **Refresh Devices** to connect to the configured bridge. Select a virtual joystick such as **gex-1**. If the list is empty, check the service host and port or create a joystick with **New Device** or **Presets…**.
-3. Confirm the joystick is **Active on host**, check **Include in Gremlin**, and click **Apply to Gremlin**. For the first test, use a joystick with an X axis. [Maestro connection and device setup](actions/map_to_vjoy_user_guide.md#choose-a-virtual-output-device)
+3. Confirm the joystick is **Active on host**, check **Include in Gremlin**, and click **Apply to Gremlin**. For the first test, use a joystick with an X axis. [Maestro connection and device setup](actions/map_to_virtual_user_guide.md#choose-a-virtual-output-device)
 
 #### Map and test one axis { #map-and-test-one-axis }
 
@@ -58,7 +59,7 @@ The mode of the mapper is important.  See the [virtual mapper guide for a list o
 
 ![Virtual Remap’s Axis mode with an Absolute mapping to the X axis of gex-1](assets/virtual-remap-absolute.png)
 
-The same workflow works for a trigger button. Select the physical trigger, add **Virtual Remap**, choose **Button (Hold)**, and pick a virtual button. [Map buttons and shape axes](actions/map_to_vjoy_user_guide.md#map-buttons) · [Apply an output curve](actions/map_to_vjoy_user_guide.md#apply-an-output-curve)
+The same workflow works for a trigger button. Select the physical trigger, add **Virtual Remap**, choose **Button (Hold)**, and pick a virtual button. [Map buttons and shape axes](actions/map_to_virtual_user_guide.md#map-buttons) · [Apply an output curve](actions/map_to_virtual_user_guide.md#apply-an-output-curve)
 
 ### Migrate a vJoy profile to a Maestro virtual joystick { #migrate-vjoy-to-maestro }
 
@@ -169,13 +170,13 @@ Sequence is usually easier to maintain when you can describe the workflow as nam
 | For mouse button and wheel output mapping | Use the map to keyboard/mouse EX action. This action lets you visually map not only all keyboard and media keys, but also lets you send all mouse buttons and mouse wheel actions. [Keyboard and mouse output](actions/keyboard_ex_user_guide.md#use-mouse-buttons-and-the-wheel) |
 | For mouse axis output | Use the map to mouse/Ex action. [Map to Mouse Ex](actions.md#map-to-mouse-ex) |
 | For mouse wheel output | Use the map to keyboard/mouse EX action. [Mouse wheel settings](actions/keyboard_ex_user_guide.md#mouse-wheel) |
-| Mapping a thumbstick on a joystick | Use **Virtual Remap** in Absolute mode. Apply an output curve if the thumbstick feels too sensitive. [Axis mapping](actions/map_to_vjoy_user_guide.md#absolute-axis-mapping) · [Output curves](actions/map_to_vjoy_user_guide.md#apply-an-output-curve) |
+| Mapping a thumbstick on a joystick | Use **Virtual Remap** in Absolute mode. Apply an output curve if the thumbstick feels too sensitive. [Axis mapping](actions/map_to_virtual_user_guide.md#absolute-axis-mapping) · [Output curves](actions/map_to_virtual_user_guide.md#apply-an-output-curve) |
 | For axis splitting or setting up trigger points on an axis | Use **Gated Axis** to trigger commands at gate crossings, run actions when entering or leaving a range, or rescale an axis while it stays in a range. [Gated Axis User Guide](actions/gated_axis_user_guide.md) · [Create your first mapping](actions/gated_axis_user_guide.md#create-your-first-mapping)  |
 | For mapping a gated input throttle | Use **Gated Axis** to match the lever’s physical detents and assign an action to each gate or range. [Hold a virtual button above a throttle detent](#hold-a-virtual-button-above-a-throttle-detent) |
-| Merging multiple input axes, such as rudder toe brakes | Use **Virtual Remap** in Merge Axis mode to combine the inputs and choose how each merge step is calculated. [Merge axes](actions/map_to_vjoy_user_guide.md#merge-axes) |
+| Merging multiple input axes, such as rudder toe brakes | Use **Virtual Remap** in Merge Axis mode to combine the inputs and choose how each merge step is calculated. [Merge axes](actions/map_to_virtual_user_guide.md#merge-axes) |
 | For older potentiometer based inputs that are noisy or fluctuating limits | Setup a calibration on that input to stabilize the input for all profiles.  This is much easier than dealing with the noise/calibration limit issues in the output of a profile. [Axis calibration](usage.md#axis-calibration) · [Curve Editor filtering](curve_editor_user_guide.md#adjust-deadzones-and-noise-filtering) |
 | To map physical switches | See [two-way switches](#two-way-hardware-switch) and [three-way switches](#three-way-hardware-switch-that-maps-to-three-vjoy-buttons). |
-| Mapping rotary encoders | Map encoder pulses as button inputs. To use the pulses to adjust a virtual axis, use **Virtual Remap** in Encoder mode. [Encoder mode](actions/map_to_vjoy_user_guide.md#encoder-adjust-with-pulses) |
+| Mapping rotary encoders | Map encoder pulses as button inputs. To use the pulses to adjust a virtual axis, use **Virtual Remap** in Encoder mode. [Encoder mode](actions/map_to_virtual_user_guide.md#encoder-adjust-with-pulses) |
 | To output random actions | Look at the sequence container and its wiggle feature.  You can randomize the number of steps, their duration, the timing between each step, and also randomize which step is executed.  This works either one time or can auto-repeat randomly as well. [Sequence Wiggle mode](containers/sequence_user_guide.md#wiggle-vary-the-steps-and-timing) |
 | To map turboprop beta range and various turboprop throttles / levers in a flight sim | Use **Gated Axis** on the input axis to mark the simulator’s beta or reverse boundaries, then assign the commands for each direction or range. [Configure gate-crossing actions](actions/gated_axis_user_guide.md#configure-gate-crossing-actions) · [Configure range actions](actions/gated_axis_user_guide.md#configure-range-actions) |
 | To map Airbus style airliner throttles with gates | Use **Gated Axis** to map detents to commands and scale the continuous travel between them. You can also define software deadzones around detents. [Convert a gate to a deadzone](actions/gated_axis_user_guide.md#convert-a-gate-to-a-deadzone) · [Ranged scaling](actions/gated_axis_user_guide.md#ranged-scaling) |
@@ -190,7 +191,7 @@ Sequence is usually easier to maintain when you can describe the workflow as nam
 
 For your first mapping, pick one input and one result. For example, assign a joystick button to the key your game uses for push-to-talk. Start the profile and test that the key presses and releases with the button. A **Basic** container holds the action that sends the key. Follow the [first-profile walkthrough](usage.md#set-up-an-m77-profile).
 
-1. **Combine multiple devices into consolidated virtual device output.** Map the new stick's pitch axis and trigger to the same virtual axis and button your game already uses. The game can keep its existing virtual controller bindings. If it was bound directly to the old hardware, bind it to the virtual joystick once. [Create a virtual mapping](actions/map_to_vjoy_user_guide.md#create-your-first-mapping)
+1. **Combine multiple devices into consolidated virtual device output.** Map the new stick's pitch axis and trigger to the same virtual axis and button your game already uses. The game can keep its existing virtual controller bindings. If it was bound directly to the old hardware, bind it to the virtual joystick once. [Create a virtual mapping](actions/map_to_virtual_user_guide.md#create-your-first-mapping)
 2. **Keep a game from seeing real hardware and only see virtual devices.** If the game detects your physical stick as well as its virtual output, use HidHide to hide the physical stick from the game while still allowing GremlinEx to read it. Then bind the game to the virtual joystick. [Virtual controller troubleshooting](usage.md#troubleshooting)
 3. **Use a gamepad in a game that expects a joystick** Map the gamepad's left stick to pitch and roll on a virtual joystick, and map a face button to a joystick button.  GEX can take XINPUT devices and convert it to DINPUT.
 4. **Use a joystick in a game that expects a gamepad.** Map the joystick's X and Y axes to the left stick of a Maestro XInput gamepad and its trigger to a gamepad button. [Choose a virtual controller](usage.md#virtual-controllers).  GEX can take DINPUT devices and map it to XINPUT.
@@ -324,7 +325,7 @@ GremlinEx offers several options for this scenario.
 
 | Scenario | Description |
 | --- | --- |
-| vjoy button on/off | For simple joystick button output, use a single **Virtual Remap** on the input that triggers (on position), and set the button mode to HOLD.  When the switch is on, the vjoy button will be on, when the switch is off, the vjoy button will be off. [Virtual Remap button modes](actions/map_to_vjoy_user_guide.md#map-buttons) |
+| vjoy button on/off | For simple joystick button output, use a single **Virtual Remap** on the input that triggers (on position), and set the button mode to HOLD.  When the switch is on, the vjoy button will be on, when the switch is off, the vjoy button will be off. [Virtual Remap button modes](actions/map_to_virtual_user_guide.md#map-buttons) |
 | state on/off | To toggle a state on when the switch is in the on position, use a **map to state action** in HOLD mode. [Follow a switch with Map to State](actions/map_to_state_user_guide.md#follow-a-switch-or-held-button) |
 | hold a key while the switch is on | Use a **map to keyboard/mouse ex action** in HOLD mode. [Keyboard Hold mode](actions/keyboard_ex_user_guide.md#hold) |
 | single or multiple actions to execute when the switch is on, or off, or both | Use a **press/release container**.  This container contains two sets of actions, one for when the switch is in the ON state, the other for when it's released.  If you only need mappings when the switch is ON, leave the release actions blank. This container lets you map several actions. |
@@ -499,7 +500,7 @@ Use one state as the input that changes a second state. In this example, a physi
 
 The second Map to State action belongs to **light_request's State Device mapping**, with aux_lights selected as its target. This placement makes the state transition trigger the next action in the chain.
 
-To observe a virtual output too, select aux_lights in the State Device and add a normal Hold-style [Virtual Remap button action](actions/map_to_vjoy_user_guide.md#map-buttons). The virtual button follows aux_lights and stays pressed between the first and second requests.
+To observe a virtual output too, select aux_lights in the State Device and add a normal Hold-style [Virtual Remap button action](actions/map_to_virtual_user_guide.md#map-buttons). The virtual button follows aux_lights and stays pressed between the first and second requests.
 
 For a second state that should follow light_request On and Off instead of toggling independently, change the second Map to State action to Hold. Keep the chain directed from light_request to aux_lights; do not add a return mapping that changes light_request from aux_lights.
 
@@ -1085,7 +1086,7 @@ Use **Demo home** at the bottom of each panel to return. The simulator panels us
 The **Lights** key already sends press and release events to a named **Loopback** button. That button runs the demo’s **Play Sound/TTS** actions. You can add a game output to the same input and keep the click feedback.
 
 1. Stop the demo profile. In **Overlay/Web**, select **Button Panel** and click the **Lights** key in the designer. Open **Output mappings…**, expand its **Virtual Remap** action, and note the Loopback button name beginning with **Button Panel · Lights**.
-2. In the **Loopback** tab, select that named button in **Default** mode. Add a **Basic** container with a **Virtual Remap** action. Choose your Maestro or vJoy output device and an unused virtual button. Use **Hold** to send the press and release through to the game. [Virtual Remap setup](actions/map_to_vjoy_user_guide.md#create-your-first-mapping)
+2. In the **Loopback** tab, select that named button in **Default** mode. Add a **Basic** container with a **Virtual Remap** action. Choose your Maestro or vJoy output device and an unused virtual button. Use **Hold** to send the press and release through to the game. [Virtual Remap setup](actions/map_to_virtual_user_guide.md#create-your-first-mapping)
 3. Save and activate the profile. Verify the virtual button presses and releases in GEX’s **Input Viewer**. Then assign it to the desired command in the game’s controls and test the **Lights** key in your browser. [Loopback mapping guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input)
 
 ### Import the Star Citizen button panel into a profile { #try-the-star-citizen-example }
@@ -1914,3 +1915,12 @@ Save the selected theme and module settings for future launches:
 ```text
 gremlinex.exe /theme dark /voice /persist
 ```
+
+## Taking a screenshot
+
+GEX includes a demo module using the GEX plugin API that implements screen capture.  The module is included with the distribution as both a feature and an example custom module to showcase the GEX API.  The module is available under **plugins** in your default user profile folder `%%USERPROFILE%%\joystick gremlin ex`.  An example profile using the module is also located in that folder.
+
+The module lets you bind one of the GEX momentary inputs and capture the active window's content (game window for example), including any overlays, and save it to a `.PNG` image file in a folder of your choosing.
+The module automatically names the files so they are unique.
+
+Instructions on how to add the plugin to your profile, or use an existing demo profile that showcases this module, is available in the [Screenshot module user's guide](plugins/screenshot_user_guide.md)

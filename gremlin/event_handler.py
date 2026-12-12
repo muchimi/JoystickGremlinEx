@@ -545,6 +545,7 @@ class EventListener(QtCore.QObject):
 
     ui_initialized = Signal()  # signal to tell the UI to refresh
     device_initialized = Signal()  # emitted when joystick initialization is complete
+    maestro_devices_changed = Signal()  # Maestro inventory changed independently of DirectInput
 
     # Signal emitted when joystick events are received
     joystick_event = Signal(Event)  # Signal(Event)
@@ -612,6 +613,7 @@ class EventListener(QtCore.QObject):
 
     # signal emitted when the selected hardware device changes
     profile_device_mapping_changed = Signal(DeviceChangeEvent)
+    profile_devices_remapped = Signal(object)  # saved source GUIDs or vJoy IDs mapped to replacement devices
 
     # signal emitted when the UI tabs are loaded and profiles are loaded - some widgets use this for post-UI initialization update that needs to occur after the UI data is completely loaded
     tabs_loaded = Signal()
@@ -714,6 +716,7 @@ class EventListener(QtCore.QObject):
 
     # mapping changed - either container or action added -
     mapping_changed = Signal(object)  # fires when a container or action changes on an InputItem - passes the InputItem as the parameter
+    profile_mappings_changed = Signal()  # a saved input, condition, or output binding was edited
 
     # suspend keyboard input
     suspend_keyboard_input = Signal(bool)  # arg = state, true = suspend, false = resume

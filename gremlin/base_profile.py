@@ -58,6 +58,7 @@ import gremlin.util
 from dinput import DeviceSummary
 from gremlin.input_item import AbstractAction, ActionSet, InputItem
 from gremlin.input_types import InputType
+from gremlin.module_conditions import ModuleConditionRegistry
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import (
     DeviceCategory,
@@ -2612,6 +2613,7 @@ class Profile:
         self.vjoy_devices = {}  # holds the list of vjoy devices found in the profile
         self.merge_axes = []
         self.plugins = []
+        self.module_conditions = ModuleConditionRegistry()
         self._profile_fname = None  # the file name of this profile (xml)
         self.settings = Settings(self)
         self.parent = parent
@@ -2912,6 +2914,7 @@ class Profile:
         self.vjoy_devices = {}
         self.merge_axes = []
         self.plugins = []
+        self.module_conditions.clear()
         self._simconnect_modes = {}  # map of simconnect startup modes to aicraft - the key is the SimconnectAicraftDefinition key which is unique per aicraft that can be loaded by MSFS
         self._substitution_map = {}  # map of device GUID to any new device GUID for the load process
         self._profile_graph = None
@@ -6745,6 +6748,8 @@ class PluginInstance:
                 else:
                     for name in module.migrate_variables(self.variables):
                         self.variables.pop(name, None)
+                module.register_conditions()
+                module._attach_module_conditions()
             except Exception:
                 module.detach()
                 raise

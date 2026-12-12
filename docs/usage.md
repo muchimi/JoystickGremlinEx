@@ -30,6 +30,8 @@ A container controls when and how its actions run. Use **Basic** for a direct ma
 
 Add conditions when a mapping should run only while a button is held, an axis is in range, or a state has a particular value. A container condition applies to all its actions. An action condition applies to that action. Test the mapping with the condition both satisfied and unsatisfied.
 
+See the [Conditions User Guide](conditions_user_guide.md) for all available condition types and examples of combining **All** and **Any** rules.
+
 For a throttle detent or a flap selector that crosses several positions, use [Gated Axis](actions/gated_axis_user_guide.md) to trigger actions at gates or ranges. Use [calibration](#axis-calibration) and [response curves](curve_editor_user_guide.md) to shape the axis value itself.
 
 ![Conditions tab on the right edge of a mapping container.](assets/condition_tab.png)
@@ -62,9 +64,9 @@ Open the axis calibration controls and move the physical axis through its full t
 
 ### Advanced input processing
 
-- **Combine axes.** In **Virtual Remap**, use **Merge Axis** to average two toe brakes into one brake axis or use one axis to trim another. Use an [AFCS graph](#afcs-axis-flow-designer) when you need several processing stages. [Merge axes](actions/map_to_vjoy_user_guide.md#merge-axes)
+- **Combine axes.** In **Virtual Remap**, use **Merge Axis** to average two toe brakes into one brake axis or use one axis to trim another. Use an [AFCS graph](#afcs-axis-flow-designer) when you need several processing stages. [Merge axes](actions/map_to_virtual_user_guide.md#merge-axes)
 - **Use one axis for several commands.** Use **Gated Axis** to split or rescale travel. For example, crossing into a throttle detent can press a virtual button or send a keystroke. [Gated Axis User Guide](actions/gated_axis_user_guide.md)
-- **Drive an axis from buttons or an encoder.** Use stepped values for discrete flap positions, encoder pulses for trim, or PID for a smooth move between target values. [Control an axis with two inputs](actions/map_to_vjoy_user_guide.md#control-an-axis-with-two-inputs)
+- **Drive an axis from buttons or an encoder.** Use stepped values for discrete flap positions, encoder pulses for trim, or PID for a smooth move between target values. [Control an axis with two inputs](actions/map_to_virtual_user_guide.md#control-an-axis-with-two-inputs)
 
 ### Profile modes
 
@@ -100,7 +102,7 @@ Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepa
 2. On the source input, add **Virtual Remap** for Maestro or vJoy. For an existing ViGEm gamepad, use **Map to Gamepad**. Pick the device and the control to drive. For a joystick, that can be an axis, button, or hat. For a Maestro gamepad, it can be a stick axis, trigger, button, or D-pad direction.
 3. Start the profile and check the destination in **Tools → Input Viewer**. Use **Select Used** to focus the viewer on controls the profile references. Assign the virtual output in the game once it responds in GremlinEx.
 
-If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. Follow the [vJoy migration walkthrough](use_cases_and_solutions.md#migrate-vjoy-to-maestro) for a worked example. See the [Virtual Remap guide](actions/map_to_vjoy_user_guide.md) for device setup and mapping modes.
+If a saved device changed or you are migrating from vJoy to Maestro, save a backup, stop the profile, and use **Tools → Remap Profile Device…**. Review the input and output replacements before applying them. Follow the [vJoy migration walkthrough](use_cases_and_solutions.md#migrate-vjoy-to-maestro) for a worked example. See the [Virtual Remap guide](actions/map_to_virtual_user_guide.md) for device setup and mapping modes.
 
 ### Loopback device
 

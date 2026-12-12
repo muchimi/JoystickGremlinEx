@@ -1204,15 +1204,18 @@ class MapToOscExWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot()
     def _server_ip_changed(self):
         self.action_data.server_ip = self._server_ip_widget.text()
+        self.action_data.notifyContentChanged()
 
     @QtCore.Slot()
     def _server_port_changed(self):
         self.action_data.server_port = self._server_port_widget.value()
+        self.action_data.notifyContentChanged()
 
     @QtCore.Slot()
     def _command_changed(self):
         command = self._osc_widget.text()
         self.action_data.command = command
+        self.action_data.notifyContentChanged()
         self._update()
 
     def setWarning(self, warning):

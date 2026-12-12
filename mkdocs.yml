@@ -6,7 +6,7 @@ theme:
   custom_dir: docs_overrides
   features:
       - navigation.tabs
-      - navigation.tabs.sticky  
+      - navigation.tabs.sticky
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -17,7 +17,7 @@ theme:
       scheme: slate
       toggle:
         icon: material/brightness-4 # Icon for dark mode
-        name: Switch to light mode  
+        name: Switch to light mode
 plugins:
   - search
   - glightbox
@@ -38,6 +38,7 @@ nav:
   - Use Cases and Solutions: use_cases_and_solutions.md
   - Usage:
       - Usage Guide: usage.md
+      - Conditions User Guide: conditions_user_guide.md
       - Profile Startup and States: profile_startup_user_guide.md
       - Input Panel, Filters, and Pagination: input_panel_user_guide.md
   - Overlays:
@@ -69,7 +70,7 @@ nav:
       - Play Sound/TTS User Guide: actions/play_sound_user_guide.md
       - SimConnect User Guide: actions/map_to_simconnect_user_guide.md
       - SimConnect Configuration User Guide: actions/simconnect_configuration_user_guide.md
-      - Virtual Remap User Guide: actions/map_to_vjoy_user_guide.md
+      - Virtual Remap User Guide: actions/map_to_virtual_user_guide.md
   - Resources: resources.md
   - Scripting:
       - Advanced Scripting: scripting.md

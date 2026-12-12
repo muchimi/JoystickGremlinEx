@@ -1204,6 +1204,58 @@ class GremlinUi(QRememberMainWindow):
         elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
             MessageBoxWarning("Web Server", "Could not open the default browser.", parent=self)
 
+    def _show_mapping_search(self):
+        from gremlin.ui.mapping_search import MappingSearchDialog
+
+        if self.isProfileLoading():
+            return
+        if self._mapping_search_dialog is None:
+            self._mapping_search_dialog = MappingSearchDialog(self._open_mapping_search_result, self)
+            self._mapping_search_dialog.visibility_changed.connect(self._actionSearchMappingToolbar.setChecked)
+        dialog = self._mapping_search_dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        dialog.request_refresh()
+
+    @QtCore.Slot(bool)
+    def _toggle_mapping_search(self, checked):
+        if checked:
+            self._show_mapping_search()
+            if self._mapping_search_dialog is None or not self._mapping_search_dialog.isVisible():
+                self._actionSearchMappingToolbar.setChecked(False)
+        elif self._mapping_search_dialog is not None:
+            self._mapping_search_dialog.close()
+
+    def _open_mapping_search_result(self, result):
+        location = result.location
+        profile = self.profile
+        if profile is None or self.isProfileLoading() or self.getTabIndexForDevice(location.device_guid) < 0:
+            return False
+        if location.mode not in (None, gremlin.shared_state.master_mode, gremlin.shared_state.edit_mode):
+            if not profile.get_mode_object(location.mode):
+                return False
+            gremlin.event_handler.EventHandler().change_mode(location.mode, tts=False)
+        self.raise_()
+        self.activateWindow()
+
+        def reveal_action(device_guid, _input_type, _input_id):
+            if device_guid is None or result.action is None:
+                return
+            mapping = location.item.getMappingWidget()
+            if mapping is not None and Shiboken.isValid(mapping):
+                mapping.ensureActionVisible(result.action)
+
+        self._select_input(
+            location.device_guid,
+            location.input_type,
+            location.input_id,
+            force_update=True,
+            force_switch=True,
+            extra_data={"reveal_input": True, "completion_callback": reveal_action},
+        )
+        return True
+
     def _show_profile_statistics(self):
         profile = gremlin.shared_state.current_profile
         if profile is not None and not self.isProfileLoading():
@@ -1455,8 +1507,11 @@ class GremlinUi(QRememberMainWindow):
             return None
         gremlin.util.centerDialog(dialog)
         applied = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+        replacements = dialog.replacement_devices
         dialog.deleteLater()
         if applied:
+            gremlin.ui.input_viewer.VisualizationConfig().remap_devices(replacements)
+            gremlin.event_handler.EventListener().profile_devices_remapped.emit(replacements)
             self._do_load_profile(filename)
         return applied
 
@@ -2333,6 +2388,23 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionExit.triggered.connect(self._force_close)
         # Actions
         self.ui.actionCreate1to1Mapping.triggered.connect(self._create_1to1_mapping)
+        self._mapping_search_dialog = None
+        search_mapping = QtGui.QAction(Icons.findIcon(), "Search Mappings…", self, triggered=self._show_mapping_search)
+        actions_menu = self.ui.menuActions
+        before = next((action for action in actions_menu.actions() if action.isSeparator()), None)
+        actions_menu.insertAction(before, search_mapping)
+
+        colors = Color()
+        icon = QtGui.QIcon()
+        icon.addPixmap(Icons.findIcon(colors.normalColor()).pixmap(24, 24), QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
+        checked_pixmap = Icons.findIcon(colors.activeColor()).pixmap(24, 24)
+        icon.addPixmap(checked_pixmap, QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.On)
+        icon.addPixmap(checked_pixmap, QtGui.QIcon.Mode.Active, QtGui.QIcon.State.On)
+        self._actionSearchMappingToolbar = QtGui.QAction(icon, "Search Mappings", self)
+        self._actionSearchMappingToolbar.setCheckable(True)
+        self._actionSearchMappingToolbar.triggered.connect(self._toggle_mapping_search)
+        self.ui.toolbar_options.insertAction(self.ui.actionOverlayControl, self._actionSearchMappingToolbar)
+
         self.ui.actionOpenExamplesFolder.triggered.connect(self.open_examples_folder)
         # self.ui.actionMergeAxis.triggered.connect(self.merge_axis)
         # self.ui.actionSwapDevices.triggered.connect(self.swap_devices)

@@ -41,6 +41,65 @@ Register panels, triggers, and inputs in `__init__` so GEX can display them whil
 
 Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.
 
+### Module conditions
+
+The plugin can define optional module conditions that allow a profile to test for a plugin specific feature.  The condition will show when the module is loaded in the list of available module conditions.  The callback has no parameters and returns True if the condition succeeds, or False if it fails (which will terminate the mapping).
+
+Note that should the module not be loaded by the user, and the condition persist in the profile, that condition when evaluated by GEX will fail automatically.  GEX will always fail module conditions that cannot be located.
+
+Override `register_conditions()` to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings.
+
+| API | Purpose |
+| --- | --- |
+| `registerCondition(condition_id, name, callback, description="")` | Registers a condition using a unique GUID string, a display name, a callback, and an optional description shown in the picker. |
+| `unregisterCondition(condition_id)` | Removes the instance's registration. Returns `True` if it removed a condition. |
+
+This example exposes a condition that is true while the plugin is running.
+
+```python
+from uuid import UUID, uuid5
+
+from gremlin.ui.user_plugin_management import AbstractPluginModule
+
+
+class ExamplePlugin(AbstractPluginModule):
+    name = "Example Plugin"
+    version = "1.0"
+
+    def __init__(self, profile=None, *, instance_id=None):
+        super().__init__(profile, instance_id=instance_id)
+        self.running = False
+
+    def register_conditions(self):
+        self.running_condition_id = str(uuid5(UUID(self.id), "example-plugin.running"))
+        self.registerCondition(
+            self.running_condition_id,
+            "Example Plugin running",
+            callback=self.is_running,
+            description="True between this plugin instance's start and stop hooks.",
+        )
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+    def is_running(self):
+        return self.running
+
+
+plugin_class = ExamplePlugin
+```
+
+Add the file through the **Plugins** tab. In a container or action's **Conditions** editor, add **Module Condition**, select **Example Plugin running**, and choose **Is true** or **Is false**.
+
+GEX saves the GUID in the mapping. Keep the GUID stable across profile reloads and plugin updates. The example derives it from the saved instance ID and a fixed string, so multiple instances can each register their own condition. GEX calls the callback without arguments on the thread evaluating the mapping. Return a boolean and keep the callback fast. If the registration is unavailable or the callback raises, GEX treats the predicate as false, which can satisfy an **Is false** comparison.
+
+To remove the example condition at runtime, call `self.unregisterCondition(self.running_condition_id)`. Registration changes take effect the next time the mapping is evaluated. GEX removes a plugin instance's registrations when the instance is detached or its profile is unloaded.
+
+Internal modules and module-level scripts can publish an application-wide condition with `gremlin.module_conditions.module_conditions.register(condition_id, name, callback, description="")` and remove it with `.unregister(condition_id)`.
+
 ### Example using ScreenSnapShot
 
 [See Build a screenshot plugin in Use Cases and Solutions](use_cases_and_solutions.md#screenshot-plugin).

@@ -121,6 +121,7 @@ class SplitAxisWidget(gremlin.input_item.AbstractActionWidget):
         elif axis_id == 2:
             self.action_data.device_high_vjoy_id = data["device_id"]
             self.action_data.device_high_axis = data["input_id"]
+        self.action_data.notifyContentChanged()
 
     def save_center_point(self):
         self.action_data.center_point = self.split_readout.value()

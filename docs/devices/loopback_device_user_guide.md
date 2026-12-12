@@ -53,7 +53,7 @@ Use **Presets...** to add **4 axes and 16 buttons** or **8 axes and 32 buttons**
 
 ![Virtual Remap showing Device set to Loopback and Output set to gear-command.](../assets/virtual-remap-editor.png)
 
-Loopback inputs keep their current values across mode changes. The actions attached to them follow the profile's active mode. Writing the same value again leaves the input unchanged. Keep mappings flowing from the source through Loopback to the destination. [Virtual Remap User Guide](../actions/map_to_vjoy_user_guide.md)
+Loopback inputs keep their current values across mode changes. The actions attached to them follow the profile's active mode. Writing the same value again leaves the input unchanged. Keep mappings flowing from the source through Loopback to the destination. [Virtual Remap User Guide](../actions/map_to_virtual_user_guide.md)
 
 Open **Input Curve** on a Loopback axis’s toolbar to set its response curve and deadzones for the selected mode. Mappings use the shaped value. Joystick conditions can read it by selecting **Use calibrated input**.
 

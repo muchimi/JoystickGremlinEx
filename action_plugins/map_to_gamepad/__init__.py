@@ -153,6 +153,7 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot()
     def _output_mode_changed(self):
         self.action_data.output_mode = self.output_selector.currentData()
+        self.action_data.notifyContentChanged()
         verbose = gremlin.config.Configuration().verbose
         if verbose:
             syslog.info(f"OUTPUT MODE: changed to {self.action_data.output_mode}")
@@ -160,6 +161,7 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot()
     def _device_changed(self):
         self.action_data.device_index = self.device_selector.currentData()
+        self.action_data.notifyContentChanged()
 
 
 class MapToGamepadFunctor(gremlin.base_profile.AbstractFunctor):

@@ -5,11 +5,14 @@ description: "Use GremlinEx Virtual Remap to drive a Maestro or vJoy virtual joy
 
 # Virtual Remap User Guide
 
-**Virtual Remap** drives axes, buttons, and hats on a virtual joystick from **vJoy** or **HIDMaestro**, or the corresponding sticks, triggers, buttons, and D-pad on a Maestro XInput gamepad. It can also turn an axis range into a button, combine axes, or control an axis with buttons or an encoder.
+**Virtual Remap** drives axes, buttons, and hats on a virtual joystick or virtual gamepad.  The virtual devices are either **vJoy** (legacy) devices,  **GEX Bridge Maestro** devices (recommended), or the **GEX Loopback** device.
+The virtual remap action takes either linear or momentary type inputs, and via its options lets you drive axes, triggers, buttons on the output virtual device.  The action also converts inputs from momentary to linear, and linear to momentary, and it can merge multple inputs together such as axis merging, scaling.  It can also latch multiple momentary inputs such as an up/rotate right primary button, and a secondary down/rotate left latched input for encoder to axis modes.
 
-The purpose of Virtual Remap is to take an input and when the input is changed (called a trigger such as, moving an input axis, pressing a keyboard sequence, receiving an OSC message, pressing a button or hearing a voice command), the action will update one of the virtual output devices based on the options selected.
+The input into the action is called a trigger.  The trigger can be moving an input axis, pressing a keyboard sequence, pressing a button on a panel/joystick/gamepad, rotating an encoder, receiving an OSC message, or a recognized voice command.  The trigger can be a physical device, a virtual or software devices.
 
-Older versions called this action **Map to vJoy** or **Vjoy Remap**. The available controls depend on the source input and the mode you select.
+The action will then convert the input into an output to a virtual devices based on the options you select.  The functionality of the action depends on the trigger type and the options you select.
+
+Older versions of this action were called this action **Map to vJoy** or **Vjoy Remap** as GEX evolved, and older profiles using these names will automatically convert to the new version.
 
 This guide applies to GEX m77 and later. For a single-axis example, follow [Map a joystick to a GEX device](../use_cases_and_solutions.md#map-a-joystick-or-hotas). For an existing profile, see [Convert a vJoy profile to GEX devices](../use_cases_and_solutions.md#migrate-vjoy-to-maestro).
 
@@ -52,12 +55,7 @@ This guide applies to GEX m77 and later. For a single-axis example, follow [Map 
     - [Startup state](#startup-state)
     - [Local and remote output](#local-and-remote-output)
     - [Release and display options](#release-and-display-options)
-  - [Worked examples](../use_cases_and_solutions.md#virtual-remap-examples)
-    - [A throttle with a high-end detent button](../use_cases_and_solutions.md#a-throttle-with-a-high-end-detent-button)
-    - [Five discrete flap positions](../use_cases_and_solutions.md#five-discrete-flap-positions)
-    - [Smooth flap transitions](../use_cases_and_solutions.md#smooth-flap-transitions)
-    - [Smooth trim adjustment](../use_cases_and_solutions.md#smooth-trim-adjustment)
-    - [One hat, separate command buttons](../use_cases_and_solutions.md#one-hat-separate-command-buttons)
+  - [Worked examples](#worked-examples)
   - [Troubleshooting](#troubleshooting)
 
 ## Before you start

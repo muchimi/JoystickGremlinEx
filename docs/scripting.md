@@ -32,7 +32,7 @@ When GEX runs, it will scan specific folders for plugins and make them available
 There are three plugin types supported:
 
 - Container plugin - a plugin that contains actions.  GEX comes with a set of delivered container plugins.
-- Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or [Virtual Remap](actions/map_to_vjoy_user_guide.md).   GEX comes with a set of delivered actions.
+- Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or [Virtual Remap](actions/map_to_virtual_user_guide.md).   GEX comes with a set of delivered actions.
 - User plugins - a plugin that is neither a container or an action, but allows easy programmatic extension of GEX using decorations to easily hook inputs and modes.
 
 ## When to use a user plugin
@@ -59,14 +59,14 @@ Is is recommended to stay away from UI elements in a user plugin but it is compl
 
 ## Load behavior
 
-A user plugin is loaded whenever a profile starts.  This will identify any exceptions/errors in the plugin when the profile starts.  
+A user plugin is loaded whenever a profile starts.  This will identify any exceptions/errors in the plugin when the profile starts.
 
 ![warning](assets/warning.png) Imported Python packages by a user plugin, including for example another python source file, once imported will not get re-imported again because of the way the Python importer and package resolver works.  This is not a GEX limitation - it is a behavior of the Python interpreter.  To reload an imported package, GEX needs to exit and restart, and run a profile once to load the plugin with the import reference.
 
 
 ## General structure of a plugin
 
-A user plugin is, and should be, in most cases, a single python (.py) file. 
+A user plugin is, and should be, in most cases, a single python (.py) file.
 
 There are use-cases if you have multiple plugins to have for example a configuration file containing data for your devices that are shared by multiple plugins to avoid repeating the information in every file.
 
@@ -89,7 +89,7 @@ As with modes, the plugins tab may not be available until if the profile is save
 
 
 For convenience, GEX can automatically generate the relevant Python constants and variables needed to hook devices.
-GEX will generate this for your complete device list.  This is done from the Device Information window in the tools menu.  
+GEX will generate this for your complete device list.  This is done from the Device Information window in the tools menu.
 The 'Generate plugin script header' button will place the relevant Python code into the clipboard that can be pasted into the plugin.  This will contain all required definitions and GUIDs.
 
 ## Advanced sample plugin - hook any input event (no decorators)

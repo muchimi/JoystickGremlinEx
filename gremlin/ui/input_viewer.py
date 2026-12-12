@@ -214,9 +214,16 @@ class VisualizationConfig:
     def getConfig(self):
         return self._config
 
-    def reload(self):
+    def remap_devices(self, replacements):
+        """Move saved repeaters to the new device, preserving their visualization types."""
+        if self.reload(replacements):
+            self.save()
+
+    def reload(self, replacements=None):
         fname = self.get_config()
         load_successful = False
+        remapped = False
+        replacements = replacements or {}
         self._config.clear()
         if os.path.isfile(fname):
             try:
@@ -226,27 +233,30 @@ class VisualizationConfig:
                     if "key" not in node.attrib:
                         # old format, ignore
                         continue
-                    key_json = node.get("key")
                     device_id = node.get("device-guid")
-                    device = gremlin.joystick_handling.getDevice(device_id)
-                    if device is None:
-                        # not longer exists
-                        continue
-
                     visualization = VisualizationType(safe_read(node, "id", int, 0))
                     value = safe_read(node, "value", bool, False)
-                    key_map = json.loads(key_json)
-                    key = (tuple(key_map[0]) if isinstance(key_map[0], list) else key_map[0], key_map[1])
-                    assert isinstance(key, tuple), "key must be a tuple"
-                    assert gremlin.util.isHashable(key), "key must be hashable"
+                    device_key, saved_visualization = json.loads(node.get("key"))
+                    native_slot = device_key[0] if isinstance(device_key, list) and device_key else None
+                    target = replacements.get(gremlin.util.normalize_guid(device_id)) or replacements.get(native_slot)
+                    if target is not None:
+                        remapped = True
+                        device = target
+                        key = self.getKey(device, visualization)
+                    else:
+                        device = gremlin.joystick_handling.getDevice(device_id)
+                        key = (tuple(device_key) if isinstance(device_key, list) else device_key, saved_visualization)
+                    if device is None:
+                        continue
                     self.register(key, device, visualization)
-                    self._config[key][visualization] = value
+                    self._config[key][visualization] = bool(self._config[key][visualization] or value)
                 load_successful = True
-            except ValueError:
+            except (OSError, TypeError, ValueError, etree.XMLSyntaxError):
                 pass
 
         if not load_successful:
             self._config = {}
+        return load_successful and remapped
 
     def get_config(self):
         fname = os.path.join(gremlin.shared_state.data_path, "inputViewer.xml")
@@ -902,6 +912,7 @@ class InputViewerDialog(BaseDialogUi):
         self._layout_width: int = None  # last width applied to visualizers to avoid redundant work
         self._viewer_widget_map = {}  # holds all the view items
         self._loopback = None
+        self._viewer_closed = False
 
         self._lock = threading.Lock()
         self.setMinimumHeight(800)
@@ -1110,6 +1121,8 @@ States can be toggled by clicking on the state button.  Expression states will u
         el.profile_unhook.connect(self.reload)
         el.device_initialized.connect(self.refresh)
         el.refresh_devices.connect(self.refresh)
+        el.maestro_devices_changed.connect(self.refresh)
+        el.profile_devices_remapped.connect(self._refresh_after_remap)
 
     @property
     def visualizerWidth(self) -> int:
@@ -1399,11 +1412,14 @@ States can be toggled by clicking on the state button.  Expression states will u
     @QtCore.Slot()
     def _closed(self):
         """clean up"""
+        self._viewer_closed = True
         el = gremlin.event_handler.EventListener()
         el.profile_loaded.disconnect(self.refresh)
         el.profile_unhook.disconnect(self.reload)
         el.device_initialized.disconnect(self.refresh)
         el.refresh_devices.disconnect(self.refresh)
+        el.maestro_devices_changed.disconnect(self.refresh)
+        el.profile_devices_remapped.disconnect(self._refresh_after_remap)
         self._observe_loopback(None)
 
         self._cleanup_joystick_widgets()
@@ -1454,7 +1470,8 @@ States can be toggled by clicking on the state button.  Expression states will u
 
     @with_wait_cursor
     def _reload_ui(self):
-        visible_visualizers = self._visible_visualizer_keys()
+        if self._viewer_closed or not Shiboken.isValid(self) or not Shiboken.isValid(self.vis_selector):
+            return
         show_state = self._state_visible
         show_keyboard = self._keyboard_visible
 
@@ -1467,35 +1484,11 @@ States can be toggled by clicking on the state button.  Expression states will u
             self.showKeyboard()
 
         self.vis_selector.updateSelector()
-        self._restore_visible_visualizers(visible_visualizers)
         self._update_ui()
 
-    def _visible_visualizer_keys(self):
-        """captures the currently visible non-system visualizers"""
-        visible = []
-        for key, viewer_widget in self._viewer_widget_map.items():
-            if viewer_widget is None:
-                continue
-            widget = viewer_widget.widget
-            if widget is None or not Shiboken.isValid(widget):
-                continue
-            visible.append(key)
-        return visible
-
-    def _restore_visible_visualizers(self, visible_keys):
-        """restores the visualizers that were visible before a reload"""
-        if not visible_keys:
-            return
-
-        vc = VisualizationConfig()
-        for key in visible_keys:
-            if key not in self._viewer_widget_map:
-                continue
-            device = vc.getDevice(key)
-            if device is None:
-                continue
-            _, visualization = key
-            self._add_remove_visualization_widget(device, visualization, True)
+    @QtCore.Slot(object)
+    def _refresh_after_remap(self, _replacements):
+        self.refresh()
 
     def _reload_visualizers_ui(self):
         """rebuilds the viewer widgets after a profile reset"""
@@ -1883,14 +1876,11 @@ States can be toggled by clicking on the state button.  Expression states will u
         self._update_ui()
 
     def _cleanup_joystick_widgets(self):
-        for key in self._viewer_widget_map:
-            widget = self._viewer_widget_map[key]
-            if hasattr(widget, "unhook"):
-                widget.unhook()
-            if widget and Shiboken.isValid(widget):
+        for key, widget in self._viewer_widget_map.items():
+            if widget is not None and Shiboken.isValid(widget):
+                widget.clearWidget()  # unhook the repeater before deleting its container
                 widget.hide()
                 self.views.remove_widget(key)
-                gremlin.util.delete_widget(widget)
         self._viewer_widget_map.clear()
 
     @QtCore.Slot(bool)

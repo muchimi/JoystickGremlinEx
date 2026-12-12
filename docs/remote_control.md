@@ -85,7 +85,7 @@ On the master, open the profile's **Profile Settings** tab and find **Remote Con
 ## 7. Verify mapped output
 
 1. Run the profile on the master and a profile on each receiving client.
-2. Use a remote-capable action such as **Map to Keyboard/Mouse Ex** or [Virtual Remap](actions/map_to_vjoy_user_guide.md#local-and-remote-output). For an initial test, leave **Custom output configuration** off in **Map to Keyboard/Mouse Ex** so it uses the profile routing and default **Any** client target. For an existing mapping with custom output, check its local and remote settings and ensure its target list includes the client.
+2. Use a remote-capable action such as **Map to Keyboard/Mouse Ex** or [Virtual Remap](actions/map_to_virtual_user_guide.md#local-and-remote-output). For an initial test, leave **Custom output configuration** off in **Map to Keyboard/Mouse Ex** so it uses the profile routing and default **Any** client target. For an existing mapping with custom output, check its local and remote settings and ensure its target list includes the client.
 3. [Send a test button command to another GEX PC](use_cases_and_solutions.md#send-a-button-command-to-another-gex-pc).
 
 ## 8. Subsequent client setup

@@ -43,6 +43,7 @@ from gremlin.input_item import (
     PaginationWidget,
 )
 from gremlin.input_types import InputType
+from gremlin.module_conditions import ModuleConditionRegistry
 from gremlin.osc_triggers import normalize_trigger_address
 from gremlin.plugin_manager import clone_xml_for_paste
 from gremlin.types import DeviceType, PluginVariableType
@@ -1536,6 +1537,35 @@ class AbstractPluginModule:
         self.web_panels = []
         self._web_events = None
         self._inputs = {}
+        self._module_conditions = ModuleConditionRegistry()
+        self._module_conditions_attached = False
+
+    def register_conditions(self):
+        """Override to register module conditions after profile settings have been restored."""
+
+    def registerCondition(
+        self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""
+    ):
+        """lets a plugin register a custommodule condition the profile can evaluate at runtime"""
+        entry = self._module_conditions.register(condition_id, name, callback, description)
+        if self._module_conditions_attached:
+            try:
+                self.profile.module_conditions.add_entries((entry,))
+            except ValueError:
+                self._module_conditions.discard(entry)
+                raise
+        return entry
+
+    def unregisterCondition(self, condition_id: str):
+        """ unregister a module condition by its ID """
+        entry = self._module_conditions.unregister(condition_id)
+        if entry is not None and self._module_conditions_attached:
+            self.profile.module_conditions.discard(entry)
+        return entry is not None
+
+    def _attach_module_conditions(self):
+        self.profile.module_conditions.add_entries(self._module_conditions.entries())
+        self._module_conditions_attached = True
 
     def registerTrigger(
         self,
@@ -1760,7 +1790,10 @@ class AbstractPluginModule:
                 handler.add_plugin_trigger(binding, trigger.execute, trigger.mode)
 
     def detach(self):
-        """Remove the instance's services and outputs."""
+        """Remove the instance's services, outputs, and module conditions."""
+        for entry in self._module_conditions.entries():
+            self.unregisterCondition(entry.id)
+        self._module_conditions_attached = False
         self._unmount_web_panels()
         for item, _ in self._inputs.values():
             self.profile.removeInputItem(item)

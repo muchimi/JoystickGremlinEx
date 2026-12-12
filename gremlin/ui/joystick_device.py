@@ -271,6 +271,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
         if device is not None:
             self.condition.device_guid = device.device_guid
         self._populate_input_selector()
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
     @QtCore.Slot()
     def _input_selected(self):
@@ -284,6 +285,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.condition.input_type = input_type
         self.condition.input_id = input_id
         self.condition.device_name = device.name
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
         self._init_ui()
 
@@ -596,6 +598,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.condition.device_guid = event.device_guid
         self.condition.input_type = event.event_type
         self.condition.input_id = event.identifier
+        gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
         self.condition.device_name = gremlin.joystick_handling.device_name_from_guid(event.device_guid)  # input_devices.JoystickProxy()[event.device_guid].name
         if event.event_type == InputType.JoystickAxis:

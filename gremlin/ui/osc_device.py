@@ -2217,6 +2217,10 @@ class OscInterface(QtCore.QObject):
         if self._started:
             self._osc_internal_client.send("/noop")
 
+    @property
+    def started(self):
+        return self._started
+
     def stop(self):
         """stops listencing to OSC messages"""
         if self._started:
@@ -4890,6 +4894,7 @@ class OscDeviceTabWidget(BaseDeviceTabWidget):
                 self.inputItemListModel.add(input_item)
                 mode_node.addInputItem(input_item)
             input_item.keep_mapped_telemetry_enabled()
+            gremlin.event_handler.EventListener().profile_mappings_changed.emit()
 
         finally:
             self.popSuspended()

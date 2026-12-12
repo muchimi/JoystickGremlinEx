@@ -299,7 +299,7 @@ Container conditions determine whether a source event reaches the Sequence conta
 
 Keep trigger-reset events able to reach a running Loop or cancellable sequence. A condition that allows the initiating press but blocks its release can prevent the expected stop event from reaching the container.
 
-The events sent to steps are synthetic **button press and release** events. Actions should be configured for that behavior. For example, a normal Hold mapping can use the synthetic release, while an explicit Press, Toggle, or timed Pulse action manages its output differently. See the [Virtual Remap button modes](../actions/map_to_vjoy_user_guide.md#map-buttons) and [Keyboard Ex guide](../actions/keyboard_ex_user_guide.md) for their output modes.
+The events sent to steps are synthetic **button press and release** events. Actions should be configured for that behavior. For example, a normal Hold mapping can use the synthetic release, while an explicit Press, Toggle, or timed Pulse action manages its output differently. See the [Virtual Remap button modes](../actions/map_to_virtual_user_guide.md#map-buttons) and [Keyboard Ex guide](../actions/keyboard_ex_user_guide.md) for their output modes.
 
 Sequence controls step dispatch and timing. An action that starts its own background work, such as a macro or sound, may continue after its step has been dispatched. Allow enough time for the intended output and check that action's stop behavior; step order alone does not guarantee that every background effect has finished before the next step begins.
 

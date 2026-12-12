@@ -15,7 +15,7 @@ Use the GremlinEx **Curve Editor** to adjust joystick response curves and deadzo
 | **Output Curve** in **Virtual Remap** | The selected action’s virtual output. Use it to shape one destination independently. |
 | The curve button on a row under **Merge Information** | That additional axis before its merge operation combines it with the running result. |
 
-If more than one curve applies to a mapping, each can affect the resulting response. Start with one curve so you can see what it changes. [Virtual Remap output curves](actions/map_to_vjoy_user_guide.md#apply-an-output-curve) · [Merge axes](actions/map_to_vjoy_user_guide.md#merge-axes)
+If more than one curve applies to a mapping, each can affect the resulting response. Start with one curve so you can see what it changes. [Virtual Remap output curves](actions/map_to_virtual_user_guide.md#apply-an-output-curve) · [Merge axes](actions/map_to_virtual_user_guide.md#merge-axes)
 
 ## Read the graph
 

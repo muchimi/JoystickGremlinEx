@@ -250,12 +250,20 @@ def _offer_bridge_start(config, maestro, parent):
         return
 
     if not (maestro.enabled and maestro.service_running) and not _connect_maestro(config, maestro):
-        QtWidgets.QMessageBox.warning(
-            parent,
-            "GEX Maestro Bridge is not connected",
-            "The Windows service started, but GEX could not connect. "
-            "Check the bridge address and ports in Tools > Maestro Devices.",
-        )
+        _warn_bridge_connection(parent)
+
+
+def _warn_bridge_connection(parent):
+    from gremlin.ui.ui_common import MessageBoxWarning
+
+    message = "The GEX Maestro Bridge Windows service is running, but GEX could not connect to it."
+    syslog.warning(message)
+    MessageBoxWarning(
+        title="GEX Maestro Bridge connection failed",
+        prompt=message,
+        informative_text="Check the bridge address and ports in Tools > Maestro Devices.",
+        parent=parent,
+    )
 
 
 def _connect_maestro(config, maestro):
@@ -292,6 +300,9 @@ def check_virtual_output(config, maestro, vjoy_working, parent=None):
     # client after an inventory error. Confirm availability before warning.
     if _connect_maestro(config, maestro):
         return True
+    if config.maestro_use_localhost and _bridge_service_status() == "running":
+        _warn_bridge_connection(parent)
+        return False
 
     message = (
         "No usable vJoy output or connected Maestro bridge was found. "
@@ -328,6 +339,9 @@ def check_virtual_output(config, maestro, vjoy_working, parent=None):
             else:
                 if _connect_maestro(config, maestro):
                     return True
+                if config.maestro_use_localhost and _bridge_service_status() == "running":
+                    _warn_bridge_connection(parent)
+                    return False
                 message = (
                     "Bridge setup finished, but the bridge is not connected. Start the bridge service and "
                     "check the connection and devices in Tools > Maestro Devices."
@@ -336,18 +350,12 @@ def check_virtual_output(config, maestro, vjoy_working, parent=None):
             syslog.exception("Unable to install or connect to GEX Maestro Bridge")
             message = f"Unable to install or connect to GEX Maestro Bridge: {error}"
     else:
-        if bridge_present and config.maestro_use_localhost:
-            if bridge_installed(require_running=True):
-                message += (
-                    "\n\nThe local GEX Maestro Bridge Windows service is running. "
-                    "Enable Maestro and check the localhost address and service/reply ports in Tools > Maestro Devices."
-                )
-            else:
-                message += (
-                    "\n\nThe bridge is installed, but no running Windows service could be confirmed. "
-                    "Start GEXMaestroBridgeService in Windows Services, or start the bridge in console mode. "
-                    "Then test the connection in Tools > Maestro Devices."
-                )
+        if config.maestro_use_localhost:
+            message += (
+                "\n\nThe bridge is installed, but no running Windows service could be confirmed. "
+                "Start GEXMaestroBridgeService in Windows Services, or start the bridge in console mode. "
+                "Then test the connection in Tools > Maestro Devices."
+            )
         else:
             message += "\n\nConfigure vJoy devices, or enable Maestro and check the bridge connection in Tools > Maestro Devices."
     QtWidgets.QMessageBox.warning(parent, "Virtual joystick output unavailable", message)

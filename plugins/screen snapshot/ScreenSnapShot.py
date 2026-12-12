@@ -23,7 +23,7 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 from threading import Lock, Thread
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
 from PySide6 import QtCore, QtWidgets
 
@@ -38,7 +38,7 @@ syslog = logging.getLogger("system")
 
 
 class ScreenshotPanel(pluginPanelWidget):
-    """Edit and persist the save folder for one plugin instance."""
+    """UI panel for configuring screenshot module options"""
 
     def __init__(self):
         super().__init__("Settings")
@@ -114,11 +114,12 @@ class ScreenshotPanel(pluginPanelWidget):
 
 
 class ScreenSnapShot(AbstractPluginModule):
-    """Save the foreground window as a PNG and pulse a mappable input after the save."""
+    """custom user plugin for taking screenshots. """
 
     name = "ScreenSnapShot"
     version = "1.0"
     SAVED_TRIGGER = "Screenshot saved"
+    START_TRIGGER = "Screenshot started"
 
     def __init__(self, profile=None, *, instance_id=None):
         super().__init__(profile, instance_id=instance_id)
@@ -143,7 +144,17 @@ class ScreenSnapShot(AbstractPluginModule):
         )
 
         # Map Plugin Inputs lets users run actions when the plugin pulses this input.
+        self.registerInputItem(self.START_TRIGGER, description="Fires when a screenshot capture starts.")
         self.registerInputItem(self.SAVED_TRIGGER, description="Fires after a screenshot is saved.")
+
+    def register_conditions(self):
+        """ registers a module condition for this module """
+        self.registerCondition(
+            str(uuid5(UUID(self.id), "gex.screenshot.enabled")),
+            "Screenshot enabled",
+            callback=lambda: True,
+            description="This Screenshot plugin instance is loaded in the profile.",
+        )
 
     def _reveal_screenshot_folder(self, _name):
         # Run the panel callback on the UI thread so it can show a warning dialog.
@@ -184,6 +195,8 @@ class ScreenSnapShot(AbstractPluginModule):
     def _capture(self, hwnd, save_path, session):
         """Capture the window and commit the PNG before reporting success."""
         try:
+            InvokeUiMethod(self._screenshot_started, session)  # trigger the start actions
+
             image = grab_foreground_window(hwnd)
             if image is None or image.isNull():
                 raise OSError("The foreground window was unavailable, changed during capture, or returned no image")
@@ -204,12 +217,19 @@ class ScreenSnapShot(AbstractPluginModule):
         except Exception:
             syslog.exception("ScreenSnapShot could not save to %s", save_path)
             return
+
+        # trigger the saved actions
         InvokeUiMethod(self._screenshot_saved, session)
 
     def _screenshot_saved(self, session):
         # The profile can stop or restart while the worker is saving the image.
         if session is EventHandler().plugin_session:
             self.triggerInputItem(self.SAVED_TRIGGER)
+
+    def _screenshot_started(self, session):
+        # The profile can stop or restart while the worker is capturing the image.
+        if session is EventHandler().plugin_session:
+            self.triggerInputItem(self.START_TRIGGER)
 
 
 # GEX looks for this module-level class export when loading the plugin.

@@ -28,14 +28,14 @@ Actions are contained in [containers](containers.md#containers).
 | [Map to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game) | Sends a command advertised by the local Star Citizen server. | Bind a joystick button or other input to a supported game action. |
 | [Map to State](actions/map_to_state_user_guide.md) | Changes ordinary states selected by name, list, category, or attribute. | Track switches, select command layers, pulse flags, or update related states used by expressions and conditions. |
 | Map to trigger | This action sends a virtual trigger to the profile as if the input hardware was triggered.  This can send any joystick event such as a button, hat or axis change, and looks to the profile as if the actual hardware was touched. | Use this to trigger other parts of the profile that are already mapped. This enables one input to trigger other inputs. |
-| [Virtual Remap](actions/map_to_vjoy_user_guide.md) | Drive virtual joystick axes, buttons, and hats through Maestro or vJoy, or drive Maestro XInput gamepad controls. Shape output curves, merge axes, or use buttons and encoders to adjust an axis. | [Choose an output device](actions/map_to_vjoy_user_guide.md#choose-a-virtual-output-device) |
+| [Virtual Remap](actions/map_to_virtual_user_guide.md) | Drive virtual joystick axes, buttons, and hats through Maestro or vJoy, or drive Maestro XInput gamepad controls. Shape output curves, merge axes, or use buttons and encoders to adjust an axis. | [Choose an output device](actions/map_to_virtual_user_guide.md#choose-a-virtual-output-device) |
 | Noop | This action is a placeholder action if a container requires an action and you want nothing to happen yet while using the other functionality from the container. | Use this to fill required action slots you want ignored. |
 | Pause | This action adds a delay or pauses profile execution.  | Use this as a pause/delay in sequence or chained containers.  See the Resume action to re-enable a suspended profile if used in that mode. |
 | [Play Sound/TTS](actions/play_sound_user_guide.md) | Plays WAV/MP3 files or speech generated with local TTS or Edge-TTS. Supports output-device selection, alternate phrases and folder samples, loops, fades, silence trimming, and shared audio-queue controls. | Use this for confirmation sounds, spoken announcements, and varied audio cues. |
 | Previous Mode | Returns the profile to the last mode before the most recent mode switch.  | Use this to revert to a prior mode. |
-| Remap (legacy) | This is the legacy remap for VJOY from the original Joystick Gremlin (with minor modifications) to maintain compatibility with older profiles | Use [Virtual Remap](actions/map_to_vjoy_user_guide.md#create-your-first-mapping). |
-| Response Curve | This is a legacy action to add a curve to an input to maintain compatibility with older profiles. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_vjoy_user_guide.md#apply-an-output-curve). |
-| Response Curve Ex | This is a more advanced legacy action added early on to GremlinEx. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_vjoy_user_guide.md#apply-an-output-curve). |
+| Remap (legacy) | This is the legacy remap for VJOY from the original Joystick Gremlin (with minor modifications) to maintain compatibility with older profiles | Use [Virtual Remap](actions/map_to_virtual_user_guide.md#create-your-first-mapping). |
+| Response Curve | This is a legacy action to add a curve to an input to maintain compatibility with older profiles. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_virtual_user_guide.md#apply-an-output-curve). |
+| Response Curve Ex | This is a more advanced legacy action added early on to GremlinEx. | Use the input device’s curve mapper or [apply an output curve in Virtual Remap](actions/map_to_virtual_user_guide.md#apply-an-output-curve). |
 | Resume | Resumes profile execution paused with the Pause action | Use this to resume a profile after it has been paused |
 | Run Process | This action will execute a command line. | Use this to launch another process from within a profile.  Be aware that UAC may prevent on some systems the execution if the account used to run GremlinEx has insufficient rights. |
 | Split Axis | This is a legacy action to split up an axis into multiple ranges. This action is to be compatible with older profiles.  | See [Gated Axis range actions](actions/gated_axis_user_guide.md#configure-range-actions) for current profiles.|
@@ -52,7 +52,7 @@ All actions in GremlinEx are plugins written in Python.
 ## Virtual Remap { #vjoy-remap-map-to-vjoy-action }
 
 
-Use **Virtual Remap** for virtual joystick or Maestro gamepad output. See the [Virtual Remap User Guide](actions/map_to_vjoy_user_guide.md#create-your-first-mapping) for the current editor and setup steps.
+Use **Virtual Remap** for virtual joystick or Maestro gamepad output. See the [Virtual Remap User Guide](actions/map_to_virtual_user_guide.md#create-your-first-mapping) for the current editor and setup steps.
 
 This action replaces the original Joystick Gremlin **Remap** action. The vJoy examples below also apply to common virtual joystick mappings.
 

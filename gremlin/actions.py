@@ -30,6 +30,7 @@ import gremlin.shared_state
 import gremlin.util
 from gremlin.input_item import AbstractAction, AbstractCondition, AbstractContainer
 from gremlin.input_types import InputType
+from gremlin.module_conditions import evaluate_module_condition, get_module_condition
 from gremlin.types import AxisButtonDirection
 
 syslog = logging.getLogger("system")
@@ -170,6 +171,29 @@ class KeyboardCondition(AbstractCondition):
 
     def __str__(self):
         return self.condition_name()
+
+
+class ModuleCondition(AbstractCondition):
+    """Evaluate a module predicate by GUID each time the mapping runs."""
+
+    def __init__(self, condition, target=None):
+        super().__init__(condition.comparison, target=target)
+        self.module_condition_id = condition.module_condition_id
+        self.valid = condition.is_valid()
+
+    def __call__(self, event, value, extra_data=None):
+        return self.process_event(event, value, extra_data)
+
+    def process_event(self, event, value, extra_data=None):
+        if not self.valid:
+            return False
+        result = evaluate_module_condition(self.module_condition_id, gremlin.shared_state.current_profile)
+        return result is (self.comparison == "true")
+
+    def condition_name(self):
+        entry = get_module_condition(self.module_condition_id, gremlin.shared_state.current_profile)
+        name = entry.name if entry else self.module_condition_id
+        return f"Module condition {name} is {self.comparison}"
 
 
 class TelemetryCondition(AbstractCondition):
@@ -1004,6 +1028,8 @@ def convert_condition(condition):
         return StateCondition(condition, target=condition.target)
     elif isinstance(condition, gremlin.input_item.BaseModeCondition):
         return gremlin.actions.ModeCondition(condition, target=condition.target)
+    elif isinstance(condition, gremlin.input_item.BaseModuleCondition):
+        return ModuleCondition(condition, target=condition.target)
     elif isinstance(condition, gremlin.input_item.BaseTelemetryCondition):
         return TelemetryCondition(condition, target=condition.target)
 

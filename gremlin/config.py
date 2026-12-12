@@ -34,6 +34,7 @@ from PySide6 import QtCore, QtWidgets
 import gremlin.shared_state
 import gremlin.singleton_decorator
 from gremlin.input_types import InputType
+from gremlin.module_conditions import module_conditions
 from gremlin.types import DeviceType, VerboseMode
 from gremlin.util import safeReplace
 
@@ -41,7 +42,7 @@ syslog = logging.getLogger("system")
 
 GEX_PROFILE_FOLDER = "Joystick Gremlin Ex"
 STATE_VISUALIZER_PAGE_SIZES = (8, 16, 32, 64)
-OVERLAY_WEB_DEFAULT_PORT = 9100 # default port for the web server serving web panel pages
+OVERLAY_WEB_DEFAULT_PORT = 9100  # default port for the web server serving web panel pages
 
 GEX_DEV_ENABLED = "GEX_DEV_ENABLED" in os.environ and os.environ["GEX_DEV_ENABLED"].lower() in ("1", "true", "yes")
 PACKAGED = not GEX_DEV_ENABLED and hasattr(sys, "_MEIPASS")
@@ -109,6 +110,7 @@ TOBII_ENABLED = (
     if "GEX_TOBII_ENABLED" in os.environ
     else False  # disable for now while testing is happening
 )
+
 
 @gremlin.singleton_decorator.SingletonDecorator
 class Configuration(QtCore.QObject):
@@ -2579,10 +2581,7 @@ class Configuration(QtCore.QObject):
     def plugin_splitter_sizes(self) -> list[int] | None:
         """Return the remembered widths of the two Plugins tab panes."""
         sizes = self._get_data("plugin_splitter_sizes")
-        if (
-            isinstance(sizes, list) and len(sizes) == 2
-            and all(type(size) is int and size >= 0 for size in sizes) and sum(sizes) > 0
-        ):
+        if isinstance(sizes, list) and len(sizes) == 2 and all(type(size) is int and size >= 0 for size in sizes) and sum(sizes) > 0:
             return sizes
         return None
 
@@ -3233,7 +3232,7 @@ class Configuration(QtCore.QObject):
     def overlay_web_port(self) -> int:
         try:
             port = int(self._get_data("overlay_web_port", OVERLAY_WEB_DEFAULT_PORT))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             port = OVERLAY_WEB_DEFAULT_PORT
         return max(1024, min(65534, port))
 
@@ -4825,3 +4824,30 @@ class Configuration(QtCore.QObject):
     @check_for_updates_enabled.setter
     def check_for_updates_enabled(self, value: bool):
         self._set_data("check_for_updates_enabled", value)
+
+
+def _web_services_enabled():
+    config = Configuration()
+    return config.startup_overlay_enabled and config.overlay_web_services_enabled
+
+
+def _star_citizen_available():
+    if not Configuration().startup_star_citizen_enabled:
+        return False
+    from gremlin.telemetry.star_citizen import telemetry_enabled
+
+    return telemetry_enabled()
+
+
+# module conditions for internal modules defined as on/off
+module_conditions.register("2224bd98-cf82-4beb-9710-000000000001", "MIDI enabled", lambda: Configuration().startup_midi_enabled)
+module_conditions.register("2224bd98-cf82-4beb-9710-000000000002", "OSC enabled", lambda: Configuration().startup_osc_enabled)
+module_conditions.register("2224bd98-cf82-4beb-9710-000000000003", "Stream Deck bridge enabled", lambda: Configuration().startup_streamdeck_enabled)
+module_conditions.register("2224bd98-cf82-4beb-9710-000000000004", "Web Services enabled", _web_services_enabled)
+module_conditions.register("2224bd98-cf82-4beb-9710-000000000005", "AFCS enabled", lambda: Configuration().afcs_enabled)
+module_conditions.register(
+    "2224bd98-cf82-4beb-9710-000000000006",
+    "Star Citizen available",
+    _star_citizen_available,
+    "The Star Citizen module and the game's telemetry environment flag are enabled.",
+)

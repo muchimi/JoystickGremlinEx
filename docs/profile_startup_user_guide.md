@@ -10,7 +10,7 @@ Startup can set the profile’s active mode, initialize output values, and run a
 
 ![Profile Settings showing the Profile Start Mode selector and other profile-level settings](assets/gex-profile-settings.png)
 
-[Set State startup values](devices/state_device_user_guide.md#set-the-startup-values) · [Set Loopback startup values](devices/loopback_device_user_guide.md#set-startup-values) · [Virtual Remap startup behavior](actions/map_to_vjoy_user_guide.md#startup-state)
+[Set State startup values](devices/state_device_user_guide.md#set-the-startup-values) · [Set Loopback startup values](devices/loopback_device_user_guide.md#set-startup-values) · [Virtual Remap startup behavior](actions/map_to_virtual_user_guide.md#startup-state)
 
 ## Run a mapping when the profile starts
 

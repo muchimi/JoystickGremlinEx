@@ -1715,6 +1715,8 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
         """Populate the UI with content from the data."""
         if Shiboken.isValid(self.execute_container_widget) and Shiboken.isValid(self.list_view):
             self.model = gremlin.macro_handler.MacroListModel(self.action_data.sequence)
+            for signal in (self.model.dataChanged, self.model.rowsInserted, self.model.rowsRemoved):
+                signal.connect(self._notify_mapping_changed)
             input_type = self._get_input_type()
             execution_mode_visible = input_type != InputType.JoystickAxis
             self.execute_container_widget.setVisible(execution_mode_visible)
@@ -1722,6 +1724,10 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
             self.list_view.setModel(self.model)
             self.list_view.setCurrentIndex(self.model.index(0, 0))
             self._edit_action(self.model.index(0, 0))
+
+    @QtCore.Slot()
+    def _notify_mapping_changed(self):
+        self.action_data.notifyContentChanged()
 
     def _edit_action(self, model_index):
         """Enable editing of the current action via a editor widget.
@@ -1928,6 +1934,7 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
                     keep.append(item)
 
                 self.action_data.sequence = keep
+                self._notify_mapping_changed()
                 self._populate_ui()
 
                 # select the first item kept
