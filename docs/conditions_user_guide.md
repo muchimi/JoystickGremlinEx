@@ -70,7 +70,11 @@ Choose **GEX telemetry** and select a command from the catalog, or choose **Inco
 
 ### Module conditions
 
-Choose a module condition and whether it should return true or false. GEX checks the callback each time the mapping reaches that condition. The built-in choices check whether vJoy or Maestro devices are defined, whether MIDI, OSC, the Stream Deck bridge, Web Services, or AFCS are enabled, whether Star Citizen telemetry is available, and whether SimConnect is enabled or currently connected to the simulator.
+A module condition tests feature availability and is a boolean (true/false) condition.  For example, it can test whether a vJoy or Bridge virtual devices is available, and see which GEX module is available (the list of modules can be found in the Modules tab of the global options window).  If a feature is not available, it will fail the condition.
+
+The meaning of available may be different based on the module.  For example, you may have the GEX Bridge service installed and running, but if you have not defined virtual outputs in the bridge, the condition that tests if Bridge devices are available will fail.
+
+Module conditions can also be created by custom plugins to provide condition testing for the profile for features specific to the plugin.
 
 A profile retains the selected condition if its plugin is removed. The selector shows the saved GUID as unavailable, and the condition fails until its provider is registered again. See the [User Plugin API](user_plugin_api.md#module-conditions) for registering custom predicates.
 

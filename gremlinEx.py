@@ -1153,9 +1153,6 @@ class GremlinUi(QRememberMainWindow):
         """adds custom tools to the menu"""
         from gremlin.hidhide import is_installed as hidhide_installed
 
-        self._actionTabDisplayDevice = QtGui.QAction("Device List...", self, triggered=self._tab_display_device_cb)
-        self._actionTabDisplayDevice.setToolTip("Displays the selected device in the profile")
-
         self._ationTabCopyAssignments = QtGui.QAction("Copy to device...", self, triggered=self._tab_copy_cb)
         self._ationTabCopyAssignments.setToolTip("Copies assignments to specified target device")
 
@@ -1175,7 +1172,6 @@ class GremlinUi(QRememberMainWindow):
         menuTools.addAction("Profile Statistics...", self._show_profile_statistics)
         menuTools.addAction(profile_visualization_action)
         menuTools.addAction(self._actionRemapProfileDevices)
-        menuTools.addAction(self._actionTabDisplayDevice)
         menuTools.addAction(self._ationTabCopyAssignments)
         menuTools.addAction(self._actionTabClearMap)
         menuTools.addAction(self._actionMaestro)
@@ -1514,13 +1510,6 @@ class GremlinUi(QRememberMainWindow):
             gremlin.event_handler.EventListener().profile_devices_remapped.emit(replacements)
             self._do_load_profile(filename)
         return applied
-
-    def _tab_display_device_cb(self):
-        """displays the device dialog"""
-        profile = gremlin.shared_state.current_profile
-        if profile:
-            dialog = gremlin.ui.dialogs.DeviceInformationDialog(profile=profile, parent=self)
-            dialog.exec()
 
     def _tab_copy_cb(self, pos):
         if self._context_menu_tab_index is None:
