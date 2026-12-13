@@ -2,6 +2,8 @@
 
 Find step-by-step walkthroughs and working examples for controller mappings, cockpit panels, audio feedback, and scripting.
 
+See the [Quick Start index](quick_start/index.md) for introductory guides.
+
 - [Getting started](#getting-started)
 - [Virtual controls and axes](#virtual-controls-and-axes)
 - [Keyboard, macros, and sequences](#keyboard-and-sequences)

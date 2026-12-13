@@ -35,42 +35,51 @@ not_in_nav: |
 nav:
   - Home: index.md
   - Overview: overview.md
-  - Use Cases and Solutions: use_cases_and_solutions.md
+  - Quick Start: quick_start/index.md
   - Usage:
       - Usage Guide: usage.md
       - Conditions User Guide: conditions_user_guide.md
       - Profile Startup and States: profile_startup_user_guide.md
       - Input Panel, Filters, and Pagination: input_panel_user_guide.md
-  - Overlays:
-      - Overlay Designer: obs_overlay.md
-      - Button Designer User Guide: button_designer_user_guide.md
-      - Gauge Designer User Guide: gauge_designer_user_guide.md
-      - Overlay/Web Backing Module API: overlay_module_api.md
-      - Overlay Widget Showcase: overlay_widget_showcase.md
-      - Web Overlay User Guide: web_overlay_user_guide.md
-  - Devices:
-      - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
-      - Game Telemetry User Guide: telemetry_user_guide.md
-      - Loopback Device User Guide: devices/loopback_device_user_guide.md
-      - MSFS SimConnect User Guide: devices/msfs_simconnect_user_guide.md
-      - OSC Device User Guide: devices/osc_device_user_guide.md
-      - Star Citizen Device User Guide: devices/star_citizen_user_guide.md
-      - State Device User Guide: devices/state_device_user_guide.md
-      - Voice Commands User Guide: devices/voice_commands_user_guide.md
-  - Containers:
-      - Container Reference: containers.md
-      - Sequence User Guide: containers/sequence_user_guide.md
-      - TempoEx User Guide: containers/tempoex_user_guide.md
-  - Actions:
-      - Action Reference: actions.md
-      - Curve Editor User Guide: curve_editor_user_guide.md
-      - Gated Axis User Guide: actions/gated_axis_user_guide.md
-      - Map to Keyboard/Mouse Ex User Guide: actions/keyboard_ex_user_guide.md
-      - Map to State User Guide: actions/map_to_state_user_guide.md
-      - Play Sound/TTS User Guide: actions/play_sound_user_guide.md
-      - SimConnect User Guide: actions/map_to_simconnect_user_guide.md
-      - SimConnect Configuration User Guide: actions/simconnect_configuration_user_guide.md
-      - Virtual Remap User Guide: actions/map_to_virtual_user_guide.md
+      - Devices:
+          - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
+          - Game Telemetry User Guide: telemetry_user_guide.md
+          - Loopback Device User Guide: devices/loopback_device_user_guide.md
+          - OSC Device User Guide: devices/osc_device_user_guide.md
+          - Star Citizen Device User Guide: devices/star_citizen_user_guide.md
+          - State Device User Guide: devices/state_device_user_guide.md
+          - Voice Commands User Guide: devices/voice_commands_user_guide.md
+      - Containers:
+          - Container Reference: containers.md
+          - Sequence User Guide: containers/sequence_user_guide.md
+          - TempoEx User Guide: containers/tempoex_user_guide.md
+      - Actions:
+          - Action Reference: actions.md
+          - Curve Editor User Guide: curve_editor_user_guide.md
+          - Gated Axis User Guide: actions/gated_axis_user_guide.md
+          - Map to Keyboard/Mouse Ex User Guide: actions/keyboard_ex_user_guide.md
+          - Map to State User Guide: actions/map_to_state_user_guide.md
+          - Play Sound/TTS User Guide: actions/play_sound_user_guide.md
+          - SimConnect User Guide: actions/map_to_simconnect_user_guide.md
+          - SimConnect Configuration User Guide: actions/simconnect_configuration_user_guide.md
+          - Virtual Remap User Guide: actions/map_to_virtual_user_guide.md
+      - Overlays:
+          - Overlay Designer: obs_overlay.md
+          - Button Designer User Guide: button_designer_user_guide.md
+          - Gauge Designer User Guide: gauge_designer_user_guide.md
+          - Overlay/Web Backing Module API: overlay_module_api.md
+          - Overlay Widget Showcase: overlay_widget_showcase.md
+          - Web Overlay User Guide: web_overlay_user_guide.md
+      - Telemetry:
+          - Telemetry User Guide: telemetry_user_guide.md
+      - Star Citizen Module:
+          - Star Citizen Module User Guide: devices/star_citizen_user_guide.md
+      - MSFS (Microsoft Flight Simulator) SimConnect:
+            - MSFS SimConnect User Guide: devices/msfs_simconnect_user_guide.md
+      - Screenshot Module:
+          - Screenshot Module User Guide: plugins/screenshot_user_guide.md
+
+
   - Resources: resources.md
   - Scripting:
       - Advanced Scripting: scripting.md
