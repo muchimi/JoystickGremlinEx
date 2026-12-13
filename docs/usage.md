@@ -129,7 +129,7 @@ Enable **SimConnect (MSFS)** in Modules and connect to the simulator. Use **Map 
 
 ### Star Citizen
 
-Use the experimental Star Citizen module to work with supported game states in mappings and overlays. Set `GRPC_CLIENT_SERVER_ENABLED=true` before opening the Star Citizen launcher and GremlinEx. Start with a reading you can easily verify in game, such as gear or wings, and check its state before attaching an action or display. See the [Star Citizen Device User Guide](devices/star_citizen_user_guide.md) for setup and available inputs.
+See the [Star Citizen Device User Guide](devices/star_citizen_user_guide.md) to set up telemetry and use game states in mappings and overlays.
 
 ## Overlay pages and Web panels
 

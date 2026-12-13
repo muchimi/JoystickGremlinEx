@@ -15,7 +15,7 @@ The integration is experimental. The available telemetry fields and commands dep
 
 ![Star Citizen tab header with connection status, telemetry search, Configure, and Filter Inputs.](../assets/star-citizen-device-controls.png)
 
-The tab previews telemetry while the profile is stopped. Activate the profile to run attached mappings.
+The tab previews telemetry while the profile is stopped. Start with a reading you can verify in game, such as landing gear or wing position. Check that it updates in the tab before attaching an action or display. Activate the profile to run attached mappings.
 
 If Windows reserves port 2942 and the game’s log reports a gRPC startup failure, configure the game to use a free loopback port and set the matching port in GEX. Fully exit the RSI Launcher, Star Citizen, and GEX before restarting them so they pick up your changes.
 
