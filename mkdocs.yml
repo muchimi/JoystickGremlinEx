@@ -46,7 +46,6 @@ nav:
           - Game Telemetry User Guide: telemetry_user_guide.md
           - Loopback Device User Guide: devices/loopback_device_user_guide.md
           - OSC Device User Guide: devices/osc_device_user_guide.md
-          - Star Citizen Device User Guide: devices/star_citizen_user_guide.md
           - State Device User Guide: devices/state_device_user_guide.md
           - Voice Commands User Guide: devices/voice_commands_user_guide.md
       - Containers:
@@ -70,12 +69,9 @@ nav:
           - Overlay/Web Backing Module API: overlay_module_api.md
           - Overlay Widget Showcase: overlay_widget_showcase.md
           - Web Overlay User Guide: web_overlay_user_guide.md
-      - Telemetry:
-          - Telemetry User Guide: telemetry_user_guide.md
-      - Star Citizen Module:
-          - Star Citizen Module User Guide: devices/star_citizen_user_guide.md
-      - MSFS (Microsoft Flight Simulator) SimConnect:
-            - MSFS SimConnect User Guide: devices/msfs_simconnect_user_guide.md
+      - Telemetry: telemetry_user_guide.md
+      - Star Citizen Module: quick_start/star_citizen_panel.md
+      - MSFS (Microsoft Flight Simulator) SimConnect: devices/msfs_simconnect_user_guide.md
       - Screenshot Module:
           - Screenshot Module User Guide: plugins/screenshot_user_guide.md
 
