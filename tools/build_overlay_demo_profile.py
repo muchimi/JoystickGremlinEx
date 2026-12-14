@@ -42,6 +42,7 @@ from gremlin.ui.obs_overlay.package_media import install_media, relativize_profi
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DESTINATION = EXAMPLES / "Overlay Demo Profile"
+STAR_CITIZEN_PANELS = EXAMPLES.parent / "plugins" / "starcitizen" / "panels"
 PACKAGES = (
     "A320 Gear and Exterior Lights", "Cessna 172 Cockpit", "Fenix A320 FCU", "Hardware Monitor",
     "Overlay Module Demo", "Thermometer API Demo", "SC Ex Example", "SC Flight Operations",
@@ -651,7 +652,8 @@ def compact_widget(item):
 
 
 def demo_package_pages(name, controls):
-    layout, assets = read_package(EXAMPLES / f"{name}.gexoverlay")
+    folder = STAR_CITIZEN_PANELS if name in ("SC Ex Example", "SC Flight Operations") else EXAMPLES
+    layout, assets = read_package(folder / f"{name}.gexoverlay")
     if assets:
         install_media(layout, assets, DESTINATION / "artwork")
     for page in layout["pages"]:

@@ -29,6 +29,10 @@ syslog = logging.getLogger("system")
 _registry_lock = RLock()
 
 
+def _plugin_present():
+    return True
+
+
 @dataclass(frozen=True, slots=True)
 class ModuleConditionRegistration:
     """module condition registrationentry"""
@@ -37,6 +41,7 @@ class ModuleConditionRegistration:
     name: str  # name of the module condition
     callback: Callable[[], bool]  # callback - returns a boolean value indicating the condition's result when the condition is evaluated
     description: str = ""  # optional description of the module condition
+    shared: bool = False
 
 
 class ModuleConditionRegistry:
@@ -44,16 +49,24 @@ class ModuleConditionRegistry:
 
     def __init__(self):
         self._entries = {}
+        self._shared_entries = {}
+
+    def register_presence(self, condition_id: str, name: str, description: str = ""):
+        """Register a presence condition shared by instances of a plugin."""
+        return self._register(condition_id, name, _plugin_present, description, shared=True)
 
     def register(self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""):
         """Register a unique GUID and return its registration."""
+        return self._register(condition_id, name, callback, description)
+
+    def _register(self, condition_id, name, callback, description, *, shared=False):
         if not isinstance(condition_id, str):
             raise TypeError("A module condition ID must be a GUID string")
         if not name or not name.strip():
             raise ValueError("A module condition requires a name")
         if not callable(callback):
             raise TypeError("A module condition requires a callable")
-        entry = ModuleConditionRegistration(str(UUID(condition_id)), name, callback, description or "")
+        entry = ModuleConditionRegistration(str(UUID(condition_id)), name, callback, description or "", shared)
         self.add_entries((entry,))
         return entry
 
@@ -62,20 +75,40 @@ class ModuleConditionRegistry:
         additions = {}
         with _registry_lock:
             for entry in entries:
-                if entry.id in additions or entry.id in self._entries or (self is not module_conditions and module_conditions.get(entry.id)):
+                existing = self._entries.get(entry.id)
+                shared = entry.shared and existing == entry
+                if entry.id in additions or (existing is not None and not shared) or (
+                    self is not module_conditions and module_conditions.get(entry.id)
+                ):
                     raise ValueError(f"Duplicate module condition ID: {entry.id}")
                 additions[entry.id] = entry
-            self._entries.update(additions)
+            for condition_id, entry in additions.items():
+                self._entries.setdefault(condition_id, entry)
+                if entry.shared:
+                    self._shared_entries.setdefault(condition_id, []).append(entry)
 
     def unregister(self, condition_id: str):
         """Remove a registration by GUID and return it if present."""
         with _registry_lock:
-            return self._entries.pop(str(UUID(condition_id)), None)
+            key = str(UUID(condition_id))
+            self._shared_entries.pop(key, None)
+            return self._entries.pop(key, None)
 
     def discard(self, entry):
         """Remove a registration only if it is still the one supplied."""
         with _registry_lock:
-            if self._entries.get(entry.id) is entry:
+            if entry.shared:
+                owners = self._shared_entries.get(entry.id, ())
+                for index, owner in enumerate(owners):
+                    if owner is entry:
+                        del owners[index]
+                        if owners:
+                            self._entries[entry.id] = owners[0]
+                        else:
+                            del self._shared_entries[entry.id]
+                            del self._entries[entry.id]
+                        break
+            elif self._entries.get(entry.id) is entry:
                 del self._entries[entry.id]
 
     def get(self, condition_id):
@@ -89,6 +122,7 @@ class ModuleConditionRegistry:
     def clear(self):
         with _registry_lock:
             self._entries.clear()
+            self._shared_entries.clear()
 
 
 # Application-wide registrations outlive any one profile or plugin instance.

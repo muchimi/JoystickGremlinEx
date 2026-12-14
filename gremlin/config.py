@@ -59,58 +59,61 @@ DIAGNOSTIC_MODE = "GEX_DIAGNOSTIC_MODE" in os.environ and os.environ["GEX_DIAGNO
 # works from a frozen exe without requiring launch_gex.cmd env vars.
 
 VOICE_ENABLED = (
-    "GEX_VOICE_ENABLED" in os.environ and os.environ["GEX_VOICE_ENABLED"].lower() in ("1", "true", "yes") if "GEX_VOICE_ENABLED" in os.environ else True
+    "GEX_VOICE_ENABLED" in os.environ and os.environ["GEX_VOICE_ENABLED"].strip().casefold() in ("1", "true", "yes")
+    if "GEX_VOICE_ENABLED" in os.environ
+    else True
 )
-MIDI_ENABLED = "GEX_MIDI_ENABLED" in os.environ and os.environ["GEX_MIDI_ENABLED"].lower() in ("1", "true", "yes") if "GEX_MIDI_ENABLED" in os.environ else True
-OSC_ENABLED = "GEX_OSC_ENABLED" in os.environ and os.environ["GEX_OSC_ENABLED"].lower() in ("1", "true", "yes") if "GEX_OSC_ENABLED" in os.environ else True
+MIDI_ENABLED = (
+    "GEX_MIDI_ENABLED" in os.environ and os.environ["GEX_MIDI_ENABLED"].strip().casefold() in ("1", "true", "yes") if "GEX_MIDI_ENABLED" in os.environ else True
+)
+OSC_ENABLED = (
+    "GEX_OSC_ENABLED" in os.environ and os.environ["GEX_OSC_ENABLED"].strip().casefold() in ("1", "true", "yes") if "GEX_OSC_ENABLED" in os.environ else True
+)
 
 SIMCONNECT_ENABLED = (
-    "GEX_SIMCONNECT_ENABLED" in os.environ and os.environ["GEX_SIMCONNECT_ENABLED"].lower() in ("1", "true", "yes")
+    "GEX_SIMCONNECT_ENABLED" in os.environ and os.environ["GEX_SIMCONNECT_ENABLED"].strip().casefold() in ("1", "true", "yes")
     if "GEX_SIMCONNECT_ENABLED" in os.environ
     else True
 )
 
 
 OVERLAY_ENABLED = (
-    "GEX_OVERLAY_ENABLED" in os.environ and os.environ["GEX_OVERLAY_ENABLED"].lower() in ("1", "true", "yes") if "GEX_OVERLAY_ENABLED" in os.environ else True
+    "GEX_OVERLAY_ENABLED" in os.environ and os.environ["GEX_OVERLAY_ENABLED"].strip().casefold() in ("1", "true", "yes")
+    if "GEX_OVERLAY_ENABLED" in os.environ
+    else True
 )
-AFCS_ENABLED = "GEX_AFCS_ENABLED" in os.environ and os.environ["GEX_AFCS_ENABLED"].lower() in ("1", "true", "yes") if "GEX_AFCS_ENABLED" in os.environ else True
+AFCS_ENABLED = (
+    "GEX_AFCS_ENABLED" in os.environ and os.environ["GEX_AFCS_ENABLED"].strip().casefold() in ("1", "true", "yes") if "GEX_AFCS_ENABLED" in os.environ else True
+)
 STREAMDECK_ENABLED = (
-    "GEX_STREAMDECK_ENABLED" in os.environ and os.environ["GEX_STREAMDECK_ENABLED"].lower() in ("1", "true", "yes")
+    "GEX_STREAMDECK_ENABLED" in os.environ and os.environ["GEX_STREAMDECK_ENABLED"].strip().casefold() in ("1", "true", "yes")
     if "GEX_STREAMDECK_ENABLED" in os.environ
     else True
 )
 OCTAVI_ENABLED = (
-    "GEX_OCTAVI_ENABLED" in os.environ and os.environ["GEX_OCTAVI_ENABLED"].lower() in ("1", "true", "yes") if "GEX_OCTAVI_ENABLED" in os.environ else True
+    "GEX_OCTAVI_ENABLED" in os.environ and os.environ["GEX_OCTAVI_ENABLED"].strip().casefold() in ("1", "true", "yes")
+    if "GEX_OCTAVI_ENABLED" in os.environ
+    else True
 )
 PROFILE_GRAPH_ENABLED = (
-    "GEX_PROFILE_GRAPH_ENABLED" in os.environ and os.environ["GEX_PROFILE_GRAPH_ENABLED"].lower() in ("1", "true", "yes")
+    "GEX_PROFILE_GRAPH_ENABLED" in os.environ and os.environ["GEX_PROFILE_GRAPH_ENABLED"].strip().casefold() in ("1", "true", "yes")
     if "GEX_PROFILE_GRAPH_ENABLED" in os.environ
     else True
 )
 GEX_MAESTRO_ENABLED = (
-    "GEX_MAESTRO_ENABLED" in os.environ and os.environ["GEX_MAESTRO_ENABLED"].lower() in ("1", "true", "yes") if "GEX_MAESTRO_ENABLED" in os.environ else True
+    "GEX_MAESTRO_ENABLED" in os.environ and os.environ["GEX_MAESTRO_ENABLED"].strip().casefold() in ("1", "true", "yes")
+    if "GEX_MAESTRO_ENABLED" in os.environ
+    else True
 )
-VJOY_ENABLED = "GEX_VJOY_ENABLED" in os.environ and os.environ["GEX_VJOY_ENABLED"].lower() in ("1", "true", "yes") if "GEX_VJOY_ENABLED" in os.environ else True
+VJOY_ENABLED = (
+    "GEX_VJOY_ENABLED" in os.environ and os.environ["GEX_VJOY_ENABLED"].strip().casefold() in ("1", "true", "yes") if "GEX_VJOY_ENABLED" in os.environ else True
+)
 
 SEQUENCE_TEXT_ENABLED = (
-    "GEX_SEQUENCE_TEXT_ENABLED" in os.environ and os.environ["GEX_SEQUENCE_TEXT_ENABLED"].lower() in ("1", "true", "yes")
+    "GEX_SEQUENCE_TEXT_ENABLED" in os.environ and os.environ["GEX_SEQUENCE_TEXT_ENABLED"].strip().casefold() in ("1", "true", "yes")
     if "GEX_SEQUENCE_TEXT_ENABLED" in os.environ
     else False
 )
-
-STAR_CITIZEN_ENABLED = (
-    "GEX_STAR_CITIZEN_ENABLED" in os.environ and os.environ["GEX_STAR_CITIZEN_ENABLED"].lower() in ("1", "true", "yes")
-    if "GEX_STAR_CITIZEN_ENABLED" in os.environ
-    else True
-)
-
-TOBII_ENABLED = (
-    "GEX_TOBII_ENABLED" in os.environ and os.environ["GEX_TOBII_ENABLED"].lower() in ("1", "true", "yes")
-    if "GEX_TOBII_ENABLED" in os.environ
-    else False  # disable for now while testing is happening
-)
-
 
 @gremlin.singleton_decorator.SingletonDecorator
 class Configuration(QtCore.QObject):
@@ -198,7 +201,6 @@ class Configuration(QtCore.QObject):
         gremlin.shared_state.data_path = self.data_path()
 
         self.reload()
-        self._startup_star_citizen_enabled = self.star_citizen_enabled
         self._startup_loopback_enabled = self.loopback_enabled
         self._startup_space_mouse_enabled = self.space_mouse_enabled
 
@@ -257,35 +259,12 @@ class Configuration(QtCore.QObject):
             syslog.error(f"Unable to find data folder: {folder}")
             sys.exit(-1)
 
-        try:
-            self.setup_bundled_plugins()
-        except OSError:
-            syslog.exception("Unable to install bundled plugins")
-
     def plugins_path(self):
         """Return the shared plugin folder in the user's GEX profile."""
         self.ensureProfilePath()
         path = os.path.join(self._profile_path, "plugins")
         os.makedirs(path, exist_ok=True)
         return path
-
-    def setup_bundled_plugins(self):
-        """Copy public plugins into the profile without overwriting user files."""
-        from gremlin.util import resource_path
-
-        source = resource_path("plugins")
-        target = self.plugins_path()
-        for root, dirs, files in os.walk(source):
-            dirs[:] = [name for name in dirs if name != "__pycache__" and not name.startswith(".")]
-            relative = os.path.relpath(root, source)
-            destination = os.path.join(target, relative)
-            os.makedirs(destination, exist_ok=True)
-            for name in files:
-                if name.startswith(".") or name.endswith((".pyc", ".pyo")):
-                    continue
-                output = os.path.join(destination, name)
-                if not os.path.lexists(output):
-                    shutil.copy2(os.path.join(root, name), output)
 
     def backup(self) -> bool:
         """backs the config up"""
@@ -535,6 +514,10 @@ class Configuration(QtCore.QObject):
         # Honor the receive role when loading an older config with both roles enabled.
         if data.get("allow_remote_control") and data.get("enable_remote_broadcast"):
             data["enable_remote_broadcast"] = False
+
+        # Discard obsolete module flags from earlier releases.
+        for key in ("star_citizen_enabled", "opentrack_enabled", "tobii_enabled", "tobii_gaze_enabled"):
+            data.pop(key, None)
 
         self._data = data
 
@@ -819,7 +802,7 @@ class Configuration(QtCore.QObject):
     # Sidecar keys owned by other modules (Profile._setConfig / overlay / Stream Deck).
     # Configuration.reload_profile() loads the whole JSON into _profile_data; a later
     # save_profile() must not push those stale blobs back over a newer on-disk value.
-    _PROFILE_SIDECAR_FOREIGN_KEYS = ("obs_overlay",)
+    _PROFILE_SIDECAR_FOREIGN_KEYS = ("obs_overlay", "last_plugin_selection")
 
     def _save_profile_settings_ui(self):
         """saves to the profile specific config file"""
@@ -2391,11 +2374,6 @@ class Configuration(QtCore.QObject):
         return self.verbose and VerboseMode.SpaceMouse in self.verbose_mode
 
     @property
-    def verbose_mode_tobii(self):
-        """true if verbose mode for Tobii"""
-        return self.verbose and VerboseMode.Tobii in self.verbose_mode
-
-    @property
     def verbose_mode_overlay(self):
         """true if verbose mode for overlay"""
         return self.verbose and VerboseMode.Overlay in self.verbose_mode
@@ -2831,7 +2809,7 @@ class Configuration(QtCore.QObject):
 
         device_type = gremlin.shared_state.device_type_map[dinput_device_guid]
         match device_type:
-            case DeviceType.Maestro | DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.Tobii | DeviceType.VJoy:
+            case DeviceType.Maestro | DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.VJoy:
                 if isinstance(input_id, str) and input_id.isnumeric():
                     input_id = int(input_id)
                 else:
@@ -2883,6 +2861,14 @@ class Configuration(QtCore.QObject):
             case DeviceType.ModeControl:
                 save_input_id = input_id
                 input_type = InputType.ModeControl
+            case DeviceType.PluginDevice:
+                profile = gremlin.shared_state.current_profile
+                if profile is not None:
+                    item = profile.find_input(dinput_device_guid, input_id) if input_id is not None else None
+                    item = item or profile.first_input(dinput_device_guid)
+                    if item is not None:
+                        input_id = save_input_id = item.input_id
+                        input_type = item.input_type
             case DeviceType.Settings | DeviceType.Plugins | DeviceType.Overlay | DeviceType.Afcs:
                 input_type = InputType.NotSet
                 input_id = None
@@ -2909,10 +2895,6 @@ class Configuration(QtCore.QObject):
                         input_id = 1
                     input_type = InputType.StarCitizen
                     save_input_id = input_id
-
-            case DeviceType.Tobii:
-                save_input_id = input_id
-                input_type = InputType.Tobii
 
             case DeviceType.Loopback:
                 save_input_id = input_id
@@ -4747,15 +4729,6 @@ class Configuration(QtCore.QObject):
             self._startup_options[name] = value
 
     @property
-    def star_citizen_enabled(self) -> bool:
-        """Return the configured Star Citizen module setting."""
-        return STAR_CITIZEN_ENABLED and self._get_data("star_citizen_enabled", True)
-
-    @star_citizen_enabled.setter
-    def star_citizen_enabled(self, value: bool):
-        self._set_data("star_citizen_enabled", value)
-
-    @property
     def star_citizen_telemetry_schema(self):
         value = self._get_data("star_citizen_telemetry_schema")
         return value if isinstance(value, dict) else {}
@@ -4777,35 +4750,6 @@ class Configuration(QtCore.QObject):
         return self._startup_loopback_enabled
 
     @property
-    def tobii_enabled(self) -> bool:
-        return TOBII_ENABLED and self._get_data("tobii_enabled", False)
-
-    @tobii_enabled.setter
-    def tobii_enabled(self, value: bool):
-        self._set_data("tobii_enabled", value)
-
-    @property
-    def tobii_gaze_enabled(self) -> bool:
-        return self._get_data("tobii_gaze_enabled", False)
-
-    @tobii_gaze_enabled.setter
-    def tobii_gaze_enabled(self, value: bool):
-        self._set_data("tobii_gaze_enabled", value)
-
-    @property
-    def tobii_port(self) -> int:
-        return self._get_data("tobii_port", 4242)
-
-    @tobii_port.setter
-    def tobii_port(self, value: int):
-        self._set_data("tobii_port", value)
-
-    @property
-    def startup_star_citizen_enabled(self) -> bool:
-        """Return the Star Citizen module setting for this session."""
-        return self._startup_star_citizen_enabled
-
-    @property
     def space_mouse_enabled(self) -> bool:
         return self._get_data("space_mouse_enabled", True)
 
@@ -4825,18 +4769,21 @@ class Configuration(QtCore.QObject):
     def check_for_updates_enabled(self, value: bool):
         self._set_data("check_for_updates_enabled", value)
 
+    @property
+    def show_plugin_inputs_as_devices(self) -> bool:
+        return self._get_data("show_plugin_inputs_as_devices", True)
+
+    @show_plugin_inputs_as_devices.setter
+    def show_plugin_inputs_as_devices(self, value: bool):
+        self._set_data("show_plugin_inputs_as_devices", value)
+
+
+""" END OF CONFIG PROPERTIES ---------------------------------- """
+
 
 def _web_services_enabled():
     config = Configuration()
     return config.startup_overlay_enabled and config.overlay_web_services_enabled
-
-
-def _star_citizen_available():
-    if not Configuration().startup_star_citizen_enabled:
-        return False
-    from gremlin.telemetry.star_citizen import telemetry_enabled
-
-    return telemetry_enabled()
 
 
 # module conditions for internal modules defined as on/off
@@ -4845,9 +4792,3 @@ module_conditions.register("2224bd98-cf82-4beb-9710-000000000002", "OSC enabled"
 module_conditions.register("2224bd98-cf82-4beb-9710-000000000003", "Stream Deck bridge enabled", lambda: Configuration().startup_streamdeck_enabled)
 module_conditions.register("2224bd98-cf82-4beb-9710-000000000004", "Web Services enabled", _web_services_enabled)
 module_conditions.register("2224bd98-cf82-4beb-9710-000000000005", "AFCS enabled", lambda: Configuration().afcs_enabled)
-module_conditions.register(
-    "2224bd98-cf82-4beb-9710-000000000006",
-    "Star Citizen available",
-    _star_citizen_available,
-    "The Star Citizen module and the game's telemetry environment flag are enabled.",
-)

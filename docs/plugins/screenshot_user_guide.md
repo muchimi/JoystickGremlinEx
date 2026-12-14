@@ -1,15 +1,15 @@
 # ScreenSnapShot User Guide
 
-ScreenSnapShot is an optional GEX plugin module that saves the visible client area of the focused window (such as a game and its overlays) as a PNG image when a GEX input trigger occurs.  This adds the abilty for a profile to take screenshots of the process in focus, usually the game or simulator, including any overlays.  The plugin also has the ability to trigger mappings when a capture is completed.
+ScreenSnapShot is an optional GEX plugin module that saves the visible client area of the focused window (such as a game and its overlays) as a PNG image when a GEX input trigger occurs.  This adds the abilty for a profile to take screenshots of the process in focus, usually the game or simulator, including any overlays.  The plugin exposes two mappable inputs, **Screenshot started** and **Screenshot saved**. Both are available from the **ScreenSnapShot** device tab and from **Map Plugin Inputs** in the plugin settings.
 
 ## Install the plugin in a profile
 
-1. GEX provides in its distribution the module installed by default in `%USERPROFILE%\Joystick Gremlin Ex\plugins\screen snapshot`.
+1. Find the delivered plugin in `plugins/screenshot` beside `gremlinEx.exe`.
 2. Open the profile you want to use or create a new profile and keep GEX in design mode. If using a new profile, save it before looking for the **Plugins** tab as this creates the necessary data files used by the plugins to store its configuration.
-3. Open the **Plugins** tab in the device bar, and click **Add Plugin**. The file picker opens in the GEX plugins folder. Open `screen snapshot`, select `ScreenSnapShot.py`, and click **Open**.
+3. Open the **Plugins** tab in the device bar, and click **Add Plugin**. The file picker opens in the GEX plugins folder. Open `screenshot`, select `ScreenSnapShot.py`, and click **Open**.
 4. Select the plugin's **Default** instance to see **Settings**, **Configure Triggers**, and **Map Plugin Inputs**.
 
-An alternative is to open the distribution demo profile `screenshot_demo_profile.xml` from the same `screen snapshot` folder.  This will include the screenshot plugin pre-configured with the binding key **Print Screen (PrtScr)** as the trigger. It saves a PNG to the default screenshot folder and says “screenshot saved” through local text-to-speech.
+An alternative is to open the distribution demo profile `screenshot_demo_profile.xml` from the same `plugins/screenshot` folder.  This will include the screenshot plugin pre-configured with the binding key **Print Screen (PrtScr)** as the trigger. It saves a PNG to the default screenshot folder and says “screenshot saved” through local text-to-speech.
 
 ## Choose where screenshots go
 
@@ -31,9 +31,9 @@ Under **Settings**, click **Browse** beside **Save folder** to select a folder, 
 
 ## Add a start confirmation
 
-1. Click **Map Plugin Inputs** and select **Screenshot start**. This input pulses when the module has received an input trigger from GEX and before the screenshot is taken.
+1. Click **Map Plugin Inputs** and select **Screenshot started**. This input pulses when a queued capture starts.
 2. Add a **Basic** container and a **Play Sound/TTS** action.
-3. Choose **AI (Edge-TTS)** as the mode, and enter `Screenshot in progress` in **Text**. Enable **Execute on press** and disable **Execute on release** to hear it once per saved image.
+3. Choose **AI (Edge-TTS)** as the mode, and enter `Screenshot in progress` in **Text**. Enable **Execute on press** and disable **Execute on release** to hear it once per capture attempt.
 4. Close the mapping dialog and save the profile. For voice and playback settings, see the [Play Sound/TTS User Guide](../actions/play_sound_user_guide.md#tts-local).
 
 ## Add a spoken confirmation
@@ -52,6 +52,6 @@ Under **Settings**, click **Browse** beside **Save folder** to select a folder, 
 | Symptom | What to check |
 | --- | --- |
 | The **Plugins** tab is missing | Save the profile and check the device tabs again. |
-| `ScreenSnapShot.py` is missing | Start a GEX build that bundles ScreenSnapShot, then open **Add Plugin** and look inside `screen snapshot`. |
+| `ScreenSnapShot.py` is missing | Start a GEX build that bundles ScreenSnapShot, then open **Add Plugin** and look inside `screenshot`. |
 | No PNG appears | Check **Current binding**, the active profile mode, and the destination folder. Retry with the target window focused and a writable folder. Search the GEX system log for `ScreenSnapShot` if the capture still fails. |
 | A PNG appears with no spoken confirmation | Check the **Screenshot saved** mapping, verify that **Execute on press** is enabled, and preview the phrase in **Play Sound/TTS**. |

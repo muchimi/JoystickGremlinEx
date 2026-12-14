@@ -139,6 +139,13 @@ DIRECT PYTHON DEPENDENCIES (including documentation tools)
 
 ## Additional External Components
 
+OpenTrack (optional external application). GEX receives pose data using the
+documented OpenTrack UDP protocol. OpenTrack contributors license most of the
+project under ISC terms. See the upstream licensing file for component details.
+[Project](https://github.com/opentrack/opentrack) |
+[Licensing](https://github.com/opentrack/opentrack/blob/master/OPENTRACK-LICENSING.txt) |
+[UDP protocol](https://github.com/opentrack/opentrack/wiki/UDP-Protocol).
+
 FFmpeg (optional installer download; requirements.txt also notes FFmpeg
 included in the distribution): https://ffmpeg.org/legal.html
 Windows binary distributor: https://www.gyan.dev/ffmpeg/builds/

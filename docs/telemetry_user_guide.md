@@ -12,11 +12,10 @@ GremlinEx reads Microsoft Flight Simulator (MSFS) telemetry through SimConnect a
 | Integration | Start here | Example data |
 | --- | --- | --- |
 | **Microsoft Flight Simulator 2020 or 2024** | Enable **SimConnect (MSFS)** in **Options → Modules**. Start the simulator and load an aircraft. Verify the SimConnect connection from **SimConnect Options** or **Map to SimConnect**. Use the optional WASM module for calculator expressions and supported LVar access. | Indicated airspeed, altitude, gear extension, and on-ground state. |
-| **Star Citizen** | Follow the Star Citizen guide to enable its local gRPC server. In GEX, enable **Star Citizen** and check the **Star Citizen** tab for a connected status and a vehicle snapshot. Enter the pilot seat and use **Configure… → Refresh Telemetry Inputs** when the profile needs the active build’s schema. | Landing gear, lights, power, and other fields the current game build and vehicle expose. |
+| **Star Citizen** | Follow the Star Citizen guide to enable its local gRPC server. Add the delivered **Star Citizen** plugin to the profile and open its settings for connection status and the current vehicle. Use **Configure Star Citizen… → Refresh Telemetry Inputs** when the profile needs the active build’s schema. | Landing gear, lights, power, and other fields the current game build and vehicle expose. |
 
 [SimConnect setup](actions/simconnect_configuration_user_guide.md#enable-simconnect-and-save-your-profile) · [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
 
-![Star Citizen telemetry tab showing the status area, search, Configure, and Filter Inputs](assets/star-citizen-device-controls.png)
 
 Current hardware readings and frame rate use their own Counter dataset choices. Use **FPS** for PresentMon frame rates and choose CPU or GPU datasets for available hardware metrics. [Counter and frame-rate setup](obs_overlay.md#counter)
 

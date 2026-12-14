@@ -208,7 +208,7 @@ class ProfileConverter:
     # 16 = m76
     # 17 = m77
     # 18 = native Overlay/Web trigger mappings
-    current_version = 18
+    current_version = 19
     overlay_output_version = 18
     overlay_migration_attribute = "overlay-output-migration"
 
@@ -356,6 +356,7 @@ class ProfileConverter:
             15: self._convert_from_v15,
             16: self._convert_from_v16,
             17: self._convert_from_v17,
+            18: self._convert_from_v18,
         }
 
         # Create a backup of the outdated profile
@@ -1255,6 +1256,74 @@ class ProfileConverter:
         """Queue the layout migration until its referenced inputs have been loaded."""
         root.set("version", str(self.overlay_output_version))
         root.set(self.overlay_migration_attribute, "True")
+        return root
+
+    def _convert_from_v18(self, root, fname=None):
+        """Move Star Citizen telemetry mappings to the delivered plugin."""
+        from gremlin import delivered_plugins, shared_state
+
+        legacy = root.xpath(
+            "./devices/device[@type='star-citizen' or "
+            "translate(translate(@device-guid, '{}-', ''), 'ABCDEF', 'abcdef')=$guid]",
+            guid=str(shared_state.star_citizen_tab_guid).strip("{}").replace("-", "").lower(),
+        )
+        uses_star_citizen = (
+            bool(legacy)
+            or root.find(".//map-to-star-citizen") is not None
+            or bool(root.findtext("settings/star-citizen-mapping-schema"))
+        )
+        if not uses_star_citizen:
+            uses_star_citizen = any(
+                value == "star-citizen" or value.startswith("/star-citizen/")
+                for node in root.iter()
+                for value in node.attrib.values()
+            )
+        if uses_star_citizen:
+            plugins = root.find("plugins")
+            if plugins is None:
+                plugins = etree.SubElement(root, "plugins")
+            plugin = next(
+                (
+                    entry for entry in plugins.findall("plugin")
+                    if entry.get("file-name") and
+                    delivered_plugins.reference_for(entry.get("file-name")) == delivered_plugins.STAR_CITIZEN
+                ),
+                None,
+            )
+            if plugin is None:
+                plugin = etree.SubElement(plugins, "plugin", {"file-name": delivered_plugins.STAR_CITIZEN})
+            instance = plugin.find("instance/PLUGIN")
+            if instance is None:
+                entry = etree.SubElement(plugin, "instance", name="Default")
+                instance = etree.SubElement(entry, "PLUGIN", name="Star Citizen", id=uuid.uuid4().hex)
+            inputs = instance.find("inputs")
+            if inputs is None:
+                inputs = etree.SubElement(instance, "inputs")
+            modes = {mode.get("name"): mode for mode in inputs.findall("mode")}
+            for device in legacy:
+                for mode in device.findall("mode"):
+                    mode_name = html.unescape(mode.get("name", "")) or shared_state.master_mode
+                    for entry in mode.findall("star-citizen"):
+                        button = entry.get("id", "")
+                        if not button.isdecimal() or (not len(entry) and not any(k != "id" for k in entry.attrib)):
+                            continue
+                        key = f"telemetry:{int(button)}"
+                        if mode_name != shared_state.master_mode:
+                            key += f":{mode_name}"
+                        target_mode = modes.get(mode_name)
+                        if target_mode is None:
+                            target_mode = etree.SubElement(inputs, "mode", name=mode_name)
+                            modes[mode_name] = target_mode
+                        existing = next((node for node in target_mode.findall("button") if node.get("name") == key), None)
+                        if existing is not None:
+                            existing.extend(list(entry))
+                        else:
+                            entry.tag = "button"
+                            entry.attrib.pop("id")
+                            entry.set("name", key)
+                            target_mode.append(entry)
+                device.getparent().remove(device)
+        root.set("version", "19")
         return root
 
     def run_integrity_check(self, root, fname: str):

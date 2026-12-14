@@ -17,7 +17,7 @@
 
 ### File
 
-The **File** menu lets you create a new profile, load an existing profile from a new file or a recently used list, save the current profile and exit GEX.
+The **File** menu lets you create a new profile, load an existing profile from a new file or a recently used list, save the current profile, restart GEX, and exit.
 
 ### Actions
 
@@ -77,7 +77,7 @@ The **File** menu lets you create a new profile, load an existing profile from a
 
 **Convert Legacy TTS to Play Sound...**  This will automatically convert the legacy TTS actions to the new Play Sound TTS AI action to improve voice quality and performance.
 
-**Options** Brings up the GEX options window
+**Options** opens the GEX options window. If you enable a module that requires a restart, closing Options offers to restart GEX now.
 
 **Log display** Calls up the GEX system log into the default operating system text editor.
 

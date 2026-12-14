@@ -159,6 +159,7 @@ from gremlin.worker import WorkManager, with_wait_cursor
 
 # Figure out the location of the code / executable and change the working
 # directory accordingly
+launch_directory = os.getcwd()
 install_path = os.path.normcase(os.path.dirname(os.path.abspath(sys.argv[0])))
 if os.path.isdir(install_path):
     try:
@@ -693,6 +694,13 @@ class GremlinUi(QRememberMainWindow):
         devices = profile.devices
         look_for_containers = True
 
+        module = profile.plugin_input_module(device_guid)
+        if module is not None:
+            return {
+                edit_mode if item.profile_mode == gremlin.shared_state.master_mode else item.profile_mode: True
+                for item in module.model if item.containers
+            }
+
         match device_guid:
             # case gremlin.shared_state.state_tab_guid:
             #     sd = gremlin.ui.state_device.StateData()
@@ -820,7 +828,7 @@ class GremlinUi(QRememberMainWindow):
                     return TabDeviceType.StarCitizen
                 case DeviceType.Loopback:
                     return TabDeviceType.Loopback
-                case DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.Tobii:
+                case DeviceType.Joystick | DeviceType.SpaceMouse:
                     return TabDeviceType.Joystick
                 case DeviceType.VJoy:  # vjoy (virtual)
                     return TabDeviceType.VjoyInput
@@ -836,8 +844,10 @@ class GremlinUi(QRememberMainWindow):
                     return TabDeviceType.Settings
                 case DeviceType.State:  # state special device
                     return TabDeviceType.State
-                case DeviceType.Plugins:  # plugins special device
+                case DeviceType.Plugins:  # plugin management
                     return TabDeviceType.Plugins
+                case DeviceType.PluginDevice:
+                    return TabDeviceType.PluginDevice
                 case DeviceType.OctaviIFR1:  # octavi IFR1 special device
                     return TabDeviceType.OctaviIFR1
                 case DeviceType.StreamDeck:
@@ -1689,6 +1699,8 @@ class GremlinUi(QRememberMainWindow):
         dialog.closed.connect(self._handle_options_closed)
         dialog.exec()
         dialog.apply_window_settings()
+        if dialog.restart_requested:
+            self._restart()
 
     def _handle_options_closed(self):
         dialog = self.sender()
@@ -2375,6 +2387,8 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionOpenGremlinExFolder.triggered.connect(self.open_gremlinex_folder)
         # self.ui.actionModifyProfile.triggered.connect(self.profile_creator)
         self.ui.actionExit.triggered.connect(self._force_close)
+        restart = QtGui.QAction("Restart GEX", self, triggered=self._restart)
+        self.ui.menuFile.insertAction(self.ui.actionExit, restart)
         # Actions
         self.ui.actionCreate1to1Mapping.triggered.connect(self._create_1to1_mapping)
         self._mapping_search_dialog = None
@@ -3155,12 +3169,21 @@ class GremlinUi(QRememberMainWindow):
                 return
         device_id = device.device_id
         position = self.getTabIndexForDevice(device_id)
+        if device.device_type == DeviceType.Plugins:
+            for module in self.profile.plugin_input_modules():
+                self._update_tab_ui(module.input_device)
 
         if position is not None and position >= 0:
-            status = "Connected" if device.connected else "Disconnected - referenced by this profile"
-            tooltip = f"{device.name}\nGUID: {device_id}\n{status}"
-            if other_names := device.data.get("xinput_other_names"):
-                tooltip += f"\n\nOther possible names\n{other_names}"
+            is_plugin_device = device.device_type == DeviceType.PluginDevice
+            if is_plugin_device:
+                tooltip = f"{device.name}\nPlugin device"
+                if description := device.data.get("plugin_description"):
+                    tooltip += f"\n\n{description}"
+            else:
+                status = "Connected" if device.connected else "Disconnected - referenced by this profile"
+                tooltip = f"{device.name}\nGUID: {device_id}\n{status}"
+                if other_names := device.data.get("xinput_other_names"):
+                    tooltip += f"\n\nOther possible names\n{other_names}"
             self.ui.devices_tab_header_widget.setTabToolTip(position, tooltip)
             # determine the status
             # device.update()  # update connection state
@@ -3189,8 +3212,25 @@ class GremlinUi(QRememberMainWindow):
                         color = Color().tabForegroundColor()
                         icon = QtGui.QIcon()
 
+                if is_plugin_device:
+                    icon = Icons.pluginDeviceIcon()
                 self.ui.devices_tab_header_widget.setTabTextColor(position, color)
                 self.ui.devices_tab_header_widget.setTabIcon(position, icon)
+
+    def _rename_plugin_input_tab(self, device):
+        index = self.getTabIndexForDevice(device.device_guid)
+        if index is not None and index >= 0:
+            self._tab_name_map[device.device_guid] = device.name
+            self.ui.devices_tab_header_widget.setTabText(index, device.name)
+            self._update_tab(device)
+
+    def _open_plugin_input_tab(self, device_guid):
+        index = self.getTabIndexForDevice(device_guid)
+        if index is None or index < 0:
+            return False
+        input_type, input_id = self._get_last_input(device_guid)
+        self._select_input(device_guid, input_type, input_id, force_update=True, force_switch=True, tab_changed=True)
+        return True
 
     def getMappedDeviceList(self):
         """Returns devices with mappings in any mode, in tab order."""
@@ -3327,13 +3367,13 @@ class GremlinUi(QRememberMainWindow):
         # The native joystick list excludes placeholders created while loading
         # a profile. Use the same profile-aware inventory as Device List, which
         # also reconciles stale cached connection flags against live devices.
+        for plugin in self.profile.plugins:
+            for instance in plugin.instances:
+                gremlin.ui.user_plugin_management.load_plugin_instance(instance)
+
         all_devices = gremlin.joystick_handling.display_devices(self.profile)
-        if not self.config.startup_loopback_enabled:
-            all_devices = [dev for dev in all_devices if dev.device_type != DeviceType.Loopback]
-        if not self.config.startup_star_citizen_enabled:
-            # A saved profile can still supply a disconnected device with this GUID.
-            star_citizen_guid = gremlin.shared_state.star_citizen_tab_guid
-            all_devices = [dev for dev in all_devices if dev.device_guid != star_citizen_guid]
+        legacy_devices = {DeviceType.StarCitizen}
+        all_devices = [device for device in all_devices if device.device_type not in legacy_devices]
         display_device_map = {gremlin.util.normalize_guid(dev.device_id): dev for dev in all_devices}
 
         def tab_group(device):
@@ -3354,7 +3394,8 @@ class GremlinUi(QRememberMainWindow):
 
         # add special devices
         sd = gremlin.joystick_handling.getSpecialDevices()
-        special_devices = list(sd)
+        special_devices = [device for device in sd if device.device_type not in legacy_devices]
+        special_devices.extend(device for device in all_devices if device.device_type == DeviceType.PluginDevice)
 
         # plugin/settings
         cd = gremlin.joystick_handling.getConfigDevices()
@@ -3665,7 +3706,7 @@ class GremlinUi(QRememberMainWindow):
             # the profile always records the last tab (config skips tabs without inputs)
             active_device_guid = last_input[0] or config.last_device_guid
             active_device = gremlin.joystick_handling.getDevice(active_device_guid) if active_device_guid else None
-            if active_device and not config.startup_star_citizen_enabled and active_device.device_guid == gremlin.shared_state.star_citizen_tab_guid:
+            if active_device and active_device.device_type == DeviceType.StarCitizen:
                 active_device = None
             if not active_device:
                 # not found - pick the first one by tab order
@@ -3743,7 +3784,7 @@ class GremlinUi(QRememberMainWindow):
                     syslog.info(f"TAB: [{index}] processing device [{device_name}]  [{device_id}]")
 
                 if device in physical_set or device in disconnected_set:
-                    device_type = device.device_type if device.device_type in (DeviceType.SpaceMouse, DeviceType.Tobii) else DeviceType.Joystick
+                    device_type = device.device_type if device.device_type == DeviceType.SpaceMouse else DeviceType.Joystick
                     device_profile = self.profile.get_device_modes(device.device_guid, device_type, device.name)
 
                     # this needs to be registered before widgets are created because widgets may need this data
@@ -3820,6 +3861,16 @@ class GremlinUi(QRememberMainWindow):
                     # special devices
 
                     match device.device_type:
+                        case DeviceType.PluginDevice:
+                            module = self.profile.plugin_input_module(device.device_guid)
+                            widget = gremlin.ui.user_plugin_management.PluginDeviceTab(module)
+                            self.registerWidget(device_id, widget)
+                            gremlin.shared_state.device_type_map[device.device_guid] = DeviceType.PluginDevice
+                            widget.data = (TabDeviceType.PluginDevice, device_id, index)
+                            if add_tab_if_missing(device, TabDeviceType.PluginDevice):
+                                index += 1
+                            widget.tabData = ts.getData(device.device_guid)
+
                         case DeviceType.Loopback:
                             from gremlin.ui.loopback.tab import LoopbackTab
 
@@ -3833,23 +3884,6 @@ class GremlinUi(QRememberMainWindow):
                             gremlin.shared_state.device_type_map[device.device_guid] = DeviceType.Loopback
                             widget.data = (TabDeviceType.Loopback, device_id, index)
                             if add_tab_if_missing(device, TabDeviceType.Loopback):
-                                index += 1
-
-                        case DeviceType.StarCitizen:
-                            from gremlin.ui.star_citizen import create_tab
-
-                            guid = device.device_guid
-                            device_profile = self.profile.get_device_modes(guid, device.device_type, device.name)
-                            gremlin.shared_state.device_profile_map[guid] = device_profile
-                            gremlin.shared_state.device_type_map[guid] = device.device_type
-
-                            widget = self.getRegisteredWidget(device_id)
-                            if widget is None or not Shiboken.isValid(widget):
-                                widget = create_tab(device, self.profile, self.current_mode)
-                                self.registerWidget(device_id, widget)
-                                widget.tabData = ts.getData(device_id)
-                            widget.data = (TabDeviceType.StarCitizen, device_id, index)
-                            if add_tab_if_missing(device, TabDeviceType.StarCitizen):
                                 index += 1
 
                         case DeviceType.Keyboard:
@@ -4145,9 +4179,13 @@ class GremlinUi(QRememberMainWindow):
                             device = gremlin.joystick_handling.getDevice(device_guid)
                             widget = self.getRegisteredWidget(device_guid)
                             if not widget:
-                                widget = gremlin.ui.user_plugin_management.ModuleManagementController(self.profile)
-                                self.mm = widget
+                                self.mm = gremlin.ui.user_plugin_management.ModuleManagementController(
+                                    self.profile, parent=self, open_input_device=self._open_plugin_input_tab,
+                                )
+                                self.mm.input_devices_changed.connect(self._create_tabs)
+                                self.mm.input_device_renamed.connect(self._rename_plugin_input_tab)
                                 widget = self.mm.view
+                                widget.destroyed.connect(self.mm.deleteLater)
                                 self.registerWidget(device_guid, widget)
 
                                 self._plugins_device_guid = device_guid
@@ -4301,7 +4339,7 @@ class GremlinUi(QRememberMainWindow):
         selected = widget.getSelectedInputItem()
         return (
             selected is not None
-            and gremlin.util.compare_guid(selected.device_guid, device_guid)
+            and gremlin.util.compare_guid(getattr(selected, "plugin_device_guid", selected.device_guid), device_guid)
             and selected.input_type == input_type
             and selected.input_id == input_id
         )
@@ -4429,7 +4467,7 @@ class GremlinUi(QRememberMainWindow):
             default_input_id = None
             default_input_type = None
             if info:
-                if info.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii):
+                if info.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse):
                     if info.axis_count:
                         default_input_id = 1
                         default_input_type = InputType.JoystickAxis
@@ -4990,7 +5028,7 @@ class GremlinUi(QRememberMainWindow):
                                         index = widget.revealFilteredInput(input_item)
                                 else:
                                     device = gremlin.joystick_handling.getDevice(device_guid)
-                                    if device and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii):
+                                    if device and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse):
                                         widget.setInputVisible(input_item, True, emit=True)
                                         index = widget.indexOf(input_item)
                                 if index >= 0 and verbose:
@@ -5016,7 +5054,7 @@ class GremlinUi(QRememberMainWindow):
                                 device = gremlin.joystick_handling.getDevice(device_guid)
                                 if (
                                     device
-                                    and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii)
+                                    and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse)
                                     and self.is_highligthing_enabled
                                     and self.config.filter_auto_unhide
                                 ):
@@ -5083,7 +5121,9 @@ class GremlinUi(QRememberMainWindow):
                 if not input_item:
                     input_item = self._get_input_item(device_guid, 0)
                 if input_item:
-                    self.saveLastSelection(input_item.device_guid, input_item.input_type, input_item.input_id)
+                    self.saveLastSelection(
+                        getattr(input_item, "plugin_device_guid", input_item.device_guid), input_item.input_type, input_item.input_id,
+                    )
                 elif device_guid is not None:
                     # save the last tab if it has no input item
                     self.saveLastSelection(device_guid, input_type, input_id)
@@ -5196,9 +5236,7 @@ class GremlinUi(QRememberMainWindow):
             gremlin.shared_state.set_last_input_id(device_guid, input_type, input_id)
 
     def _find_tab_index(self, search_guid: str):
-        ts = gremlin.tabstate.TabState()
-        index = ts.getTabIndex(search_guid)
-        return index
+        return self.getTabIndexForDevice(search_guid)
 
         # search_guid = gremlin.util.to_guid(search_guid)
         # tab_map = self._get_tab_map()
@@ -5538,8 +5576,9 @@ class GremlinUi(QRememberMainWindow):
 
     def _tab_move_worker(self, args):
         """worker thread to process tab move"""
-
-        syslog.info("tab move start")
+        verbose = gremlin.config.Configuration().verbose_mode_ui
+        if verbose:
+            syslog.info("tab move start")
         # rebuild the tab order
         self._reindex_tabs()
         # update new order
@@ -5553,7 +5592,9 @@ class GremlinUi(QRememberMainWindow):
         index = self.ui.devices_tab_header_widget.currentIndex()
         device_guid = self.ui.devices_tab_header_widget.tabData(index).device_guid
         _, restore_input_type, restore_input_id = self.config.get_last_input(device_guid)
-        syslog.info("tab move selecting")
+        if verbose:
+            syslog.info(f"tab move restoring last input for device {device_guid}: {restore_input_type} {restore_input_id}")
+            syslog.info("tab move selecting")
         self._tab_move_completed_flag = False
         self._select_input(
             device_guid=device_guid,
@@ -5567,14 +5608,19 @@ class GremlinUi(QRememberMainWindow):
             },
         )
 
-        syslog.info("tab move waiting for selection complete")
+        if verbose:
+            syslog.info("tab move waiting for selection complete")
+
         while not self._tab_move_completed_flag:
             QThread.sleep(0)
 
-        syslog.info("tab move finished")
+        if verbose:
+            syslog.info("tab move finished")
 
     def _handle_tab_move_completed(self, *args):
-        syslog.info("tab move completed event")
+        verbose = gremlin.config.Configuration().verbose_mode_ui
+        if verbose:
+            syslog.info("tab move completed event")
         self._tab_move_completed_flag = True
 
     def _edit_mode_selector_changed(self, new_mode):
@@ -6434,6 +6480,22 @@ class GremlinUi(QRememberMainWindow):
         # recreates the newly built mapping editor and can restore an old tab.
         self._create_tabs_ui()
 
+    @QtCore.Slot()
+    def _restart(self):
+        """Check for unsaved changes and restart after normal shutdown."""
+        if getattr(self, "_really_quitting", False) or not self._save_changes_request():
+            return
+
+        from gremlin.restart import relaunch_after_exit
+
+        try:
+            relaunch_after_exit(launch_directory, compiled="__compiled__" in globals())
+        except OSError:
+            syslog.exception("Could not start the GEX restart helper")
+            MessageBoxWarning(title="Restart Failed", prompt="GEX could not start the restart helper.", parent=self)
+            return
+        self._force_close()
+
     def _force_close(self):
         """Forces the closure of the program."""
         self._really_quitting = True
@@ -7215,10 +7277,6 @@ if __name__ == "__main__":
         from gremlin.ui.space_mouse import start_space_mouse
 
         start_space_mouse()
-
-        from gremlin.ui.tobii import start_tobii
-
-        start_tobii()
 
         # Either virtual output provider can be used; absent drivers do not
         # prevent profile editing or the use of non-joystick outputs.

@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-"""Save a foreground game screenshot and emit a mappable input after the PNG is saved."""
+"""Capture a foreground screenshot and expose start and save events as mappable inputs."""
 
 import logging
 from collections import deque
@@ -114,10 +114,10 @@ class ScreenshotPanel(pluginPanelWidget):
 
 
 class ScreenSnapShot(AbstractPluginModule):
-    """custom user plugin for taking screenshots. """
+    """Save screenshots of the focused window and map actions at capture start and after a successful save."""
 
     name = "ScreenSnapShot"
-    version = "1.0"
+    version = "1.1"
     SAVED_TRIGGER = "Screenshot saved"
     START_TRIGGER = "Screenshot started"
 
@@ -143,7 +143,7 @@ class ScreenSnapShot(AbstractPluginModule):
             callback=self._reveal_screenshot_folder,
         )
 
-        # Map Plugin Inputs lets users run actions when the plugin pulses this input.
+        # Both inputs are mappable from the device tab and the instance settings.
         self.registerInputItem(self.START_TRIGGER, description="Fires when a screenshot capture starts.")
         self.registerInputItem(self.SAVED_TRIGGER, description="Fires after a screenshot is saved.")
 

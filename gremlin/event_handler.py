@@ -1230,8 +1230,6 @@ class EventListener(QtCore.QObject):
         device = self._valid_device_map.get(device_guid)
         if device is not None and device.device_type == DeviceType.SpaceMouse:
             extra_data["source_input_type"] = InputType.SpaceMouse
-        elif device is not None and device.device_type == DeviceType.Tobii:
-            extra_data["source_input_type"] = InputType.Tobii
 
         if self._has_calibration(device_guid, input_id):
             value = self._apply_calibration_ex(device_guid, input_id, raw_axis_value)
@@ -2213,8 +2211,6 @@ class EventListener(QtCore.QObject):
             extra_data = {}
             if device.device_type == DeviceType.SpaceMouse:
                 extra_data["source_input_type"] = InputType.SpaceMouse
-            elif device.device_type == DeviceType.Tobii:
-                extra_data["source_input_type"] = InputType.Tobii
 
             if self._has_calibration(dinput_event.device_guid, dinput_event.input_index):
                 # apply input calibration
@@ -3303,16 +3299,16 @@ class EventHandler(QtCore.QObject):
                 verbose = gremlin.config.Configuration().verbose
                 if event.event_type != InputType.ModeControl and device_guid not in valid_devices_map:
                     device = gremlin.joystick_handling.getDevice(device_guid)
-                    special_button = (
+                    special_input = (
                         device is not None
                         and device.connected
                         and not device.disabled
                         and (
                             (device.device_type == DeviceType.StarCitizen and event.event_type == InputType.StarCitizen)
-                            or (device.device_type == DeviceType.Plugins and event.event_type == InputType.JoystickButton)
+                            or (device.device_type == DeviceType.Plugins and event.event_type in (InputType.JoystickButton, InputType.JoystickAxis))
                         )
                     )
-                    if not special_button:
+                    if not special_input:
                         if verbose:
                             syslog.info(f"CALLBACK: device [{device_guid}] is unavailable for callbacks")
                         return
@@ -3897,8 +3893,13 @@ class EventHandler(QtCore.QObject):
         for mode, callback, required in triggers:
             if required and not all((event.data or {}).get(key_id) for key_id in required):
                 continue
-            if mode and mode not in self._mode_lookup_chain(event):
-                continue
+            if mode:
+                candidates = self._mode_lookup_chain(event)
+                profile = gremlin.shared_state.current_profile
+                if mode not in candidates and (
+                    profile is None or not any(mode in profile.get_mode_ancestors(candidate) for candidate in candidates)
+                ):
+                    continue
             try:
                 callback()
             except execution_guard.ExecutionAborted:
@@ -5357,7 +5358,7 @@ class AxisState:
             self._data[key] = data
         return self._data[key]
 
-    def getAxisValues(self, device_guid, input_id: int, value: float | None = None) -> list:
+    def getAxisValues(self, device_guid, input_id: int, value: float | None = None) -> AxisValues | None:
         """gets an axis input values, including actual, raw, calibrated and curved as a list of floating point values
         a value of None indicates the item is not used.
         the fiest value is the computed value based on applied calibration
@@ -5382,6 +5383,17 @@ class AxisState:
             # Overlay axes emit normalized values and have widget IDs rather than hardware axis numbers.
             if value is None:
                 value = gremlin.joystick_handling.get_axis(dev, input_id)
+            return AxisValues(value, value)
+
+        if dev.device_type in (DeviceType.Plugins, DeviceType.PluginDevice):
+            # Plugin axes have profile input IDs and publish normalized samples.
+            item = gremlin.joystick_handling.get_plugin_axis_input(dev.device_guid, input_id)
+            if value is None:
+                value = item.getAxisValue() if item is not None else 0.0
+            curve = item.curve_data if item is not None else None
+            if curve is not None:
+                curved = curve.curve_value(value)
+                return AxisValues(curved, raw=value, curved=curved)
             return AxisValues(value, value)
 
         if dev.axis_count:

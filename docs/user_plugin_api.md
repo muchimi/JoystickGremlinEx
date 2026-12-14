@@ -7,7 +7,7 @@ The second method exposes the features of GEX and is more in line with the C++ c
 
 A plugin is a single Python file that gets added to a profile at design time.  At runtime, the plugin code can accept any input from GEX, and trigger a mapping, or other custom internal functions as appropriate.
 
-Add a Python file through the **Plugins** tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.
+Add a Python file through the **Plugins** tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Delivered plugins live in `plugins/` beside the executable or at the repository root for debug runs. Profiles store portable paths to delivered plugins so they use the version from the current GEX installation. Examples such as TrackIR remain under `examples/` in the source tree. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.
 
 ## Plugin configuration
 
@@ -28,18 +28,60 @@ Use `is_optional=True` if an unset field should still allow activation. The valu
 
 Derive from `AbstractPluginModule` in `gremlin.ui.user_plugin_management`. Accept `profile=None, *, instance_id=None` in the constructor and pass both arguments to the base class. Set the class's `name` and export the class as `plugin_class`.
 
-Register panels, triggers, and inputs in `__init__` so GEX can display them while the profile is stopped. Override `start()` and `stop()` if your plugin needs to start or release resources with the profile. A profile can use class-based and decorator-based plugins together.
+Register panels, triggers, and inputs in `__init__` so GEX can display them while the profile is stopped. Override `start()` and `stop()` if your plugin needs to start or release resources with the profile. Override `on_added()` to initialize profile content when the user first adds the plugin. A profile can use class-based and decorator-based plugins together.
 
 | API | Purpose |
 | --- | --- |
 | `pluginPanelWidget` | A Qt widget with a `main_layout` and XML hooks. Override `to_xml()` and `from_xml(node, data=None, extra_data=None)` and call the base methods to preserve the panel's identity. |
 | `registerPanelWidget(name, widget)` | Adds a Qt widget to the instance configuration pane. The name is shown above the widget. |
 | `registerTrigger(trigger_name, description=None, tooltip=None, callback=...)` | Adds a binding under **Configure Triggers**. The callback receives the registered name and returns whether it handled the request. Users can bind a keyboard key, a joystick or gamepad button, or a configured OSC or MIDI trigger input. They can also scope the binding to a profile mode. |
-| `registerInputItem(name, mode="master", description=None, tooltip=None, callback=None)` | Creates and returns a `pluginInputItem`, a button users can map to containers and actions. The instance's `pluginInputItemListModel` holds the inputs shown under **Map Plugin Inputs**. The default `"master"` makes an input available in all modes. A named mode applies in that mode and its descendants. |
-| `triggerInputItem(name)` | Emits a press and release while the profile is running in an eligible mode. If the input has an optional callback, GEX passes it the input name and emits the pulse when it returns true. |
+| `registerInputItem(name, mode="master", description=None, tooltip=None, callback=None, *, input_type=InputType.JoystickButton, input_key=None)` | Creates a mappable button or axis under **Map Plugin Inputs**. Pass `InputType.JoystickAxis` for an axis. The default `"master"` makes an input available in all modes. A named mode applies in that mode and its descendants. Set an optional stable input key when a display name can change. |
+| `setButtonInputState(name, pressed)` | Emits a single button edge for inputs that remain pressed until the source reports a release. |
+| `triggerInputItem(name)` | Emits a button press and release while the profile is running in an eligible mode. If the button has an optional callback, GEX passes it the input name and emits the pulse when it returns true. |
+| `setAxisInputValue(name, value)` | Emits a normalized axis sample from −1 to +1 while the profile is running in an eligible mode. |
 | `registerWebPanel(name, widget=None, *, prefix=None, handler, post_handler=None)` | Serves a page and its assets through GEX Web Services. Supply a `QWebEngineView` to open the page inside GEX. The request handlers follow the [HTTP handler contract](#mount-an-html-page-from-a-plugin). |
 
+Each plugin instance with registered inputs gets its own device tab by default. Open that tab or click **Map Plugin Inputs** in the plugin settings to edit the same profile mappings. To hide plugin device tabs, clear **Show plugin inputs as device tabs** under **Options > Modules**. Instances that only register panels or triggers stay in **Plugins**.
+
+Set the optional class attribute `description` to customize the device tab tooltip. GEX uses the plugin class docstring when this attribute is empty.
+
 Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.
+
+### Telemetry
+
+Override `register_telemetry()` to declare points after GEX restores the plugin instance’s settings. Call `registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0)` with a single OSC namespace and one or more `TelemetryCommand` definitions. Each definition declares a relative path, display label, and ordered arguments with types such as `number`, `boolean`, or `text`.
+
+The returned source publishes read-only telemetry to GEX. Registered points appear in the telemetry picker for mappings, conditions, and overlays while the plugin is loaded.
+
+```python
+from gremlin.telemetry import TelemetryArgument, TelemetryCommand
+from gremlin.ui.user_plugin_management import AbstractPluginModule
+
+
+class FlightMonitor(AbstractPluginModule):
+    name = "Flight Monitor"
+
+    def register_telemetry(self):
+        self.telemetry = self.registerTelemetrySource(
+            "flight-monitor",
+            module_name=self.name,
+            commands=(
+                TelemetryCommand(
+                    "airspeed",
+                    "Airspeed",
+                    (TelemetryArgument("Speed", "number", "kt"),),
+                ),
+            ),
+        )
+
+    def report_airspeed(self, knots):
+        self.telemetry.publish_frame({"airspeed": (knots,)})
+
+
+plugin_class = FlightMonitor
+```
+
+Use `send_message("/flight-monitor/airspeed", knots)` for an individual update, or `publish_frame(..., complete=False)` to update several points while retaining earlier readings. A complete frame clears absent points. Call `clear()` when the data source goes offline. Readings expire after `max_age` seconds without an update. GEX removes the catalog and cached readings when the final instance using that namespace unloads.
 
 ### Module conditions
 
@@ -47,11 +89,12 @@ The plugin can define optional module conditions that allow a profile to test fo
 
 Note that should the module not be loaded by the user, and the condition persist in the profile, that condition when evaluated by GEX will fail automatically.  GEX will always fail module conditions that cannot be located.
 
-Override `register_conditions()` to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings.
+Override `register_conditions()` to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings. Use a presence condition to detect whether the profile contains the plugin. Select the plugin instance and click **Module Conditions** to see the names and descriptions it registered.
 
 | API | Purpose |
 | --- | --- |
 | `registerCondition(condition_id, name, callback, description="")` | Registers a condition using a unique GUID string, a display name, a callback, and an optional description shown in the picker. |
+| `registerPresenceCondition(condition_id, name, description="")` | Registers a condition that stays true while any instance of the plugin is present in the profile. Use a stable GUID shared by all instances. |
 | `unregisterCondition(condition_id)` | Removes the instance's registration. Returns `True` if it removed a condition. |
 
 This example exposes a condition that is true while the plugin is running.

@@ -21,10 +21,12 @@
 
 import re
 from dataclasses import dataclass
-from threading import Lock
+from threading import Lock, RLock
 from time import monotonic
 
 from PySide6 import QtCore
+
+_plugin_source_lock = RLock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +171,7 @@ class TelemetryHub:
     _channels = {}
     _commands = {}
     _module_names = {}
+    _plugin_modules = {}
     _events = None
     _disabled = frozenset()
     _msfs_points = ()
@@ -232,6 +235,8 @@ class TelemetryHub:
         for address in addresses:
             _check_address(address)
         with self._lock:
+            if module in self._plugin_modules:
+                raise ValueError(f"Telemetry namespace belongs to a plugin: {prefix}")
             removed = {prefix + path for path in remove} - addresses.keys()
             changed = {address for address, command in addresses.items() if self._commands.get(address) != command}
             for address in removed:
@@ -241,6 +246,48 @@ class TelemetryHub:
         channel._discard(removed | changed)
         if removed or changed:
             self.events().commands_changed.emit()
+
+    def _register_plugin_module(self, module, commands, module_name):
+        prefix = f"/{module}/"
+        definitions = {}
+        for command in commands:
+            address = prefix + command.path
+            _check_address(address)
+            if address in definitions:
+                raise ValueError(f"Duplicate telemetry point {address}")
+            definitions[address] = command
+        if not definitions:
+            raise ValueError("A plugin telemetry source requires at least one point")
+        module_name = module_name or module.replace("-", " ").title()
+
+        with self._lock:
+            registration = self._plugin_modules.get(module)
+            if registration is not None:
+                registered, count = registration
+                if definitions != registered or self._module_names[module] != module_name:
+                    raise ValueError(f"Conflicting telemetry definitions for {prefix}")
+                self._plugin_modules[module] = (registered, count + 1)
+                return
+            if module in self._module_names or any(address.startswith(prefix) for address in self._commands):
+                raise ValueError(f"Telemetry namespace already registered: {prefix}")
+            self._plugin_modules[module] = (definitions, 1)
+            self._module_names[module] = module_name
+            self._commands.update(definitions)
+        self.events().commands_changed.emit()
+
+    def _release_plugin_module(self, module):
+        with self._lock:
+            definitions, count = self._plugin_modules[module]
+            if count > 1:
+                self._plugin_modules[module] = (definitions, count - 1)
+                return
+            del self._plugin_modules[module]
+            del self._module_names[module]
+            for address in definitions:
+                del self._commands[address]
+            channel = self._channels[module]
+        channel._discard(definitions.keys())
+        self.events().commands_changed.emit()
 
     def modules(self):
         """Return the names of modules with registered telemetry commands."""
@@ -263,6 +310,8 @@ class TelemetryHub:
         if not path or command.path != path:
             raise ValueError(f"Telemetry command {address} must use its module prefix and declared path")
         with self._lock:
+            if module in self._plugin_modules:
+                raise ValueError(f"Telemetry namespace belongs to a plugin: /{module}/")
             existing = self._commands.get(address)
             if existing is not None and existing != command:
                 raise ValueError(f"Conflicting telemetry definitions for {address}")
@@ -316,3 +365,44 @@ class TelemetrySource:
 
     def clear(self):
         self.publish_frame({})
+
+
+class PluginTelemetrySource(TelemetrySource):
+    """A declared telemetry namespace whose registration follows a plugin instance."""
+
+    def __init__(self, module, *, commands, module_name=None, max_age=2.0):
+        super().__init__(module, max_age=max_age)
+        commands = tuple(commands)
+        self._module = module
+        self._paths = {command.path: self._address(command.path) for command in commands}
+        self._closed = False
+        with _plugin_source_lock:
+            TelemetryHub()._register_plugin_module(module, commands, module_name)
+
+    @property
+    def closed(self):
+        return self._closed
+
+    def send_message(self, address, *args):
+        with _plugin_source_lock:
+            if self._closed:
+                return
+            if address not in self._paths.values():
+                raise ValueError(f"Undeclared plugin telemetry point {address!r}")
+            super().send_message(address, *args)
+
+    def publish_frame(self, messages, *, complete=True):
+        with _plugin_source_lock:
+            if self._closed:
+                return
+            undeclared = messages.keys() - self._paths.keys()
+            if undeclared:
+                raise ValueError(f"Undeclared plugin telemetry point {min(undeclared)!r}")
+            super().publish_frame(messages, complete=complete)
+
+    def close(self):
+        """Release this registration and clear its telemetry when the final owner leaves."""
+        with _plugin_source_lock:
+            if not self._closed:
+                self._closed = True
+                TelemetryHub()._release_plugin_module(self._module)

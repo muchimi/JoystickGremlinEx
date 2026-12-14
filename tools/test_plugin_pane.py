@@ -1,13 +1,15 @@
 """Qt checks for plugin selection, configuration and pane layout."""
 
+import hashlib
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from threading import Thread
 from time import monotonic
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 from shiboken6 import Shiboken
@@ -17,22 +19,29 @@ from action_plugins.noop import NoOpAction, NoOpActionFunctor
 from container_plugins.basic import BasicContainer
 from gremlin import (
     base_profile,
+    code_runner,
     config,
+    delivered_plugins,
     event_handler,
     execution_graph,
+    input_devices,
     joystick_handling,
     keyboard,
     shared_state,
     user_plugin,
 )
 from gremlin.input_types import InputType
-from gremlin.types import DeviceType
+from gremlin.tabstate import TabData
+from gremlin.types import DeviceType, TabDeviceType
 from gremlin.ui.osc_device import InputOscClient, OscInputConfigDialog, OscInterface
-from gremlin.ui.ui_common import QDataPushButton, QDoubleClickSpinBox, QFloatSpinBox, QLineEdit, QSideBarContainer
+from gremlin.ui.ui_common import QDataPushButton, QDoubleClickSpinBox, QFloatSpinBox, QLineEdit, QRoundedGroupBox, QSideBarContainer
 from gremlin.ui.user_plugin_management import (
+    AbstractPluginModule,
     ModuleManagementController,
     ModuleManagementViewWidget,
+    PluginDeviceTab,
     PluginMappingDialog,
+    PluginModuleConditionsDialog,
     PluginOscAddressEdit,
     PluginOscBindingsDialog,
     PluginTrigger,
@@ -40,7 +49,7 @@ from gremlin.ui.user_plugin_management import (
 )
 
 
-SCREENSHOT_PLUGIN = Path(__file__).resolve().parent.parent / "plugins" / "screen snapshot" / "ScreenSnapShot.py"
+SCREENSHOT_PLUGIN = delivered_plugins.application_root() / delivered_plugins.SCREENSHOT
 
 
 class PluginPaneTests(unittest.TestCase):
@@ -73,76 +82,263 @@ class PluginPaneTests(unittest.TestCase):
             self.assertEqual(user_plugin.get_plugin_name(path), str(path))
             self.assertEqual(user_plugin.get_variable_definitions(path), ())
 
-    def test_bundled_plugins_seed_the_profile_and_the_picker_opens_that_folder(self):
+    def test_plugins_page_restores_profile_selection_and_defaults_to_first_on_add(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+        ):
+            joystick_handling.registerSpecialDevices()
+            root = Path(directory)
+            first, second, third = (root / f"{name}.py" for name in ("first", "second", "third"))
+            for path in (first, second, third):
+                path.write_text(f"def name():\n    return {path.stem!r}\n", encoding="utf-8")
+
+            profile = base_profile.Profile()
+            controller = ModuleManagementController(profile)
+            self.addCleanup(controller.view.deleteLater)
+            controller.new_module(str(first))
+            self.assertEqual(controller.view.configuration_title.text(), "first")
+            controller.new_module(str(second))
+            self.assertEqual(controller.view.configuration_title.text(), "first")
+            controller.view.module_list.widget_list[1].btn_select.click()
+            self.assertEqual(profile.getLastPluginSelection(), str(second))
+
+            xml = root / "profile.xml"
+            sidecar = xml.with_suffix(".json")
+            sidecar.write_text(json.dumps({"obs_overlay": {"test": True}}), encoding="utf-8")
+            profile.setProfileFile(str(xml))
+            with (
+                patch.object(profile, "to_xml"),
+                patch.multiple(config, OVERLAY_ENABLED=False, AFCS_ENABLED=False, STREAMDECK_ENABLED=False),
+            ):
+                profile.save(backup=False)
+            saved = json.loads(sidecar.read_text(encoding="utf-8"))
+            self.assertEqual(saved["last_plugin_selection"], str(second))
+            self.assertEqual(saved["obs_overlay"], {"test": True})
+
+            reopened = base_profile.Profile()
+            reopened.setProfileFile(str(xml))
+            for module in reversed(profile.plugins):
+                entry = base_profile.Plugin(reopened)
+                entry.from_xml(module.to_xml())
+                reopened.plugins.append(entry)
+            restored = ModuleManagementController(reopened)
+            self.addCleanup(restored.view.deleteLater)
+            restored.view.show()
+            self.assertEqual(restored.view.configuration_title.text(), "second")
+            restored.refresh_module_list()
+            self.assertTrue(restored.view.module_list.widget_list[0].btn_select.isChecked())
+            restored.view.hide()
+            restored._select(None, None)  # Simulate a page displayed without an active row.
+            restored.view.show()
+            self.assertEqual(restored.view.configuration_title.text(), "second")
+            restored.view.hide()
+
+            restored.remove_module(str(second))
+            self.assertIsNone(reopened.getLastPluginSelection())
+            restored.new_module(str(third))
+            self.assertEqual(restored.view.configuration_title.text(), "first")
+            self.assertEqual(reopened.getLastPluginSelection(), str(first))
+
+    def test_plugins_page_defaults_to_opentrack_with_missing_or_stale_selection(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.dict(config.Configuration()._data, {"plugin_configuration_visible": True}),
+        ):
+            joystick_handling.registerSpecialDevices()
+            for key, selection in (("missing", {}), ("stale", {"last_plugin_selection": "removed.py"})):
+                with self.subTest(selection=key):
+                    profile = base_profile.Profile()
+                    profile.build_inheritance_tree()
+                    xml = Path(directory) / f"{key}.xml"
+                    profile.setProfileFile(str(xml))
+                    sidecar = xml.with_suffix(".json")
+                    sidecar.write_text(json.dumps(selection), encoding="utf-8")
+                    plugin = base_profile.Plugin(profile)
+                    plugin.file_name = user_plugin.resolve_plugin_path("plugins/opentrack/OpenTrack.py")
+                    instance = base_profile.PluginInstance(plugin)
+                    instance.name = "Default"
+                    plugin.instances.append(instance)
+                    profile.plugins.append(plugin)
+
+                    controller = ModuleManagementController(profile)
+                    try:
+                        controller.view.show()
+                        self.assertTrue(controller.view.module_list.widget_list[0].btn_select.isChecked())
+                        self.assertEqual(controller.view.configuration_title.text(), "OpenTrack")
+                        self.assertIs(controller._configured_instance, instance)
+                        self.assertEqual(json.loads(sidecar.read_text(encoding="utf-8"))["last_plugin_selection"],
+                                         "plugins/opentrack/OpenTrack.py")
+                    finally:
+                        controller.view.close()
+                        controller.view.deleteLater()
+                        instance.unload_plugin_module()
+
+    def test_runtime_loads_star_citizen_with_relative_imports(self):
+        path = str(delivered_plugins.application_root() / delivered_plugins.STAR_CITIZEN)
+        self.assertIsNotNone(user_plugin.get_plugin_class(path))
+        module = Mock()
+        instance = SimpleNamespace(name="Default", is_configured=lambda: True, variables={}, plugin_module=module)
+        plugin = SimpleNamespace(file_name=path, instances=[instance])
+
+        runner = SimpleNamespace(event_handler=object())
+        with (
+            patch.object(sys, "path", sys.path.copy()),
+            patch.object(input_devices.start_registry, "add") as start,
+            patch.object(input_devices.stop_registry, "add") as stop,
+        ):
+            code_runner.CodeRunner._load_user_plugins(runner, [plugin])
+
+        start.assert_called_once_with(module._start_runtime)
+        stop.assert_called_once_with(module._stop_runtime)
+        module.register_runtime.assert_called_once_with(runner.event_handler)
+
+    def test_runtime_preserves_legacy_instance_settings_and_isolates_plugin_folders(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(sys.modules),
+            patch.object(sys, "path", sys.path.copy()),
+            patch.object(user_plugin, "variable_registry", user_plugin.VariableRegistry()),
+            patch.object(input_devices.start_registry, "add") as start,
+        ):
+            plugins = []
+            for folder_name in ("first", "second"):
+                folder = Path(directory) / folder_name
+                folder.mkdir()
+                (folder / "__init__.py").write_text("from .helper import prefix\n", encoding="utf-8")
+                (folder / "helper.py").write_text(f"prefix = {folder_name!r}\n", encoding="utf-8")
+                path = folder / "plugin.py"
+                path.write_text(
+                    "from . import prefix\n"
+                    "from gremlin.input_devices import gremlin_start\n"
+                    "from gremlin.user_plugin import StringVariable\n"
+                    'setting = StringVariable("Setting", "Test", "default")\n'
+                    "if setting.variable_set:\n"
+                    "    @gremlin_start()\n"
+                    "    def on_start():\n"
+                    "        return prefix, setting.value\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(user_plugin.get_variable_definitions(path)[0].value, "default")
+                instances = [
+                    SimpleNamespace(name=value, is_configured=lambda: True, plugin_module=None,
+                                    variables={"Setting": SimpleNamespace(name="Setting", value=value)})
+                    for value in ("one", "two")
+                ]
+                plugins.append(SimpleNamespace(file_name=str(path), instances=instances))
+
+            code_runner.CodeRunner._load_user_plugins(SimpleNamespace(), plugins)
+            self.assertEqual(
+                [call.args[0].__wrapped__() for call in start.call_args_list],
+                [("first", "one"), ("first", "two"), ("second", "one"), ("second", "two")],
+            )
+
+    def test_vjoy_startup_and_repeater_read_plugin_axes(self):
+        from action_plugins.map_to_vjoy import VJoyRemapFunctor, VjoyRemap
+        from gremlin.types import SyncMode, VjoyAction
+
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(shared_state, "runtime_mode", None),
+            patch.object(shared_state, "is_running", True),
+            patch.object(joystick_handling, "VjoyStart") as startup,
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            plugin = AbstractPluginModule(profile)
+            axis = plugin.registerInputItem("Head yaw", input_type=InputType.JoystickAxis)
+            profile.plugins.append(SimpleNamespace(instances=[SimpleNamespace(plugin_module=plugin)]))
+            shared_state.current_profile = profile
+            shared_state.runtime_mode = profile.get_start_mode()
+
+            action = SimpleNamespace(
+                hardware_device_guid=axis.device_guid, hardware_input_id=axis.input_id,
+                hardware_raw_input_type=InputType.JoystickAxis, vjoy_id=1, sync_mode=SyncMode.Input,
+                input_is_hardware=lambda: False,
+                get_filtered_axis_value=lambda value, curves: value,
+                get_ranged_axis_value=lambda value: value,
+            )
+            target = SimpleNamespace(device_guid=dinput.GUID_Virtual, data={}, name="Test output")
+            functor = SimpleNamespace(
+                _valid=True, _target_device=lambda _: target, _output_key=lambda vjoy_id: vjoy_id,
+                _send_flags=lambda: (True, False), _can_broadcast=lambda: False,
+                getSteppedIndexDataKey=lambda: "stepped", getCurveData=lambda *_: [],
+                action_data=action, action_mode=VjoyAction.VJoyAxis, input_type=InputType.JoystickAxis,
+                usage_data=Mock(), verbose=False, range_low=-1, range_high=1, vjoy_id=1, vjoy_input_id=1,
+            )
+
+            VJoyRemapFunctor.profile_start(functor)
+            startup.return_value.setStartValue.assert_called_with(1, 1, 0.0)
+
+            self.assertTrue(plugin.setAxisInputValue("Head yaw", -0.5))
+            axis.curve_data = SimpleNamespace(curve_value=lambda value: value / 2)
+            VJoyRemapFunctor.profile_start(functor)
+            startup.return_value.setStartValue.assert_called_with(1, 1, -0.25)
+            self.assertEqual(VjoyRemap.get_raw_axis_value(action), -0.25)
+            for guid in (axis.device_guid, plugin.input_device.device_guid):
+                self.assertEqual(joystick_handling.get_axis(guid, axis.input_id), -0.5)
+                self.assertEqual(joystick_handling.get_curved_axis(guid, axis.input_id), -0.25)
+
+            plugin._stop_runtime()
+            shared_state.is_running = False
+            self.assertEqual(VjoyRemap.get_raw_axis_value(action), 0.0)
+
+            action.hardware_input_id = SimpleNamespace(getAxisValue=lambda: 0.75)
+            self.assertEqual(VjoyRemap.get_raw_axis_value(action), 0.75)
+            action.hardware_input_id = None
+            self.assertIsNone(VjoyRemap.get_raw_axis_value(action))
+
+    def test_bundled_plugins_resolve_from_the_application_and_preserve_custom_copies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            bundled = root / "bundle" / "plugins"
-            screenshot = Path("screen snapshot", "ScreenSnapShot.py")
-            (bundled / screenshot.parent).mkdir(parents=True)
-            (bundled / screenshot).write_text("# bundled", encoding="utf-8")
-            package = bundled / "sample"
-            package.mkdir()
-            (package / "index.html").write_text("<title>Sample</title>", encoding="utf-8")
-            cache = bundled / "__pycache__"
-            cache.mkdir()
-            (cache / "plugin.pyc").touch()
-
-            profile = root / "profile"
-            configuration = SimpleNamespace(_profile_path=str(profile), ensureProfilePath=lambda: None)
-            plugins_path = config.Configuration.klass.plugins_path
-            configuration.plugins_path = lambda: plugins_path(configuration)
+            manifest = (delivered_plugins.application_root() / delivered_plugins.MANIFEST).read_bytes()
+            (root / delivered_plugins.MANIFEST).parent.mkdir()
+            (root / delivered_plugins.MANIFEST).write_bytes(manifest)
             view = ModuleManagementViewWidget()
             self.addCleanup(view.deleteLater)
-            plugins = profile / "plugins"
-            self.assertFalse(plugins.exists())
             with (
-                patch.object(config, "Configuration", return_value=configuration),
-                patch.object(
-                    QtWidgets.QFileDialog,
-                    "getOpenFileName",
-                    return_value=("", ""),
-                ) as picker,
+                patch.object(delivered_plugins, "application_root", return_value=root),
+                patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=("", "")) as picker,
             ):
                 view._handle_add_module()
-                picker.assert_called_once_with(view, "Path to Python plugin", str(plugins), "Python (*.py)")
-            self.assertTrue(plugins.is_dir())
-
-            personal = plugins / screenshot
-            with patch("gremlin.util.resource_path", return_value=str(bundled)):
-                config.Configuration.klass.setup_bundled_plugins(configuration)
-                self.assertEqual(personal.read_text(encoding="utf-8"), "# bundled")
-                personal.write_text("# user copy", encoding="utf-8")
-                config.Configuration.klass.setup_bundled_plugins(configuration)
-            self.assertEqual(personal.read_text(encoding="utf-8"), "# user copy")
-            self.assertTrue((plugins / "sample" / "index.html").is_file())
-            self.assertFalse((plugins / "__pycache__").exists())
-
-            previous = root / "checkout" / "user_plugins" / "ScreenSnapShot.py"
-            old_hauling = profile / "sc" / "hauling" / "plugin.py"
-            new_hauling = plugins / "star_citizen_hauling" / "plugin.py"
-            for file in (old_hauling, new_hauling):
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.touch()
-            with patch.object(config, "Configuration", return_value=configuration):
-                self.assertEqual(user_plugin.resolve_plugin_path(str(previous)), str(personal))
-                old_flat = plugins / "ScreenSnapShot.py"
-                self.assertEqual(user_plugin.resolve_plugin_path(str(old_flat)), str(personal))
-                self.assertEqual(user_plugin.resolve_plugin_path(str(root / "old profile" / "plugins" / screenshot)), str(personal))
-                old_flat.write_text("# existing user copy", encoding="utf-8")
-                self.assertEqual(user_plugin.resolve_plugin_path(str(old_flat)), str(old_flat))
-                self.assertEqual(user_plugin.resolve_plugin_path(str(old_hauling)), str(new_hauling))
+                picker.assert_called_once_with(view, "Path to Python plugin", str(root / "plugins"), "Python (*.py)")
+                for reference in delivered_plugins.references():
+                    self.assertEqual(user_plugin.resolve_plugin_path(reference), str(root / reference))
+                    previous_install = root / "previous install" / reference
+                    self.assertEqual(user_plugin.resolve_plugin_path(str(previous_install)), str(root / reference))
+                    self.assertEqual(delivered_plugins.portable_path(str(root / reference)), reference)
+                prior_reference = "plugins/screenshotplugin/ScreenSnapShot.py"
+                prior_install = root / "previous install" / prior_reference
+                prior_install.parent.mkdir(parents=True)
+                prior_install.touch()
+                for previous in (prior_reference, str(prior_install)):
+                    self.assertEqual(user_plugin.resolve_plugin_path(previous), str(root / delivered_plugins.SCREENSHOT))
+                    self.assertEqual(delivered_plugins.portable_path(previous), delivered_plugins.SCREENSHOT)
+                legacy = root / "user plugins" / "screen snapshot" / "ScreenSnapShot.py"
+                legacy.parent.mkdir(parents=True)
+                legacy.write_bytes(b"# old stock\r\n")
+                digest = hashlib.sha256(b"# old stock\n").hexdigest()
+                with patch.object(delivered_plugins, "_SCREENSHOT_HASHES", {digest}):
+                    self.assertEqual(user_plugin.resolve_plugin_path(str(legacy)), str(root / delivered_plugins.SCREENSHOT))
+                    legacy.write_text("# user customization", encoding="utf-8")
+                    self.assertEqual(user_plugin.resolve_plugin_path(str(legacy)), str(legacy))
 
     def test_plugin_sidebar_actions_keep_their_natural_width(self):
         panel = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(panel)
         controller = SimpleNamespace(view=panel, _panel_widgets=[])
-        page = SimpleNamespace(name="Status")
+        pages = [SimpleNamespace(name="Status"), SimpleNamespace(name="Flight Operations")]
         opened = []
         plugin = SimpleNamespace(
             panels={},
             triggers={"Capture": object()},
             model=SimpleNamespace(rows=lambda: 1),
-            web_panels=[page],
+            web_panels=pages,
             open_web_panel=lambda item, _: opened.append(item),
         )
         ModuleManagementController._populate_plugin_module(controller, plugin, layout)
@@ -152,11 +348,140 @@ class PluginPaneTests(unittest.TestCase):
         self.app.processEvents()
 
         buttons = panel.findChildren(QDataPushButton)
-        self.assertEqual([button.text() for button in buttons], ["Configure Triggers", "Map Plugin Inputs", "Open Status"])
-        for button in buttons:
+        (web_group,) = panel.findChildren(QRoundedGroupBox)
+        self.assertEqual(web_group.title(), "Web Panels")
+        web_buttons = web_group.findChildren(QDataPushButton)
+        self.assertEqual([button.text() for button in web_buttons], ["Open Status", "Open Flight Operations"])
+        self.assertEqual(web_buttons[0].size(), web_buttons[1].size())
+        self.assertLess(web_group.width(), panel.width())
+        actions = [button for button in buttons if button not in web_buttons]
+        self.assertEqual([button.text() for button in actions], ["Configure Triggers", "Map Plugin Inputs", "Module Conditions"])
+        for button in actions:
             self.assertLessEqual(button.width(), button.sizeHint().width())
-        buttons[-1].click()
-        self.assertEqual(opened, [page])
+        web_buttons[-1].click()
+        self.assertEqual(opened, [pages[-1]])
+
+    def test_class_plugin_modes_apply_to_inputs_and_triggers_after_reload(self):
+        triggered = []
+
+        class ModePlugin(AbstractPluginModule):
+            name = "Mode test"
+
+            def __init__(self, profile, *, instance_id=None):
+                super().__init__(profile, instance_id=instance_id)
+                self.registerInputItem("Global")
+                self.registerInputItem("Scoped button", mode="Flight")
+                self.registerInputItem("Scoped axis", mode="Flight", input_type=InputType.JoystickAxis)
+                self.registerTrigger("Scoped trigger", callback=self._trigger)
+
+            def _trigger(self, name):
+                triggered.append(name)
+                return True
+
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(shared_state, "runtime_mode", None),
+            patch.object(shared_state, "is_running", True),
+            patch.dict(config.Configuration()._startup_options, {"osc_enabled": True}),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            profile.add_mode("Flight", emit=False)
+            profile.add_mode("Landing", parent_name="Flight", emit=False)
+            profile.add_mode("Garage", emit=False)
+            original = ModePlugin(profile)
+            binding = event_handler.Event(
+                event_type=InputType.Keyboard, device_guid=dinput.GUID_Keyboard,
+                identifier=keyboard.key_from_name("f8").index_tuple(), is_pressed=True,
+            )
+            trigger = original.triggers["Scoped trigger"]
+            trigger.bind(binding)
+            trigger.mode = "Flight"
+            saved = original.to_xml()
+            original.detach()
+            plugin = ModePlugin(profile, instance_id=original.id)
+            plugin.from_xml(saved)
+            self.assertEqual([item.profile_mode for item in plugin.model], [shared_state.master_mode, "Flight", "Flight"])
+            trigger = plugin.triggers["Scoped trigger"]
+            self.assertEqual(trigger.mode, "Flight")
+
+            shared_state.current_profile = profile
+            handler = event_handler.EventHandler()
+            handler.reset()
+            self.addCleanup(handler.clear)
+            plugin.register_runtime(handler)
+            for mode, eligible in (("Flight", True), ("Landing", True), ("Garage", False)):
+                with self.subTest(mode=mode):
+                    handler.runtime_mode = mode
+                    self.assertTrue(plugin.triggerInputItem("Global"))
+                    self.assertEqual(plugin.triggerInputItem("Scoped button"), eligible)
+                    self.assertEqual(plugin.setAxisInputValue("Scoped axis", 0.5), eligible)
+                    triggered.clear()
+                    handler.execute_event(binding)
+                    self.assertEqual(triggered, ["Scoped trigger"] if eligible else [])
+                    triggered.clear()
+                    handler.dispatch_plugin_osc(trigger.osc_address, (1,))
+                    handler.dispatch_plugin_osc(trigger.osc_address, (0,))
+                    self.assertEqual(triggered, ["Scoped trigger"] if eligible else [])
+
+    def test_plugins_can_register_publish_and_release_telemetry_points(self):
+        from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
+
+        module_name = "plugin-telemetry-test"
+        address = f"/{module_name}/airspeed"
+        reading = TelemetryCommand(
+            "airspeed", "Airspeed", (TelemetryArgument("Speed", "number", "kt"),),
+        )
+        status = TelemetryCommand(
+            "status", "Status", (TelemetryArgument("State", "text"),),
+        )
+
+        class TelemetryPlugin(AbstractPluginModule):
+            name = "Flight monitor"
+
+            def register_telemetry(self):
+                self.source = self.registerTelemetrySource(module_name, commands=(reading, status), module_name=self.name)
+
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = shared_state.current_profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            entry = base_profile.Plugin(profile)
+            instance = base_profile.PluginInstance(entry)
+            plugin = instance.load_plugin_module(TelemetryPlugin)
+            self.addCleanup(instance.unload_plugin_module)
+            other_instance = base_profile.PluginInstance(entry)
+            other = other_instance.load_plugin_module(TelemetryPlugin)
+            self.addCleanup(other_instance.unload_plugin_module)
+
+            hub = TelemetryHub()
+            self.assertEqual(hub.command(address), reading)
+            self.assertEqual(hub.modules()[module_name], "Flight monitor")
+            plugin.source.publish_frame({"airspeed": (125,), "status": ("flying",)})
+            self.assertEqual(hub.latest(address), (125,))
+            self.assertEqual(hub.latest(f"/{module_name}/status"), ("flying",))
+
+            with self.assertRaisesRegex(ValueError, "Undeclared"):
+                plugin.source.send_message(f"/{module_name}/unknown", 1)
+            with self.assertRaisesRegex(ValueError, "Conflicting"):
+                AbstractPluginModule(profile).registerTelemetrySource(module_name, commands=(status,))
+            self.assertEqual(hub.command(address), reading)
+
+            plugin.source.publish_frame({"airspeed": (130,)})
+            self.assertIsNone(hub.latest(f"/{module_name}/status"))
+            other_instance.unload_plugin_module()
+            self.assertEqual(hub.latest(address), (130,))
+            event_handler.EventListener().profile_unloaded.emit()
+            self.assertNotIn(module_name, hub.modules())
+            self.assertIsNone(hub.command(address))
+            self.assertIsNone(hub.latest(address))
+            plugin.source.send_message(address, 140)
+            self.assertIsNone(hub.latest(address))
 
     def test_screenshot_reveal_opens_the_selected_folder(self):
         with (
@@ -229,6 +554,21 @@ class PluginPaneTests(unittest.TestCase):
             controller._select_module(plugin, controller.view.module_list.widget_list[0])
             self.assertIsNotNone(controller._configured_instance)
             self.assertTrue(module.panels["Settings"].isVisibleTo(controller.view))
+            conditions_button = next(
+                button for button in controller.view.findChildren(QDataPushButton) if button.text() == "Module Conditions"
+            )
+            opened_dialogs = []
+            with patch.object(PluginModuleConditionsDialog, "exec", lambda dialog: opened_dialogs.append(dialog)):
+                conditions_button.click()
+            (conditions_dialog,) = opened_dialogs
+            try:
+                (card,) = conditions_dialog.findChildren(QRoundedGroupBox)
+                self.assertEqual(
+                    [label.text() for label in card.findChildren(QtWidgets.QLabel)],
+                    ["Screenshot enabled", "This Screenshot plugin instance is loaded in the profile."],
+                )
+            finally:
+                conditions_dialog.reject()
             triggers = PluginTriggerDialog(module)
             self.assertEqual([triggers.device_widget.itemText(i) for i in range(3)], ["Keyboard", "OSC", "MIDI"])
             self.assertEqual(module.triggers["Take screenshot"].osc_address, "/plugin/screensnapshot/take-screenshot")
@@ -273,18 +613,32 @@ class PluginPaneTests(unittest.TestCase):
                 OscInputConfigDialog._ok_button_cb(mapper)
                 self.assertEqual(accepted, [True])
 
+            started_item, item = module.model
+            self.assertEqual(
+                [entry.short_display_name for entry in module.model],
+                ["Screenshot started", "Screenshot saved"],
+            )
+            self.assertTrue(all(entry.input_type == InputType.JoystickButton for entry in module.model))
             mapping = PluginMappingDialog(module)
+            self.assertEqual(list(mapping.model), [started_item, item])
+            with patch.object(shared_state, "ui", SimpleNamespace()):
+                tab = PluginDeviceTab(module)
+                device = module.input_device
+                tab.tabData = TabData(0, TabDeviceType.PluginDevice, device)
+                tab.ensureLoaded()
+                self.assertEqual(list(tab.inputItemListModel), list(mapping.model))
+                tab._cleanup_ui()
+                tab.deleteLater()
             self.assertIsNotNone(mapping.view.getSelectedWidget())
             search = next(widget for widget in mapping.findChildren(QtWidgets.QLineEdit) if widget.placeholderText() == "Filter inputs")
             search.setText("no matching plugin input")
             self.assertEqual(mapping.model.count(), 0)
             search.clear()
-            self.assertEqual(mapping.model.count(), 1)
+            self.assertEqual(mapping.model.count(), 2)
             self.assertIsNotNone(mapping.view.getSelectedWidget())
             mapping.reject()
             controller._clear_instance_pane()
 
-            (item,) = module.model
             container = BasicContainer(item)
             container.add_action(NoOpAction(container))
             item.containers.add(container)
@@ -334,7 +688,8 @@ class PluginPaneTests(unittest.TestCase):
             restored_profile.build_inheritance_tree()
             restored_profile.from_xml(profile.to_xml(), fname_is_xml=True)
             restored = restored_profile.plugins[0].instances[0].load_plugin_module(type(module))
-            (output,) = restored.model
+            started, output = restored.model
+            self.assertEqual(started.input_id, started_item.input_id)
             self.assertEqual(output.input_id, item.input_id)
             self.assertEqual(output.containers[0].action_sets[0][0].tag, "noop")
             self.assertEqual(restored.panels["Settings"].save_path, folder)
@@ -374,6 +729,12 @@ class PluginPaneTests(unittest.TestCase):
             image = QtGui.QImage(20, 20, QtGui.QImage.Format.Format_RGB32)
             image.fill(QtCore.Qt.GlobalColor.blue)
             executed = []
+            emitted = []
+
+            def collect_pulse(event):
+                if event.identifier in (started.input_id, output.input_id):
+                    emitted.append((event.identifier, event.is_pressed))
+
             loop = QtCore.QEventLoop()
             timer = QtCore.QTimer(singleShot=True, interval=5000)
             timer.timeout.connect(loop.quit)
@@ -384,6 +745,7 @@ class PluginPaneTests(unittest.TestCase):
                 return True
 
             listener = event_handler.EventListener()
+            listener.virtual_event.connect(collect_pulse)
             listener.virtual_event.connect(handler.execute_event)
             try:
                 with (
@@ -418,7 +780,12 @@ class PluginPaneTests(unittest.TestCase):
             finally:
                 timer.stop()
                 listener.virtual_event.disconnect(handler.execute_event)
+                listener.virtual_event.disconnect(collect_pulse)
                 handler.clear()
+            self.assertEqual(emitted, [
+                (started.input_id, True), (started.input_id, False),
+                (output.input_id, True), (output.input_id, False),
+            ])
             self.assertEqual([pressed for pressed, _ in executed], [True, False])
             paths, released_paths = (paths for _, paths in executed)
             self.assertEqual(paths, released_paths)
@@ -793,6 +1160,8 @@ class PluginPaneTests(unittest.TestCase):
         long_name = "A configuration option with a very long display name " * 4
         profile = SimpleNamespace(
             plugins=[],
+            getLastPluginSelection=lambda: None,
+            setLastPluginSelection=Mock(),
             mode_list=lambda: ["Test"],
             get_mode_display_list=lambda: [(long_name, "Test")],
             get_default_mode=lambda: "Test",
@@ -868,14 +1237,12 @@ class PluginPaneTests(unittest.TestCase):
             self.assertIsInstance(configured, QSideBarContainer)
             self.assertEqual(configured.btn_select.text(), "Named Plugin")
             self.assertEqual(plain.btn_select.text(), "plain.py")
-            self.assertEqual(view.configuration_title.text(), "No plugin selected")
-            self.assertTrue(view.configuration_empty.isVisible())
+            self.assertEqual(view.configuration_title.text(), "Named Plugin")
+            self.assertIs(controller._configured_instance, first)
             self.assertTrue(view.configuration_show.isHidden())
             self.assertFalse(view.configuration_close.icon().isNull())
-            icon = view.configuration_empty.findChild(QtWidgets.QLabel)
-            icon_center = icon.mapTo(view.configuration_panel, icon.rect().center())
-            self.assertLess(abs(icon_center.y() - view.configuration_panel.height() / 2), 30)
 
+            plain.btn_select.click()
             QtTest.QTest.mouseClick(configured.vertical_bar, QtCore.Qt.MouseButton.LeftButton)
             self.assertIs(controller._configured_instance, first)
             self.assertTrue(configured.btn_select.isChecked())

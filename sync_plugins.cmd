@@ -9,9 +9,6 @@ set "GEX_PLUGIN_PROFILE=%USERPROFILE%\Joystick Gremlin Ex"
 if not "%~1"=="" set "GEX_PLUGIN_PROFILE=%~f1"
 set "GEX_PLUGIN_DESTINATION=%GEX_PLUGIN_PROFILE%\plugins"
 
-call :sync "%~dp0plugins"
-if errorlevel 1 exit /b %errorlevel%
-
 if not exist "%~dp0local_plugins\." goto :complete
 call :sync "%~dp0local_plugins"
 if errorlevel 1 exit /b %errorlevel%

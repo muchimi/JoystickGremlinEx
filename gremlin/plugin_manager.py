@@ -443,7 +443,7 @@ class ActionPlugins:
             return False
         if "afcs" in key and not config.afcs_enabled:
             return False
-        if tag == "map-to-star-citizen" and not config.startup_star_citizen_enabled:
+        if getattr(entry, "legacy_only", False):
             return False
         return True
 

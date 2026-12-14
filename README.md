@@ -66,6 +66,35 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T127)
+ 
+As more and more device support is added to GEX, it has become impractical to make the growing list internal devices to GEX from a code maintenance standpoint, and a performance/practicality standpoint:  Carrying modules that you are not using should not add to the code base forcing a recompile/version upate.  Many of these modules are optional - and can be updated standalone, nor should they be loaded all the time or a permanent fixture.  The API provided by GEX for plugins should support these optional modules and facilitate their integration.
+ 
+To this end, starting with this patch, specific game modules and more unique hardware support modules are moved out of the core GEX framework and are now standalone plugins using the updated plugin architecture.  The function is the same.  As an example, The Star Citizen module moves to the plugin architecture.  The plugin API is augmented with telemetry support as well.
+
+Because the MSFS SimConnect piece is a bit more involved, I've decided to keep that one in GEX for the moment as an internal module and not a plugin.  
+
+Main changes to the plugin API:
+1. Plugins that define their own inputs get their own device tab in the user interface.  This makes it easier to map to inputs defined by a plugin as if they were an internal device.
+2. The plugin base classes add support for telemetry.
+3. Plugins already support web panels and OSC for internal triggers.
+ 
+ 
+With this in mind, added a few more optional modules using the updated API: 
+ 
+- Changed: **Star Citizen** is not a plugin module, including its web panels.
+
+- New: **OpenTrack** integration for head tracking via [OpenTrack](https://github.com/opentrack/opentrack).  OpenTrack reads head tracking position (6DOF) from various hardware and software providers including **Tobii**.  Separate example code is available for TrackIR to demonstrate one way to get information from a TrackIR device.  Due to NaturalPoint licensing and SDK usage requirements, the code is only provided as an example for illustration purposes of how to setup a custom plugin in this context. Please refer to the NaturalPoint EULA and terms and conditions of use for more information.
+
+- New: API: added a restart ability to GEX.  If enabling a module that requires a restart, GEX will be able to restart automatically if you would like it to.
+
+- New: UI (plugins): the plugin screen will remember the last plugin selected and select the first plugin automatically if one is available but nothing is selected yet.  This is  remembered in the profile data.
+
+- Fix: Axis ID on plugin inputs was using the hardware ID instead of a linear index which crashed GEX.
+
+- Fix: API: added verbosity gates for extra log message when moving device tabs with the mouse.
+
+
 ### (m77T126)
 - New: UI: Dynamic search window.  This window is accessible from the **Actions/Search...** menu or the toolbar's new search button.  The window displays inputs and outputs you can filter/search with various partial matching options. There are several use-cases for this new feature:
 
@@ -97,7 +126,7 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 ### (m77T124)
 - Change: UI (plugins): Polish. Plugins distributed with GEX will be placed by the installer in the default profile folder on install.  The add plugin button will default to this folder.
 - Change: API (plugins): Added a new API mechanism to write GEX Python plugins by providing a set of simpler to use base classes.  These make it easier to write a plugin, hook into GEX functions without using decorators, and build a configuration UI for the plugin.  Legacy plugin API still supported.  The new classes also facilitate persistence, configuration UI hookups, and provide support for binding inputs to named actions a plugin does, and for the plugin to define mappable inputs that can use the containers and actions in GEX when the plugin triggers them.  The API documentation is also updated. 
-- New: Screen capture plugin.  This is a demo plugin that shows how to add screen capture capability to GEX. The plugin exposes a binding that can be mapped to any supported GEX inputs including joysticks, gamepads, virtual devices, OSC, keyboard and MIDI, and will take a screenshot of the focused process and any overlay.  The screenshots are .PNG files saved to a default folder that can be changed.  The plugin exposes one input bind to trigger the screenshot action, and the plugin also exposes a mappable input item when a screenshot was triggered, how configuration data is serialized. Demo profile **screenshot_demo_profile.xml** is included using the plugin and mapping **PrtScr** to trigger a capture, and playing an audio cue.   The installer will place the plugins in the profile folder under **/plugins**.
+- New: Screen capture plugin.  This is a demo plugin that shows how to add screen capture capability to GEX. The plugin exposes a binding that can be mapped to any supported GEX inputs including joysticks, gamepads, virtual devices, OSC, keyboard and MIDI, and will take a screenshot of the focused process and any overlay.  The screenshots are .PNG files saved to a default folder that can be changed.  The plugin exposes one input bind to trigger the screenshot action, and the plugin also exposes a mappable input item when a screenshot was triggered, how configuration data is serialized. Demo profile **screenshot_demo_profile.xml** is included using the plugin and mapping **PrtScr** to trigger a capture, and playing an audio cue.   The installer places delivered plugins in **plugins** beside the GEX executable.
 - Change: UI (Keyboard): Unified the UI around keyboard/mouse input selection so the look and feel is more consistent where such input is used in the UI.
 - Change: documentation: updated plugin documentation with examples based on the demo plugin. https://muchimi.github.io/JoystickGremlinEx/user_plugin_api
 - Fix: UI: Resolved a refactor issue with pulse delay triggers due to an API change in the SimConnect user interface and other modules.

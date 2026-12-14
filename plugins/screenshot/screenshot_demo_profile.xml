@@ -1,12 +1,12 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<profile version="18" start_mode="Default" default_mode="Default" guid="fc9fe40c5aa9449dac1f3eac774b76dc">
+<profile version="19" start_mode="Default" default_mode="Default" guid="fc9fe40c5aa9449dac1f3eac774b76dc">
   <modes>
     <mode name="Default"/>
     <mode name="b3b159a04d064bd693f97583ec08b877"/>
   </modes>
   <devices/>
   <plugins>
-    <plugin file-name="screen snapshot/ScreenSnapShot.py">
+    <plugin file-name="plugins/screenshot/ScreenSnapShot.py">
       <instance name="Default">
         <PLUGIN name="ScreenSnapShot" id="090bf63d46dd4e358e9586849ea10576">
           <triggers>

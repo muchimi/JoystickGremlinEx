@@ -1636,7 +1636,9 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                 callbackEx=self._hat_pulse_changed,
                 data=position,
             )
-            rb_press = QDataRadioButton("Press", tooltip="Output will be turned on (pressed) when triggered.", callbackEx=self._hat_press_changed, data=position)
+            rb_press = QDataRadioButton(
+                "Press", tooltip="Output will be turned on (pressed) when triggered.", callbackEx=self._hat_press_changed, data=position
+            )
             rb_release = QDataRadioButton(
                 "Release", tooltip="Output will be turned off (released) when triggered.", callbackEx=self._hat_release_changed, data=position
             )
@@ -8492,9 +8494,12 @@ Supports axis merging, curved output, command, hat and button mappings.
                         return
 
     def get_raw_axis_value(self):
-        if self.input_is_hardware():
-            return gremlin.joystick_handling.get_curved_axis(self.hardware_device_guid, self.hardware_input_id)
-        return self.hardware_input_id.getAxisValue()
+        input_id = self.hardware_input_id
+        if self.input_is_hardware() or isinstance(input_id, int):
+            # Plugin axes use numeric IDs and share the joystick axis lookup.
+            return gremlin.joystick_handling.get_curved_axis(self.hardware_device_guid, input_id)
+        read_axis = getattr(input_id, "getAxisValue", None)
+        return read_axis() if callable(read_axis) else None
 
     def get_merged_axis_value(self, event=None, curves=None, channels=False):
         """Compute the final output from all merge inputs, including output scaling."""

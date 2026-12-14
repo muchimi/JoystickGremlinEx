@@ -2,8 +2,12 @@
 
 import os
 import runpy
+import shutil
 import sys
 from importlib.util import find_spec
+from pathlib import Path
+
+from PyInstaller.config import CONF
 
 from PyInstaller.utils.hooks import collect_submodules, collect_data_files, collect_dynamic_libs, copy_metadata
 
@@ -26,12 +30,6 @@ for root, _, files in os.walk("container_plugins"):
         if fname.endswith(".pyc"):
             continue
         container_plugins_files.append((os.path.join(root, fname), root))
-public_plugin_files = []
-for root, dirs, files in os.walk("plugins"):
-    dirs[:] = [name for name in dirs if name != "__pycache__" and not name.startswith(".")]
-    for fname in files:
-        if not fname.startswith(".") and not fname.endswith((".pyc", ".pyo")):
-            public_plugin_files.append((os.path.join(root, fname), root))
 doc_files = []
 for root, _, files in os.walk("gremlin"):
     for fname in files:
@@ -63,7 +61,6 @@ added_files = [
     ("examples/*.gexoverlay", "examples"),
     ("examples/*.py", "examples"),
     ("examples/Overlay Demo Profile", "examples/Overlay Demo Profile"),
-    ("examples/Star Citizen Panel", "examples/Star Citizen Panel"),
     ("icons","icons"),
     ("gremlin/ui/streamdeck_icon_library", "gremlin/ui/streamdeck_icon_library"),
     ("gremlin/ui/obs_overlay/web", "gremlin/ui/obs_overlay/web"),
@@ -87,7 +84,6 @@ added_files.extend(action_plugins_files)
 added_files.extend(icon_files)
 added_files.extend(sound_files)
 added_files.extend(container_plugins_files)
-added_files.extend(public_plugin_files)
 added_files.extend(doc_files)
 added_files.extend(xml_files)
 _binary_candidates = [
@@ -187,12 +183,16 @@ a = Analysis(
     datas=added_files,
     hiddenimports=[
         "gremlin.ui.star_citizen",
-        "gremlin.ui.star_citizen.protocol",
         "gremlin.ui.star_citizen.tab",
         "action_plugins.map_to_star_citizen",
         "grpc",
         "grpc._cython.cygrpc",
         "google.protobuf",
+        "google.protobuf.descriptor",
+        "google.protobuf.descriptor_pb2",
+        "google.protobuf.descriptor_pool",
+        "google.protobuf.message",
+        "google.protobuf.message_factory",
         "google._upb._message",
         'mido.backends.rtmidi',
         'lxml',
@@ -332,3 +332,26 @@ coll = COLLECT(
     name="gremlinEx"
 )
 
+
+
+# Shipped user plugins are files beside the executable so portable and installed
+# copies use the same paths. Use an allowlist to keep examples out.
+package_dir = Path(CONF["distpath"]) / "gremlinEx"
+plugin_manifest = "plugins/delivered.txt"
+plugin_entries = (Path(SPECPATH) / plugin_manifest).read_text(encoding="utf-8").splitlines()
+plugin_data = [
+    "plugins/screenshot/screenshot_demo_profile.xml",
+    "plugins/starcitizen/starcitizen_commands.py",
+    "plugins/starcitizen/starcitizen_panels.py",
+    "plugins/starcitizen/starcitizen_telemetry/__init__.py",
+    "plugins/starcitizen/starcitizen_telemetry/protocol.py",
+    "plugins/starcitizen/starcitizen_telemetry/schema.py",
+    "plugins/starcitizen/panels/SC Ex Example.gexoverlay",
+    "plugins/starcitizen/panels/SC Flight Operations.gexoverlay",
+    "plugins/starcitizen/panels/star_citizen_panel.xml",
+    "plugins/starcitizen/panels/star_citizen_panel.json",
+]
+for relative in [plugin_manifest, *plugin_entries, *plugin_data]:
+    target = package_dir / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(SPECPATH) / relative, target)

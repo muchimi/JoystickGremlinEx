@@ -5,16 +5,24 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from google.protobuf import descriptor_pb2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gremlin.input_types import InputType
-from gremlin.telemetry import star_citizen as telemetry
-from gremlin.telemetry.star_citizen import protocol
-from gremlin.telemetry.star_citizen.schema import build_catalog, read_executable
+import gremlin.base_profile  # Load the app modules in their normal import order.
+from gremlin.ui.star_citizen import telemetry_backend
+
+telemetry = telemetry_backend()
+protocol = import_module(f"{telemetry.__name__}.protocol")
+schema_module = import_module(f"{telemetry.__name__}.schema")
+build_catalog = schema_module.build_catalog
+read_executable = schema_module.read_executable
+StarCitizenClient = telemetry.StarCitizenClient
 
 
 def make_game_schema(*, lights=True, boost=False, idle=False):
@@ -49,6 +57,231 @@ def make_game_schema(*, lights=True, boost=False, idle=False):
         output_type=f".{package}.TelemetryStreamResponse", server_streaming=True,
     )
     return descriptor_pb2.FileDescriptorSet(file=[api, types])
+
+
+class StarCitizenPluginMigrationTests(unittest.TestCase):
+    def test_star_citizen_registers_its_stable_telemetry_addresses_from_the_plugin(self):
+        from PySide6 import QtWidgets
+        from gremlin import base_profile, config, delivered_plugins, joystick_handling, shared_state, user_plugin
+        from gremlin.telemetry import TelemetryHub
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-plugin-telemetry", "-platform", "offscreen"])
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = shared_state.current_profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+            plugin_type = user_plugin.get_plugin_class(path)
+            client = telemetry.StarCitizenClient.klass()
+            self.addCleanup(client.close)
+            # The loaded plugin module may be cached from another test.
+            with patch.dict(plugin_type.__init__.__globals__, {"acquire_client": lambda: client}):
+                module_entry = base_profile.Plugin(profile)
+                instance = base_profile.PluginInstance(module_entry)
+                instance.load_plugin_module(plugin_type)
+                self.addCleanup(instance.unload_plugin_module)
+
+            from gremlin.module_conditions import evaluate_module_condition
+
+            condition_id = "2224bd98-cf82-4beb-9710-000000000006"
+            self.assertFalse(evaluate_module_condition(condition_id))
+            self.assertTrue(evaluate_module_condition(condition_id, profile))
+            hub = TelemetryHub()
+            self.assertEqual(hub.command("/star-citizen/gear").label, "Landing gear")
+            client._publish_vehicle_telemetry((("My ship", "Gladius"), {"gear": "deployed"}))
+            self.assertEqual(hub.latest("/star-citizen/gear"), ("deployed",))
+            self.assertEqual(hub.latest("/star-citizen/vehicle/class"), ("Gladius",))
+            instance.unload_plugin_module()
+            self.assertFalse(evaluate_module_condition(condition_id, profile))
+            self.assertIsNone(hub.latest("/star-citizen/gear"))
+
+    def test_adding_plugin_installs_web_pages_and_preserves_command_bindings(self):
+        from PySide6 import QtWidgets
+        from action_plugins.map_to_star_citizen import MapToStarCitizen
+        from gremlin import base_profile, config, delivered_plugins, joystick_handling, shared_state, user_plugin
+        from gremlin.plugin_manager import ActionPlugins
+        from gremlin.ui.obs_overlay.model import OverlayScene
+        from gremlin.ui.obs_overlay.overlay_input import find_overlay_input
+        from gremlin.ui.ui_common import QDataPushButton
+        from gremlin.ui.user_plugin_management import ModuleManagementController
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-plugin-panels", "-platform", "offscreen"])
+        settings = config.Configuration()
+        path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+        plugin_class = user_plugin.get_plugin_class(path)
+        panel_assets = plugin_class.on_added.__globals__["install_panels"].__globals__
+        scene = OverlayScene()
+        original = scene.pages[0]
+        scene.rename_page("My panel", original["id"])
+        manager = SimpleNamespace(scene=scene, _ensure_current_profile_scene=lambda: None)
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(shared_state, "profile_loading", False),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+            patch.dict(panel_assets, {"OverlayManager": lambda: manager}),
+            patch.object(plugin_class, "_mount_web_panels"),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = shared_state.current_profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            controller = ModuleManagementController(profile)
+            controller.new_module(path)
+            instance = profile.plugins[0].instances[0]
+            plugin = instance.plugin_module
+            self.addCleanup(instance.unload_plugin_module)
+            self.assertTrue(plugin._panels_installed)
+            self.assertEqual(set(panel_assets["PAGES"]), {page["id"] for page in scene.pages} - {original["id"]})
+            self.assertEqual(scene.page_by_id(original["id"])["name"], "My panel")
+            self.assertGreater(len(list(plugin.model)), 0)
+            # Measure the settings panel on its own after Add Plugin selects it.
+            controller._clear_instance_pane()
+            settings_panel = plugin.panels["Settings"]
+            settings_panel.resize(720, 300)
+            settings_panel.show()
+            self.app.processEvents()
+            settings_buttons = settings_panel.findChildren(QDataPushButton)
+            self.assertEqual(len(settings_buttons), 4)
+            self.assertEqual(len({(button.width(), button.height()) for button in settings_buttons}), 1)
+            self.assertLess(settings_buttons[0].width(), settings_panel.width())
+            dropdowns = settings_panel.findChildren(QtWidgets.QComboBox)
+            self.assertEqual(len(dropdowns), 2)
+            wide_widths = [dropdown.width() for dropdown in dropdowns]
+            long_label = "Long telemetry or profile mode name " * 10
+            for dropdown in dropdowns:
+                dropdown.addItem(long_label)
+                dropdown.setCurrentIndex(dropdown.count() - 1)
+            settings_panel.resize(320, 300)
+            self.app.processEvents()
+            self.assertEqual(settings_panel.width(), 320)
+            for dropdown, wide_width in zip(dropdowns, wide_widths):
+                self.assertLess(dropdown.width(), wide_width)
+                self.assertLessEqual(dropdown.x() + dropdown.width(), settings_panel.width())
+                self.assertEqual(dropdown.toolTip(), long_label)
+            settings_panel.hide()
+            # The stock landing gear control has a native keyboard mapping.
+            gear = find_overlay_input("cd79ea2e-6f39-49c5-a9d7-a2dc94329700", profile=profile)
+            self.assertTrue(gear.hasContainers)
+            self.assertEqual(len(plugin.web_panels), 7)
+            self.assertTrue(all(not page.list_in_index for page in plugin.web_panels))
+            status, body, mime = plugin.web_panels[0].handler("")
+            self.assertEqual((status, mime), (200, "text/html; charset=utf-8"))
+            self.assertIn(b"/?page=a266a5da-49d4-4d87-90c1-be37d539ec75", body)
+
+            first = scene.pages[1]
+            scene.rename_page("My custom Star Citizen panel", first["id"])
+            plugin.on_added()
+            self.assertEqual(len(scene.pages), 8)
+            self.assertEqual(scene.page_by_id(first["id"])["name"], "My custom Star Citizen panel")
+
+            name = "Landing gear"
+            plugin.set_game_command(name, "landing", 250)
+            plugin.triggers[name].mode = "Default"
+            xml = plugin.to_xml()
+            plugin.detach()
+            restored = plugin_class(profile, instance_id=plugin.id)
+            self.addCleanup(restored.detach)
+            restored.from_xml(xml)
+            self.assertTrue(restored._panels_installed)
+            self.assertEqual(restored.triggers[name].mode, "Default")
+            restored.service = Mock()
+            restored.service.trigger.return_value = True
+            self.assertTrue(restored.triggers[name].execute())
+            restored.service.trigger.assert_called_once_with("landing", 250)
+            self.assertFalse(ActionPlugins().is_action_available(MapToStarCitizen))
+
+    def test_receiver_stops_after_last_plugin_instance_releases_it(self):
+        from PySide6 import QtWidgets
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-plugin-lifecycle", "-platform", "offscreen"])
+        with (
+            patch.object(StarCitizenClient, "instance", None),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+        ):
+            client = telemetry.acquire_client()
+            self.addCleanup(client.close)
+            self.assertIs(telemetry.acquire_client(), client)
+            telemetry.release_client(client)
+            self.assertFalse(client._closed.is_set())
+            telemetry.release_client(client)
+            self.assertTrue(client._closed.is_set())
+            self.assertIsNone(StarCitizenClient.instance)
+
+            replacement = telemetry.acquire_client()
+            self.assertIsNot(replacement, client)
+            telemetry.release_client(replacement)
+
+    def test_profile_load_converts_native_mappings_with_modes_to_plugin(self):
+        from lxml import etree
+        from PySide6 import QtWidgets
+        from gremlin import base_profile, config, delivered_plugins, event_handler, joystick_handling, shared_state, user_plugin
+        from gremlin.ui.user_plugin_management import PluginDeviceTab, PluginMappingDialog, load_plugin_instance
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-plugin-migration", "-platform", "offscreen"])
+        settings = config.Configuration()
+        button = telemetry.INPUTS[("gear", "deployed")].button
+        root = etree.Element("profile", version="18", start_mode="Default", default_mode="Default", guid="844f3b9f422942e5b849855dd1cccd20")
+        modes = etree.SubElement(root, "modes")
+        etree.SubElement(modes, "mode", name="Default")
+        etree.SubElement(modes, "mode", name="Flight", inherit="Default")
+        devices = etree.SubElement(root, "devices")
+        device = etree.SubElement(devices, "device", {
+            "name": "Star Citizen", "type": "star-citizen", "device-guid": str(shared_state.star_citizen_tab_guid),
+        })
+        for name in ("Default", "Flight"):
+            item = etree.SubElement(etree.SubElement(device, "mode", name=name), "star-citizen", id=str(button))
+            container = etree.SubElement(item, "container", type="basic")
+            etree.SubElement(etree.SubElement(container, "action-set"), "noop")
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+        ):
+            joystick_handling.registerSpecialDevices()
+            path = Path(folder) / "profile.xml"
+            etree.ElementTree(root).write(path, xml_declaration=True, encoding="utf-8")
+            old = path.read_bytes()
+            profile = shared_state.current_profile = base_profile.Profile()
+            profile.from_xml(str(path))
+            self.assertEqual(path.with_suffix(".xml.v18").read_bytes(), old)
+            self.assertEqual(etree.parse(path).getroot().get("version"), "19")
+            self.assertEqual(len(profile.plugins), 1)
+            entry = profile.plugins[0]
+            self.assertEqual(entry.file_name, user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN))
+            self.assertIsNone(profile.getDeviceNode(shared_state.star_citizen_tab_guid))
+            instance = entry.instances[0]
+            load_plugin_instance(instance)
+            self.addCleanup(instance.unload_plugin_module)
+            plugin = instance.plugin_module
+            mapped = [item for item in plugin.model if item.hasContainers]
+            self.assertEqual([item.profile_mode for item in mapped], ["Default", "Flight"])
+            self.assertEqual([item.containers[0].action_sets[0][0].tag for item in mapped], ["noop", "noop"])
+            self.assertTrue(all(item.input_type == InputType.JoystickButton for item in mapped))
+            events = []
+            record_event = events.append
+            listener = event_handler.EventListener()
+            listener.virtual_event.connect(record_event)
+            try:
+                with patch.object(shared_state, "runtime_mode", "Flight"), patch.object(shared_state, "is_running", True):
+                    self.assertEqual(plugin._mapped_key(button), f"telemetry:{button}:Flight")
+                    plugin._handle_input(SimpleNamespace(identifier=button, is_pressed=True, extra_data={"state": "deployed"}))
+                    shared_state.runtime_mode = "Default"
+                    plugin._handle_input(SimpleNamespace(identifier=button, is_pressed=False, extra_data={"state": "deployed"}))
+            finally:
+                listener.virtual_event.disconnect(record_event)
+            self.assertEqual([(event.identifier, event.is_pressed) for event in events], [(mapped[1].input_id, True), (mapped[1].input_id, False)])
+            self.assertEqual(events[0].extra_data["state"], "deployed")
+            dialog = PluginMappingDialog(plugin)
+            tab = PluginDeviceTab(plugin)
+            self.assertEqual(list(dialog.model), list(tab.inputItemListModel))
+            dialog.reject()
+            tab._cleanup_ui()
+            self.assertEqual(entry.to_xml().get("file-name"), delivered_plugins.STAR_CITIZEN)
 
 
 class StarCitizenSchemaTests(unittest.TestCase):
@@ -328,8 +561,7 @@ class StarCitizenInputTests(unittest.TestCase):
         for override in (patch.dict(config._data, {"star_citizen_telemetry_schema": {}}), patch.object(config, "save")):
             override.start()
             cls.addClassCleanup(override.stop)
-        with patch("gremlin.config.STAR_CITIZEN_ENABLED", True):
-            joystick_handling.registerSpecialDevices()
+        joystick_handling.registerSpecialDevices()
         joystick_handling._joystick_initialized = True
         cls.device = joystick_handling.getDevice(shared_state.star_citizen_tab_guid)
 
@@ -488,7 +720,6 @@ class StarCitizenInputTests(unittest.TestCase):
             self.assertEqual(axis_action.get_input_id(), 6)
 
     def test_refresh_game_actions_emits_dropdown_update_for_same_connection(self):
-        from gremlin.telemetry.star_citizen import StarCitizenClient
 
         with patch.object(telemetry, "telemetry_enabled", return_value=False):
             client = StarCitizenClient.klass()
@@ -615,9 +846,8 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_telemetry_pulse_reaches_a_registered_button_callback(self):
         from gremlin import shared_state
         from gremlin.event_handler import Event, EventHandler
-        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         handler = EventHandler()
@@ -643,9 +873,8 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_held_inputs_emit_only_edges_and_report_their_pressed_state(self):
         from gremlin import joystick_handling, shared_state
-        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         gear, engines = (telemetry.HELD_INPUTS[key].button for key in ("gear", "engines"))
@@ -673,12 +902,11 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_gear_rows_show_live_input_state_with_profile_stopped(self):
         from gremlin import shared_state
         from gremlin.config import Configuration
-        from gremlin.telemetry.star_citizen import StarCitizenClient
         from gremlin.types import VerboseMode
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
         from gremlin.ui.ui_common import QButtonStateWidget
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         held = telemetry.HELD_INPUTS["gear"].button
@@ -736,11 +964,10 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_removed_row_ignores_telemetry_and_config_changes(self):
         from gremlin import util
         from gremlin.config import Configuration
-        from gremlin.telemetry.star_citizen import StarCitizenClient
         from gremlin.types import VerboseMode
         from gremlin.ui.star_citizen.tab import StarCitizenInputItemWidget
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
         config = Configuration()
@@ -765,9 +992,8 @@ class StarCitizenInputTests(unittest.TestCase):
     def test_telemetry_highlights_one_visible_input_only_when_enabled(self):
         from gremlin import shared_state
         from gremlin.config import Configuration
-        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
 
@@ -808,13 +1034,12 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_verbose_telemetry_logs_state_changes_without_repeating_frames(self):
         from gremlin.config import Configuration
-        from gremlin.telemetry.star_citizen import StarCitizenClient
         from gremlin.types import VerboseMode
 
         config = Configuration()
         for verbose in (True, False):
             with self.subTest(verbose=verbose):
-                with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+                with patch.object(telemetry, "telemetry_enabled", return_value=False):
                     service = StarCitizenClient.klass()
                 self.addCleanup(service.close)
 
@@ -834,7 +1059,7 @@ class StarCitizenInputTests(unittest.TestCase):
                     patch("grpc.insecure_channel", return_value=channel),
                     patch.object(telemetry, "_wait_for_channel", return_value=True),
                     patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
-                    patch("gremlin.telemetry.star_citizen.syslog.info") as log,
+                    patch.object(telemetry.syslog, "info") as log,
                 ):
                     service._read_telemetry()
 
@@ -986,9 +1211,8 @@ class StarCitizenInputTests(unittest.TestCase):
 
     def test_telemetry_stream_releases_held_inputs_on_disconnect(self):
         from gremlin import shared_state
-        from gremlin.telemetry.star_citizen import StarCitizenClient
 
-        with patch("gremlin.telemetry.star_citizen.telemetry_enabled", return_value=False):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
             service = StarCitizenClient.klass()
         self.addCleanup(service.close)
 

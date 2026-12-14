@@ -1,37 +1,35 @@
-# Star Citizen Device User Guide
+# Star Citizen Plugin User Guide
 
-Use the **Star Citizen** device tab to turn in-game telemetry into GremlinEx (GEX) button inputs. For example, play a sound when your landing gear finishes deploying or mirror the ship lights on a control panel. If the game advertises triggerable actions, **Map to Star Citizen** sends commands back to the game.
+Use the **Star Citizen** device tab to turn in-game telemetry into GremlinEx (GEX) button inputs. For example, play a sound when your landing gear finishes deploying or mirror the ship lights on a control panel. If the game advertises triggerable actions, the plugin can also bind your controls to those commands.
 
-The integration is experimental. The available telemetry fields and commands depend on the game build and the vehicle. By default, GEX connects to Star Citizen’s local gRPC server at `127.0.0.1:2942`.
+The integration is experimental. The available telemetry fields and commands depend on the game build and the vehicle. The delivered plugin runs the telemetry client and publishes its readings through GEX’s telemetry framework. By default, the plugin connects to Star Citizen’s local gRPC server at `127.0.0.1:2942`.
 
 ## Enable telemetry on Windows
 
 1. Exit Star Citizen, close the RSI Launcher completely, including its system tray icon, and exit GEX.
 2. Search Windows for **Edit environment variables for your account**. Under **User variables**, click **New** and set the variable name to `GRPC_CLIENT_SERVER_ENABLED` and the value to `true`. If the variable already exists, edit it. [Windows environment variables](https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables)
 3. If you configured Star Citizen to listen on a custom port, set `GRPC_CLIENT_SERVER_PORT` to that number in GEX’s environment. GEX connects to `127.0.0.1` on that port. If the port variable is missing or invalid, GEX checks `GRPC_CLIENT_SERVER_ADDRESS` for a loopback address. Use a host alone, such as `localhost`, to use port `2942`, or include a port, such as `127.0.0.1:12942`. If neither setting is usable, GEX uses `127.0.0.1:2942`.
-4. Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and select the **Star Citizen** tab.  This is important as both the launcher and the game client must read the environment variables to enable telemetry.
-5. If the tab is missing, check **Options → Modules → Star Citizen**, restart GEX if you changed it, and check the device visibility filter. The module is enabled by default. An explicit `GEX_STAR_CITIZEN_ENABLED=false` environment variable disables it. Remove that override or set it to `true` before starting GEX.
-6. Check the status at the top of the tab. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server has supplied a list of commands. The vehicle label confirms GEX has received a vehicle snapshot.
-
-![Star Citizen tab header with connection status, telemetry search, Configure, and Filter Inputs.](../assets/star-citizen-device-controls.png)
-
-The tab previews telemetry while the profile is stopped. Start with a reading you can verify in game, such as landing gear or wing position. Check that it updates in the tab before attaching an action or display. Activate the profile to run attached mappings.
+4. Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and load the profile. The launcher and the game client both need the new environment variables.
+5. In the profile’s **Plugins** tab, click **Add Plugin** and select `starcitizen/StarCitizen.py` from the delivered plugins folder. GEX adds the plugin automatically when upgrading a version 18 profile with legacy Star Citizen device mappings or a **Map to Star Citizen** action. The upgrade keeps the existing mapping modes and saves a `.v18` backup.
+6. Open the plugin’s **Settings** for its connection status and vehicle name. **Connected to Star Citizen (read-only telemetry)** is enough to use the inputs. **Connected to Star Citizen (telemetry and actions)** also means the server supplied commands. The **Star Citizen installed** module condition reports whether the current profile contains the plugin. The game’s telemetry environment flag is still required for a connection.
 
 If Windows reserves port 2942 and the game’s log reports a gRPC startup failure, configure the game to use a free loopback port and set the matching port in GEX. Fully exit the RSI Launcher, Star Citizen, and GEX before restarting them so they pick up your changes.
 
 To use the bundled cockpit panel with this profile, follow the [Star Citizen Web overlay walkthrough](../use_cases_and_solutions.md#try-the-star-citizen-example). It covers importing the package, checking buttons, and opening the panel on a phone or tablet.
 
+## Open the cockpit panels
+
+Adding the plugin installs **Star Citizen Telemetry**, **Star Citizen Flight Operations**, and the Flight Control, Power Allocation, Targeting, Scanning, and Mining pages in the current profile. Existing pages and edits are preserved. Open a page from the plugin settings or from the Web Services page index. Enable **Web Services** under **Options → Overlay/Web** and activate the profile to use the panel controls.
+
+The bundled pages include stock keyboard and mouse mappings. Review those mappings before using them with custom in-game bindings. Unassigned virtual axes can be configured in the Overlay/Web designer.
+
 ## Choose the right input
 
 For OSC triggers, conditions, and Counter bindings, see [Use game telemetry](../telemetry_user_guide.md).
 
-Use **Search telemetry inputs** to search by label or telemetry address. Use **Filter Inputs…** to choose which rows the tab displays. Hiding a row keeps its mappings active.
+Open the **Star Citizen** device tab or **Map Plugin Inputs** in the plugin settings. The standard inputs apply in every mode. To map a particular mode, select the telemetry input and mode under **Settings**, click **Add input for this mode**, and map the resulting mode-labeled row.
 
-After switching or updating game builds, stop the profile and open **Configure…** on the Star Citizen tab. Use the folder button to select a build folder such as LIVE or PTU, or select the parent folder and choose a build from the list. GEX remembers the selected folder. Click **Refresh Telemetry Inputs** to read the embedded schema from `Bin64\StarCitizen.exe` and update the button list. You can refresh with the game closed.
-
-![Star Citizen Configure dialog showing the installation folder picker and Refresh Telemetry Inputs.](../assets/star-citizen-configuration.png)
-
-If a mapped input is unavailable in the selected build, GEX offers to remove its mappings across the current profile’s modes. Choose **No** to keep them so they can be used again after refreshing against a build that supports them. Choose **Yes** and save the profile to remove them. If GEX cannot read a compatible schema, it shows the refresh error and keeps the previous list.
+After switching game builds, stop the profile and select **Configure Star Citizen…** in the plugin settings. Choose a build folder and click **Refresh Telemetry Inputs** to read the embedded schema from `Bin64/StarCitizen.exe`. GEX retains existing mappings for inputs that a particular build cannot report.
 
 | Input | What triggers it | Example use |
 | --- | --- | --- |
@@ -44,24 +42,23 @@ The same patterns apply to inputs such as **Lights**, **VTOL**, and **Wing trans
 
 ## Play a cue when the landing gear is down
 
-1. With the profile stopped, select the profile mode you fly in and open the **Star Citizen** tab.
-2. Search for `landing gear`, then select **Landing gear — deployed**.
+1. With the profile stopped, open the **Star Citizen** device tab or **Map Plugin Inputs**.
+2. Select **Landing gear — deployed**.
 3. Add a **Basic** container and a **Play Sound/TTS** action. Choose a short audio file or set up a spoken phrase. Enable **Execute on press** and disable **Execute on release**. [Play Sound/TTS User Guide](../actions/play_sound_user_guide.md)
 4. Save and activate the profile. In Star Citizen, start with gear retracted, then lower it on a ship that reports gear telemetry. The cue should play once when the gear finishes deploying.
 
 ## Send a command to the game
 
-1. Start the game and wait for **Connected to Star Citizen (telemetry and actions)**.
-2. Select a source such as a joystick button or configured keyboard input. Add a **Basic** container and the **Map to Star Citizen** action.
-3. Pick a command from **Game action**. The running game supplies the dropdown entries. Click **Refresh Game Actions** to request an updated list.
-4. Leave **Hold duration** at `0 ms` for a normal press. Enter a duration only if the server supports holds for that command. The duration is fixed in the mapping.
-5. Save and activate the profile. Press the source control in the game and verify the result.
+1. With the profile stopped, select the Star Citizen plugin instance and click **Configure game commands…**.
+2. Pick an advertised game action or enter its name. Use **Refresh Game Actions** to retrieve the list from the running game.
+3. Set an optional hold duration for a command the server supports holding, then click **Save Command**.
+4. Open **Configure Triggers**, select the new game-command trigger, assign a control and optional mode, and save the profile.
 
-![Map to Star Citizen action showing the Game action picker, Refresh Game Actions, and Hold duration.](../assets/star-citizen-action.png)
+Existing **Map to Star Citizen** actions still load in saved profiles. Add new command bindings through the plugin.
 
 ## Add a game-default binding
 
-1. With the profile stopped, select the source button, hat or axis and add **Map to Star Citizen**. Click **Add Default Mapping…**.
+1. With the profile stopped, open the Star Citizen plugin’s settings and click **Add Default Mapping…**. Select the source button, hat, axis, or key from the profile.
 2. Click **Refresh from Game Folder…** and select the installation folder for the build you want to map. GEX reads that build’s `Data.p4k`. Save the mapping schema in your profile folder. Use a different schema filename for each build you want to keep.
 3. Use **Choose Schema…** to switch between saved schemas. GEX remembers the selected schema when you save the profile.
 4. Search for the game function and select its default control. For a joystick control, select the virtual output that Star Citizen uses for that joystick. Click **Add Mapping**. GEX creates a **Basic** container with **Map to Keyboard Ex** for keys and mouse buttons, **Map to Mouse Ex** for pointer motion and double-clicks, or **Virtual Remap** for joystick controls.
@@ -78,4 +75,4 @@ The schema reflects the selected build’s factory defaults. Refresh it after up
 | An input lights up but its action does not run | Activate the profile in the mode containing the mapping and check its conditions and press/release settings. |
 | **Game action** has no options | Check the connection status. With read-only telemetry, inputs work but the server has advertised no commands. |
 
-For more detail, open **Options → Verbosity**, turn on **Enable Verbose Log Mode**, and select **StarCitizen**. Restart GEX to capture telemetry changes in `system.log`. The tab also shows current telemetry values in this mode. [Log file location](../usage.md#log-file)
+For more detail, open **Options → Verbosity**, turn on **Enable Verbose Log Mode**, and select **StarCitizen**. Restart GEX to capture telemetry changes in `system.log`. [Log file location](../usage.md#log-file)

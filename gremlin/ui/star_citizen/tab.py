@@ -29,7 +29,6 @@ from gremlin.base_classes import AbstractCallbackModel
 from gremlin.config import Configuration
 from gremlin.input_item import AdvancedInputItemListModel, BaseDeviceTabWidget, InputItem, InputItemWidget
 from gremlin.input_types import InputType
-from gremlin.telemetry.star_citizen import BUTTONS, available_buttons
 from gremlin.ui.ui_common import (
     Buttons,
     Icons,
@@ -42,7 +41,7 @@ from gremlin.ui.ui_common import (
     getHContainer,
 )
 
-from . import DEVICE_NAME, get_device, update_button_summary
+from . import DEVICE_NAME, available_buttons, built_in_buttons, get_device, telemetry_backend, update_button_summary
 from .installation import choose_build_file
 
 syslog = logging.getLogger("system")
@@ -50,7 +49,7 @@ _TELEMETRY_EXECUTABLE = Path("Bin64", "StarCitizen.exe")
 
 
 def _input_name(item):
-    definition = available_buttons().get(item.input_id) or BUTTONS.get(item.input_id)
+    definition = available_buttons().get(item.input_id) or built_in_buttons().get(item.input_id)
     return definition.label if definition else f"Telemetry input {item.input_id}"
 
 
@@ -81,10 +80,10 @@ class _SchemaRefresh(QtCore.QObject):
 
     def run(self, path):
         try:
-            from gremlin.telemetry.star_citizen.schema import build_catalog, read_executable
-
-            schema = read_executable(path)
-            catalog = build_catalog(schema)
+            backend = telemetry_backend()
+            if backend is None:
+                raise ValueError("The delivered Star Citizen plugin is unavailable.")
+            schema, catalog = backend.read_telemetry_schema(path)
         except Exception as error:
             syslog.warning("Could not refresh Star Citizen telemetry from %s: %s", path, error)
             self.finished.emit(path, None, None, str(error))
@@ -347,10 +346,11 @@ class StarCitizenDeviceTabWidget(BaseDeviceTabWidget):
         previous = self._service.buttons
         config = Configuration()
         labels = dict(config.star_citizen_telemetry_schema.get("retired_labels", {}))
+        builtin_buttons = built_in_buttons()
         labels.update(
             (str(button_id), item.label)
             for button_id, item in previous.items()
-            if button_id not in catalog.buttons and button_id not in BUTTONS
+            if button_id not in catalog.buttons and button_id not in builtin_buttons
         )
         selected = self.getSelectedInputItem()
         device_node = self.profile.getDeviceNode(self.device_guid)

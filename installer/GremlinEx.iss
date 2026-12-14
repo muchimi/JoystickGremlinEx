@@ -67,8 +67,8 @@ Source: "msfs-wasm.ps1"; Flags: dontcopy
 Source: "..\msfs wasm module.zip"; Flags: dontcopy
 Source: "{#WasmFile}"; DestName: "msfs-release.wasm"; Flags: dontcopy
 #ifdef BundledBuild
-; The two ScreenSnapShot demo files are staged from source below.
-Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples,\_internal\sounds,\_internal\plugins\screen snapshot\ScreenSnapShot.py,\_internal\plugins\screen snapshot\screenshot_demo_profile.xml"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Delivered plugins are staged beside the executable from source below.
+Source: "{#PackageDir}\*"; Excludes: "\GremlinExModule.wasm,\_internal\examples,\_internal\sounds,\plugins,\_internal\plugins\screen snapshot"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "ffmpeg.ps1"; Flags: dontcopy
 #endif
@@ -77,10 +77,15 @@ Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion r
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs
-Source: "..\examples\Star Citizen Panel\*.xml"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
-Source: "..\examples\Star Citizen Panel\*.json"; DestDir: "{app}\_internal\examples\Star Citizen Panel"; Flags: ignoreversion
-Source: "..\plugins\screen snapshot\ScreenSnapShot.py"; DestDir: "{app}\_internal\plugins\screen snapshot"; Flags: ignoreversion
-Source: "..\plugins\screen snapshot\screenshot_demo_profile.xml"; DestDir: "{app}\_internal\plugins\screen snapshot"; Flags: ignoreversion
+Source: "..\plugins\delivered.txt"; DestDir: "{app}\plugins"; Flags: ignoreversion
+Source: "..\plugins\opentrack\OpenTrack.py"; DestDir: "{app}\plugins\opentrack"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\StarCitizen.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\starcitizen_commands.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\starcitizen_panels.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\starcitizen_telemetry\*.py"; DestDir: "{app}\plugins\starcitizen\starcitizen_telemetry"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\panels\*"; DestDir: "{app}\plugins\starcitizen\panels"; Flags: ignoreversion
+Source: "..\plugins\screenshot\ScreenSnapShot.py"; DestDir: "{app}\plugins\screenshot"; Flags: ignoreversion
+Source: "..\plugins\screenshot\screenshot_demo_profile.xml"; DestDir: "{app}\plugins\screenshot"; Flags: ignoreversion
 [Run]
 ; Use the shell so Windows can display any required elevation/security prompt.
 ; Show the main window on this launch even if the user normally starts in the tray.

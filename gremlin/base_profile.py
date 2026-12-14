@@ -331,8 +331,6 @@ class ProfileDeviceNode:
                     device.hat_count = 4
                     if device_type == DeviceType.SpaceMouse:
                         device.set_space_mouse_layout(safe_read(node, "button-count", int, 128))
-                    elif device_type == DeviceType.Tobii:
-                        device.set_tobii_layout()
                     device.name = safe_read(node, "name", str, "unknown")
                     device.setConnected(False)
 
@@ -1388,7 +1386,6 @@ class Settings:
             return device.device_type in (
                 DeviceType.Joystick,
                 DeviceType.SpaceMouse,
-                DeviceType.Tobii,
                 DeviceType.VJoy,
                 DeviceType.StarCitizen,
             )  # filter by default if a joystick device
@@ -1940,7 +1937,7 @@ class Settings:
         for device in device_list:
             # come up with a suitable default
             assert device is not None, "invalid device"
-            assert device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy), (
+            assert device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy), (
                 "not a joystick axis"
             )
             if device.disabled:
@@ -1959,7 +1956,6 @@ class Settings:
             DeviceType.Maestro,
             DeviceType.Joystick,
             DeviceType.SpaceMouse,
-            DeviceType.Tobii,
             DeviceType.VJoy,
             DeviceType.StarCitizen,
         ):
@@ -2004,7 +2000,6 @@ class Settings:
             DeviceType.Maestro,
             DeviceType.Joystick,
             DeviceType.SpaceMouse,
-            DeviceType.Tobii,
             DeviceType.VJoy,
             DeviceType.StarCitizen,
         ):
@@ -2649,6 +2644,7 @@ class Profile:
         self._save_config_enabled = False  # true if profile config saving is enabled
         self._config_data_read = False
         self._read_config_data = {}
+        self._pending_plugin_selection = None
 
         self.override_start_mode = None  # override mode for profile startup if any (not persisted)
         el = gremlin.event_handler.EventListener()
@@ -2770,7 +2766,7 @@ class Profile:
             # ignore joysticks that are disabled
             return
 
-        if device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy):
+        if device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy):
             # ensure all inputs are defined for joysticks
             loaded = device_guid in self._joystick_inputs_loaded and self._joystick_inputs_loaded[device_guid]
             if force or not loaded:
@@ -3599,6 +3595,13 @@ class Profile:
         elif device_guid == gremlin.shared_state.keyboard_tab_guid or device_guid == gremlin.shared_state.voice_tab_guid:
             look_for_containers = False
 
+        module = self.plugin_input_module(device_guid)
+        if module is not None:
+            return any(
+                item.containers and (any_mode or item.profile_mode in (edit_mode, gremlin.shared_state.master_mode))
+                for item in module.model
+            )
+
         if device_guid in devices:
             device_data = devices[device_guid]
             mode_list = [mode for mode in device_data.modes] if any_mode else ([edit_mode] if edit_mode in device_data.modes else [])
@@ -3619,7 +3622,7 @@ class Profile:
     def remove_device(self, device: dinput.DeviceSummary):
         """removes the specified device from the profile"""
 
-        if device.device_type not in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy):
+        if device.device_type not in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy):
             syslog.error(f"PROFILE: cannot remove non-joystick/maestro device: {device.name}")
             return
 
@@ -4341,6 +4344,18 @@ class Profile:
                     return device_node.modes[mode_name]
         return None
 
+    def plugin_input_modules(self):
+        """Yield loaded plugin instances with mappable inputs."""
+        for plugin in self.plugins:
+            for instance in plugin.instances:
+                module = instance.plugin_module
+                if module is not None and module.input_device is not None:
+                    yield module
+
+    def plugin_input_module(self, device_guid):
+        """Resolve a tab GUID to the plugin that owns its input items."""
+        return next((module for module in self.plugin_input_modules() if module.input_device.device_guid == device_guid), None)
+
     def find_input(self, device_guid, input_id, input_type: InputType = None):
         """finds the input item for the given device_guid, input_id, and optional input_type"""
         if (
@@ -4349,6 +4364,13 @@ class Profile:
             and input_type in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat, InputType.StarCitizen)
         ):
             input_id = int(input_id)
+
+        module = self.plugin_input_module(gremlin.util.to_guid(device_guid))
+        if module is not None:
+            return next((
+                item for item in module.model
+                if item.input_id == input_id and (input_type is None or item.input_type == input_type)
+            ), None)
 
         device_guid = gremlin.util.normalize_guid(device_guid)
         for dev_guid in self.devices:
@@ -4385,7 +4407,10 @@ class Profile:
         return None
 
     def first_input(self, device_guid):
-        """finds the first input item for the give device_guid"""
+        """Find the first registered input of a device or plugin tab."""
+        module = self.plugin_input_module(gremlin.util.to_guid(device_guid))
+        if module is not None:
+            return next(iter(module.model), None)
         device_guid = gremlin.util.normalize_guid(device_guid)
         for dev_guid in self.devices:
             id = gremlin.util.normalize_guid(dev_guid)
@@ -4587,6 +4612,8 @@ class Profile:
                 profile_was_updated = True
 
             profile_converter.run_integrity_check(root, fname)
+        elif root.get("version") == "18":
+            root = profile_converter._convert_from_v18(root)
 
         if verbose and not fname_is_xml:
             syslog.info(f"XML: parsing profile [{gremlin.util.toUrl(fname)}]")
@@ -4665,8 +4692,8 @@ class Profile:
 
             if "type" in child.attrib:
                 device_type = DeviceType.to_enum(child.get("type"))
-                if device_type == DeviceType.OctaviIFR1:
-                    continue  # skip this device
+                if device_type in (DeviceType.NotSet, DeviceType.OctaviIFR1):
+                    continue  # Skip unrecognized or externally managed devices.
 
             if "device-guid" not in child.attrib:
                 syslog.warning(f"XML: missing device-guid attribute for device - offending line {child.sourceline}")
@@ -4983,7 +5010,6 @@ class Profile:
             if device.device_type in (
                 DeviceType.Joystick,
                 DeviceType.SpaceMouse,
-                DeviceType.Tobii,
                 DeviceType.VJoy,
                 DeviceType.State,
                 DeviceType.ModeControl,
@@ -5370,6 +5396,8 @@ class Profile:
         if use_name:
             try:
                 self.to_xml(use_name)
+                if use_name == self.profile_file:
+                    self._save_plugin_selection()
                 if verbose:
                     syslog.info(f"SAVE: [{gremlin.util.toUrl(self._profile_fname)}]")
                 if gremlin.config.OVERLAY_ENABLED:
@@ -5532,6 +5560,27 @@ class Profile:
     def saveConfigEnabled(self, value: bool):
         self._save_config_enabled = value
 
+    def getLastPluginSelection(self):
+        """Return the plugin path last selected on this profile's Plugins page."""
+        from gremlin.user_plugin import resolve_plugin_path
+
+        selected = self._pending_plugin_selection
+        if selected is None and self.profile_file:
+            selected = self._readConfig().get("last_plugin_selection")
+        return resolve_plugin_path(selected) if isinstance(selected, str) and selected else None
+
+    def setLastPluginSelection(self, filename):
+        """Remember the plugin, including before an untitled profile is saved."""
+        from gremlin.delivered_plugins import portable_path
+
+        self._pending_plugin_selection = portable_path(filename) if filename else ""
+        self._save_plugin_selection()
+
+    def _save_plugin_selection(self):
+        if self.profile_file and self._pending_plugin_selection is not None:
+            if self._setConfig("last_plugin_selection", self._pending_plugin_selection):
+                self._pending_plugin_selection = None
+
     def setLastInput(self, device_guid: dinput.GUID, input_type: InputType, input_id: Any):
         """sets the last profile input"""
 
@@ -5560,7 +5609,7 @@ class Profile:
                     case InputType.StarCitizen:
                         assert device.device_guid == gremlin.shared_state.star_citizen_tab_guid
                     case InputType.JoystickAxis | InputType.JoystickButton | InputType.JoystickHat:
-                        assert device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.Loopback)
+                        assert device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Loopback, DeviceType.Plugins, DeviceType.PluginDevice)
                     case _:
                         syslog.warning(f"Unhandled input type: {input_type} {input_type.name}")
 
@@ -6631,7 +6680,6 @@ class ProfileModeNode:
                         DeviceType.Maestro
                         | DeviceType.Joystick
                         | DeviceType.SpaceMouse
-                        | DeviceType.Tobii
                         | DeviceType.VJoy
                         | DeviceType.StarCitizen
                         | DeviceType.Loopback
@@ -6721,7 +6769,9 @@ class Plugin:
 
     def to_xml(self):
         node = etree.Element("plugin")
-        node.set("file-name", safe_format(self.file_name, str))
+        from gremlin.delivered_plugins import portable_path
+
+        node.set("file-name", safe_format(portable_path(self.file_name), str))
         for instance in self.instances:
             if instance.is_configured():
                 node.append(instance.to_xml())
@@ -6749,7 +6799,9 @@ class PluginInstance:
                     for name in module.migrate_variables(self.variables):
                         self.variables.pop(name, None)
                 module.register_conditions()
+                module.register_telemetry()
                 module._attach_module_conditions()
+                module.on_loaded()
             except Exception:
                 module.detach()
                 raise

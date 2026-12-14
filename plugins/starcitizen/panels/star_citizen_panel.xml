@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<profile version="18" guid="9237677b-4f87-5ff1-8207-7edb1c9fa664" start_mode="Default" default_mode="Default" restore_last="False" force_numlock="False" force_numlock_on="False">
+<profile version="19" guid="9237677b-4f87-5ff1-8207-7edb1c9fa664" start_mode="Default" default_mode="Default" restore_last="False" force_numlock="False" force_numlock_on="False">
   <modes>
     <mode name="Default"/>
   </modes>
@@ -1548,5 +1548,11 @@
     </device>
   </devices>
   <settings/>
-  <plugins/>
+  <plugins>
+    <plugin file-name="plugins/starcitizen/StarCitizen.py">
+      <instance name="Default">
+        <PLUGIN name="Star Citizen" id="585aab3ae32346c99e24a294e56ac8277"/>
+      </instance>
+    </plugin>
+  </plugins>
 </profile>

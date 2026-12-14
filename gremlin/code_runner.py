@@ -16,11 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import importlib
 import logging
 import os
-import random
-import string
 import sys
 import traceback
 from time import perf_counter
@@ -287,53 +284,9 @@ class CodeRunner:
         # Set default macro action delay
         gremlin.macro.MacroManager().default_delay = settings.default_delay
 
-        # Retrieve list of current paths searched by Python
-        system_paths = [os.path.normcase(os.path.abspath(p)) for p in sys.path]
-
         # Load the generated code
         try:
-            # Populate custom module variable registry
-            var_reg = gremlin.user_plugin.variable_registry
-            for plugin in profile.plugins:
-                # Perform system path mangling for import statements
-                path, _ = os.path.split(os.path.normcase(os.path.abspath(plugin.file_name)))
-                if path not in system_paths:
-                    system_paths.append(path)
-
-                # Load module specification so we can later create multiple
-                # instances if desired
-                spec = importlib.util.spec_from_file_location("".join(random.choices(string.ascii_lowercase, k=16)), plugin.file_name)
-
-                _, plugin_basename = os.path.split(plugin.file_name)
-
-                # Process each instance in turn
-                for instance in plugin.instances:
-                    # Skip all instances that are not fully configured
-                    if not instance.is_configured():
-                        syslog.warn(
-                            f"Warning: User plugin '{plugin_basename}': instance '{instance.name}' reports not configured - skipping runtime activation"
-                        )
-                        continue
-
-                    # Store variable values in the registry
-                    for var in instance.variables.values():
-                        var_reg.set(plugin.file_name, instance.name, var.name, var.value)
-
-                    # Load the modules
-                    if os.path.isfile(plugin.file_name):
-                        tmp = importlib.util.module_from_spec(spec)
-                        tmp.__gremlin_identifier = (plugin.file_name, instance.name)
-                        spec.loader.exec_module(tmp)
-                        if instance.plugin_module is not None:
-                            instance.plugin_module.register_runtime(self.event_handler)
-                            gremlin.input_devices.start_registry.add(instance.plugin_module._start_runtime)
-                            gremlin.input_devices.stop_registry.add(instance.plugin_module._stop_runtime)
-                    else:
-                        basename = os.path.basename(plugin.file_name)
-                        MessageBox(prompt=f"Plugin {basename} was not found and will not be loaded.")
-
-            # Update system path list searched by Python
-            sys.path = system_paths
+            self._load_user_plugins(profile.plugins)
 
             # master mode name
             master_mode = gremlin.shared_state.master_mode
@@ -381,10 +334,6 @@ class CodeRunner:
                         syslog.info(f"\t{device_node!s}")
                     continue
 
-                if device.device_type == DeviceType.StarCitizen and device.connected:
-                    from gremlin.ui.star_citizen import get_device
-
-                    get_device()
                 if device.device_type == DeviceType.Loopback and not config.startup_loopback_enabled:
                     continue
 
@@ -836,6 +785,35 @@ class CodeRunner:
 
             gremlin.util.display_error(f"Unable to launch profile due to an error: {tb_msg}")
             return False
+
+    def _load_user_plugins(self, plugins):
+        system_paths = [os.path.normcase(os.path.abspath(p)) for p in sys.path]
+        var_reg = gremlin.user_plugin.variable_registry
+        for plugin in plugins:
+            folder, basename = os.path.split(os.path.abspath(plugin.file_name))
+            folder = os.path.normcase(folder)
+            if folder not in system_paths:
+                system_paths.append(folder)
+
+            for instance in plugin.instances:
+                if not instance.is_configured():
+                    syslog.warning("User plugin '%s': instance '%s' is not configured, skipping runtime activation", basename, instance.name)
+                    continue
+
+                for var in instance.variables.values():
+                    var_reg.set(plugin.file_name, instance.name, var.name, var.value)
+
+                if not os.path.isfile(plugin.file_name):
+                    MessageBox(prompt=f"Plugin {basename} was not found and will not be loaded.")
+                    continue
+
+                gremlin.user_plugin.load_plugin_module(plugin.file_name, instance_name=instance.name)
+                if instance.plugin_module is not None:
+                    instance.plugin_module.register_runtime(self.event_handler)
+                    gremlin.input_devices.start_registry.add(instance.plugin_module._start_runtime)
+                    gremlin.input_devices.stop_registry.add(instance.plugin_module._stop_runtime)
+
+        sys.path = system_paths
 
     def _configure_startup_outputs(self, profile):
         """Queue startup state using saved provider identities, including failover.

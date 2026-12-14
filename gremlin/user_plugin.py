@@ -25,6 +25,7 @@ import random
 import string
 import sys
 from collections import deque
+from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
 
@@ -140,31 +141,57 @@ class _OscTriggerQueue:
 _plugin_definition_cache: dict[str, tuple[int, int, str | None, tuple, type | None]] = {}
 
 
-def load_module(module_name, file_path):
+def load_module(module_name, file_path, *, identifier=None):
     spec = importlib.util.spec_from_file_location(module_name, file_path)
     module = importlib.util.module_from_spec(spec)
+    if identifier is not None:
+        module.__gremlin_identifier = identifier
     sys.modules[module_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(module_name, None)
+        raise
+    if identifier is not None:
+        sys.modules.pop(module_name, None)
     return module
+
+
+def load_plugin_module(filename, *, instance_name=None):
+    """Execute a plugin entry point with a package for its sibling modules."""
+    folder = os.path.dirname(os.path.abspath(filename))
+    folder_digest = sha256(os.fsencode(os.path.normcase(folder))).hexdigest()
+    package_name = f"user_plugins_{folder_digest}"
+    if package_name not in sys.modules:
+        init_path = os.path.join(folder, "__init__.py")
+        if os.path.isfile(init_path):
+            load_module(package_name, init_path)
+        else:
+            package = ModuleType(package_name)
+            package.__package__ = package_name
+            package.__path__ = [folder]
+            sys.modules[package_name] = package
+
+    entry_name = "".join(random.choices(string.ascii_lowercase, k=16))
+    identifier = (filename, instance_name) if instance_name is not None else None
+    return load_module(f"{package_name}.{entry_name}", filename, identifier=identifier)
 
 
 def resolve_plugin_path(filename):
     """Find the new location of plugins moved out of the old checkout folders."""
     if not filename:
         return filename
+    from gremlin import delivered_plugins
+
+    if reference := delivered_plugins.reference_for(filename):
+        return str(delivered_plugins.application_root() / reference)
+
     path = Path(filename)
     suffix = tuple(part.casefold() for part in path.parts[-3:])
     old_synced_hauling = suffix == ("sc", "hauling", "plugin.py")
     if path.is_file() and not old_synced_hauling:
         return filename
-    if suffix[-2:] in (
-        ("user_plugins", "screensnapshot.py"),
-        ("plugins", "screensnapshot.py"),
-        ("screen snapshot", "screensnapshot.py"),
-    ):
-        relative = Path("screen snapshot", "ScreenSnapShot.py")
-        source_folder = "plugins"
-    elif suffix in (("tools", "star_citizen_hauling", "plugin.py"), ("sc", "hauling", "plugin.py")):
+    if suffix in (("tools", "star_citizen_hauling", "plugin.py"), ("sc", "hauling", "plugin.py")):
         relative = Path("star_citizen_hauling", "plugin.py")
         source_folder = "local_plugins"
     else:
@@ -217,26 +244,7 @@ def _plugin_definition(fname):
     except OSError:
         stat = None
 
-    user_package = "user_plugins"
-
-    spec = importlib.util.spec_from_file_location(user_package + "." + "".join(random.choices(string.ascii_lowercase, k=16)), fname)
-
-    folder = os.path.dirname(os.path.abspath(fname))
-    fname_init = os.path.join(folder, "__init__.py")
-    if os.path.isfile(fname_init):
-        load_module(user_package, fname_init)
-    else:
-        package = ModuleType(user_package)
-        package.__path__ = [folder]
-        sys.modules[user_package] = package
-
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop(spec.name, None)
-        raise
+    module = load_plugin_module(fname)
 
     variables = {}
     for key, value in module.__dict__.items():
@@ -536,7 +544,7 @@ class AbstractVariable(QtCore.QObject):
             Tuple of (file name, instance name) or None
         """
         for frame in inspect.stack():
-            identifier = frame.frame.f_locals.get("_CodeRunner__gremlin_identifier", None)
+            identifier = frame.frame.f_locals.get("__gremlin_identifier")
             if identifier is not None:
                 return identifier
         return None

@@ -165,7 +165,7 @@ GEX uses these default network ports when the corresponding features are enabled
 
 | Port | Protocol | Use | Needs firewall rule |
 | --- | --- | --- | --- |
-| 4242 | UDP | Receives head-tracking data from Tobii Game Hub. | No |
+| 4242 | UDP | Default port for receiving head-tracking data from OpenTrack. | No |
 | 6012 | UDP | Exchanges GEX Remote Control messages between PCs. | **Yes** - local network only. |
 | 6013 | TCP | Serves Remote Control video from the client PC to the master. | No |
 | 8000 | UDP | Receives OSC messages. | **Yes** - local network only. |

@@ -17,26 +17,35 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Star Citizen virtual inputs backed by the game's local gRPC telemetry server.
-
-The server is enabled by setting the environment variable GRPC_CLIENT_SERVER_ENABLED to true.
-The port used by the server is 2942 on localhost (127.0.0.1).
-
-The server is only active when the player is in the PU, not at the menu
-
-"""
+"""Compatibility helpers for saved Star Citizen device and action mappings."""
 
 import gremlin.shared_state
 from dinput import DeviceSummary
-from gremlin.telemetry.star_citizen import (
-    BUTTONS,
-    StarCitizenClient,
-    available_buttons,
-    is_button_pressed,
-    telemetry_enabled,
-)
-from gremlin.telemetry.star_citizen import get_client as get_device
+from gremlin import delivered_plugins, user_plugin
 from gremlin.types import DeviceCategory, DeviceType
+
+
+def telemetry_backend():
+    """Resolve the service from the installed delivered plugin."""
+    path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+    plugin_class = user_plugin.get_plugin_class(path)
+    return plugin_class.telemetry_backend if plugin_class is not None else None
+
+
+def get_device():
+    backend = telemetry_backend()
+    return backend.get_client() if backend is not None else None
+
+
+def available_buttons():
+    backend = telemetry_backend()
+    return backend.available_buttons() if backend is not None else {}
+
+
+def built_in_buttons():
+    backend = telemetry_backend()
+    return backend.BUTTONS if backend is not None else {}
+
 
 DEVICE_NAME = "Star Citizen"
 
@@ -51,7 +60,8 @@ def make_summary():
     device.device_category = DeviceCategory.Special
     device.axis_count = 0
     update_button_summary(device, available_buttons())
-    device.setButtonCallback(is_button_pressed)
+    if (backend := telemetry_backend()) is not None:
+        device.setButtonCallback(backend.is_button_pressed)
     device.setConnected(True)  # The mapping tab is usable when the game is closed.
     return device
 

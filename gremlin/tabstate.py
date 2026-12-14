@@ -88,6 +88,11 @@ class TabData:
     def setPosition(self, value: int):
         self._position = value
 
+    def update_device(self, position: int, tab_type: TabDeviceType, device: dinput.DeviceSummary):
+        self._position = position
+        self._tab_type = tab_type
+        self._device = device
+
     @property
     def device_guid(self) -> dinput.GUID:
         """gets the associated device GUID"""
@@ -259,5 +264,7 @@ class TabState:
                 locked=locked,
             )
             self._tab_map[device_guid] = data
+        else:
+            self._tab_map[device_guid].update_device(position, tab_type, device)
 
         return self._tab_map[device_guid]

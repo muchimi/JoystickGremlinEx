@@ -997,8 +997,8 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
 
         self.addLeftPanelHeaderWidget(widget)
 
-        tobii_receiver = device.data.get("tobii_receiver")
-        if tobii_receiver is not None and (receiver := tobii_receiver()) is not None:
+        stream_receiver = device.data.get("streamed_receiver")
+        if stream_receiver is not None and (receiver := stream_receiver()) is not None:
             status = QtWidgets.QLabel(receiver.status)
             status.setWordWrap(True)
             receiver.status_changed.connect(status.setText)

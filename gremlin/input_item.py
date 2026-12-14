@@ -2917,6 +2917,7 @@ class InputItemWidget(QBoxFrame):
         # use the override input type to determine button or axis repeater
         input_item = self.input_item
         input_type = input_item.getOverrideInputType()
+        plugin_axis = input_item.device_type == DeviceType.Plugins and input_item.is_axis
 
         # map where the vents come from
         match self.input_item.input_type:
@@ -2933,8 +2934,8 @@ class InputItemWidget(QBoxFrame):
             InputType.KeyboardLatched,
             InputType.ModeControl,
             InputType.State,
-        ):
-            # button only inputs
+        ) or (plugin_axis and not getattr(input_item, "live_axis_preview", False)):
+            # These inputs have no repeater.
             self._repeater_container_widget.setWidget(None)
             self.axis_repeater_widget = None
             self.button_repeater_widget = None
@@ -2960,20 +2961,18 @@ class InputItemWidget(QBoxFrame):
                         values = self._get_state_callback()
                     else:
                         device_guid = input_item.device_guid
-                        device: dinput.DeviceSummary = gremlin.joystick_handling.getDevice(device_guid)
                         input_id = input_item.input_id
-                        assert input_id in device.axis_id_map, f"invalid axis id: [{input_id}] for device: [{device.name}]"
-
                         astate = gremlin.event_handler.AxisState()
                         values = astate.getAxisValues(device_guid, input_id)
 
                     if not self.axis_repeater_widget or self._repeater_container_widget.widget() is None:
                         # create the repeater
+                        state_change = None if plugin_axis or source == EventSourceType.OSC else self._handle_axis_state_change_callback
                         widget = QAxisRepeaterProgressbar(
                             input_item=self._input_item,
                             values=values,
                             callback=self._get_state_callback,
-                            state_change_callback=None if source == EventSourceType.OSC else self._handle_axis_state_change_callback,
+                            state_change_callback=state_change,
                             description=f"axis repeater for input item: {self.input_item.display_name}",
                             source=source,
                         )
@@ -3765,7 +3764,7 @@ class InputItemListModel(AbstractCallbackModel):
         self._profile = profile
         self._device_data = profile.getDeviceNode(device_guid)
 
-        if device and device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy):
+        if device and device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy):
             # ensure all possible inputs are pre-loaded for joysticks before filtered
             profile.ensureInputItems(device_guid)
 
@@ -3928,7 +3927,6 @@ class InputItemListModel(AbstractCallbackModel):
             if input_items and device.device_type in (
                 DeviceType.Joystick,
                 DeviceType.SpaceMouse,
-                DeviceType.Tobii,
                 DeviceType.VJoy,
             ):
                 # sort by axes and buttons
@@ -9487,8 +9485,13 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         self._action_tab_container_widget = QtWidgets.QWidget()
         self._action_tab_container_layout = QtWidgets.QVBoxLayout(self._action_tab_container_widget)
 
+        input_item = self.container.input_item
+        if input_item.device_type == DeviceType.Plugins:
+            input_label = input_item.short_display_name
+        else:
+            input_label = f"input {self.container.input_display_name}"
         widget = QStepTile(
-            f"{self.container.name} Container Mapping Actions for input {self.container.input_display_name}",
+            f"{self.container.name} Container Mapping Actions for {input_label}",
             background_color=Color().selectColor(),
             foreground_color=Color().normalLightColor(),
         )

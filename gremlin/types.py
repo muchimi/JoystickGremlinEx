@@ -305,12 +305,12 @@ class DeviceType(IntEnum):
     StarCitizen = 16  # Star Citizen telemetry device
     SpaceMouse = 17  # 3Dconnexion HID controller
     Loopback = 18  # internal virtual axes and buttons
-    Tobii = 19  # Tobii Game Hub head pose
+    PluginDevice = 21  # profile-scoped user plugin inputs
 
     @staticmethod
     def tab_order_group(value: DeviceType, category: DeviceCategory | None = None) -> int:
         """Default display group for hardware, virtual inputs, and system tabs."""
-        if value in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii):
+        if value in (DeviceType.Joystick, DeviceType.SpaceMouse):
             return 2 if category == DeviceCategory.Special else 0
         if value in (DeviceType.VJoy, DeviceType.Maestro):
             return 1
@@ -327,7 +327,7 @@ class DeviceType(IntEnum):
             DeviceType.NotSet,
             DeviceType.Joystick,
             DeviceType.SpaceMouse,
-            DeviceType.Tobii,
+            DeviceType.PluginDevice,
             DeviceType.ModeControl,
             DeviceType.StarCitizen,
         )
@@ -339,6 +339,7 @@ class DeviceType(IntEnum):
             DeviceType.NotSet,
             DeviceType.Settings,
             DeviceType.Plugins,
+            DeviceType.PluginDevice,
             DeviceType.Afcs,
         )
 
@@ -392,6 +393,7 @@ _DeviceType_to_display_name = {
     DeviceType.Settings: "Settings",
     DeviceType.State: "State",
     DeviceType.Plugins: "Plugins",
+    DeviceType.PluginDevice: "Plugin Device",
     DeviceType.OctaviIFR1: "Octavi IFR1",
     DeviceType.Maestro: "Maestro",
     DeviceType.StreamDeck: "Stream Deck",
@@ -400,7 +402,6 @@ _DeviceType_to_display_name = {
     DeviceType.Afcs: "AFCS",
     DeviceType.StarCitizen: "Star Citizen",
     DeviceType.SpaceMouse: "SpaceMouse",
-    DeviceType.Tobii: "Tobii",
     DeviceType.Loopback: "Loopback",
 }
 
@@ -415,6 +416,7 @@ _DeviceType_to_string_lookup = {
     DeviceType.Settings: "settings",
     DeviceType.State: "state",
     DeviceType.Plugins: "plugins",
+    DeviceType.PluginDevice: "plugin-device",
     DeviceType.OctaviIFR1: "octaviifr1",
     DeviceType.Maestro: "maestro",
     DeviceType.StreamDeck: "streamdeck",
@@ -423,7 +425,6 @@ _DeviceType_to_string_lookup = {
     DeviceType.Afcs: "afcs",
     DeviceType.StarCitizen: "star-citizen",
     DeviceType.SpaceMouse: "space-mouse",
-    DeviceType.Tobii: "tobii",
     DeviceType.Loopback: "loopback",
 }
 
@@ -439,6 +440,7 @@ _DeviceType_to_enum_lookup = {
     "settings": DeviceType.Settings,
     "state": DeviceType.State,
     "plugins": DeviceType.Plugins,
+    "plugin-device": DeviceType.PluginDevice,
     "octaviifr1": DeviceType.OctaviIFR1,
     "maestro": DeviceType.Maestro,
     "streamdeck": DeviceType.StreamDeck,
@@ -447,7 +449,6 @@ _DeviceType_to_enum_lookup = {
     "afcs": DeviceType.Afcs,
     "star-citizen": DeviceType.StarCitizen,
     "space-mouse": DeviceType.SpaceMouse,
-    "tobii": DeviceType.Tobii,
     "loopback": DeviceType.Loopback,
 }
 
@@ -1116,8 +1117,7 @@ class VerboseMode(IntFlag):
     Maestro = auto()  # maestro mode
     StarCitizen = auto() # star citizen telemetry server on the game
     SpaceMouse = auto()  # space mouse
-    Tobii = auto()  # tobii eye tracker
-    Overlay = auto()
+    Overlay = 1 << 49  # preserve existing verbose masks
     All = (
         Keyboard
         | Joystick
@@ -1166,7 +1166,6 @@ class VerboseMode(IntFlag):
         | Maestro
         | StarCitizen
         | SpaceMouse
-        | Tobii
         | Overlay
     )
 
@@ -1198,6 +1197,7 @@ class TabDeviceType(int, Enum):
     Afcs = 17
     StarCitizen = 18
     Loopback = 19
+    PluginDevice = 20
 
 
 class GamePadOutput(Enum):

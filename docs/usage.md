@@ -162,13 +162,11 @@ Enable the **StreamDeck Bridge** module. In **Options → Stream Deck**, enable 
 
 Enable **Voice** in **Options → Modules**, add a phrase in the **Voice** tab, and map it to an action. Use **Recognition Options** to check the microphone and choose when GEX listens. [Set up push-to-talk and test your first voice command](devices/voice_commands_user_guide.md)
 
-## SpaceMouse and Tobii inputs
+## SpaceMouse and head tracking
 
 Enable **Space Mouse** in **Options → Modules** to map axes and buttons from supported 3Dconnexion SpaceMouse hardware. This integration is experimental.
 
-For Tobii head tracking, enable **Tobii Head Tracking** in Modules and match **Tobii UDP port** to Tobii Game Hub's port (default UDP `4242`). Restart GremlinEx and start the Game Hub profile that sends head tracking. The **Tobii Head Tracking** tab and Input Viewer show the six head-pose axes as data arrives. [Tobii Game Hub setup](https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub)
-
-For eye gaze, calibrate the primary display and run GEX Bridge 0.1.4 or later in your desktop session with `--Osc:TobiiGazeEnabled true`. Enable **Tobii Eye Gaze** in Modules, configure the local bridge address and receive port, then restart GremlinEx. Check the **Tobii Eye Gaze** tab for status and use Input Viewer to verify the gaze axes.
+Use the **OpenTrack** plugin to map head tracking axes. For Tobii Game Hub, configure the UDP input in OpenTrack and use a separate UDP port for OpenTrack’s output to GEX. [OpenTrack plugin setup](devices/opentrack_user_guide.md) · [Tobii Game Hub setup](https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub)
 
 ## AFCS axis flow designer
 

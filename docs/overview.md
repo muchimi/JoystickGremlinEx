@@ -52,7 +52,7 @@ For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/
 | **[Interactive graphical panels](#interactive-graphical-panels)** | Turn a browser on your PC, phone, or tablet into a GEX control surface. Touch or click a control to run a profile mapping, and display live feedback from the game on the same panel. [Try the bundled demo](use_cases_and_solutions.md#loopback-demo-profile) |
 | Input from a master GEX instance on the network | Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network. |
 | Input from telemetry modules | These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft Flight Simulator. [Game Telemetry User Guide](telemetry_user_guide.md) |
-| Specialty devices | GremlinEx supports the Octavi IFR1, SpaceMouse, Tobii Head Tracking, and Tobii Eye Gaze. [SpaceMouse and Tobii setup](usage.md#spacemouse-and-tobii-inputs) · [Octavi IFR1 output](actions.md#map-to-octavi-ifr1) |
+| Specialty devices | GremlinEx supports the Octavi IFR1, SpaceMouse, and head tracking through the delivered OpenTrack plugin. [SpaceMouse and head tracking](usage.md#spacemouse-and-head-tracking) · [Octavi IFR1 output](actions.md#map-to-octavi-ifr1) |
 
 GEX also has advanced filtering of input for devices that are "chatty" or "noisy" with full deadzone and curve support.
 
@@ -81,7 +81,7 @@ Use [Loopback](devices/loopback_device_user_guide.md) to pass a named axis or bu
 
 A cockpit control sends a command to the game. Telemetry brings the result back. The same setup works when the command comes from a physical switch, a tablet, or another mapped input.
 
-1. **Send a command.** Map a tablet's landing gear button to Star Citizen's gear shortcut, or use **Map to Star Citizen** if the game exposes the command.
+1. **Send a command.** Map a tablet's landing gear button to Star Citizen's gear shortcut, or configure a game-command trigger in the Star Citizen plugin if the game exposes the command.
 2. **Read what the game reports.** Bind an overlay indicator to the gear telemetry. With Star Citizen, three lamps can show gear up, in transit, and down. The indicator follows the ship even if you move the gear from the game's own cockpit controls.
 3. **Use the reading elsewhere.** Play a cue when the gear is down, show the state on a Stream Deck key, or send a change to an OSC panel. Numeric readings such as MSFS airspeed or altitude can drive a HUD tape or trigger a mapping when a value crosses a threshold.
 

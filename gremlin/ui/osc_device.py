@@ -1644,6 +1644,7 @@ class OscClient:
         if self._server_ip == oi.hostIp and self._output_port == oi.hostPort:
             # loopback scenario
             self._loopback = True
+            self._started = True
             if verbose:
                 syslog.info(f"OSC: (loopback client): {self._name} starting {self._server_ip} (send) port: {self._output_port}")
         else:

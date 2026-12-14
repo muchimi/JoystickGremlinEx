@@ -1,4 +1,4 @@
-"""Map an input press to a Star Citizen action advertised by the local server."""
+"""Load existing Star Citizen output mappings saved before plugin command bindings."""
 
 import logging
 from typing import ClassVar
@@ -9,7 +9,6 @@ from shiboken6 import Shiboken
 
 from gremlin import shared_state
 from gremlin.base_profile import AbstractFunctor
-from gremlin.config import Configuration
 from gremlin.input_item import AbstractAction, AbstractActionWidget, InputItemMappingWidget
 from gremlin.input_types import InputType
 from gremlin.util import safe_read
@@ -18,12 +17,15 @@ syslog = logging.getLogger("system")
 
 
 def _get_enabled_device():
-    if not Configuration().startup_star_citizen_enabled:
-        return None
+    from gremlin.delivered_plugins import STAR_CITIZEN, reference_for
 
-    from gremlin.ui.star_citizen import get_device
-
-    return get_device()
+    profile = shared_state.current_profile
+    for entry in (profile.plugins if profile is not None else ()):
+        if entry.file_name and reference_for(entry.file_name) == STAR_CITIZEN:
+            for instance in entry.instances:
+                if instance.plugin_module is not None:
+                    return instance.plugin_module.service
+    return None
 
 
 class MapToStarCitizenWidget(AbstractActionWidget):
@@ -74,7 +76,7 @@ class MapToStarCitizenWidget(AbstractActionWidget):
             self._update_status(self._device.status)
             self._update_actions()
         else:
-            self.status.setText("Star Citizen integration is disabled")
+            self.status.setText("Add the Star Citizen plugin to this profile to use game commands.")
 
     @QtCore.Slot(str)
     def _update_status(self, status):
@@ -130,14 +132,15 @@ class MapToStarCitizenWidget(AbstractActionWidget):
 
 class MapToStarCitizenFunctor(AbstractFunctor):
     def profile_start(self):
-        self._device = _get_enabled_device()
+        device = _get_enabled_device()
         self._reported_unavailable = False
+        self._sender = device.trigger if device is not None else None
 
     def process_event(self, event, value, extra_data=None):
-        device = getattr(self, "_device", None)
+        sender = getattr(self, "_sender", None)
         if (
-            event.is_pressed and device is not None and self.action_data.action_name
-            and not device.trigger(self.action_data.action_name, self.action_data.hold_ms)
+            event.is_pressed and sender is not None and self.action_data.action_name
+            and not sender(self.action_data.action_name, self.action_data.hold_ms)
         ) and not self._reported_unavailable:
             syslog.warning("Star Citizen action unavailable: %s", self.action_data.action_name)
             self._reported_unavailable = True
@@ -147,6 +150,7 @@ class MapToStarCitizenFunctor(AbstractFunctor):
 class MapToStarCitizen(AbstractAction):
     name = "Map to Star Citizen"
     tag = "map-to-star-citizen"
+    legacy_only = True
     hint = "Trigger a game action supported by the local Star Citizen server"
     default_button_activation = (True, False)
     input_types: ClassVar[list[InputType]]  = [

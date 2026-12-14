@@ -170,7 +170,7 @@ class MappingCollector:
             if kind in (DeviceType.Maestro, DeviceType.VJoy):
                 if not device.input_enabled or settings is None or not settings.getVirtualAsInput(device):
                     continue
-            elif kind not in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.Loopback):
+            elif kind not in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Loopback):
                 continue
             for input_type, numbers in (
                 (InputType.JoystickAxis, device.getAxisInputIdList()),

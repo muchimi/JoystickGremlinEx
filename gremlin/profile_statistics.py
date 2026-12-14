@@ -475,7 +475,7 @@ def _input_kind(device_type, device, name):
         return "Other"
     if device and device.is_gamepad:
         return "Gamepad"
-    if device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii) and (not device or device.axis_count or device.usage == 0x04):
+    if device_type in (DeviceType.Joystick, DeviceType.SpaceMouse) and (not device or device.axis_count or device.usage == 0x04):
         return "Joystick"
     return "Other"
 

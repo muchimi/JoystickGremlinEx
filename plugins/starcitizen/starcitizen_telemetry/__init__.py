@@ -29,13 +29,15 @@ from functools import lru_cache
 from itertools import chain
 
 from psygnal import Signal
+from weakref import WeakSet
+
 from PySide6 import QtCore
 
 import gremlin.config
 import gremlin.shared_state
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
-from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub, TelemetrySource
+from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 2942
@@ -167,7 +169,7 @@ def _describe_state(field, values):
     return f"Expected values are {expected}. {detail}".rstrip()
 
 
-_TELEMETRY_COMMANDS = (
+TELEMETRY_COMMANDS = (
     TelemetryCommand("vehicle/name", "Vehicle name", (TelemetryArgument("Name", "text"),),
                      description="The vehicle name reported by the game. It can be blank."),
     TelemetryCommand("vehicle/class", "Vehicle class", (TelemetryArgument("Class", "text"),),
@@ -176,8 +178,10 @@ _TELEMETRY_COMMANDS = (
     TelemetryCommand(field, label, (TelemetryArgument("State", "text"),), description=_describe_state(field, values))
     for field, label, values in chain(_STATES, _ADDITIONAL_POWER_STATES)
 )
-# Register vehicle commands before a client connects to the game.
-_telemetry_source = TelemetrySource("star-citizen", commands=_TELEMETRY_COMMANDS, module_name="Star Citizen")
+@lru_cache(maxsize=4)
+def _enabled_telemetry_paths(disabled):
+    return frozenset(command.path for command in TELEMETRY_COMMANDS if f"/star-citizen/{command.path}" not in disabled)
+
 
 def _make_inputs(states):
     for field, label, values in states:
@@ -353,6 +357,7 @@ class StarCitizenClient(QtCore.QObject):
     status_changed = QtCore.Signal(str)
     snapshot_changed = QtCore.Signal(object)
     input_preview_changed = QtCore.Signal(object, object)
+    input_event = QtCore.Signal(object)
     actions_changed = QtCore.Signal()
     _transition = QtCore.Signal(object, object, object)
     _snapshot_ready = QtCore.Signal(object)
@@ -374,7 +379,7 @@ class StarCitizenClient(QtCore.QObject):
         self.status = "Waiting for Star Citizen"
         self.snapshot = None
         self._catalog = _saved_catalog()
-        self._telemetry = _telemetry_source
+        self._telemetry_sources = WeakSet()
         self._listener = EventListener()
         self._activation = None
         self._lock = threading.RLock()
@@ -384,6 +389,8 @@ class StarCitizenClient(QtCore.QObject):
         self._action_refresh_channel = None
         self._commands = set()
         self._worker = None
+        self._plugin_users = 0
+        self._legacy_user = False
         self._transition.connect(self._handle_telemetry_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
         self._snapshot_ready.connect(self._set_snapshot, QtCore.Qt.ConnectionType.QueuedConnection)
         self._frame_ready.connect(self._emit_frame_changed, QtCore.Qt.ConnectionType.QueuedConnection)
@@ -391,6 +398,7 @@ class StarCitizenClient(QtCore.QObject):
         self._listener.profile_started.connect(self._profile_started)
         self._listener.profile_stopping.connect(self._profile_stopping)
         self._listener.profile_stop.connect(self._profile_stopping)
+        self._listener.profile_unloaded.connect(self.close)
         self._listener.shutdown.connect(self.close)
         if telemetry_enabled():
             self._worker = threading.Thread(target=self._read_telemetry, name="Star Citizen telemetry", daemon=True)
@@ -429,8 +437,17 @@ class StarCitizenClient(QtCore.QObject):
         self._set_snapshot(None)
         self._handle_telemetry_inputs(None, (), frozenset())
 
+    def add_telemetry_source(self, source):
+        """Send vehicle snapshots to a source owned by the Star Citizen plugin."""
+        with self._lock:
+            self._telemetry_sources.add(source)
+
+    def _live_telemetry_source(self):
+        with self._lock:
+            return next((source for source in self._telemetry_sources if not source.closed), None)
+
     def _enabled_fields(self, catalog):
-        enabled = self._telemetry.enabled_paths()
+        enabled = _enabled_telemetry_paths(TelemetryHub().disabled_addresses())
         if catalog is not None:
             enabled = enabled | (catalog.fields.keys() - _BUILTIN_FIELDS)
         return enabled
@@ -448,7 +465,18 @@ class StarCitizenClient(QtCore.QObject):
             command.cancel()
 
     def close(self):
-        self._closed.set()
+        with _client_lock:
+            if self._closed.is_set():
+                return
+            self._closed.set()
+            if StarCitizenClient.instance is self:
+                StarCitizenClient.instance = None
+        self._listener.profile_started.disconnect(self._profile_started)
+        self._listener.profile_stopping.disconnect(self._profile_stopping)
+        self._listener.profile_stop.disconnect(self._profile_stopping)
+        self._listener.profile_unloaded.disconnect(self.close)
+        self._listener.shutdown.disconnect(self.close)
+        TelemetryHub.events().settings_changed.disconnect(self._telemetry_settings_changed)
         self._profile_stopping()
         with self._lock:
             channel = self._channel
@@ -456,20 +484,23 @@ class StarCitizenClient(QtCore.QObject):
             channel.close()
         if self._worker is not None and self._worker is not threading.current_thread():
             self._worker.join(timeout=1.25)
-        self._telemetry.clear()
+        self._publish_vehicle_telemetry(None)
 
     def _publish_vehicle_telemetry(self, snapshot):
+        source = self._live_telemetry_source()
+        if source is None:
+            return
         if snapshot is None:
-            self._telemetry.clear()
-        else:
-            (name, class_name), states = snapshot
-            enabled = self._telemetry.enabled_paths()
-            frame = {field: (value,) for field, value in states.items() if field in enabled}
-            if "vehicle/name" in enabled:
-                frame["vehicle/name"] = (name,)
-            if "vehicle/class" in enabled:
-                frame["vehicle/class"] = (class_name,)
-            self._telemetry.publish_frame(frame)
+            source.clear()
+            return
+        (name, class_name), states = snapshot
+        enabled = source.enabled_paths()
+        frame = {field: (value,) for field, value in states.items() if field in enabled}
+        if "vehicle/name" in enabled:
+            frame["vehicle/name"] = (name,)
+        if "vehicle/class" in enabled:
+            frame["vehicle/class"] = (class_name,)
+        source.publish_frame(frame)
 
     def _read_telemetry(self):
         try:
@@ -540,7 +571,7 @@ class StarCitizenClient(QtCore.QObject):
                 if not self._closed.is_set():
                     self._set_status(f"Star Citizen telemetry: {error.code().name}")
             finally:
-                self._telemetry.clear()
+                self._publish_vehicle_telemetry(None)
                 channel.close()
                 with self._lock:
                     self._channel = None
@@ -655,7 +686,11 @@ class StarCitizenClient(QtCore.QObject):
                 self.current_button = None
 
     def _emit_button(self, activation, item, previous, value, pressed, osc):
-        self._listener.joystick_event.emit(self._button_event(item, previous, value, pressed))
+        event = self._button_event(item, previous, value, pressed)
+        self.input_event.emit(event)
+        if self._activation is not activation:
+            return
+        self._listener.joystick_event.emit(event)
         if osc is not None and self._activation is activation:
             osc.osc_message.emit(item.address, (float(pressed),))
 
@@ -782,7 +817,38 @@ def get_client():
     each connection is delivered.
     """
     with _client_lock:
-        return StarCitizenClient()
+        client = StarCitizenClient()
+        if not client._plugin_users:
+            client._legacy_user = True
+        return client
+
+
+def acquire_client():
+    """Keep the shared receiver running while a plugin instance uses it."""
+    with _client_lock:
+        client = StarCitizenClient()
+        client._plugin_users += 1
+        return client
+
+
+def release_client(client):
+    """Stop the receiver after the final plugin instance using it is removed."""
+    with _client_lock:
+        if StarCitizenClient.instance is not client or not client._plugin_users:
+            return
+        client._plugin_users -= 1
+        if client._plugin_users or client._legacy_user:
+            return
+        StarCitizenClient.instance = None
+    client.close()
+
+
+def read_telemetry_schema(path):
+    """Read a game executable's telemetry descriptor and build its input catalog."""
+    from .schema import build_catalog, read_executable
+
+    schema = read_executable(path)
+    return schema, build_catalog(schema)
 
 
 def is_button_pressed(button):

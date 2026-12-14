@@ -350,7 +350,7 @@ def set_streamed_joystick_devices(device_type, devices, *, device_guid=None):
             for guid, device in _all_devices_map.items()
             if device.device_type != device_type
             or (device_guid is not None and guid != device_guid)
-            or (not device.connected and not device.data.get("tobii_receiver"))
+            or (not device.connected and not device.data.get("streamed_receiver"))
         }
         registry.update((device.device_guid, device) for device in devices)
         _replace_device_registry(registry)
@@ -396,7 +396,7 @@ def display_devices(profile=None, *, refresh=False):
         joystick_types = (DeviceType.Joystick, DeviceType.VJoy, DeviceType.Maestro)
         for device in _all_devices_map.values():
             if device.device_type not in joystick_types:
-                if device.device_type in (DeviceType.SpaceMouse, DeviceType.Tobii) and not device.connected and not device.data.get("tobii_receiver"):
+                if device.device_type == DeviceType.SpaceMouse and not device.connected and not device.data.get("streamed_receiver"):
                     continue
                 if device.device_type == DeviceType.Loopback:
                     loopback = getattr(profile, "loopback", None)
@@ -444,7 +444,10 @@ def display_devices(profile=None, *, refresh=False):
                 device = copy(device)
                 device.name = f"Unnamed device ({key})"
             devices.append(device)
-        return devices
+    if modules := getattr(profile, "plugin_input_modules", None):
+        if gremlin.config.Configuration().show_plugin_inputs_as_devices:
+            devices.extend(module.input_device for module in modules())
+    return [device for device in devices if device.device_type != DeviceType.StarCitizen]
 
 
 def getAllDevicesMap():
@@ -982,6 +985,8 @@ def get_curved_axis(device_guid, axis_id):
         return gremlin.event_handler.AxisState().applyCurve(device.device_guid, axis_id, value, return_null=False)
     if device.device_type == DeviceType.Overlay:
         return get_axis(device, axis_id)
+    if device.device_type in (DeviceType.Plugins, DeviceType.PluginDevice):
+        return gremlin.event_handler.AxisState().getAxisValues(device.device_guid, axis_id).actual
 
     if not device.is_special:
         guid = device.device_guid
@@ -1015,11 +1020,19 @@ def get_device(device_guid: int | str | dinput.GUID | DeviceSummary, show_error=
     return getDevice(device_guid, show_error)
 
 
+def get_plugin_axis_input(device_guid, input_id):
+    """Find a plugin axis by its mapping GUID or its individual device-tab GUID."""
+    profile = gremlin.shared_state.current_profile
+    if profile is not None:
+        return profile.find_input(device_guid, input_id, InputType.JoystickAxis)
+    return None
+
+
 def get_axis(device_guid: str | dinput.GUID | int | DeviceSummary, input_id: int, normalized=True):
     """gets the value of the specified axis
     :param device_guid: device GUID (including Maestro targets), or a vJoy integer ID
-    :param input_id: hardware axis index (1 based, non-linear) or overlay axis item
-    :param normalized: normalize hardware axes to -1.0 to +1.0. Overlay axes are already normalized.
+    :param input_id: hardware axis index (1 based, non-linear), plugin axis ID, or overlay axis item
+    :param normalized: normalize hardware axes to -1.0 to +1.0. Overlay and plugin axes are already normalized.
 
     """
     if isinstance(device_guid, int):
@@ -1032,6 +1045,9 @@ def get_axis(device_guid: str | dinput.GUID | int | DeviceSummary, input_id: int
         if isinstance(input_id, OverlayInputItem) and input_id.getOverrideInputType() == InputType.JoystickAxis:
             return input_id.getAxisValue()
         return 0.0
+    if dev and dev.device_type in (DeviceType.Plugins, DeviceType.PluginDevice):
+        item = get_plugin_axis_input(dev.device_guid, input_id)
+        return item.getAxisValue() if item is not None else 0.0
     if dev and dev.device_type == DeviceType.Loopback:
         if normalized:
             loopback = getattr(gremlin.shared_state.current_profile, "loopback", None)
@@ -1617,7 +1633,7 @@ def registerDisconnectedDevice(dev):
     global _disconnected_devices_map, _all_devices_map, _disconnected_devices, _joystick_devices  # noqa: PLW0602
     # with _device_registry_lock:
     _all_devices_map[dev.device_guid] = dev
-    if dev.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy):
+    if dev.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy):
         _joystick_devices.append(dev)
     _disconnected_devices_map[dev.device_guid] = dev
     _disconnected_devices.append(dev)
@@ -1755,7 +1771,7 @@ def getPhysicalDevices() -> list[DeviceSummary]:
     return [
         dev
         for dev in _joystick_device_guid_map.values()
-        if dev.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii) and not dev.is_virtual
+        if dev.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse) and not dev.is_virtual
     ]
 
 
@@ -1785,6 +1801,12 @@ def getDevice(device_guid: int | str | dinput.GUID, show_error=False) -> DeviceS
             else:
                 # Bridge output GUIDs remain valid alongside native input GUIDs.
                 device = next((d for d in _maestro_devices_map.values() if d.device_guid == device_guid), None)
+
+    profile = gremlin.shared_state.current_profile
+    if device is None and device_guid is not None and (lookup := getattr(profile, "plugin_input_module", None)):
+        module = lookup(device_guid)
+        if module is not None:
+            return module.input_device
 
     if not initialized:
         syslog.warning(f"Device: devices not initialized in getDevice() - device id: [{device_guid}]")
@@ -2059,10 +2081,11 @@ def registerSpecialDevices():
 
         special_devices.append(make_summary())
 
-    if config.startup_star_citizen_enabled:
-        from gremlin.ui.star_citizen import make_summary
+    # Keep the native GUID available for saved button conditions. The delivered
+    # plugin supplies the mappable device tab.
+    from gremlin.ui.star_citizen import make_summary
 
-        special_devices.append(make_summary())
+    special_devices.append(make_summary())
 
     # keyboard
 
@@ -2694,7 +2717,7 @@ def _update_joystick_device_maps():
         _all_joystick_devices = [
             dev
             for dev in _all_devices_map.values()
-            if dev.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy) and not dev.is_special
+            if dev.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy) and not dev.is_special
         ]
         _all_joystick_devices.sort(key=lambda x: x.name.casefold())
         _joystick_device_guid_map.clear()

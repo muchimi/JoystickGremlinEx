@@ -894,7 +894,7 @@ When GEX is installed, examples are placed in the default profile folder.  You c
 
 #### Load the demo Star Citizen panel profile in GEX { #load-the-demo-star-citizen-panel-profile-in-gex }
 
-Locate the **Star Citizen Panel** folder in the examples.  From the GEX file menu, open the `star_citizen_panel.xml` profile.
+In the current profile, add `starcitizen/StarCitizen.py` through **Plugins → Add Plugin**. The delivered plugin adds the Star Citizen pages and their mappings to the profile.
 
 **Important** This profile has a sidecar (companion) file called **star_citizen_panel.json** that must be co-located with the .XML file.  This file contains necessary profile configuration information used by the profile file.  If you copy the example profile to another folder, please make sure you also copy the sidecar files for this profile along with it.
 
@@ -1095,13 +1095,13 @@ The **Lights** key already sends press and release events to a named **Loopback*
 
 The **Star Citizen Telemetry** page shows landing gear, wings, engines, flight readiness, main power, lights, and shields. The lights follow what the game reports. The buttons send commands through GremlinEx. In this walkthrough, the **master PC** runs both Star Citizen and GremlinEx and serves the page to your phone or tablet.
 
-For a ready-to-load test profile, find **Star Citizen Panel** in the [examples folder](#find-the-examples-folder). Keep `star_citizen_panel.xml` and `star_citizen_panel.json` together and open the XML using **File → Load Profile**. Both demo packages are already loaded. The profile uses the LIVE build’s stock keyboard and mouse bindings, with unassigned controls and virtual-axis faders left unbound. Activate the profile, open **Star Citizen Flight Operations** on a phone or tablet, and keep the game in the foreground for mouse-based controls.
+Add `starcitizen/StarCitizen.py` to your profile. The plugin adds both cockpit layouts and their companion pages using the LIVE build’s stock keyboard and mouse bindings. Activate the profile, open **Star Citizen Flight Operations** on a phone or tablet, and keep the game in the foreground for mouse-based controls.
 
 #### 1. Enable the modules on the master PC { #1-enable-the-modules-on-the-master-pc }
 
 1. In **Options → Modules**, enable **Overlay** and **Star Citizen**. In **Options → Overlay/Web**, turn on **Enable web services**.
 2. Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for **Edit environment variables for your account** and add the user variable `GRPC_CLIENT_SERVER_ENABLED` with the value `true`.
-3. Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the **Star Citizen** tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
+3. Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the **Star Citizen** settings in the **Plugins** tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
 
 ![Options dialog on Overlay/Web showing Enable web services, the web server port, Host IP, LAN URL, and the design-mode setting.](assets/gex-options-overlay.png)
 
@@ -1132,7 +1132,7 @@ The following keys are stored in the package. Compare them with your Star Citize
 
 The red **Eject** button starts with its guard closed on both Star Citizen panels. Double-tap **2× Open** on the guard, then press **Eject** separately. Tap **Close** once to lower the guard. To change its shortcut, open **Output mappings…**, select the **Pressed** tab, and edit **Map to Keyboard/Mouse Ex**. The standalone Overlay Demo profile uses a local Loopback button for the same interaction.
 
-If you already have a working game binding on a Maestro or vJoy button, add a **Virtual Remap** action under **Output mappings…** and select that button. To reuse a GremlinEx action, copy its container directly into **Output mappings…** or use a named **Loopback** button to share a single mapping with a hardware switch. If the game advertises the gear command, you can also add **Map to Star Citizen**. Save after making changes. [Loopback guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input) · [Send a command to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game)
+If you already have a working game binding on a Maestro or vJoy button, add a **Virtual Remap** action under **Output mappings…** and select that button. To reuse a GremlinEx action, copy its container directly into **Output mappings…** or use a named **Loopback** button to share a single mapping with a hardware switch. If the game advertises the gear command, you can bind it through **Configure game commands…** on the Star Citizen plugin. Save after making changes. [Loopback guide](devices/loopback_device_user_guide.md#write-to-a-loopback-input) · [Send a command to Star Citizen](devices/star_citizen_user_guide.md#send-a-command-to-the-game)
 
 #### 4. Allow the Web port through the master PC's firewall { #4-allow-the-web-port-through-the-master-pcs-firewall }
 
@@ -1149,7 +1149,7 @@ All Web pages share the configured HTTP port. If you change **Web server port**,
 
 ### Star Citizen Flight Operations demo { #star-citizen-flight-operations-demo }
 
-Import **SC Flight Operations.gexoverlay** from the [examples folder](#find-the-examples-folder) using the **Overlay/Web** tab with the profile stopped. Leave **Replace existing pages** unchecked to add it to your current layout. Open **Star Citizen Flight Operations** with **Open in browser** or use its **LAN URL** on a tablet. The panel is already interactive and targets `StarCitizen.exe`. [Download SC Flight Operations.gexoverlay](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/SC%20Flight%20Operations.gexoverlay)
+The Star Citizen plugin adds **Star Citizen Flight Operations** when you add it to the profile. Open the page from the plugin settings or the Web Services index. The bundled controls target `StarCitizen.exe`.
 
 ![Flight Operations panel showing example Star Citizen telemetry](assets/sc_flight_operations.png)
 
@@ -1537,7 +1537,7 @@ The module stores one temperature in Celsius. Switching units converts the displ
 
 ### Build a screenshot plugin { #screenshot-plugin }
 
-ScreenSnapShot captures the focused window's client area with visible overlays and saves a PNG. **Take screenshot** and **Reveal screenshot folder** are bindings that call into the plugin. **Screenshot saved** is a mappable input that the plugin pulses after a successful save. The examples below are excerpts from the bundled source. [ScreenSnapShot.py](https://github.com/muchimi/JoystickGremlinEx/blob/develop/plugins/screen%20snapshot/ScreenSnapShot.py)
+ScreenSnapShot captures the focused window's client area with visible overlays and saves a PNG. **Take screenshot** and **Reveal screenshot folder** are bindings that call into the plugin. The plugin exposes **Screenshot started** when a capture begins and **Screenshot saved** after a successful write. The examples below are excerpts from the bundled source. [ScreenSnapShot.py](https://github.com/muchimi/JoystickGremlinEx/blob/develop/plugins/screenshot/ScreenSnapShot.py)
 
 #### Build a settings panel { #build-a-settings-panel }
 
@@ -1617,7 +1617,7 @@ def from_xml(self, node, data=None, extra_data=None):
 
 #### Register the bindings and the mappable input { #register-the-bindings-and-the-mappable-input }
 
-Each call to `registerTrigger()` supplies a name that appears under **Configure Triggers** and the callback to run on press. `registerInputItem()` makes **Screenshot saved** available under **Map Plugin Inputs** in all modes.
+Each call to `registerTrigger()` supplies a name that appears under **Configure Triggers** and the callback to run on press. `registerInputItem()` makes **Screenshot started** and **Screenshot saved** available under **Map Plugin Inputs** in all modes.
 
 ```python
 from collections import deque
@@ -1629,7 +1629,8 @@ from gremlin.util import InvokeUiMethod
 
 class ScreenSnapShot(AbstractPluginModule):
     name = "ScreenSnapShot"
-    version = "1.0"
+    version = "1.1"
+    START_TRIGGER = "Screenshot started"
     SAVED_TRIGGER = "Screenshot saved"
 
     def __init__(self, profile=None, *, instance_id=None):
@@ -1652,6 +1653,7 @@ class ScreenSnapShot(AbstractPluginModule):
             callback=self._reveal_screenshot_folder,
         )
 
+        self.registerInputItem(self.START_TRIGGER, description="Fires when a screenshot capture starts.")
         self.registerInputItem(self.SAVED_TRIGGER, description="Fires after a screenshot is saved.")
 
     def _reveal_screenshot_folder(self, _name):
@@ -1684,7 +1686,7 @@ def _take_screenshot(self, name):
     return True
 ```
 
-The worker writes the PNG through `QtCore.QSaveFile`. After `commit()` succeeds, it schedules `InvokeUiMethod(self._screenshot_saved, session)`. The completion method checks the session again because the profile can stop or restart during the save.
+The worker schedules the start input before grabbing the window. It writes the PNG through `QtCore.QSaveFile`. After `commit()` succeeds, it schedules `InvokeUiMethod(self._screenshot_saved, session)`. The completion method checks the session again because the profile can stop or restart during the save.
 
 ```python
 def _screenshot_saved(self, session):
@@ -1696,16 +1698,16 @@ A capture or save failure is logged and leaves **Screenshot saved** inactive. Th
 
 #### Try it in GEX { #try-it-in-gex }
 
-Open `screenshot_demo_profile.xml` from the bundled `plugins\screen snapshot` folder. Activate the profile, focus a window, and press **Print Screen**. The plugin saves a PNG in the GEX profile's `screenshots` folder, then says “screenshot saved” through local text-to-speech.
+Open `screenshot_demo_profile.xml` from the bundled `plugins/screenshot` folder. Activate the profile, focus a window, and press **Print Screen**. The plugin saves a PNG in the GEX profile's `screenshots` folder, then says “screenshot saved” through local text-to-speech.
 
 To set up ScreenSnapShot in another profile, follow these steps.
 
-1. In the profile's **Plugins** tab, click **Add Plugin** and select `screen snapshot\ScreenSnapShot.py`. GEX copies the bundled plugin into `%USERPROFILE%\Joystick Gremlin Ex\plugins\screen snapshot` on startup.
+1. In the profile's **Plugins** tab, click **Add Plugin** and select `screenshot/ScreenSnapShot.py`. The installer puts the bundled plugin in `plugins/screenshot` beside the executable.
 2. Set **Save folder**. Under **Configure Triggers**, select **Take screenshot**. Use **Select Keys** for a keyboard binding, or **Listen** to capture a joystick or gamepad button, a configured OSC trigger, or a configured MIDI input. To assign a device input manually, choose **Device** and **Input**, then click **Set Binding**. Optionally choose a mode. Click **OK** to apply the edits or **Cancel** to discard them.
 3. Open **Map Plugin Inputs**, select **Screenshot saved**, and add a container and a **Play Sound/TTS** action. Enter a phrase such as “Screenshot saved” and set the action to run on the press so it plays once per saved image.
 4. Activate the profile, focus the game, and use the binding. Keep the game focused until capture finishes. Check that the PNG appears in the save folder and that the mapped action runs.
 
-For development, put private plugins in the checkout's `local_plugins` folder. Run `sync_plugins.cmd` to copy public and local plugins into the profile's `plugins` folder. The script accepts an optional profile folder for testing. Distribution builds package the public `plugins` folder.
+For development, keep delivered plugins in the checkout's `plugins` folder. The portable build and installer put these plugins beside the executable. Put private plugins in `local_plugins` and use `sync_plugins.cmd` to copy them into the GEX profile folder. The script accepts an optional destination profile folder.
 
 With OSC enabled and the profile active, another GEX plugin can invoke the bundled screenshot trigger using its default address.
 

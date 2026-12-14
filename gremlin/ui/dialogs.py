@@ -939,6 +939,7 @@ class OptionsDialog(BaseDialogUi):
         # Actual configuration object being managed
         self._reload_needed = False  # true if UI reload is needed on option changes
         self._remote_connection_test = None
+        self.restart_requested = False
         self.config = gremlin.config.Configuration()
 
         preferred = self.preferredSize()
@@ -1044,6 +1045,24 @@ class OptionsDialog(BaseDialogUi):
                 event.accept()
             else:
                 event.ignore()
+
+        if event.isAccepted():
+            enabled_modules = [
+                name for setting, name in self._initially_disabled_modules.items()
+                if getattr(self.config, setting)
+            ]
+            if enabled_modules:
+                MessageBoxYesNo(
+                    title="Restart Required",
+                    prompt="Restart GEX now to use the newly enabled features?",
+                    informative_text=", ".join(enabled_modules),
+                    callback=self._handle_restart_choice,
+                    parent=self,
+                    default_button=QtWidgets.QMessageBox.StandardButton.No,
+                )
+
+    def _handle_restart_choice(self, button):
+        self.restart_requested = button == QtWidgets.QMessageBox.StandardButton.Yes
 
     def _save_on_close_cb(self):
         """occurs when the dialog is closed - autosave"""
@@ -2927,12 +2946,6 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 "GEX_OCTAVI_ENABLED",
             ),
             (
-                "star_citizen",
-                "Star Citizen",
-                "Enable the Star Citizen telemetry device tab and Map to Star Citizen action after restarting GremlinEx.",
-                "GEX_STAR_CITIZEN_ENABLED",
-            ),
-            (
                 "loopback",
                 "Loopback",
                 "Enable the internal Loopback device and its virtual outputs after restarting GremlinEx.",
@@ -2942,18 +2955,6 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 "space_mouse",
                 "Space Mouse",
                 "Enable 3Dconnexion Space Mouse inputs after restarting GremlinEx.",
-                "",
-            ),
-            (
-                "tobii",
-                "Tobii Head Tracking",
-                "Receive six head-tracking axes from Tobii Game Hub on this computer after restarting GremlinEx.",
-                "",
-            ),
-            (
-                "tobii_gaze",
-                "Tobii Eye Gaze",
-                "Read gaze coordinates from the local GEX Bridge after restarting GremlinEx.",
                 "",
             ),
             (
@@ -2978,13 +2979,13 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
             "osc": self.config.isDeviceVisible(gremlin.shared_state.osc_tab_guid),
             "voice": self.config.isDeviceVisible(gremlin.shared_state.voice_tab_guid),
             "octavi": self.config.isDeviceVisible(gremlin.shared_state.octavi_tab_guid),
-            "star_citizen": self.config.isDeviceVisible(gremlin.shared_state.star_citizen_tab_guid),
             "loopback": self.config.isDeviceVisible(gremlin.shared_state.loopback_tab_guid),
             "maestro": self.config.maestro_enabled,
             "simconnect": self.config.simconnect_enabled,
         }
 
         widgets = []
+        self._initially_disabled_modules = {}
         for data, name, description, env_var in modules:
             enabled = True
             match data:
@@ -3002,19 +3003,10 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                     value = self.config.voice_enabled
                 case "octavi":
                     value = self.config.octavi_enabled
-                case "star_citizen":
-                    value = self.config.star_citizen_enabled
-                    enabled = gremlin.config.STAR_CITIZEN_ENABLED
-                    if not enabled:
-                        description = f"Disabled by {env_var}."
                 case "loopback":
                     value = self.config.loopback_enabled
                 case "space_mouse":
                     value = self.config.space_mouse_enabled
-                case "tobii":
-                    value = self.config.tobii_enabled
-                case "tobii_gaze":
-                    value = self.config.tobii_gaze_enabled
                 case "maestro":
                     value = self.config.maestro_enabled
                     enabled = False
@@ -3023,6 +3015,8 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                     enabled = gremlin.config.SIMCONNECT_ENABLED
                     if not enabled:
                         description = f"Disabled by {env_var}."
+            if enabled and not value:
+                self._initially_disabled_modules[f"{data}_enabled"] = name
             checkbox = QDataCheckbox(name, value=value, data=data, tooltip=description, callbackEx=self._handle_module_enabled_changed)
             checkbox.setEnabled(enabled)
             if data == "simconnect":
@@ -3042,13 +3036,15 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 widget = getHContainer([widget, settings_button, "||"], widget_only=True)
             widgets.append(widget)
 
-        port_widget = QIntLineEdit(
-            value=self.config.tobii_port,
-            min_range=1,
-            max_range=65535,
-            callback=lambda value: setattr(self.config, "tobii_port", value),
-        )
-        widgets.append(getHContainer(port_widget, "Tobii UDP port", widget_only=True))
+        widgets.append(QDataCheckbox(
+            "Show plugin inputs as device tabs",
+            value=self.config.show_plugin_inputs_as_devices,
+            tooltip="Show each plugin instance with mappable inputs as a device tab. "
+            "You can always edit these mappings from the Plugins tab.",
+            callback=self._show_plugin_inputs_as_devices_changed,
+        ))
+
+
         widget = getVContainer(widgets, widget_only=True, left_margin=8)
         page_layout.addWidget(widget)
 
@@ -3072,6 +3068,10 @@ Enabled modules may not show until the device filter is updated.
                     self._overlay_module_checkbox.setChecked(self.config.overlay_enabled)
 
         self.tab_container.currentChanged.connect(refresh_on_open)
+
+    def _show_plugin_inputs_as_devices_changed(self, checked: bool):
+        self.config.show_plugin_inputs_as_devices = checked
+        self._reload_needed = True
 
     def _handle_module_enabled_changed(self, widget, checked):
         """handle module activation/deactivation
@@ -3110,20 +3110,12 @@ Enabled modules may not show until the device filter is updated.
                 self.config.octavi_enabled = checked
                 if checked and not self._module_visible_map[data]:
                     self.config.setDeviceVisible(gremlin.shared_state.octavi_tab_guid, True)
-            case "star_citizen":
-                self.config.star_citizen_enabled = checked
-                if checked and not self._module_visible_map[data]:
-                    self.config.setDeviceVisible(gremlin.shared_state.star_citizen_tab_guid, True)
             case "loopback":
                 self.config.loopback_enabled = checked
                 if checked and not self._module_visible_map[data]:
                     self.config.setDeviceVisible(gremlin.shared_state.loopback_tab_guid, True)
             case "space_mouse":
                 self.config.space_mouse_enabled = checked
-            case "tobii":
-                self.config.tobii_enabled = checked
-            case "tobii_gaze":
-                self.config.tobii_gaze_enabled = checked
             case "maestro":
                 self.config.maestro_enabled = checked
                 # update visibility of tool
@@ -5281,7 +5273,7 @@ class DeviceInformationDialog(BaseDialogUi):
         devices = [
             device
             for device in gremlin.joystick_handling.display_devices(self.profile, refresh=True)
-            if device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.Maestro) and not device.disabled
+            if device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Maestro) and not device.disabled
         ]
 
         connected_devices = [d for d in devices if d.connected and not d.is_virtual]  # list of connected hardware devices
@@ -5588,7 +5580,7 @@ class SubstituteDialog(QRememberDialog):
         self.main_layout.addWidget(self.header_container_widget)
         self.main_layout.addStretch()
 
-        self._profile_devices = [device for device in profile.devices.values() if device.type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii)]
+        self._profile_devices = [device for device in profile.devices.values() if device.type in (DeviceType.Joystick, DeviceType.SpaceMouse)]
         self._profile_devices.sort(key=lambda x: x.name.casefold())
 
         # populate devices currently connected
@@ -5838,9 +5830,9 @@ class ReorderDeviceListWidget(QtWidgets.QWidget):
         self.data = data
         self.visible_widget = QDataCheckbox(callbackEx=visible_change_callback, value=visible, tooltip="Toggle visible", data=self)
         self.name_widget = QLabel(name)
-        tobii_receiver = data.data.get("tobii_receiver") if data.device_type == DeviceType.Tobii else None
-        receiver = tobii_receiver() if tobii_receiver is not None else None
-        joystick = data.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.Maestro)
+        stream_receiver = data.data.get("streamed_receiver")
+        receiver = stream_receiver() if stream_receiver is not None else None
+        joystick = data.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Maestro)
         disconnected = joystick and not data.connected
         self.name_widget.setProperty("deviceDisconnected", disconnected)
         if receiver is not None:
@@ -5954,8 +5946,6 @@ class DeviceDisplayDialog(QRememberDialog):
 
         tab_map = {}
         for index, device in enumerate(all_devices):
-            if device.device_guid == gremlin.shared_state.star_citizen_tab_guid and not self.config.startup_star_citizen_enabled:
-                continue
             if device.disabled and device.device_type not in (DeviceType.Settings, DeviceType.Plugins):
                 # skip disabled devices
                 continue
@@ -6170,9 +6160,9 @@ class DeviceDisplayDialog(QRememberDialog):
             return self.config.startup_loopback_enabled
         if device.device_type == DeviceType.SpaceMouse and not self.config.startup_space_mouse_enabled:
             return False
-        if device.device_type == DeviceType.Tobii and device.data.get("tobii_receiver"):
+        if device.data.get("streamed_receiver"):
             return True
-        if not device.connected and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Tobii, DeviceType.VJoy, DeviceType.Maestro):
+        if not device.connected and device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Maestro):
             profile = gremlin.shared_state.current_profile
             if profile is None:
                 return False

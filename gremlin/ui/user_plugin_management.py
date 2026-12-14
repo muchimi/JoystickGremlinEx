@@ -21,6 +21,8 @@ import os
 import re
 from collections.abc import Callable
 from copy import copy
+from inspect import cleandoc
+from math import isfinite
 from uuid import UUID, uuid5
 
 from lxml import etree
@@ -28,6 +30,7 @@ from psygnal import Signal
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
+import dinput
 import gremlin.base_profile
 import gremlin.config
 import gremlin.shared_state
@@ -36,6 +39,7 @@ import gremlin.user_plugin
 from gremlin import event_handler, joystick_handling, keyboard, shared_state
 from gremlin.config import Configuration
 from gremlin.input_item import (
+    BaseDeviceTabWidget,
     InputItem,
     InputItemListModel,
     InputItemListView,
@@ -46,16 +50,17 @@ from gremlin.input_types import InputType
 from gremlin.module_conditions import ModuleConditionRegistry
 from gremlin.osc_triggers import normalize_trigger_address
 from gremlin.plugin_manager import clone_xml_for_paste
-from gremlin.types import DeviceType, PluginVariableType
+from gremlin.types import DeviceCategory, DeviceType, PluginVariableType
 from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
-    QDataDialogButtonBox,
+    AutoSize,
     Buttons,
     Color,
     Icons,
     MessageBoxWarning,
     QDataCheckbox,
     QDataComboBox,
+    QDataDialogButtonBox,
     QDataLineEdit,
     QDataPushButton,
     QEmptyWidget,
@@ -64,6 +69,7 @@ from gremlin.ui.ui_common import (
     QKeyboardKeysWidget,
     QLabel,
     QLineEdit,
+    QRoundedGroupBox,
     QSideBarContainer,
     TitleBarButton,
     clear_layout,
@@ -82,12 +88,36 @@ syslog = logging.getLogger("system")
 BINDING_TYPES = (InputType.Keyboard, InputType.JoystickButton, InputType.OpenSoundControl, InputType.Midi)
 
 
+def load_plugin_instance(instance):
+    """Load a profile's class-based plugin before displaying its inputs."""
+    if instance.plugin_module is None:
+        try:
+            instance.load_plugin_module(gremlin.user_plugin.get_plugin_class(instance.parent.file_name))
+        except Exception:
+            syslog.exception("Could not load plugin %s, instance %s", instance.parent.file_name, instance.name)
+    update_plugin_device_name(instance)
+
+
+def update_plugin_device_name(instance):
+    module = instance.plugin_module
+    if module is not None and (device := module.input_device) is not None:
+        name = instance.name.strip() or "Default"
+        if name == "Default":
+            device.name = module.name
+        else:
+            device.name = f"{module.name} ({name})"
+
+
 class ModuleManagementController(QtCore.QObject):
-    def __init__(self, profile_data, parent=None):
+    input_devices_changed = QtCore.Signal()
+    input_device_renamed = QtCore.Signal(object)
+
+    def __init__(self, profile_data, parent=None, *, open_input_device=None):
         super().__init__(parent)
 
         # This is essentially the model
         self.profile_data = profile_data
+        self._open_input_device = open_input_device
 
         # The view managed by the controller
         self.view = ModuleManagementViewWidget()
@@ -102,6 +132,7 @@ class ModuleManagementController(QtCore.QObject):
         self._panel_widgets = []
 
         self.view.add_module.connect(self.new_module)
+        self.view.displayed.connect(self._restore_module_selection)
         self.view.configuration_visibility_changed.connect(self._update_configuration_pane)
         self.view.destroyed.connect(self._disconnect_variable_callbacks)
         self.view.destroyed.connect(self._detach_plugin_panels)
@@ -121,6 +152,7 @@ class ModuleManagementController(QtCore.QObject):
         return [module.file_name for module in self.profile_data.plugins]
 
     def new_module(self, fname):
+        fname = gremlin.user_plugin.resolve_plugin_path(fname)
         # Only add a new entry if the module doesn't exist yet
         if fname and fname not in [v.file_name for v in self.profile_data.plugins]:
             # Update the model
@@ -128,12 +160,17 @@ class ModuleManagementController(QtCore.QObject):
             module.file_name = fname
 
             # Create new data instance
-            _instance = self._create_module_instance("Default", module)
+            instance = self._create_module_instance("Default", module)
 
             self.profile_data.plugins.append(module)
+            if instance.plugin_module is not None:
+                instance.plugin_module.on_added()
 
             # Update the view
-            self.view.module_list.add_module(self._create_module_widget(self.profile_data.plugins[-1]))
+            self.view.module_list.add_module(self._create_module_widget(module))
+            if self._selected_module is None:
+                self._restore_module_selection()
+            self._notify_input_devices_changed(instance)
 
     def remove_module(self, file_name):
         # Remove the module from the model
@@ -155,7 +192,10 @@ class ModuleManagementController(QtCore.QObject):
             if module_widget.get_module_name() == file_name:
                 if module_widget is self._selected_module:
                     self._select(None, None)
+                    self.profile_data.setLastPluginSelection(None)
                 self.view.module_list.remove_module(module_widget)
+        if removed is not None:
+            self._notify_input_devices_changed(*removed.instances)
 
     def create_new_module_instance(self, module_widget, module_data):
         # Create new data instance
@@ -165,6 +205,7 @@ class ModuleManagementController(QtCore.QObject):
         instance_widget = InstanceWidget(instance.name, module_widget)
         self._connect_instance_signals(instance, instance_widget)
         module_widget.add_instance(instance_widget)
+        self._notify_input_devices_changed(instance)
 
     def refresh_module_list(self):
         # Empty module list and then add one module at a time
@@ -173,6 +214,22 @@ class ModuleManagementController(QtCore.QObject):
         self.view.module_list.clear()
         for plugin in self.profile_data.plugins:
             self.view.module_list.add_module(self._create_module_widget(plugin))
+        if self.view.isVisible():
+            self._restore_module_selection()
+
+    def _restore_module_selection(self):
+        widgets = self.view.module_list.widget_list
+        if self._selected_module is not None or not widgets:
+            return
+        filename = self.profile_data.getLastPluginSelection()
+        if filename is not None:
+            path = os.path.normcase(os.path.abspath(filename))
+            for module, widget in zip(self.profile_data.plugins, widgets):
+                if os.path.normcase(os.path.abspath(module.file_name)) == path:
+                    self._select(widget, next(iter(module.instances), None))
+                    self.view.module_list.ensureWidgetVisible(widget)
+                    return
+        self._select_module(self.profile_data.plugins[0], widgets[0])
 
     def remove_instance(self, instance, widget):
         # Remove model
@@ -182,6 +239,11 @@ class ModuleManagementController(QtCore.QObject):
         widget.module_widget.remove_instance(widget)
         if self._selected_instance is instance:
             self._select_module(instance.parent, widget.module_widget)
+        self._notify_input_devices_changed(instance)
+
+    def _notify_input_devices_changed(self, *instances):
+        if any(instance.plugin_module is not None and instance.plugin_module.input_device is not None for instance in instances):
+            self.input_devices_changed.emit()
 
     def _detach_plugin_panels(self):
         for widget in self._panel_widgets:
@@ -211,6 +273,10 @@ class ModuleManagementController(QtCore.QObject):
     def rename_instance(self, instance, widget, name):
         instance.name = name
         widget.set_name(name)
+        update_plugin_device_name(instance)
+        module = instance.plugin_module
+        if module is not None and (device := module.input_device) is not None:
+            self.input_device_renamed.emit(device)
 
     def copy_instance(self, instance, widget):
         """copy to a new instance"""
@@ -256,7 +322,7 @@ class ModuleManagementController(QtCore.QObject):
         if payload is not None:
             new_instance.plugin_xml = clone_xml_for_paste(payload)
             new_instance.plugin_xml.attrib.pop("id", None)
-            self._load_plugin_instance(new_instance)
+            load_plugin_instance(new_instance)
 
         module_data.instances.append(new_instance)
         module_widget = widget.module_widget
@@ -264,15 +330,21 @@ class ModuleManagementController(QtCore.QObject):
 
         module_widget.add_instance(new_instance_widget)
         self._connect_instance_signals(new_instance, new_instance_widget)
+        self._notify_input_devices_changed(new_instance)
 
     def _select_module(self, module, widget):
         instance = self._selected_instance
         if instance not in module.instances:
             instance = next(iter(module.instances), None)
-        self._select(widget, instance)
+        self._choose_module(widget, instance)
 
     def _select_instance(self, instance, widget):
-        self._select(widget.module_widget, instance)
+        self._choose_module(widget.module_widget, instance)
+
+    def _choose_module(self, widget, instance):
+        if widget is not self._selected_module:
+            self.profile_data.setLastPluginSelection(widget.get_module_name())
+        self._select(widget, instance)
 
     def _select(self, module_widget, instance):
         previous = self._selected_module
@@ -395,26 +467,44 @@ class ModuleManagementController(QtCore.QObject):
 
         triggers = QDataPushButton(
             "Configure Triggers",
-            enabled=bool(plugin.triggers),
-            clicked=lambda: PluginTriggerDialog(plugin, self.view).exec(),
+            enabled=bool(plugin.triggers) or getattr(plugin, "dynamic_triggers", False),
+            clicked=lambda: self._open_plugin_triggers(plugin),
         )
         outputs = QDataPushButton(
             "Map Plugin Inputs",
             enabled=bool(plugin.model.rows()),
-            clicked=lambda: PluginMappingDialog(plugin, self.view).exec(),
+            clicked=lambda: self._map_plugin_inputs(plugin),
         )
-        layout.addWidget(getHContainer([triggers, outputs], widget_only=True))
-        for page in plugin.web_panels:
-            button = QDataPushButton(f"Open {page.name}")
-            button.clicked.connect(lambda checked=False, page=page: plugin.open_web_panel(page, self.view))
-            layout.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+        conditions = QDataPushButton(
+            "Module Conditions",
+            tooltip="List the conditions registered by this plugin instance",
+            clicked=lambda: PluginModuleConditionsDialog(plugin, self.view).exec(),
+        )
+        layout.addWidget(getHContainer([triggers, outputs, conditions], widget_only=True))
+        if plugin.web_panels:
+            web_group = QRoundedGroupBox("Web Panels")
+            web_buttons = []
+            for page in plugin.web_panels:
+                button = QDataPushButton(
+                    f"Open {page.name}",
+                    clicked=lambda checked=False, page=page: plugin.open_web_panel(page, self.view),
+                )
+                web_group.addWidget(button)
+                web_buttons.append(button)
+            AutoSize(web_buttons)
+            layout.addWidget(web_group, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
 
-    @staticmethod
-    def _load_plugin_instance(instance):
-        try:
-            instance.load_plugin_module(gremlin.user_plugin.get_plugin_class(instance.parent.file_name))
-        except Exception:
-            syslog.exception("Could not load plugin %s, instance %s", instance.parent.file_name, instance.name)
+    def _open_plugin_triggers(self, plugin):
+        if plugin.triggers:
+            PluginTriggerDialog(plugin, self.view).exec()
+        else:
+            MessageBoxWarning("Configure Triggers", "Add a trigger in the plugin settings first.", parent=self.view)
+
+    def _map_plugin_inputs(self, plugin):
+        device = plugin.input_device
+        if self._open_input_device is not None and device is not None and self._open_input_device(device.device_guid):
+            return
+        PluginMappingDialog(plugin, self.view).exec()
 
     @QtCore.Slot()
     def _update_instance_name_cb(self):
@@ -465,7 +555,7 @@ class ModuleManagementController(QtCore.QObject):
         # Create the module widget
         module_widget = ModuleWidget(module_data.file_name)
         for instance in module_data.instances:
-            self._load_plugin_instance(instance)
+            load_plugin_instance(instance)
             instance_widget = InstanceWidget(instance.name, module_widget)
             self._connect_instance_signals(instance, instance_widget)
             module_widget.add_instance(instance_widget)
@@ -503,8 +593,8 @@ class ModuleManagementController(QtCore.QObject):
             ivar.value = var.value
             ivar.is_valid = var.value is not None
 
-        self._load_plugin_instance(instance)
         module_data.instances.append(instance)
+        load_plugin_instance(instance)
 
         return instance
 
@@ -528,6 +618,7 @@ class ModuleManagementViewWidget(QtWidgets.QSplitter):
 
     add_module = Signal(str)
     configuration_visibility_changed = Signal()
+    displayed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -640,6 +731,7 @@ This is due to the way dynamic module loading and packaging works in Python.
             self._splitter_restored = True
             if self.configuration_visible:
                 self._restore_configuration_sizes()
+        self.displayed.emit()
 
     @QtCore.Slot(int, int)
     def _remember_splitter_sizes(self, position, _index):
@@ -675,13 +767,9 @@ This is due to the way dynamic module loading and packaging works in Python.
 
     def _handle_add_module(self):
         """Asks the user to select the path to the module to add."""
-        import gremlin.config
+        from gremlin.delivered_plugins import application_root
 
-        try:
-            folder = gremlin.config.Configuration().plugins_path()
-        except OSError as error:
-            MessageBoxWarning("Add plugin", f"Could not open the profile plugins folder.\n\n{error}")
-            return
+        folder = str(application_root() / "plugins")
         fname, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Path to Python plugin", folder, "Python (*.py)")
         if os.path.isfile(fname):
             self.add_module.emit(fname)
@@ -848,14 +936,14 @@ class InstanceWidget(QtWidgets.QWidget):
 
 
 class pluginInputItem(InputItem):
-    """A button input emitted by a user plugin."""
+    """A joystick input emitted by a user plugin."""
 
-    def __init__(self, mode_node, input_id, plugin_name, name, description, tooltip):
+    def __init__(self, mode_node, input_id, plugin_name, name, description, tooltip, input_type=InputType.JoystickButton):
         self.plugin_name = plugin_name
         self.plugin_input_name = name
         super().__init__(
             mode_node,
-            InputType.JoystickButton,
+            input_type,
             input_id=input_id,
             device_type=DeviceType.Plugins,
             custom_name_handler=lambda _: name,
@@ -865,20 +953,21 @@ class pluginInputItem(InputItem):
         )
 
     def getDisplayName(self, include_device_name=True):
+        name = self._input_name_handler(self) if self._input_name_handler else self.plugin_input_name
         if include_device_name:
-            return f"{self.plugin_name}: {self.plugin_input_name}"
-        return self.plugin_input_name
+            return f"{self.plugin_name}: {name}"
+        return name
 
 
 class pluginInputItemListModel(InputItemListModel):
     """The outputs registered by a single plugin instance."""
 
-    def __init__(self, profile):
+    def __init__(self, profile, device_guid=shared_state.plugins_tab_guid):
         super().__init__(
             profile,
-            shared_state.plugins_tab_guid,
+            device_guid,
             shared_state.master_mode,
-            allowed_types=[InputType.JoystickButton],
+            allowed_types=[InputType.JoystickButton, InputType.JoystickAxis],
             custom_load_handler=lambda model: None,
         )
 
@@ -906,15 +995,68 @@ class pluginPanelWidget(QtWidgets.QWidget):
         self.id = node.get("id", self.id)
 
 
+class PluginDeviceTab(BaseDeviceTabWidget):
+    """Edit the input items owned by one class-based plugin instance."""
+
+    def __init__(self, plugin):
+        device = plugin.input_device
+        self.device_guid = device.device_guid
+        super().__init__(device, plugin.profile, shared_state.master_mode, object_name=device.name)
+        # The tab owns its view model. The plugin owns the items and serializes them.
+        self.setInputItemListModel(plugin_input_view_model(plugin, device.device_guid))
+
+
+def plugin_input_view_model(plugin, device_guid):
+    model = pluginInputItemListModel(plugin.profile, device_guid)
+    for item in plugin.model:
+        model.add(item)
+    return model
+
+
+class PluginModuleConditionsDialog(QtWidgets.QDialog):
+    """Show the conditions registered by one plugin instance."""
+
+    def __init__(self, plugin, parent=None):
+        super().__init__(parent)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(f"{plugin.name} Module Conditions")
+        self.resize(520, 300)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        scroll, panel = _configuration_scroll_area()
+        layout.addWidget(scroll, 1)
+
+        conditions = sorted(plugin.registered_conditions, key=lambda entry: (entry.name.casefold(), entry.id))
+        for condition in conditions:
+            card = QRoundedGroupBox(parent=panel)
+            title = QtWidgets.QLabel(condition.name, card)
+            title.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            title.setWordWrap(True)
+            font = title.font()
+            font.setBold(True)
+            title.setFont(font)
+            card.addWidget(title)
+            if condition.description:
+                description = QtWidgets.QLabel(condition.description, card)
+                description.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+                description.setWordWrap(True)
+                card.addWidget(description)
+            panel.layout().addWidget(card)
+        if not conditions:
+            panel.layout().addWidget(QtWidgets.QLabel("This plugin instance has no module conditions."))
+
+        buttons = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class PluginMappingDialog(QtWidgets.QDialog):
     def __init__(self, plugin, parent=None):
         super().__init__(parent)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle(f"{plugin.name} Plugin Inputs")
         self.resize(1000, 650)
-        self.model = pluginInputItemListModel(plugin.profile)
-        for item in plugin.model:
-            self.model.add(item)
+        self.model = plugin_input_view_model(plugin, shared_state.plugins_tab_guid)
 
         layout = QtWidgets.QVBoxLayout(self)
         splitter = QtWidgets.QSplitter()
@@ -978,7 +1120,7 @@ def _plugin_osc_bindings(profile, *, exclude=None, drafts=None):
     for plugin in profile.plugins:
         for instance in plugin.instances:
             if instance.plugin_module is None:
-                ModuleManagementController._load_plugin_instance(instance)
+                load_plugin_instance(instance)
             module = instance.plugin_module
             if module is not None:
                 for trigger in module.triggers.values():
@@ -1076,7 +1218,7 @@ class PluginOscBindingsDialog(QtWidgets.QDialog):
         panel.layout().addLayout(form)
         for plugin in profile.plugins:
             for instance in plugin.instances:
-                ModuleManagementController._load_plugin_instance(instance)
+                load_plugin_instance(instance)
                 module = instance.plugin_module
                 if module is None:
                     continue
@@ -1494,12 +1636,13 @@ class PluginTrigger:
 
 
 class PluginWebPanel:
-    def __init__(self, name, prefix, handler, post_handler, widget):
+    def __init__(self, name, prefix, handler, post_handler, widget, *, list_in_index=True):
         self.name = name
         self.prefix = prefix
         self.handler = handler
         self.post_handler = post_handler
         self.widget = widget
+        self.list_in_index = list_in_index
         self.mounted_prefix = None
 
     def mount(self, fallback_prefix):
@@ -1508,7 +1651,7 @@ class PluginWebPanel:
         if self.mounted_prefix:
             return
         for prefix in (self.prefix or fallback_prefix, fallback_prefix):
-            if register_http_get_mount(prefix, self.handler, page_name=self.name, post_handler=self.post_handler, replace=False):
+            if register_http_get_mount(prefix, self.handler, page_name=self.name if self.list_in_index else None, post_handler=self.post_handler, replace=False):
                 self.mounted_prefix = prefix
                 return
         raise ValueError(f"Web panel is already mounted: {self.name}")
@@ -1525,8 +1668,10 @@ class AbstractPluginModule:
     """Base for a profile-scoped plugin with triggers, mapped outputs and panels."""
 
     name = "<plugin_name>"
+    description = ""
     version = "<plugin_version>"
     TAG = "PLUGIN"
+    live_axis_preview = False
 
     def __init__(self, profile=None, *, instance_id=None):
         self.profile = profile if profile is not None else shared_state.current_profile
@@ -1536,9 +1681,69 @@ class AbstractPluginModule:
         self.panels = {}
         self.web_panels = []
         self._web_events = None
+        self._telemetry_sources = {}
+        self._telemetry_events = None
         self._inputs = {}
+        self._input_device = dinput.DeviceSummary()
+        self._input_device.device_guid = self._input_device_guid()
+        self._input_device.device_type = DeviceType.PluginDevice
+        self._input_device.device_category = DeviceCategory.Special
+        self._input_device.name = self.name
+        plugin_class = type(self)
+        description = plugin_class.description or plugin_class.__doc__ or ""
+        self._input_device.data["plugin_description"] = cleandoc(description)
+        self._input_device.setConnected(True)
         self._module_conditions = ModuleConditionRegistry()
         self._module_conditions_attached = False
+
+    @property
+    def input_device(self):
+        """Return a tab summary when the plugin has registered mappable inputs."""
+        return self._input_device if self._inputs else None
+
+    def _input_device_guid(self):
+        return dinput.GUID(uuid5(UUID(self.id), "gex:plugin-input-device"))
+
+    @property
+    def registered_conditions(self):
+        """Return a snapshot of the module conditions registered by this instance."""
+        return self._module_conditions.entries()
+
+    def on_added(self):
+        """Called when the user adds this plugin to a profile."""
+
+    def on_loaded(self):
+        """Called after the plugin's profile settings have been restored."""
+
+    def register_telemetry(self):
+        """Override to declare telemetry points after profile settings have been restored."""
+
+    def registerTelemetrySource(self, module, *, commands, module_name=None, max_age=2.0):
+        """Register read-only telemetry points and return their publisher.
+
+        Each command uses an address of the form /module/path. The catalog is
+        available in design mode and is released when this plugin is unloaded.
+        """
+        from gremlin.telemetry import PluginTelemetrySource
+
+        if module in self._telemetry_sources:
+            raise ValueError(f"Plugin already registered telemetry namespace {module!r}")
+        source = PluginTelemetrySource(module, commands=commands, module_name=module_name, max_age=max_age)
+        self._telemetry_sources[module] = source
+        if self._telemetry_events is None:
+            self._telemetry_events = event_handler.EventListener()
+            self._telemetry_events.profile_unloaded.connect(self._close_telemetry_sources)
+            self._telemetry_events.shutdown.connect(self._close_telemetry_sources)
+        return source
+
+    def _close_telemetry_sources(self):
+        if self._telemetry_events is not None:
+            self._telemetry_events.profile_unloaded.disconnect(self._close_telemetry_sources)
+            self._telemetry_events.shutdown.disconnect(self._close_telemetry_sources)
+            self._telemetry_events = None
+        for source in self._telemetry_sources.values():
+            source.close()
+        self._telemetry_sources.clear()
 
     def register_conditions(self):
         """Override to register module conditions after profile settings have been restored."""
@@ -1546,8 +1751,16 @@ class AbstractPluginModule:
     def registerCondition(
         self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""
     ):
-        """lets a plugin register a custommodule condition the profile can evaluate at runtime"""
+        """Register a plugin condition the profile can evaluate at runtime."""
         entry = self._module_conditions.register(condition_id, name, callback, description)
+        return self._publish_module_condition(entry)
+
+    def registerPresenceCondition(self, condition_id: str, name: str, description: str = ""):
+        """Register a condition true while any instance of the plugin is in the profile."""
+        entry = self._module_conditions.register_presence(condition_id, name, description)
+        return self._publish_module_condition(entry)
+
+    def _publish_module_condition(self, entry):
         if self._module_conditions_attached:
             try:
                 self.profile.module_conditions.add_entries((entry,))
@@ -1601,13 +1814,23 @@ class AbstractPluginModule:
         description: str | None = None,
         tooltip: str | None = None,
         callback: Callable[[str], bool] | None = None,
+        *,
+        input_type: InputType = InputType.JoystickButton,
+        input_key: str | None = None,
     ):
-        """Expose a mappable button in the given mode. Master applies in every mode.
+        """Expose a mappable button or axis. Master applies in every mode.
 
-        The optional callback receives the input name. Returning false cancels the pulse.
+        An optional stable input key separates the saved identifier from the display name.
+
+        An optional button callback receives the input name and can cancel its pulse.
         """
-        if not name or name in self._inputs:
-            raise ValueError(f"Invalid or duplicate plugin input name: {name!r}")
+        if input_type not in (InputType.JoystickButton, InputType.JoystickAxis):
+            raise ValueError("Plugin inputs must be buttons or axes")
+        if callback is not None and input_type == InputType.JoystickAxis:
+            raise TypeError("Only plugin buttons accept an input callback")
+        key = input_key if input_key is not None else name
+        if not name or not key or key in self._inputs:
+            raise ValueError(f"Invalid or duplicate plugin input key: {key!r}")
         if callback is not None and not callable(callback):
             raise TypeError("A plugin input callback must be callable")
         mode = shared_state.master_mode if mode == "master" else mode
@@ -1617,9 +1840,11 @@ class AbstractPluginModule:
             is_system=mode == shared_state.master_mode,
             autocreate=True,
         )
-        item = pluginInputItem(mode_node, self._input_id(name), self.name, name, description, tooltip)
+        item = pluginInputItem(mode_node, self._input_id(key), self.name, name, description, tooltip, input_type)
+        item.plugin_device_guid = self._input_device.device_guid
+        item.live_axis_preview = self.live_axis_preview
         mode_node.addInputItem(item)
-        self._inputs[name] = (item, callback)
+        self._inputs[key] = (item, callback)
         self.model.add(item)
         return item
 
@@ -1635,11 +1860,12 @@ class AbstractPluginModule:
         self.panels[name] = widget
         return widget
 
-    def registerWebPanel(self, name, widget=None, *, prefix=None, handler, post_handler=None):
+    def registerWebPanel(self, name, widget=None, *, prefix=None, handler, post_handler=None, list_in_index=True):
         """Register an HTTP page with optional JSON POST and an optional embedded view.
 
         Handlers run on the GEX web server threads. GET receives the relative
         path, POST receives the path and JSON object. Return status, bytes and MIME type.
+        Set list_in_index=False for an alias to a page already in the web index.
         """
         if widget is not None:
             from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -1651,7 +1877,7 @@ class AbstractPluginModule:
         name = name or self.name
         if any(page.name == name for page in self.web_panels):
             raise ValueError(f"Duplicate plugin web panel: {name}")
-        panel = PluginWebPanel(name, prefix, handler, post_handler, widget)
+        panel = PluginWebPanel(name, prefix, handler, post_handler, widget, list_in_index=list_in_index)
         self.web_panels.append(panel)
         return panel
 
@@ -1685,9 +1911,7 @@ class AbstractPluginModule:
 
     def _check_web_panels(self, *args):
         config = Configuration()
-        if not (config.startup_overlay_enabled and config.overlay_web_services_enabled):
-            self._unmount_web_panels()
-        elif not shared_state.is_running and not config.overlay_web_server_in_design_mode:
+        if not (config.startup_overlay_enabled and config.overlay_web_services_enabled) or not shared_state.is_running and not config.overlay_web_server_in_design_mode:
             self._unmount_web_panels()
 
     def _unmount_web_panels(self, *args):
@@ -1743,6 +1967,10 @@ class AbstractPluginModule:
         except Exception:
             syslog.exception("Could not stop plugin %s", self.name)
         finally:
+            if not self.live_axis_preview:
+                for item, _ in self._inputs.values():
+                    if item.input_type == InputType.JoystickAxis:
+                        item.setAxisValue(0.0)
             if not Configuration().overlay_web_server_in_design_mode:
                 self._unmount_web_panels()
 
@@ -1753,29 +1981,79 @@ class AbstractPluginModule:
     def triggerInputItem(self, name: str) -> bool:
         """Emit a press and release so the input's configured containers can run."""
         item, callback = self._inputs[name]
-        if not shared_state.is_running or self.profile is not shared_state.current_profile:
-            return False
-        handler = event_handler.EventHandler()
-        runtime_mode = handler.runtime_mode
-        if item.profile_mode != shared_state.master_mode and item.profile_mode not in self.profile.get_mode_ancestors(runtime_mode, include_self=True):
+        if item.input_type != InputType.JoystickButton:
+            raise TypeError("Only plugin buttons can emit a pulse")
+        if not self._input_is_active(item):
             return False
         if callback is not None and not callback(name):
             return False
 
-        emit = event_handler.EventListener().virtual_event.emit
         for pressed in (True, False):
-            emit(
-                event_handler.Event(
-                    event_type=item.input_type,
-                    device_guid=item.device_guid,
-                    identifier=item.input_id,
-                    mode=item.profile_mode,
-                    is_pressed=pressed,
-                    value=pressed,
-                    extra_data={"input_item": item},
-                )
-            )
+            self._emit_button_state(item, pressed)
         return True
+
+    def setButtonInputState(self, name: str, pressed: bool, *, extra_data=None) -> bool:
+        """Emit either edge of a mappable button, including held buttons."""
+        item, _ = self._inputs[name]
+        if item.input_type != InputType.JoystickButton:
+            raise TypeError("Only plugin buttons have a pressed state")
+        if not self._input_is_active(item):
+            return False
+        self._emit_button_state(item, pressed, extra_data)
+        return True
+
+    def _emit_button_state(self, item, pressed, extra_data=None):
+        event_handler.EventListener().virtual_event.emit(
+            event_handler.Event(
+                event_type=item.input_type,
+                device_guid=item.device_guid,
+                identifier=item.input_id,
+                mode=item.profile_mode,
+                is_pressed=pressed,
+                value=pressed,
+                extra_data={**(extra_data or {}), "input_item": item},
+            )
+        )
+
+    def setAxisInputValue(self, name: str, value: float) -> bool:
+        """Emit a normalized axis sample to the input's mapped containers."""
+        item, _ = self._inputs[name]
+        if item.input_type != InputType.JoystickAxis:
+            raise TypeError("Only plugin axes accept a numeric sample")
+        if not isfinite(value) or not -1.0 <= value <= 1.0:
+            raise ValueError("Plugin axis values must be finite and within [-1, 1]")
+        active = self._input_is_active(item)
+        preview = self.live_axis_preview and self.profile is shared_state.current_profile
+        if not active and not preview:
+            return False
+
+        item.setAxisValue(value)
+        curve = item.curve_data
+        event = event_handler.Event(
+            event_type=InputType.JoystickAxis,
+            device_guid=item.device_guid,
+            identifier=item.input_id,
+            mode=item.profile_mode,
+            is_axis=True,
+            value=value,
+            raw_value=value,
+            curved_value=curve.curve_value(value) if curve is not None else value,
+            extra_data={"input_item": item, "curved": curve is not None},
+        )
+        listener = event_handler.EventListener()
+        if preview:
+            listener.joystick_event_ui.emit(event)
+        if active:
+            listener.virtual_event.emit(event)
+        return True
+
+    def _input_is_active(self, item):
+        if not shared_state.is_running or self.profile is not shared_state.current_profile:
+            return False
+        if item.profile_mode == shared_state.master_mode:
+            return True
+        runtime_mode = event_handler.EventHandler().runtime_mode
+        return item.profile_mode in self.profile.get_mode_ancestors(runtime_mode, include_self=True)
 
     def register_runtime(self, handler):
         osc_enabled = Configuration().startup_osc_enabled
@@ -1794,6 +2072,7 @@ class AbstractPluginModule:
         for entry in self._module_conditions.entries():
             self.unregisterCondition(entry.id)
         self._module_conditions_attached = False
+        self._close_telemetry_sources()
         self._unmount_web_panels()
         for item, _ in self._inputs.values():
             self.profile.removeInputItem(item)
@@ -1807,8 +2086,11 @@ class AbstractPluginModule:
 
         inputs = etree.SubElement(node, "inputs")
         for name, (item, _) in self._inputs.items():
+            if item.profile_mode != shared_state.master_mode and self.profile.get_mode_object(item.profile_mode) is None:
+                continue
             mode_node = etree.SubElement(inputs, "mode", name=item.profile_mode)
-            item.to_xml(etree.SubElement(mode_node, "button", name=name))
+            tag = InputType.to_string(item.input_type)
+            item.to_xml(etree.SubElement(mode_node, tag, name=name))
 
         panels = etree.SubElement(node, "panels")
         for name, panel in self.panels.items():
@@ -1831,7 +2113,9 @@ class AbstractPluginModule:
             UUID(instance_id)
             self.detach()
             self.id = instance_id
+            self._input_device.device_guid = self._input_device_guid()
             for name, (item, _) in self._inputs.items():
+                item.plugin_device_guid = self._input_device.device_guid
                 item.setInputId(self._input_id(name))
                 item.parent.addInputItem(item)
 
@@ -1840,10 +2124,12 @@ class AbstractPluginModule:
             if trigger is not None:
                 trigger.from_xml(entry)
 
-        for entry in node.findall("inputs/mode/button"):
+        for entry in node.findall("inputs/mode/*"):
             registered = self._inputs.get(entry.get("name"))
             if registered is not None:
                 item, _ = registered
+                if entry.tag != InputType.to_string(item.input_type):
+                    continue
                 mode = entry.getparent().get("name")
                 if mode and mode != item.profile_mode and (mode == shared_state.master_mode or self.profile.get_mode_object(mode)):
                     self.profile.removeInputItem(item)

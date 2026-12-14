@@ -1716,6 +1716,11 @@ class Icons:
         return gremlin.util.load_icon(f"{prefix}device_mapping.png")
 
     @staticmethod
+    def pluginDeviceIcon() -> QtGui.QIcon:
+        color = "#54D9EC" if gremlin.shared_state.is_dark_theme else "#007D91"
+        return Icons._icon("mdi.puzzle-outline", color)
+
+    @staticmethod
     def scanIcon(qta_color=None) -> QtGui.QIcon:
         if not qta_color:
             qta_color = Color().blueColor()
@@ -8059,10 +8064,12 @@ class QAxisRepeaterProgressbar(QProgressBar, QJoystickListener):
 
         assert gremlin.util.is_ui_thread()
         astate = gremlin.event_handler.AxisState()
-        data: gremlin.event_handler.AxisData = astate.getAxisData(self._device_guid, self._input_id)
-
-        value = gremlin.joystick_handling.get_axis(self._device_guid, self._input_id)
-        values = data.getAxisValues(value) if data else gremlin.event_handler.AxisValues(value)
+        if self._device_guid == gremlin.shared_state.plugins_tab_guid:
+            values = astate.getAxisValues(self._device_guid, self._input_id)
+        else:
+            data = astate.getAxisData(self._device_guid, self._input_id)
+            value = gremlin.joystick_handling.get_axis(self._device_guid, self._input_id)
+            values = data.getAxisValues(value) if data else gremlin.event_handler.AxisValues(value)
         self._set_value_ui(values)
 
         if not self.isVisible():

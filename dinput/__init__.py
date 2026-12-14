@@ -464,7 +464,6 @@ class AxisMap:
         return f"Invalid: {self.axis_index}"
 
 
-TOBII_GAZE_GUID = GUID(uuid.uuid5(uuid.NAMESPACE_URL, "gex:tobii-eye-gaze"))
 
 
 class DeviceSummary:
@@ -673,11 +672,6 @@ class DeviceSummary:
         """Define the six SpaceMouse axes for live and offline summaries."""
         self._set_streamed_joystick_layout(DeviceType.SpaceMouse, ("X", "Y", "Z", "Roll", "Pitch", "Yaw"), button_count)
 
-    def set_tobii_layout(self):
-        """Restore the fixed layout for either Tobii input device."""
-        names = ("Gaze X", "Gaze Y") if self.device_guid == TOBII_GAZE_GUID else ("X", "Y", "Z", "Yaw", "Pitch", "Roll")
-        self._set_streamed_joystick_layout(DeviceType.Tobii, names, 0)
-
     def _set_streamed_joystick_layout(self, device_type, axis_names, button_count):
         self.device_type = device_type
         self.device_category = DeviceCategory.Physical
@@ -697,7 +691,7 @@ class DeviceSummary:
         """gets a button for this device"""
         if self._get_button_callback:
             return self._get_button_callback(button)
-        if self.is_special or self.device_type in (DeviceType.SpaceMouse, DeviceType.Tobii):
+        if self.is_special or self.device_type == DeviceType.SpaceMouse:
             return False
         return DILL.get_button(self.device_guid, button)
 
@@ -705,7 +699,7 @@ class DeviceSummary:
         """gets an axis for this device"""
         if self._get_axis_callback:
             return self._get_axis_callback(axis)
-        if self.device_type in (DeviceType.SpaceMouse, DeviceType.Tobii):
+        if self.device_type == DeviceType.SpaceMouse:
             return 0
         return DILL.get_axis(self.device_guid, axis)
 
@@ -960,7 +954,7 @@ class DeviceSummary:
 
     def update(self):
         """updates device connectivity"""
-        if self.is_special or self.device_type == DeviceType.Tobii:
+        if self.is_special:
             # nothing to update on special devices
             return
 
@@ -978,7 +972,7 @@ class DeviceSummary:
 
         """
         assert isinstance(index, int) and index > 0, f"invalid index: {index} - should be a 1 based integer"
-        if self.device_type in (DeviceType.SpaceMouse, DeviceType.Loopback, DeviceType.Tobii) and index in self.axis_names:
+        if self.device_type in (DeviceType.SpaceMouse, DeviceType.Loopback) and index in self.axis_names:
             return self.axis_names[index]
         try:
             am: AxisMap

@@ -127,11 +127,11 @@ class CustomButtonTests(unittest.TestCase):
             self.assertEqual(bindings.read_widget_value(item), ("pressed", True))
 
     def test_star_citizen_eject_uses_a_guarded_keyboard_press_and_release(self):
-        examples = Path(__file__).resolve().parents[1] / "examples"
+        panels = Path(__file__).resolve().parents[1] / "plugins" / "starcitizen" / "panels"
         for package in ("SC Ex Example", "SC Flight Operations"):
             with self.subTest(package=package):
                 scene = OverlayScene()
-                scene.from_dict(read_package(examples / f"{package}.gexoverlay")[0])
+                scene.from_dict(read_package(panels / f"{package}.gexoverlay")[0])
                 item = next(widget for widget in scene.widgets if widget["name"] == "Eject")
                 mapping = ElementTree.fromstring(item["containers"]["pressed"])
                 action = mapping.find("container/action-set/map-to-keyboard-ex")

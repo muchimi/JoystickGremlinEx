@@ -70,6 +70,7 @@ nav:
           - Web Overlay User Guide: web_overlay_user_guide.md
       - Telemetry: telemetry_user_guide.md
       - Star Citizen Module: devices/star_citizen_user_guide.md
+      - OpenTrack: devices/opentrack_user_guide.md
       - MSFS (Microsoft Flight Simulator) SimConnect: devices/msfs_simconnect_user_guide.md
       - Screenshot Module: plugins/screenshot_user_guide.md
 
