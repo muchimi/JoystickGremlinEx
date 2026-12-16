@@ -370,3 +370,13 @@ class DefaultMappingDialog(QtWidgets.QDialog):
         if self._add_button.isEnabled() and not shared_state.is_running:
             self.selected_device = self._devices.currentData()
             self.accept()
+
+
+def choose_default_mapping(profile, item, parent):
+    """Return a configured container for the selected game binding."""
+    dialog = DefaultMappingDialog(profile, item, parent)
+    try:
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted and not shared_state.is_running:
+            return default_mapping_container(item, dialog.selected_binding, dialog.selected_device)
+    finally:
+        dialog.deleteLater()

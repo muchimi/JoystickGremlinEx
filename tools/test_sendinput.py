@@ -106,6 +106,163 @@ class ProfileOutputWindowChecks(unittest.TestCase):
         self.assertEqual(api.CloseHandle.call_args_list, [call(unreadable_handle), call(target_handle)])
 
 
+class MaestroDesktopChecks(unittest.TestCase):
+    def setUp(self):
+        from gremlin import config, maestro_hid, process, raw_input
+
+        self.client = Mock()
+        self.config = SimpleNamespace(maestro_enabled=True, mouse_wheel_autorelease_delay=0.5)
+        self.enterContext(patch.object(config, "Configuration", return_value=self.config))
+        self.hid_client_type = maestro_hid.MaestroHidClient
+        self.client_factory = self.enterContext(
+            patch.object(maestro_hid, "MaestroHidClient", return_value=self.client),
+        )
+        self.capture = self.enterContext(patch.object(raw_input, "enable_maestro_capture", return_value=True))
+        self.target = self.enterContext(patch.object(process, "profile_output_window", return_value=None))
+        self.native = self.enterContext(patch.object(sendinput, "_SendInput", return_value=1))
+        self.enterContext(patch.object(sendinput, "_maestro_output", sendinput._MaestroDesktopOutput()))
+
+    def test_default_keyboard_mouse_media_and_absolute_reports(self):
+        sendinput.send_key(0xa2, 0x1d, 0)
+        sendinput.send_key(0x41, 0x1e, 0)
+        sendinput.send_key(0x41, 0x1e, sendinput.KEYEVENTF_KEYUP)
+        self.assertEqual(self.client.keyboard.call_args_list, [call(1, []), call(1, [4]), call(1, [])])
+        sendinput.send_key(0xaf, 0x30, sendinput.KEYEVENTF_EXTENDEDKEY)
+        sendinput.send_key(0xaf, 0x30, sendinput.KEYEVENTF_EXTENDEDKEY | sendinput.KEYEVENTF_KEYUP)
+        self.assertEqual(self.client.consumer.call_args_list, [call([0xe9]), call([])])
+
+        sendinput.mouse_press(MouseButton.Left)
+        sendinput.send_mouse_motion(12, -7)
+        sendinput.mouse_wheel(-130)
+        sendinput.mouse_h_wheel(1)
+        sendinput.mouse_release(MouseButton.Left)
+        self.assertEqual(self.client.mouse.call_args_list, [
+            call(1), call(1, 12, -7), call(1, wheel=-128, pan=0), call(1, wheel=-2, pan=0),
+            call(1, wheel=0, pan=1), call(0),
+        ])
+        with patch.object(sendinput.win32api, "GetSystemMetrics", side_effect=[1001, 501]):
+            sendinput.send_mouse_position(1000, 250, precise=False)
+        self.client.position.assert_called_once_with(32767, 16384)
+        self.client.connect.assert_called_once()
+        self.capture.assert_called_once()
+        self.native.assert_not_called()
+        sendinput.close_maestro_output()
+        self.client.close.assert_called_once()
+
+    def test_profile_and_explicit_process_targets_keep_existing_delivery(self):
+        from gremlin import keyboard
+
+        self.target.return_value = 123
+        with patch.object(keyboard, "send_key_codes_to_window", return_value=True) as key:
+            self.assertEqual(sendinput.send_key(0x41, 0x1e, 0), 1)
+            key.assert_called_once_with(123, 0x41, 0x1e, sendinput.win32con.KEYEVENTF_SCANCODE)
+        with patch.object(sendinput, "_post_mouse_input", return_value=1) as mouse:
+            sendinput.send_mouse_motion(1, -1)
+            self.assertEqual(mouse.call_args.args[0], 123)
+        self.assertEqual(sendinput.send_key(0x41, 0x1e, 0, use_profile_target=False, native=True), 1)
+        self.native.assert_called_once()
+        self.client.connect.assert_not_called()
+
+    def test_disabled_or_unavailable_bridge_preserves_windows_delivery(self):
+        self.config.maestro_enabled = False
+        self.assertEqual(sendinput.send_key(0x41, 0x1e, 0), 1)
+        self.client.connect.assert_not_called()
+        self.config.maestro_enabled = True
+        self.client.connect.side_effect = ConnectionError("No local HID endpoint")
+        self.assertEqual(sendinput.send_key(0x41, 0x1e, sendinput.KEYEVENTF_KEYUP), 1)
+        with self.assertLogs("system", level="WARNING"):
+            self.assertEqual(sendinput.send_key(0x42, 0x30, 0), 1)
+        self.assertEqual(sendinput.send_key(0x42, 0x30, sendinput.KEYEVENTF_KEYUP), 1)
+        self.assertEqual(self.native.call_count, 4)
+        self.client.connect.assert_called_once()
+
+    def test_desktop_output_requires_the_keyboard_and_mouse_protocol(self):
+        from gremlin import maestro_hid
+
+        for case in ("missing endpoint", "endpoint disappeared", "legacy handshake", "different server", "supported"):
+            with self.subTest(case=case):
+                sendinput._maestro_output = sendinput._MaestroDesktopOutput()
+                client = self.hid_client_type()
+                self.client_factory.return_value = client
+                self.native.reset_mock()
+                self.capture.reset_mock()
+                pipe = Mock()
+                greetings = (0, b"\x01" if case == "legacy handshake" else b"\x02")
+                missing = maestro_hid.pywintypes.error(2, "CreateFile", "Pipe not found")
+                with (
+                    patch.object(maestro_hid, "_wait_named_pipe", return_value=case != "missing endpoint") as probe,
+                    patch.object(maestro_hid.psutil, "win_service_get", return_value=Mock(pid=Mock(return_value=42))),
+                    patch.object(maestro_hid.win32file, "CreateFile", return_value=pipe,
+                                 side_effect=missing if case == "endpoint disappeared" else None) as open_pipe,
+                    patch.object(maestro_hid.win32pipe, "GetNamedPipeServerProcessId",
+                                 return_value=99 if case == "different server" else 42),
+                    patch.object(maestro_hid.win32file, "ReadFile", side_effect=[greetings, (0, b"\x00"), (0, b"\x00")]),
+                    patch.object(maestro_hid.win32file, "WriteFile", side_effect=lambda _, data: (0, len(data))) as write,
+                    patch.object(sendinput.syslog, "warning"),
+                    patch.object(sendinput.syslog, "info") as info,
+                ):
+                    try:
+                        sendinput.send_key(0x41, 0x1e, 0)
+                        sendinput.send_mouse_motion(2, -1)
+                        probe.assert_called_once_with(self.hid_client_type.PIPE, 1)
+                        if case == "missing endpoint":
+                            open_pipe.assert_not_called()
+                        else:
+                            self.assertEqual(open_pipe.call_args.args[0], self.hid_client_type.PIPE)
+                        if case == "supported":
+                            self.assertEqual(write.call_args_list, [
+                                call(pipe, b"\x01\x00\x04"),
+                                call(pipe, b"\x02\x00\x02\x00\xff\xff\x00\x00"),
+                            ])
+                            self.capture.assert_called_once_with()
+                            self.native.assert_not_called()
+                            info.assert_called_once_with(
+                                "MAESTRO HID: keyboard/mouse pipe handshake accepted (protocol %d, Bridge PID %d)", 2, 42,
+                            )
+                        else:
+                            info.assert_not_called()
+                            write.assert_not_called()
+                            self.capture.assert_not_called()
+                            self.assertEqual(self.native.call_count, 2)
+                    finally:
+                        sendinput.close_maestro_output()
+                if case not in ("missing endpoint", "endpoint disappeared"):
+                    pipe.Close.assert_called_once_with()
+
+    def test_device_capture_filters_bridge_reports_only(self):
+        from gremlin import raw_input, windows_event_hook
+
+        def device_name(handle, _command, buffer, size):
+            if buffer is None:
+                size._obj.value = 100
+                return 0
+            buffer.value = {1: r"HID\VID_0001&PID_4901", 2: r"HID\VID_1234&PID_4901"}[handle]
+            return len(buffer.value)
+
+        def raw_key(handle):
+            def get_raw(_, __, data, *args):
+                event = data._obj
+                event.header.dwType = raw_input.RawInputCon.RIM_TYPEKEYBOARD
+                event.header.hDevice = handle
+                event.data.keyboard.vKey = 0x41
+                event.data.keyboard.MakeCode = 0x1e
+            return get_raw
+
+        raw_input._is_maestro_output.cache_clear()
+        self.addCleanup(raw_input._is_maestro_output.cache_clear)
+        with (
+            patch.object(raw_input, "maestro_capture_active", return_value=True),
+            patch.object(raw_input, "_GetRawInputDeviceName", side_effect=device_name),
+            patch.object(raw_input, "GetRawInputData", side_effect=raw_key(1)) as get_raw,
+            patch.object(windows_event_hook, "dispatch_raw_key") as key,
+        ):
+            raw_input.handle_raw_input(0)
+            key.assert_not_called()
+            get_raw.side_effect = raw_key(2)
+            raw_input.handle_raw_input(0)
+            key.assert_called_once_with(0x41, 0x1e, False, True)
+
+
 class InputChecks(unittest.TestCase):
     def setUp(self):
         self.events = []

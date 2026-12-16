@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+"""low level event hooks for keyboard and mouse"""
 
 import ctypes
 import logging
@@ -62,13 +63,17 @@ def _event_worker_loop():
 def _ensure_event_worker():
     global _event_worker_thread
     if _event_worker_thread is None or not _event_worker_thread.is_alive():
-        _event_worker_thread = threading.Thread(
-            target=_event_worker_loop, name="hook-event-worker", daemon=True
-        )
+        _event_worker_thread = threading.Thread(target=_event_worker_loop, name="hook-event-worker", daemon=True)
         _event_worker_thread.start()
 
 
 _ensure_event_worker()
+
+
+def _using_device_capture():
+    from gremlin.raw_input import maestro_capture_active
+
+    return maestro_capture_active()
 
 
 class KeyEvent:
@@ -136,9 +141,7 @@ def get_last_error():
     return ctypes.get_last_error()
 
 
-HOOKPROC = ctypes.WINFUNCTYPE(
-    wintypes.LPARAM, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
-)
+HOOKPROC = ctypes.WINFUNCTYPE(wintypes.LPARAM, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
 user32.SetWindowsHookExW.restype = wintypes.HHOOK
 user32.SetWindowsHookExW.argtypes = (
@@ -165,11 +168,18 @@ user32.GetMessageW.argtypes = (
 
 user32.GetMessageW.restype = wintypes.BOOL
 user32.PeekMessageW.argtypes = (
-    wintypes.LPMSG, wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT,
+    wintypes.LPMSG,
+    wintypes.HWND,
+    wintypes.UINT,
+    wintypes.UINT,
+    wintypes.UINT,
 )
 user32.PeekMessageW.restype = wintypes.BOOL
 user32.PostThreadMessageW.argtypes = (
-    wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+    wintypes.DWORD,
+    wintypes.UINT,
+    wintypes.WPARAM,
+    wintypes.LPARAM,
 )
 user32.PostThreadMessageW.restype = wintypes.BOOL
 user32.UnhookWindowsHookEx.argtypes = (wintypes.HHOOK,)
@@ -225,7 +235,7 @@ LPMSLLHOOKSTRUCT = ctypes.POINTER(MSLLHOOKSTRUCT)
 
 @HOOKPROC
 def process_keyboard_event(n_code, w_param, l_param):
-    global g_suppress_keyboard, g_shift_state, g_suppress_mouse, g_verbose_keyboard
+    global g_suppress_keyboard, g_shift_state, g_suppress_mouse, g_verbose_keyboard  # noqa: PLW0602
     # Windows requires negative codes to pass through without dereferencing lParam.
     if n_code < 0:
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
@@ -245,7 +255,7 @@ def process_keyboard_event(n_code, w_param, l_param):
                 _shift_keys_down.discard(scan_code)
             g_shift_state = bool(_shift_keys_down)
 
-        if msg.scanCode != 541 and g_keyboard_callbacks:
+        if msg.scanCode != 541 and g_keyboard_callbacks and (is_injected or not _using_device_capture()):
             evt = KeyEvent(
                 virtual_code=virtual_code,
                 scan_code=scan_code,
@@ -285,7 +295,9 @@ def _ensure_wheel_worker():
             return
         _wheel_worker_stop.clear()
         _wheel_worker = threading.Thread(
-            target=_wheel_worker_loop, name="mouse-wheel-release", daemon=True,
+            target=_wheel_worker_loop,
+            name="mouse-wheel-release",
+            daemon=True,
         )
         _wheel_worker.start()
 
@@ -325,77 +337,95 @@ def setRunning(value: bool):
 
 
 def getMousePosition(self=None):
-    global _mouse_x, _mouse_y
+    global _mouse_x, _mouse_y  # noqa: PLW0602
     return (_mouse_x, _mouse_y)
+
+
+def dispatch_raw_key(virtual_code, scan_code, is_extended, is_pressed):
+    if g_keyboard_callbacks:
+        event = KeyEvent(virtual_code, scan_code, is_extended, is_pressed, False)
+        _event_queue.put((tuple(g_keyboard_callbacks), (event,)))
+
+
+def _dispatch_mouse_button(button_id, pressed, injected=False):
+    if g_mouse_callbacks:
+        event = MouseEvent(button_id, pressed, injected)
+        _event_queue.put((tuple(g_mouse_callbacks), (event,)))
+
+
+def _dispatch_wheel(delta, horizontal, injected=False):
+    from gremlin.types import MouseButton
+
+    if g_mouse_wheel_callbacks:
+        value = delta & 0xFFFF if horizontal else delta
+        _event_queue.put((tuple(g_mouse_wheel_callbacks), (value, horizontal)))
+    if not delta:
+        return
+    positive, negative = (MouseButton.WheelRight, MouseButton.WheelLeft) if horizontal else (MouseButton.WheelUp, MouseButton.WheelDown)
+    button, opposite = (positive, negative) if delta > 0 else (negative, positive)
+    if not _is_runtime or injected:
+        _dispatch_mouse_button(button, True, injected)
+        return
+    with _wheel_condition:
+        _queue_wheel_release(opposite)
+        if not _mouse_wheel_state.get(button, False):
+            _mouse_wheel_state[button] = True
+            _dispatch_mouse_button(button, True)
+        _arm_wheel_release(button)
+
+
+def dispatch_raw_mouse(flags, delta):
+    from gremlin.types import MouseButton
+
+    for index, button in enumerate((MouseButton.Left, MouseButton.Right, MouseButton.Middle, MouseButton.Back, MouseButton.Forward)):
+        if flags & (1 << (2 * index)):
+            _dispatch_mouse_button(button, True)
+        if flags & (2 << (2 * index)):
+            _dispatch_mouse_button(button, False)
+    if flags & 0x400:
+        _dispatch_wheel(delta, False)
+    if flags & 0x800:
+        _dispatch_wheel(delta, True)
 
 
 @HOOKPROC
 def process_mouse_event(n_code, w_param, l_param):
     import gremlin.types
 
-    global g_mouse_callbacks, _is_runtime, _mouse_x, _mouse_y
-    global g_mouse_move_callbacks, g_mouse_wheel_callbacks
-    global g_suppress_mouse
+    global g_mouse_callbacks, _is_runtime, _mouse_x, _mouse_y  # noqa: PLW0602
+    global g_mouse_move_callbacks, g_mouse_wheel_callbacks  # noqa: PLW0602
+    global g_suppress_mouse  # noqa: PLW0602
 
     if n_code < 0:
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
     if n_code == HC_ACTION:
         msg = ctypes.cast(l_param, LPMSLLHOOKSTRUCT)[0]
 
+        injected = bool(msg.flags & 1)
+        if w_param != WM_MOUSEMOVE and not injected and _using_device_capture():
+            if g_suppress_mouse == 0:
+                return user32.CallNextHookEx(None, n_code, w_param, l_param)
+            return 1
         button_id = None
-        release_button_id = None
         is_pressed = True
-        is_wheel = False
-        process = False
 
         if w_param in (WM_LBUTTONDOWN, WM_LBUTTONUP):
             button_id = gremlin.types.MouseButton.Left
             is_pressed = w_param == WM_LBUTTONDOWN
-            process = True
         elif w_param in (WM_RBUTTONDOWN, WM_RBUTTONUP):
             button_id = gremlin.types.MouseButton.Right
             is_pressed = w_param == WM_RBUTTONDOWN
-            process = True
         elif w_param in (WM_MBUTTONDOWN, WM_MBUTTONUP):
             button_id = gremlin.types.MouseButton.Middle
             is_pressed = w_param == WM_MBUTTONDOWN
-            process = True
         elif w_param in (WM_XBUTTONDOWN, WM_XBUTTONUP):
             if msg.mouseData & (0x0001 << 16):
                 button_id = gremlin.types.MouseButton.Back
             elif msg.mouseData & (0x0002 << 16):
                 button_id = gremlin.types.MouseButton.Forward
             is_pressed = w_param == WM_XBUTTONDOWN
-            process = True
-        elif w_param == WM_MOUSEWHEEL:
-            delta = ctypes.c_short(msg.mouseData >> 16).value
-            if delta > 0:
-                button_id = gremlin.types.MouseButton.WheelUp
-                release_button_id = gremlin.types.MouseButton.WheelDown
-            elif delta < 0:
-                button_id = gremlin.types.MouseButton.WheelDown
-                release_button_id = gremlin.types.MouseButton.WheelUp
-
-            is_wheel = True
-            if g_mouse_wheel_callbacks:
-                _event_queue.put(
-                    (tuple(g_mouse_wheel_callbacks), (delta, False))
-                )
-        elif w_param == WM_MOUSEHWHEEL:
-            # Preserve the unsigned delta expected by existing subscribers.
-            delta = msg.mouseData >> 16
-            signed_delta = ctypes.c_short(delta).value
-            if signed_delta > 0:
-                button_id = gremlin.types.MouseButton.WheelRight
-                release_button_id = gremlin.types.MouseButton.WheelLeft
-            elif signed_delta < 0:
-                button_id = gremlin.types.MouseButton.WheelLeft
-                release_button_id = gremlin.types.MouseButton.WheelRight
-            is_wheel = True
-            if g_mouse_wheel_callbacks:
-                _event_queue.put(
-                    (tuple(g_mouse_wheel_callbacks), (delta, True))
-                )
+        elif w_param in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
+            _dispatch_wheel(ctypes.c_short(msg.mouseData >> 16).value, w_param == WM_MOUSEHWHEEL, injected)
         elif w_param == WM_MOUSEMOVE:
             # CPU Optimization: Only queue callbacks if position actually shifted
             if _mouse_x == msg.pt.x and _mouse_y == msg.pt.y:
@@ -407,29 +437,10 @@ def process_mouse_event(n_code, w_param, l_param):
             _mouse_y = msg.pt.y
 
             if g_mouse_move_callbacks:
-                _event_queue.put(
-                    (tuple(g_mouse_move_callbacks), (_mouse_x, _mouse_y))
-                )
+                _event_queue.put((tuple(g_mouse_move_callbacks), (_mouse_x, _mouse_y)))
 
-        if is_wheel and button_id and _is_runtime:
-            # State, deadlines and queued press/release events must be atomic
-            # with respect to the release worker, including a zero delay.
-            with _wheel_condition:
-                if release_button_id:
-                    _queue_wheel_release(release_button_id)
-                if not _mouse_wheel_state.get(button_id, False):
-                    _mouse_wheel_state[button_id] = True
-                    if g_mouse_callbacks:
-                        evt = MouseEvent(button_id, True, False)
-                        _event_queue.put((tuple(g_mouse_callbacks), (evt,)))
-                _arm_wheel_release(button_id)
-            process = False
-        elif is_wheel and button_id:
-            process = True
-
-        if process and button_id and g_mouse_callbacks:
-            evt = MouseEvent(button_id, is_pressed, False)
-            _event_queue.put((tuple(g_mouse_callbacks), (evt,)))
+        if button_id:
+            _dispatch_mouse_button(button_id, is_pressed, injected)
 
     if g_suppress_mouse == 0:
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
@@ -476,9 +487,8 @@ def _stop_listener(hook):
         if thread is None:
             return
         if thread.is_alive():
-            if not user32.PostThreadMessageW(hook._native_thread_id, WM_QUIT, 0, 0):
-                if thread.is_alive():
-                    raise ctypes.WinError(get_last_error())
+            if not user32.PostThreadMessageW(hook._native_thread_id, WM_QUIT, 0, 0) and thread.is_alive():
+                raise ctypes.WinError(get_last_error())
             if thread is not threading.current_thread():
                 thread.join()
         hook._listen_thread = None
@@ -532,9 +542,7 @@ class KeyboardHook:
         import gremlin.config
 
         global g_verbose_keyboard
-        g_verbose_keyboard = (
-            gremlin.config.Configuration().verbose_mode_keyboard_extra
-        )
+        g_verbose_keyboard = gremlin.config.Configuration().verbose_mode_keyboard_extra
 
     def pushSuppress(self):
         global g_suppress_keyboard
@@ -554,17 +562,17 @@ class KeyboardHook:
                 syslog.info("KVM: local keyboard events ENABLED")
 
     def isSupressed(self) -> bool:
-        global g_suppress_keyboard
+        global g_suppress_keyboard  # noqa: PLW0602
         return g_suppress_keyboard != 0
 
     def register(self, callback):
-        global g_keyboard_callbacks
+        global g_keyboard_callbacks  # noqa: PLW0602
         if callback and callback not in g_keyboard_callbacks:
             g_keyboard_callbacks.append(callback)
         self.start()
 
     def unregister(self, callback):
-        global g_keyboard_callbacks
+        global g_keyboard_callbacks  # noqa: PLW0602
         if callback and callback in g_keyboard_callbacks:
             g_keyboard_callbacks.remove(callback)
 
@@ -609,14 +617,10 @@ class MouseHook:
         for button_id in wheel_buttons:
             _mouse_wheel_state[button_id] = False
 
-        _mouse_wheel_delay = (
-            gremlin.config.Configuration().mouse_wheel_autorelease_delay
-        )
+        _mouse_wheel_delay = gremlin.config.Configuration().mouse_wheel_autorelease_delay
 
         SM_SWAPBUTTON = 23
-        self._is_swapped = (
-            ctypes.windll.user32.GetSystemMetrics(SM_SWAPBUTTON) != 0
-        )
+        self._is_swapped = ctypes.windll.user32.GetSystemMetrics(SM_SWAPBUTTON) != 0
 
     def pushSuppress(self):
         global g_suppress_mouse
@@ -638,53 +642,49 @@ class MouseHook:
             syslog.info(f"MOUSE: pop supress [{g_suppress_mouse}]")
 
     def isSupressed(self) -> bool:
-        global g_suppress_mouse
+        global g_suppress_mouse  # noqa: PLW0602
         return g_suppress_mouse != 0
 
     def register(self, callback):
-        global g_mouse_callbacks
+        global g_mouse_callbacks  # noqa: PLW0602
         if callback:
             if callback not in g_mouse_callbacks:
                 g_mouse_callbacks.append(callback)
             self.start()
 
     def registerMouseMove(self, callback):
-        global g_mouse_move_callbacks
+        global g_mouse_move_callbacks  # noqa: PLW0602
         if callback:
             if callback not in g_mouse_move_callbacks:
                 g_mouse_move_callbacks.append(callback)
             self.start()
 
     def registerMouseWheel(self, callback):
-        global g_mouse_wheel_callbacks
+        global g_mouse_wheel_callbacks  # noqa: PLW0602
         if callback:
             if callback not in g_mouse_wheel_callbacks:
                 g_mouse_wheel_callbacks.append(callback)
             self.start()
 
     def unregister(self, callback):
-        global g_mouse_callbacks
+        global g_mouse_callbacks  # noqa: PLW0602
         if callback in g_mouse_callbacks:
             g_mouse_callbacks.remove(callback)
 
         self._stop_if_unused()
 
     def _stop_if_unused(self):
-        if (
-            not g_mouse_callbacks
-            and not g_mouse_move_callbacks
-            and not g_mouse_wheel_callbacks
-        ):
+        if not g_mouse_callbacks and not g_mouse_move_callbacks and not g_mouse_wheel_callbacks:
             self.stop()
 
     def unregisterMouseMove(self, callback):
-        global g_mouse_move_callbacks
+        global g_mouse_move_callbacks  # noqa: PLW0602
         if callback in g_mouse_move_callbacks:
             g_mouse_move_callbacks.remove(callback)
         self._stop_if_unused()
 
     def unregisterMouseWheel(self, callback):
-        global g_mouse_wheel_callbacks
+        global g_mouse_wheel_callbacks  # noqa: PLW0602
         if callback in g_mouse_wheel_callbacks:
             g_mouse_wheel_callbacks.remove(callback)
         self._stop_if_unused()

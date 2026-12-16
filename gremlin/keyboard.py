@@ -826,7 +826,7 @@ def _send_key_codes_to_window(target_hwnd, virtual_code, scan_code, flags, link_
                 return False
 
         # send the key
-        if not gremlin.sendinput.send_key(virtual_code, scan_code, flags, use_profile_target=False):
+        if not gremlin.sendinput.send_key(virtual_code, scan_code, flags, use_profile_target=False, native=True):
             syslog.warning("SEND KEY (target): Windows did not accept input for window 0x%x", target_hwnd)
             return False
         time.sleep(delay)

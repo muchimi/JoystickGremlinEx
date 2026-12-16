@@ -40,7 +40,8 @@ import gremlin.ui.state_device
 import gremlin.ui.ui_common
 import gremlin.ui.virtual_keyboard
 import gremlin.util
-from gremlin.types import VisualizationType
+from gremlin.input_types import InputType
+from gremlin.types import EventSourceType, VisualizationType
 from gremlin.ui.ui_common import (
     BaseDialogUi,
     Buttons,
@@ -244,7 +245,7 @@ class VisualizationConfig:
                         device = target
                         key = self.getKey(device, visualization)
                     else:
-                        device = gremlin.joystick_handling.getDevice(device_id)
+                        device = _viewer_device(device_id)
                         key = (tuple(device_key) if isinstance(device_key, list) else device_key, saved_visualization)
                     if device is None:
                         continue
@@ -270,8 +271,16 @@ def _viewer_loopback_device():
     return None
 
 
+def _viewer_device(device_id):
+    device = gremlin.joystick_handling.getDevice(device_id)
+    if device is not None:
+        return device
+    guid = gremlin.util.to_guid(device_id)
+    return next((cab for cab in gremlin.joystick_handling.active_maestro_inventory() if cab.device_guid == guid), None)
+
+
 def _viewer_input_devices():
-    devices = gremlin.joystick_handling.all_joystick_devices()
+    devices = [*gremlin.joystick_handling.all_joystick_devices(), *gremlin.joystick_handling.active_maestro_inventory()]
     if loopback := _viewer_loopback_device():
         devices = [loopback, *devices]
     return [device for device in devices if device.connected and not device.disabled]
@@ -418,7 +427,10 @@ class VisualizationSelector(QtWidgets.QWidget):
 
         device: dinput.DeviceSummary
         for device in self._devices:
-            device_name = gremlin.joystick_handling.getDeviceName(device.device_guid)
+            if getattr(device, "data", {}).get("maestro_inventory_only"):
+                device_name = device.name
+            else:
+                device_name = gremlin.joystick_handling.getDeviceName(device.device_guid)
             box = QtWidgets.QGroupBox(device_name)
             layout = QtWidgets.QVBoxLayout()
             layout.setContentsMargins(0, 0, 0, 4)
@@ -530,7 +542,7 @@ class VisualizationSelector(QtWidgets.QWidget):
         if isinstance(device_id, tuple):
             device = gremlin.joystick_handling.getDeviceFromVjoyId(device_id[0])
         else:
-            device = gremlin.joystick_handling.getDevice(device_id)
+            device = _viewer_device(device_id)
         if not device:
             return
         checked = not widget.isChecked()
@@ -596,6 +608,8 @@ class VisualizationSelector(QtWidgets.QWidget):
     def selectVirtualDevice(self, device_id):
         """Select current axes, buttons and hats for any virtual joystick provider."""
         device = gremlin.joystick_handling.get_virtual_device(device_id)
+        if device is None:
+            device = next((cab for cab in gremlin.joystick_handling.active_maestro_inventory() if cab.device_guid == device_id), None)
         if device is None or not device.connected or device.disabled:
             return
         service_key = getattr(device, "data", {}).get("maestro_key")
@@ -890,6 +904,8 @@ class VisualizerWidget(QtWidgets.QWidget):
 class InputViewerDialog(BaseDialogUi):
     """Main UI dialog for the input viewer."""
 
+    _rail_samples_received = QtCore.Signal(object, object)
+
     def __init__(self, parent=None):
         """Creates a new instance.
 
@@ -913,6 +929,12 @@ class InputViewerDialog(BaseDialogUi):
         self._viewer_widget_map = {}  # holds all the view items
         self._loopback = None
         self._viewer_closed = False
+        self._rail_request_pending = False
+        self._discover_rail = True
+        self._rail_timer = QtCore.QTimer(self)
+        self._rail_timer.setInterval(250)
+        self._rail_timer.timeout.connect(self._poll_rail_cabs)
+        self._rail_samples_received.connect(self._apply_rail_samples, QtCore.Qt.ConnectionType.QueuedConnection)
 
         self._lock = threading.Lock()
         self.setMinimumHeight(800)
@@ -1123,6 +1145,7 @@ States can be toggled by clicking on the state button.  Expression states will u
         el.refresh_devices.connect(self.refresh)
         el.maestro_devices_changed.connect(self.refresh)
         el.profile_devices_remapped.connect(self._refresh_after_remap)
+        self._rail_timer.start()
 
     @property
     def visualizerWidth(self) -> int:
@@ -1210,6 +1233,8 @@ States can be toggled by clicking on the state button.  Expression states will u
         with QtCore.QSignalBlocker(self.virtual_device_selector):
             self.virtual_device_selector.clear()
             devices = gremlin.joystick_handling.virtual_devices()
+            guids = {device.device_guid for device in devices}
+            devices.extend(cab for cab in gremlin.joystick_handling.active_maestro_inventory() if cab.device_guid not in guids)
             if loopback := _viewer_loopback_device():
                 devices = [*devices, loopback]
             for device in sorted(devices, key=lambda dev: (dev.name.casefold(), str(dev.device_guid))):
@@ -1220,6 +1245,79 @@ States can be toggled by clicking on the state button.  Expression states will u
                 self.virtual_device_selector.setCurrentIndex(index)
             self.virtual_device_selector.autoSize()
         self.select_virtual_widget.setEnabled(self.virtual_device_selector.count() > 0)
+
+    def _watched_rail_cabs(self):
+        return {
+            device.data["maestro_key"]: device
+            for key, device in self._device_key_map.items()
+            if key in self._visualizer_widgets and getattr(device, "data", {}).get("maestro_inventory_only")
+        }
+
+    def _poll_rail_cabs(self):
+        if self._viewer_closed or self._rail_request_pending:
+            return
+
+        from gremlin.maestro import Maestro
+
+        keys = tuple(self._watched_rail_cabs())
+        if not keys and not self._discover_rail:
+            return
+        maestro = Maestro()
+        discover = self._discover_rail and not maestro.enabled
+        self._discover_rail = False
+        if not discover and not keys:
+            return
+        self._rail_request_pending = True
+
+        def fetch():
+            inventory, samples = None, {}
+            try:
+                if discover:
+                    inventory = maestro.readRailInventory()
+                if keys:
+                    samples = maestro.readRailViewerStates(keys)
+            finally:
+                if Shiboken.isValid(self):
+                    self._rail_samples_received.emit(inventory, samples)
+
+        QtCore.QThreadPool.globalInstance().start(fetch)
+
+    @QtCore.Slot(object, object)
+    def _apply_rail_samples(self, inventory, samples):
+        self._rail_request_pending = False
+        if self._viewer_closed:
+            return
+        if inventory is not None:
+            from gremlin.maestro import Maestro
+
+            if not Maestro().enabled:
+                gremlin.joystick_handling.set_maestro_inventory_devices(inventory)
+                self.refresh()
+        if not samples:
+            return
+        watched = self._watched_rail_cabs()
+        # These samples update visualizers without feeding the profile's input mappings.
+        output_ui = gremlin.event_handler.EventListener().vjoy_output_event_ui
+        for key, (axes, buttons) in samples.items():
+            device = watched.get(key)
+            if device is None:
+                continue
+            previous_axes = device.data["maestro_viewer_axes"]
+            previous_buttons = device.data["maestro_viewer_buttons"]
+            device.data["maestro_viewer_axes"] = axes
+            device.data["maestro_viewer_buttons"] = buttons
+            for index, (previous, value) in enumerate(zip(previous_axes, axes), 1):
+                if value != previous:
+                    output_ui.emit(gremlin.event_handler.Event(
+                        device_guid=device.device_guid, event_type=InputType.JoystickAxis, identifier=index,
+                        value=value, is_axis=True, source=EventSourceType.Virtual,
+                    ))
+            for index in sorted(previous_buttons ^ buttons):
+                pressed = index in buttons
+                output_ui.emit(gremlin.event_handler.Event(
+                    device_guid=device.device_guid, event_type=InputType.JoystickButton, identifier=index,
+                    value=pressed, is_pressed=pressed, source=EventSourceType.Virtual,
+                ))
 
     def _observe_loopback(self, loopback):
         if self._loopback is loopback:
@@ -1413,6 +1511,7 @@ States can be toggled by clicking on the state button.  Expression states will u
     def _closed(self):
         """clean up"""
         self._viewer_closed = True
+        self._rail_timer.stop()
         el = gremlin.event_handler.EventListener()
         el.profile_loaded.disconnect(self.refresh)
         el.profile_unhook.disconnect(self.reload)

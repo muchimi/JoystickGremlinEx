@@ -993,11 +993,11 @@ class MapToMouseExFunctor(gremlin.base_profile.AbstractFunctor):
         match self.action_data.action_mode:
             case MouseAction.MousePosition:
                 gremlin.sendinput.send_mouse_position(
-                    x, y, use_profile_target=not self.action_data.process_position_relative, precise=False,
+                    x, y, use_profile_target=not self.action_data.process_position_relative, native=self.action_data.process_position_relative, precise=False,
                 )
             case MouseAction.MouseSetPrecisionPosition:
                 gremlin.sendinput.send_mouse_position(
-                    x, y, use_profile_target=not self.action_data.process_position_relative,
+                    x, y, use_profile_target=not self.action_data.process_position_relative, native=self.action_data.process_position_relative,
                 )
 
     def _handle_process_started(self, started: bool):

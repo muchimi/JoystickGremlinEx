@@ -60,7 +60,7 @@ class MaestroIdentityChecks(unittest.TestCase):
         self.registry = dict(DeviceType=GREMLIN.types.DeviceType, dinput=MAESTRO.dinput,
                              gremlin=GREMLIN, copy=copy, syslog=MAESTRO.syslog,
                              _device_registry_lock=threading.RLock())
-        for key in ("_all_devices_map", "_joystick_device_guid_map", "_maestro_service_devices",
+        for key in ("_all_devices_map", "_joystick_device_guid_map", "_maestro_service_devices", "_maestro_inventory_devices",
                     "_maestro_replaced_devices", "_maestro_devices_map", "_vjoy_devices_map",
                     "_all_vjoy_devices_map", "_disconnected_devices_map", "_all_virtual_devices_map", "_output_targets"):
             self.registry[key] = {}
@@ -439,6 +439,32 @@ class MaestroIdentityChecks(unittest.TestCase):
         for index in range(combo.count()):
             combo.setCurrentIndex(index)
             self.assertIs(selector.ui.action_data.virtual_device, devices[combo.currentText()])
+
+    def test_rail_cab_is_a_named_virtual_remap_target(self):
+        self.definitions["gex-2"] = dict(
+            definition("gex-2"), kind="profile", profileId="gex-rail", axes=7, buttons=44, hats=0
+        )
+        self.active_ids.append("gex-2")
+        self.load()
+        devices = self.published()
+        cab = devices["gex-rail (gex-2)"]
+        self.assertEqual((cab.axis_count, cab.button_count, cab.hat_count), (7, 44, 0))
+        self.assertEqual(cab.axis_names[2], "Throttle / Dynamic Brake")
+        self.assertEqual(cab.get_axis_name(5), "Bail-Off")
+        self.assertEqual(cab.getValidAxisInputIds(), list(range(1, 8)))
+        self.assertEqual(cab.getAxisData()[6], (7, "Headlights", 7))
+        self.assertEqual(cab.get_button_name(42), "Bell")
+        self.assertEqual(cab.get_button_name(44), "Horn Back")
+        selector = selector_checks.OutputSelectorTests()
+        selector.setUp()
+        self.addCleanup(selector.tearDown)
+        selector.devices = list(devices.values())
+        selector.ui._update_device_selector()
+        combo = selector.ui.virtual_device_selector_widget
+        index = combo.findText(cab.name)
+        self.assertGreaterEqual(index, 0)
+        combo.setCurrentIndex(index)
+        self.assertIs(selector.ui.action_data.virtual_device, cab)
 
     def test_removing_gamepad_keeps_joystick(self):
         self.load()

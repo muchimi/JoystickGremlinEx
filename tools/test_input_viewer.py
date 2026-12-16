@@ -21,6 +21,7 @@ Run: python tools/test_input_viewer.py
 """
 
 import ast
+import enum
 import functools
 import inspect
 import logging
@@ -30,7 +31,7 @@ import uuid
 from collections.abc import Callable
 from enum import IntEnum
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
@@ -94,6 +95,7 @@ class DeviceSummary:
 
 class Bus(QtCore.QObject):
     shutdown = QtCore.Signal()
+    vjoy_output_event_ui = QtCore.Signal(object)
 
 
 class ViewerConfig:
@@ -130,8 +132,12 @@ SERVICES = NS(
     util=NS(get_guid=uuid.uuid4, InvokeUiMethod=invoke, is_ui_thread=lambda: True),
     config=NS(Configuration=lambda: CONFIG),
     ui=NS(ui_common=COMMON),
-    joystick_handling=NS(all_joystick_devices=lambda: DEVICES, active_loopback=lambda: None, getDeviceName=lambda guid: guid),
-    event_handler=NS(EventListener=lambda: BUS, JoystickEventProcessor=lambda: NS(), AxisState=lambda: NS(getAxisValues=lambda *args: NS(actual=0.5))),
+    joystick_handling=NS(
+        all_joystick_devices=lambda: DEVICES, active_maestro_inventory=lambda: [],
+        active_loopback=lambda: None, getDeviceName=lambda guid: guid,
+    ),
+    event_handler=NS(EventListener=lambda: BUS, Event=NS, JoystickEventProcessor=lambda: NS(),
+                     AxisState=lambda: NS(getAxisValues=lambda *args: NS(actual=0.5))),
     shared_state=NS(ui=NS(_get_tab_map=lambda: {})),
 )
 NAMESPACE = dict(
@@ -146,6 +152,7 @@ NAMESPACE = dict(
     Signal=QtCore.Signal,
     Callable=Callable,
     IntEnum=IntEnum,
+    enum=enum,
     DeviceSummary=DeviceSummary,
     gremlin=SERVICES,
     ui_common=COMMON,
@@ -163,7 +170,8 @@ NAMESPACE = dict(
     syslog=logging.getLogger("input-viewer-checks"),
 )
 load("gremlin/worker.py", {"with_wait_cursor"})
-load("gremlin/types.py", {"VisualizationType"})
+load("gremlin/types.py", {"VisualizationType", "EventSourceType"})
+load("gremlin/input_types.py", {"InputType"})
 VisualizationType = NAMESPACE["VisualizationType"]
 VC.keyboard_key = ("Keyboard", VisualizationType.Keyboard)
 VC.state_key = ("State", VisualizationType.State)
@@ -200,7 +208,7 @@ load(
     },
 )
 COMMON.JoystickDeviceWidget = NAMESPACE["JoystickDeviceWidget"]
-load("gremlin/ui/input_viewer.py", {"VisualizerWidget", "VisualizationSelector", "_viewer_loopback_device", "_viewer_input_devices"})
+load("gremlin/ui/input_viewer.py", {"VisualizerWidget", "VisualizationSelector", "_viewer_loopback_device", "_viewer_input_devices", "_viewer_device"})
 load(
     "gremlin/ui/input_viewer.py",
     {"InputViewerDialog"},
@@ -217,6 +225,8 @@ load(
         "_cleanup_joystick_widgets",
         "load_viewer_widgets",
         "_update_virtual_selector",
+        "_watched_rail_cabs",
+        "_apply_rail_samples",
         "_observe_loopback",
         "showKeyboard",
         "hideKeyboard",
@@ -275,6 +285,60 @@ class InputViewerTests(unittest.TestCase):
         self.assertFalse(self.selector._selector_widgets[self.key].isChecked())
         self.assertFalse(VC.values[self.key])
         self.assertEqual(self.viewer._stacked_widget.currentIndex(), 0)
+
+    def test_active_rail_inventory_is_selectable_and_prefers_the_attached_device(self):
+        cab = DeviceSummary("gex-rail")
+        cab.is_virtual = True
+        cab.data = {"maestro_key": "maestro://127.0.0.1:8010/gex-1", "maestro_inventory_only": True}
+        cab.axis_count, cab.button_count = 7, 44
+        attached = DeviceSummary("gex-rail")
+        attached.is_virtual = True
+        attached.data = {"maestro_key": cab.data["maestro_key"]}
+        self.viewer.virtual_device_selector = QtWidgets.QComboBox(self.viewer)
+        self.viewer.virtual_device_selector.autoSize = self.viewer.virtual_device_selector.adjustSize
+        self.viewer.select_virtual_widget = QtWidgets.QPushButton(self.viewer)
+        with (patch.object(SERVICES.joystick_handling, "active_maestro_inventory", return_value=[cab]),
+              patch.object(SERVICES.joystick_handling, "virtual_devices", return_value=[], create=True),
+              patch.object(SERVICES.joystick_handling, "get_virtual_device", return_value=None, create=True)):
+            self.assertIn(cab, self.selector._available_devices())
+            self.viewer._update_virtual_selector()
+            self.assertEqual(self.viewer.virtual_device_selector.count(), 1)
+            self.assertEqual(self.viewer.virtual_device_selector.currentText(), "gex-rail")
+            self.selector.updateSelector()
+            key = (cab.key, VisualizationType.AxisCurrent)
+            self.assertIn(key, self.selector._selector_widgets)
+            with patch.object(self.selector, "_create_callback", return_value=Mock()) as show:
+                self.selector.selectVirtualDevice(cab.device_guid)
+            self.assertTrue(self.selector._selector_widgets[key].isChecked())
+            self.assertTrue(show.called)
+            with patch.object(SERVICES.joystick_handling, "all_joystick_devices", return_value=[*DEVICES, attached]):
+                options = self.selector._available_devices()
+                self.assertIn(attached, options)
+                self.assertNotIn(cab, options)
+
+    def test_rail_samples_update_axes_and_button_edges_only_for_watched_cabs(self):
+        cab = DeviceSummary("gex-rail")
+        service_key = "maestro://127.0.0.1:8010/gex-1"
+        cab.data = {
+            "maestro_key": service_key, "maestro_inventory_only": True,
+            "maestro_viewer_axes": (0.0,) * 7, "maestro_viewer_buttons": frozenset(),
+        }
+        key = (cab.key, VisualizationType.AxisCurrent)
+        self.viewer._viewer_closed = False
+        self.viewer._device_key_map[key] = cab
+        events = []
+        BUS.vjoy_output_event_ui.connect(events.append)
+        try:
+            axes = (0.0,) * 6 + (0.75,)
+            self.viewer._apply_rail_samples(None, {service_key: (axes, frozenset({44}))})
+            self.assertFalse(events)
+            self.viewer._visualizer_widgets[key] = object()
+            self.viewer._apply_rail_samples(None, {service_key: (axes, frozenset({44}))})
+            self.assertEqual([(event.identifier, event.value) for event in events], [(7, 0.75), (44, True)])
+            self.viewer._apply_rail_samples(None, {service_key: (axes, frozenset())})
+            self.assertEqual([(event.identifier, event.value) for event in events], [(7, 0.75), (44, True), (44, False)])
+        finally:
+            BUS.vjoy_output_event_ui.disconnect(events.append)
 
     def test_trash_closes_timeline_and_stops_both_timers(self):
         content = self.viewer._visualizer_widgets[self.key]

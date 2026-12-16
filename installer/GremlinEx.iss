@@ -28,7 +28,7 @@ VersionInfoVersion={#AppNumericVersion}
 VersionInfoTextVersion={#AppVersion}
 VersionInfoProductVersion={#AppNumericVersion}
 VersionInfoProductTextVersion={#AppVersion}
-DefaultDirName={sd}\GremlinEx\{#AppFilenameVersion}
+DefaultDirName={autopf}\GremlinEx\{#AppFilenameVersion}
 UsePreviousAppDir=no
 DefaultGroupName=GremlinEx
 OutputDir=..\dist\installer
@@ -54,6 +54,7 @@ UninstallDisplayName={#AppName} {#AppVersion}
 Name: "overlayweb"; Description: "Enable Overlay and Web services (allow HTTP on the Private network)"; GroupDescription: "GremlinEx features:"
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
 Name: "maestrobridge"; Description: "{code:MaestroBridgeDescription}"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: ShowMaestroBridge
+Name: "gexrail"; Description: "Install gex-rail and its demo panel (installs or updates Maestro Bridge as needed)"; GroupDescription: "Optional train simulator support:"
 Name: "msfswasm"; Description: "Install GremlinEx WASM for Microsoft Flight Simulator"; GroupDescription: "Optional simulator add-ons:"; Flags: unchecked; Check: ShowMsfsWasm
 [Files]
 ; Setup is an x86 process, including when installing the x64 application.
@@ -76,12 +77,12 @@ Source: "ffmpeg.ps1"; Flags: dontcopy
 Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
+Source: "..\examples\train cab\GEX Train Cab.gexoverlay"; DestDir: "{app}\_internal\examples\train cab"; Flags: ignoreversion; Tasks: gexrail
+Source: "..\examples\train cab\README.md"; DestDir: "{app}\_internal\examples\train cab"; Flags: ignoreversion; Tasks: gexrail
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs
 Source: "..\plugins\delivered.txt"; DestDir: "{app}\plugins"; Flags: ignoreversion
 Source: "..\plugins\opentrack\OpenTrack.py"; DestDir: "{app}\plugins\opentrack"; Flags: ignoreversion
-Source: "..\plugins\starcitizen\StarCitizen.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
-Source: "..\plugins\starcitizen\starcitizen_commands.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
-Source: "..\plugins\starcitizen\starcitizen_panels.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\*.py"; DestDir: "{app}\plugins\starcitizen"; Flags: ignoreversion
 Source: "..\plugins\starcitizen\starcitizen_telemetry\*.py"; DestDir: "{app}\plugins\starcitizen\starcitizen_telemetry"; Flags: ignoreversion
 Source: "..\plugins\starcitizen\panels\*"; DestDir: "{app}\plugins\starcitizen\panels"; Flags: ignoreversion
 Source: "..\plugins\screenshot\ScreenSnapShot.py"; DestDir: "{app}\plugins\screenshot"; Flags: ignoreversion
@@ -123,6 +124,7 @@ begin
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
+    RegisterMaestroHidClient;
   end;
 end;
 
@@ -292,6 +294,7 @@ begin
     ConfigureOverlay;
     InstallMsfsWasm;
     InstallQueuedDependencies;
+    RegisterMaestroHidClient;
   end;
 end;
 
@@ -300,3 +303,9 @@ begin
   SetPreviousData(PreviousDataKey, 'GremlinExAsset', SelectedAsset);
 end;
 #endif
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    RegDeleteValue(HKLM64, 'SOFTWARE\EMCS\GremlinEx\MaestroHidClients', ExpandConstant('{app}\gremlinEx.exe'));
+end;

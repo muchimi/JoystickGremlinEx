@@ -29,12 +29,13 @@ from PySide6 import QtCore, QtWidgets
 from gremlin import shared_state
 from gremlin.config import Configuration
 from gremlin.event_handler import EventHandler, EventListener
-from gremlin.ui.star_citizen.tab import StarCitizenConfigurationDialog, _SchemaRefresh
 from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton
 from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
 from gremlin.util import read_bool, safe_read
 
 from . import starcitizen_telemetry
+from .configuration import SchemaRefresh, StarCitizenConfigurationDialog
+from .mapping import choose_default_mapping
 from .starcitizen_commands import CommandDialog, add_default_mapping
 from .starcitizen_panels import PAGES, install_panels, open_page
 from .starcitizen_telemetry import (
@@ -55,7 +56,7 @@ class StarCitizenPanel(pluginPanelWidget):
         self._configuration_dialog = None
         self._schema_status_message = ""
         self._schema_refresh_pending = False
-        self._schema_refresh = _SchemaRefresh(self)
+        self._schema_refresh = SchemaRefresh(self)
         self._schema_refresh.finished.connect(self._apply_schema, QtCore.Qt.ConnectionType.QueuedConnection)
         self._status = QtWidgets.QLabel("Waiting for Star Citizen telemetry.")
         self._status.setWordWrap(True)
@@ -183,6 +184,7 @@ class StarCitizenPlugin(AbstractPluginModule):
     version = "1.0"
     dynamic_triggers = True
     telemetry_backend = starcitizen_telemetry
+    choose_default_mapping = staticmethod(choose_default_mapping)
 
     def __init__(self, profile=None, *, instance_id=None):
         super().__init__(profile, instance_id=instance_id)

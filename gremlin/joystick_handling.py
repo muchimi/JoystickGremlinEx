@@ -80,6 +80,7 @@ _config_devices = []  # list of config devices (setings, plugins)
 _all_devices_map = gremlin.util.TriggerDict()  # all detected or loaded devices [dinput.GUID] -> device
 _device_registry_lock = threading.RLock()
 _maestro_service_devices = {}  # selected OSC service devices, keyed by stable GUID
+_maestro_inventory_devices = {}  # Bridge devices shown only in Device Information
 _maestro_replaced_devices = {}  # native registry entries covered by service metadata
 _maestro_excluded_native_guids = set()  # obsolete legacy devices absent from the bridge inventory
 
@@ -111,15 +112,16 @@ def _maestro_output_summary(device):
     return getattr(device, "data", {}).get("maestro_output_summary", device)
 
 
-def set_maestro_devices(devices, *, known_devices=None):
+def set_maestro_devices(devices, *, known_devices=None, inventory_devices=()):
     """Replace the Maestro service list and rebuild all virtual device maps."""
-    global _maestro_service_devices, _maestro_excluded_native_guids, _maestro_failover_map
+    global _maestro_service_devices, _maestro_inventory_devices, _maestro_excluded_native_guids, _maestro_failover_map
     native_devices = None
     if getattr(dinput.DILL, "initialized", True):
         native_devices = {device.device_guid: device for device in dinput.DILL.getDevices()}
     devices = {device.device_guid: device for device in devices}
     with _device_registry_lock:
         previous_service_guids = _maestro_service_devices.keys()
+        previous_inventory = {guid for guid, device in _maestro_inventory_devices.items() if device.connected}
         previous_outputs = {device.device_guid for device in _maestro_devices_map.values()}
         registry = dict(_all_devices_map)
         selected_keys = {device.data["maestro_key"] for device in devices.values() if device.data.get("maestro_key")}
@@ -223,17 +225,32 @@ def set_maestro_devices(devices, *, known_devices=None):
                 _all_vjoy_devices_map.pop(vid, None)
         _maestro_excluded_native_guids.update(deleted_guids)
         _maestro_service_devices = devices
+        _maestro_inventory_devices = {device.device_guid: device for device in inventory_devices}
+        inventory = {guid for guid, device in _maestro_inventory_devices.items() if device.connected}
         _replace_device_registry(registry)
         _update_joystick_device_maps()
         published = dict(_maestro_service_devices)
         outputs = {device.device_guid for device in _maestro_devices_map.values()}
     _log_output_map()
-    if previous_service_guids != published.keys() or previous_outputs != outputs:
+    if previous_service_guids != published.keys() or previous_outputs != outputs or previous_inventory != inventory:
         from gremlin.event_handler import EventListener
 
         if listener := EventListener.instance:
             listener.maestro_devices_changed.emit()
     return published
+
+
+def active_maestro_inventory():
+    """Return connected Bridge devices that are tracked separately from selectable outputs."""
+    with _device_registry_lock:
+        return [device for device in _maestro_inventory_devices.values() if device.connected and not device.disabled]
+
+
+def set_maestro_inventory_devices(devices):
+    """Publish a read-only Bridge query without rebuilding the runtime device maps."""
+    global _maestro_inventory_devices
+    with _device_registry_lock:
+        _maestro_inventory_devices = {device.device_guid: device for device in devices}
 
 
 def _apply_maestro_service_devices():
@@ -358,11 +375,11 @@ def set_streamed_joystick_devices(device_type, devices, *, device_guid=None):
 
 
 def display_devices(profile=None, *, refresh=False):
-    """Return live devices plus disconnected devices referenced by this profile."""
+    """Return live devices, Bridge cab definitions, and disconnected profile devices."""
     from copy import copy
 
     if refresh:
-        refresh_device_inventory()
+        refresh_device_inventory(include_bridge_inventory=True)
     if profile is None:
         profile = gremlin.shared_state.current_profile
 
@@ -419,6 +436,9 @@ def display_devices(profile=None, *, refresh=False):
                 device.setConnected(True)
             result[key] = device
         result.update(services)
+        for guid, device in _maestro_inventory_devices.items():
+            result.setdefault(identity(guid), device)
+            service_keys.add(device.data["maestro_key"])
 
         for key, (guid, node) in referenced.items():
             device = node.device
@@ -592,7 +612,7 @@ def vjoy_output_devices() -> list[DeviceSummary]:
 
 
 def virtual_input_candidates() -> list[DeviceSummary]:
-    """Connected virtual joysticks that can generate local DirectInput events."""
+    """Connected virtual joysticks that can generate joystick input events."""
     return [
         dev
         for dev in all_joystick_devices()
@@ -2034,7 +2054,7 @@ def refresh_devices() -> bool:
     return reset_devices(False, force=False)
 
 
-def refresh_device_inventory():
+def refresh_device_inventory(*, include_bridge_inventory=False):
     """Refresh bridge metadata and native enumeration for an explicit UI refresh."""
     from gremlin.maestro import Maestro
 
@@ -2047,7 +2067,8 @@ def refresh_device_inventory():
         except OSError, RuntimeError, ValueError, TimeoutError:
             syslog.exception("MAESTRO: unable to refresh the device inventory")
     else:
-        set_maestro_devices([])
+        inventory = maestro.readRailInventory() if include_bridge_inventory else ()
+        set_maestro_devices([], inventory_devices=inventory)
     return changed
 
 
@@ -2065,6 +2086,7 @@ def registerSpecialDevices():
     """registers special devices"""
     import gremlin.config
     import gremlin.ui.octavi_device
+    from gremlin import delivered_plugins, user_plugin
 
     # import gremlin.ui.osc_device
     # import gremlin.ui.midi_device
@@ -2081,11 +2103,23 @@ def registerSpecialDevices():
 
         special_devices.append(make_summary())
 
-    # Keep the native GUID available for saved button conditions. The delivered
-    # plugin supplies the mappable device tab.
-    from gremlin.ui.star_citizen import make_summary
-
-    special_devices.append(make_summary())
+    # Saved button conditions still reference the native Star Citizen GUID.
+    device = DeviceSummary()
+    device.name = "Star Citizen"
+    device.device_guid = gremlin.shared_state.star_citizen_tab_guid
+    device.device_type = DeviceType.StarCitizen
+    device.device_category = DeviceCategory.Special
+    device.axis_count = 0
+    device.data["button_names"] = {}
+    path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+    if (plugin_class := user_plugin.get_plugin_class(path)) is not None:
+        backend = plugin_class.telemetry_backend
+        buttons = backend.available_buttons()
+        device.button_count = len(buttons)
+        device.data["button_names"] = {index: item.label for index, item in buttons.items()}
+        device.setButtonCallback(backend.is_button_pressed)
+    device.setConnected(True)
+    special_devices.append(device)
 
     # keyboard
 

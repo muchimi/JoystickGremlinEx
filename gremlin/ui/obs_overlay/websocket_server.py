@@ -30,6 +30,7 @@ import os
 import socket
 import statistics
 import struct
+import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +38,7 @@ from itertools import chain
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse
+from uuid import uuid4
 
 from PySide6 import QtCore, QtGui, QtNetwork, QtWebSockets
 from shiboken6 import Shiboken
@@ -244,7 +246,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             ]
             if mounted_pages:
                 info = {**info, "pages": [*info.get("pages", []), *mounted_pages]}
-            body = json.dumps(info).encode("utf-8")
+            body = json.dumps({**info, "listener_id": self.listener.id}).encode("utf-8")
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
         if path in ("/api/hit", "/api/hit/"):
@@ -408,6 +410,7 @@ class _OverlayHttpServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         self._requests = set()
         self._requests_lock = threading.Lock()
+        self._closing = threading.Event()
         super().__init__(*args, **kwargs)
 
     def get_request(self):
@@ -418,20 +421,54 @@ class _OverlayHttpServer(ThreadingHTTPServer):
 
     def close_request(self, request):
         with self._requests_lock:
+            super().close_request(request)
             self._requests.discard(request)
-        super().close_request(request)
+
+    def shutdown_request(self, request):
+        if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            super().shutdown_request(request)
+            return
+        # An exclusive Winsock bind can remain unavailable while the peer is
+        # still closing. Give the browser a short chance to acknowledge EOF.
+        deadline = time.monotonic() + 0.25
+        try:
+            request.shutdown(socket.SHUT_WR)
+            try:
+                while not self._closing.is_set():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    request.settimeout(remaining)
+                    if not request.recv(4096):
+                        return
+            except TimeoutError:
+                pass
+            request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH", 1, 0))
+        except OSError:
+            pass
+        finally:
+            self.close_request(request)
+
+    def handle_error(self, request, client_address):
+        if self._closing.is_set() and isinstance(sys.exception(), ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
     def server_close(self):
-        # Close client connections as well as the listening socket. Idle browser
-        # sockets can otherwise keep the Windows exclusive bind unavailable.
+        self._closing.set()
         with self._requests_lock:
-            requests = tuple(self._requests)
-        for request in requests:
-            try:
-                request.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            request.close()
+            for request in self._requests:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    try:
+                        # Active requests are being interrupted. Reset the connection
+                        # so Windows can release the exclusive port immediately.
+                        request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH", 1, 0))
+                    except OSError:
+                        pass
+                try:
+                    request.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
         super().server_close()
 
     def try_bind(self) -> bool:
@@ -501,6 +538,7 @@ class OverlayWebListener:
     """Share one fixed HTTP/WebSocket listener between pages using the same port."""
 
     def __init__(self):
+        self.id = uuid4().hex
         self._sessions: tuple[OverlayWebsocketSession, ...] = ()
 
     @classmethod

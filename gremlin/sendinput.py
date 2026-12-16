@@ -17,6 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
+"""keyboard/mouse dispatcher - uses the HID virtual drivers if available (via the GEX bridge) and a specific process is not targetted"""
+
 import ctypes
 import ctypes.wintypes
 import enum
@@ -73,16 +75,15 @@ INPUT_KEYBOARD = 1
 
 syslog = logging.getLogger("system")
 
-class MotionType(enum.Enum):
 
+class MotionType(enum.Enum):
     """Mouse motion types available."""
 
-    Fixed = 1,
+    Fixed = (1,)
     Accelerated = 2
 
 
 class MouseMotion:
-
     """Base class of all mouse motion behaviours."""
 
     # Time step between calls
@@ -142,10 +143,9 @@ class MouseMotion:
 
 
 class FixedMouseMotion(MouseMotion):
-
     """Motion generation with fixed speed - pixel ."""
 
-    def __init__(self, dx, dy, rate = 1.0):
+    def __init__(self, dx, dy, rate=1.0):
         """Creates a new instance.
 
         :param dx motion along the x axis in pixels per rate
@@ -157,8 +157,6 @@ class FixedMouseMotion(MouseMotion):
         if rate < 0:
             rate = 0
         self._rate = rate
-
-
 
     def set_dx(self, value):
         """Updates the x velocity.
@@ -177,14 +175,12 @@ class FixedMouseMotion(MouseMotion):
     def __call__(self):
         time_now = time.monotonic()
         if self._call_time is None or self._call_time <= time_now:
-            self._call_time = time_now + self._rate # next call time
+            self._call_time = time_now + self._rate  # next call time
             return self.dx, self.dy
-        return 0,0 # no movement as time hasn't lapsed
-
+        return 0, 0  # no movement as time hasn't lapsed
 
 
 class AcceleratedMouseMotion(MouseMotion):
-
     """Motion generation with acceleration over time."""
 
     def __init__(self, direction, min_speed, max_speed, time_to_max_speed):
@@ -239,10 +235,7 @@ class AcceleratedMouseMotion(MouseMotion):
         dx, dy = super().__call__()
 
         # Apply acceleration to obtain next integration step values
-        velocity = min(
-            self.max_velocity,
-            self.current_velocity + self.acceleration * MouseMotion.delta_t
-        )
+        velocity = min(self.max_velocity, self.current_velocity + self.acceleration * MouseMotion.delta_t)
         if velocity != self.current_velocity:
             self.current_velocity = velocity
             self.dx = self._direction_x * velocity
@@ -256,12 +249,12 @@ class AcceleratedMouseMotion(MouseMotion):
 
 @SingletonDecorator
 class MouseController:
-
     """Centralizes sending mouse events in a organized manner."""
 
     def __init__(self):
         """Creates a new instance."""
         import gremlin.event_handler
+
         self._motion_type = MotionType.Fixed
         self._delta_generator = None
         self._accel_generator = None
@@ -304,13 +297,7 @@ class MouseController:
                     self._delta_generator.set_dy(dy)
             self._motion_condition.notify()
 
-    def set_accelerated_motion(
-            self,
-            direction,
-            min_speed,
-            max_speed,
-            time_to_max_speed
-    ):
+    def set_accelerated_motion(self, direction, min_speed, max_speed, time_to_max_speed):
         """Configures a motion using acceleration.
 
         :param direction the direction of motion
@@ -320,14 +307,8 @@ class MouseController:
         """
         with self._motion_condition:
             self._motion_type = MotionType.Accelerated
-            self._accel_generator = AcceleratedMouseMotion(
-                direction,
-                min_speed,
-                max_speed,
-                time_to_max_speed
-            )
+            self._accel_generator = AcceleratedMouseMotion(direction, min_speed, max_speed, time_to_max_speed)
             self._motion_condition.notify()
-
 
     def start(self):
         """Starts the thread that will send motions when required."""
@@ -346,7 +327,7 @@ class MouseController:
 
     @property
     def started(self) -> bool:
-        ''' true if controller is running'''
+        """true if controller is running"""
         thread = self._thread
         return thread is not None and thread.is_alive()
 
@@ -396,7 +377,6 @@ class MouseController:
 
 
 class _MOUSEINPUT(ctypes.Structure):
-
     """Defines the MOUSEINPUT structure.
 
     https://msdn.microsoft.com/en-us/library/ms646273(v=VS.85).aspx
@@ -413,7 +393,6 @@ class _MOUSEINPUT(ctypes.Structure):
 
 
 class _KEYBDINPUT(ctypes.Structure):
-
     """Defines the KEYBDINPUT structure.
 
     https://msdn.microsoft.com/en-us/library/ms646271(v=vs.85).aspx
@@ -424,7 +403,7 @@ class _KEYBDINPUT(ctypes.Structure):
         ("wScan", ctypes.wintypes.WORD),
         ("dwFlags", ctypes.wintypes.DWORD),
         ("time", ctypes.wintypes.DWORD),
-        ("wExtraInfo", ctypes.POINTER(ctypes.wintypes.ULONG))
+        ("wExtraInfo", ctypes.POINTER(ctypes.wintypes.ULONG)),
     )
 
 
@@ -437,30 +416,23 @@ def _keyboard_input(virtual_key, scan_code, flags):
     keyboard.dwFlags = flags
     return value
 
-class _INPUTunion(ctypes.Union):
 
+class _INPUTunion(ctypes.Union):
     """Defines the INPUT union type.
 
     https://msdn.microsoft.com/en-us/library/ms646270(v=vs.85).aspx
     """
 
-    _fields_ = (
-        ("mi", _MOUSEINPUT),
-        ("ki", _KEYBDINPUT)
-    )
+    _fields_ = (("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT))
 
 
 class _INPUT(ctypes.Structure):
-
     """Defines the INPUT structure.
 
     https://msdn.microsoft.com/en-us/library/ms646270(v=vs.85).aspx
     """
 
-    _fields_ = (
-        ("type", ctypes.wintypes.DWORD),
-        ("union", _INPUTunion)
-    )
+    _fields_ = (("type", ctypes.wintypes.DWORD), ("union", _INPUTunion))
 
 
 _INPUT_SIZE = ctypes.sizeof(_INPUT)
@@ -470,12 +442,13 @@ _SendInput.restype = ctypes.wintypes.UINT
 
 
 def send_mouse_motion(dx, dy):
-    ''' sends mouse relative motion '''
+    """sends mouse relative motion"""
     # https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event
     _send_input(_mouse_input(MOUSEEVENTF_MOVE, dx, dy))
 
-def send_mouse_position(x, y, *, use_profile_target=True, precise=True):
-    ''' sends absolute coordinates '''
+
+def send_mouse_position(x, y, *, use_profile_target=True, precise=True, native=False):
+    """sends absolute coordinates"""
     # https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mouse_event
 
     from gremlin.process import profile_output_window
@@ -485,12 +458,12 @@ def send_mouse_position(x, y, *, use_profile_target=True, precise=True):
         if target:
             try:
                 _, _, width, height = win32gui.GetClientRect(target)
-                mouse = _mouse_input(MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE,
-                                     round(x * 65535 / max(1, width - 1)),
-                                     round(y * 65535 / max(1, height - 1)))
+                mouse = _mouse_input(MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE, round(x * 65535 / max(1, width - 1)), round(y * 65535 / max(1, height - 1)))
                 _post_mouse_input(target, mouse.union.mi, False)
-            except (OSError, win32gui.error):
+            except OSError, win32gui.error:
                 pass
+        return
+    if not native and _maestro_output.submit(lambda: _maestro_output.position(x, y)):
         return
     if not precise:
         win32api.SetCursorPos((x, y))
@@ -506,32 +479,34 @@ def send_mouse_position(x, y, *, use_profile_target=True, precise=True):
 
 
 def send_mouse_wheel_up():
-    ''' sends a mouse wheel up '''
+    """sends a mouse wheel up"""
     _send_input(_MOUSE_WHEEL_UP)
 
+
 def send_mouse_wheel_down():
-    ''' sends a mouse wheel down '''
+    """sends a mouse wheel down"""
     _send_input(_MOUSE_WHEEL_DOWN)
 
+
 def send_mouse_wheel_left():
-    ''' sends a mouse wheel left '''
+    """sends a mouse wheel left"""
     _send_input(_MOUSE_WHEEL_LEFT)
 
+
 def send_mouse_wheel_right():
-    ''' sends a mouse wheel right  '''
+    """sends a mouse wheel right"""
     _send_input(_MOUSE_WHEEL_RIGHT)
 
 
-
-
 def mouse_press(button):
-    ''' sends a single click'''
+    """sends a single click"""
     inputs = _MOUSE_BUTTON_INPUTS.get(button)
     if inputs is not None:
         _send_input(inputs[0])
 
-def mouse_press_double_click(button, delay = 0.05):
-    ''' sends a double click (also releases the mouse) '''
+
+def mouse_press_double_click(button, delay=0.05):
+    """sends a double click (also releases the mouse)"""
     inputs = _MOUSE_BUTTON_INPUTS.get(button)
     if inputs is None:
         return
@@ -546,33 +521,35 @@ def mouse_press_double_click(button, delay = 0.05):
     _send_input(release)
 
 
-
 def mouse_release(button):
     inputs = _MOUSE_BUTTON_INPUTS.get(button)
     if inputs is not None:
         _send_input(inputs[1])
 
 
-def mouse_wheel(factor : int):
-    ''' send vertical mouse wheel
+def mouse_wheel(factor: int):
+    """send vertical mouse wheel
 
     :param factor: 1 for up, -1 for down, factor
 
-    '''
-    _send_input(_mouse_input(MOUSEEVENTF_WHEEL, data = factor*WHEEL_DELTA))
+    """
+    _send_input(_mouse_input(MOUSEEVENTF_WHEEL, data=factor * WHEEL_DELTA))
 
-def mouse_h_wheel(factor : int):
-    ''' send horizontal mouse wheel
+
+def mouse_h_wheel(factor: int):
+    """send horizontal mouse wheel
     :param factor: 1 for up, -1 for down, factor
 
-    '''
-    _send_input(_mouse_input(MOUSEEVENTF_HWHEEL, data = factor*WHEEL_DELTA))
+    """
+    _send_input(_mouse_input(MOUSEEVENTF_HWHEEL, data=factor * WHEEL_DELTA))
+
 
 def mousePos():
-    ''' gets the current mouse position in pixels '''
+    """gets the current mouse position in pixels"""
     x = gremlin.windows_event_hook._mouse_x
     y = gremlin.windows_event_hook._mouse_y
-    return x,y
+    return x, y
+
 
 def _mouse_input(flags, dx=0, dy=0, data=0):
     value = _INPUT()
@@ -598,8 +575,8 @@ _MOUSE_WHEEL_LEFT = _mouse_input(MOUSEEVENTF_HWHEEL, data=-WHEEL_DELTA)
 _MOUSE_WHEEL_RIGHT = _mouse_input(MOUSEEVENTF_HWHEEL, data=WHEEL_DELTA)
 
 
-def send_key(virtual_code, scan_code, flags, *, use_profile_target=True):
-    ''' sends a key message via send input '''
+def send_key(virtual_code, scan_code, flags, *, use_profile_target=True, native=False):
+    """sends a key message via send input"""
     if use_profile_target:
         from gremlin.process import profile_output_window
 
@@ -612,14 +589,15 @@ def send_key(virtual_code, scan_code, flags, *, use_profile_target=True):
             if scan_code:
                 flags |= win32con.KEYEVENTF_SCANCODE
             return int(send_key_codes_to_window(target, virtual_code, scan_code, flags))
-    return _send_native_input(_keyboard_input(virtual_code, scan_code, flags))
+    output = _send_native_input if native else _send_desktop_input
+    return output(_keyboard_input(virtual_code, scan_code, flags))
 
 
 def send_key_hwnd(hwnd, virtual_code, scan_code, flags):
-    ''' sends a key to a specific process '''
+    """sends a key to a specific process"""
     import win32gui
-    win32gui.PostMessage(hwnd, _keyboard_input(virtual_code, scan_code, flags))
 
+    win32gui.PostMessage(hwnd, _keyboard_input(virtual_code, scan_code, flags))
 
 
 _MOUSE_MESSAGES = {
@@ -684,8 +662,8 @@ def _post_mouse_input(hwnd, mouse, double_click):
             modifiers |= win32con.MK_SHIFT
         if win32api.GetKeyState(win32con.VK_CONTROL) < 0:
             modifiers |= win32con.MK_CONTROL
-        wparam = ((high_word & 0xffff) << 16) | _target_mouse_buttons | modifiers
-        lparam = ((y & 0xffff) << 16) | (x & 0xffff)
+        wparam = ((high_word & 0xFFFF) << 16) | _target_mouse_buttons | modifiers
+        lparam = ((y & 0xFFFF) << 16) | (x & 0xFFFF)
         win32gui.PostMessage(hwnd, message, wparam, lparam)
         return 1
 
@@ -695,12 +673,12 @@ def _send_input(*inputs, double_click=False):
 
     target = profile_output_window()
     if target is None:
-        return _send_native_input(*inputs)
+        return _send_desktop_input(*inputs)
     if not target:
         return 0
     try:
         return sum(_post_mouse_input(target, value.union.mi, double_click) for value in inputs)
-    except (OSError, win32gui.error):
+    except OSError, win32gui.error:
         return 0
 
 
@@ -714,3 +692,208 @@ def _send_native_input(*inputs):
 
     buffer = (_INPUT * count)(*inputs)
     return _SendInput(count, buffer, _INPUT_SIZE)
+
+
+class _MaestroDesktopOutput:
+    """Serializes complete HID state across GEX's output threads."""
+
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.client = None
+        self.retry_at = 0.0
+        self.keys = set()
+        self.consumer_keys = set()
+        self.modifiers = 0
+        self.buttons = 0
+        self.native_held = set()
+        self.enabled = False
+
+    def close(self):
+        with self.lock:
+            if self.client is not None:
+                self.client.close()
+                self.client = None
+            self.keys.clear()
+            self.consumer_keys.clear()
+            self.modifiers = self.buttons = 0
+
+    def _connected(self):
+        from gremlin.config import Configuration
+        from gremlin.maestro_hid import MaestroHidClient
+        from gremlin.raw_input import enable_maestro_capture
+
+        enabled = Configuration().maestro_enabled
+        if self.enabled != enabled:
+            self.close()
+            self.enabled = enabled
+            self.retry_at = 0.0
+        if not enabled or self.native_held or time.monotonic() < self.retry_at:
+            return False
+        if self.client is None:
+            client = MaestroHidClient()
+            if not client.pipe_available():
+                if self.retry_at == 0.0:
+                    syslog.warning("MAESTRO HID: local keyboard/mouse pipe unavailable, using Windows input")
+                self.retry_at = time.monotonic() + 2.0
+                return False
+            client.connect()
+            if not enable_maestro_capture():
+                client.close()
+                raise ConnectionError("Device-aware keyboard and mouse capture is unavailable")
+            self.client = client
+            self.retry_at = 0.0
+        return True
+
+    def submit(self, callback, held=None, pressed=None):
+        """Return whether this output was handled. Hold the chosen transport until release."""
+        import psutil
+        import pywintypes
+
+        with self.lock:
+            try:
+                if self._connected() and callback():
+                    return True
+            except OSError, psutil.Error, pywintypes.error:
+                if self.retry_at == 0.0:
+                    syslog.warning("MAESTRO HID: local keyboard/mouse output unavailable, using Windows input")
+                self.close()
+                self.retry_at = time.monotonic() + 2.0
+            if held is not None:
+                if pressed:
+                    self.native_held.add(held)
+                else:
+                    self.native_held.discard(held)
+            return False
+
+    def keyboard(self, usage, pressed):
+        if usage is None:
+            return False
+        kind, code = usage
+        if kind == "consumer":
+            keys = self.consumer_keys | {code} if pressed else self.consumer_keys - {code}
+            if len(keys) > 8:
+                return False
+            self.client.consumer(sorted(keys))
+            self.consumer_keys = keys
+        else:
+            if code >= 0xE0:
+                bit = 1 << (code - 0xE0)
+                modifiers = self.modifiers | bit if pressed else self.modifiers & ~bit
+                keys = self.keys
+            else:
+                modifiers = self.modifiers
+                keys = self.keys | {code} if pressed else self.keys - {code}
+            if len(keys) > 32:
+                return False
+            self.client.keyboard(modifiers, sorted(keys))
+            self.modifiers, self.keys = modifiers, keys
+        return True
+
+    def mouse(self, mouse, button):
+        flags = mouse.dwFlags
+        if button is not None:
+            bit, pressed = button
+            buttons = self.buttons | bit if pressed else self.buttons & ~bit
+            self.client.mouse(buttons)
+            self.buttons = buttons
+        elif flags & MOUSEEVENTF_MOVE:
+            return self.motion(mouse.dx, mouse.dy)
+        elif flags in (MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL):
+            wheel, remainder = divmod(ctypes.c_int32(mouse.mouseData).value, WHEEL_DELTA)
+            if remainder:
+                return False
+            while wheel:
+                step = max(-128, min(127, wheel))
+                self.client.mouse(self.buttons, wheel=step if flags == MOUSEEVENTF_WHEEL else 0, pan=step if flags == MOUSEEVENTF_HWHEEL else 0)
+                wheel -= step
+        else:
+            return False
+        return True
+
+    def motion(self, x, y):
+        while x or y:
+            dx = max(-32767, min(32767, x))
+            dy = max(-32767, min(32767, y))
+            self.client.mouse(self.buttons, dx, dy)
+            x, y = x - dx, y - dy
+        return True
+
+    def position(self, x, y):
+        width = win32api.GetSystemMetrics(win32con.SM_CXSCREEN)
+        height = win32api.GetSystemMetrics(win32con.SM_CYSCREEN)
+        if 0 <= x < width and 0 <= y < height:
+            self.client.position(round(x * 32767 / max(1, width - 1)), round(y * 32767 / max(1, height - 1)))
+            return True
+        # Absolute HID mouse reports address the primary monitor. Use relative
+        # reports and observe the resulting Windows position on other monitors.
+        for _ in range(16):
+            current_x, current_y = win32gui.GetCursorPos()
+            dx, dy = x - current_x, y - current_y
+            if not (dx or dy):
+                return True
+            self.motion(max(-1024, min(1024, dx)), max(-1024, min(1024, dy)))
+            time.sleep(0.002)
+        return win32gui.GetCursorPos() == (x, y)
+
+
+_maestro_output = _MaestroDesktopOutput()
+_hid_mouse_buttons = {
+    MOUSEEVENTF_LEFTDOWN: (1, True),
+    MOUSEEVENTF_LEFTUP: (1, False),
+    MOUSEEVENTF_RIGHTDOWN: (2, True),
+    MOUSEEVENTF_RIGHTUP: (2, False),
+    MOUSEEVENTF_MIDDLEDOWN: (4, True),
+    MOUSEEVENTF_MIDDLEUP: (4, False),
+}
+
+
+def close_maestro_output():
+    """Release all held HID input when a profile stops."""
+    with _maestro_output.lock:
+        _maestro_output.close()
+        _maestro_output.native_held.clear()
+
+
+def _send_desktop_input(*inputs):
+    """routes keyboard and mouse events to the virtual HID keyboard/mouse device if available - new m77T128"""
+    from gremlin.maestro_hid import keyboard_usage
+
+    sent = 0
+    pending = []
+
+    def dispatch(callback):
+        nonlocal sent
+        if pending:
+            sent += _send_native_input(*pending)
+            pending.clear()
+        return callback()
+
+    with _maestro_output.lock:
+        for value in inputs:
+            if _submit_desktop_event(value, keyboard_usage, dispatch):
+                sent += 1
+            else:
+                pending.append(value)
+        return sent + _send_native_input(*pending)
+
+
+def _submit_desktop_event(value, keyboard_usage, dispatch):
+
+    if value.type == INPUT_KEYBOARD:
+        key = value.union.ki
+        usage = keyboard_usage(key.wVk, key.wScan, key.dwFlags)
+        pressed = not (key.dwFlags & KEYEVENTF_KEYUP)
+        handled = _maestro_output.submit(
+            lambda: dispatch(lambda: _maestro_output.keyboard(usage, pressed)),
+            ("key", key.wVk, key.wScan, key.dwFlags & ~KEYEVENTF_KEYUP),
+            pressed,
+        )
+    else:
+        mouse = value.union.mi
+        button = _hid_mouse_buttons.get(mouse.dwFlags)
+        if mouse.dwFlags in (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP):
+            button = (8 if mouse.mouseData == XBUTTON1 else 16, mouse.dwFlags == MOUSEEVENTF_XDOWN)
+        handled = _maestro_output.submit(
+            lambda: dispatch(lambda: _maestro_output.mouse(mouse, button)), ("mouse", button[0]) if button else None, button[1] if button else None
+        )
+    return handled

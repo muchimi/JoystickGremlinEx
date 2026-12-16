@@ -300,6 +300,53 @@ try {
     $script:ChildExitCode = 10
     Assert-True ((Invoke-DependencyInstall bridge $false) -eq 10) 'Keep fresh install failures separate from upgrade failures.'
 
+    $script:InstalledKeys = @($serviceKey)
+    $script:RegistryValues = @{"$serviceKey|ImagePath" = '"' + $customExecutable + '"'}
+    $script:ExecutableVersions = @{$customExecutable = '0.1.8'}
+    $script:ChildExitCode = 0
+    Assert-True ((Invoke-DependencyInstall bridge $true $true) -eq 0) 'A selected rail task upgrades an older installed Bridge.'
+    Assert-True ($script:LastArguments -contains '/MERGETASKS=gexrail') 'Forward the enabled cab task to the child installer.'
+    Assert-True ((Invoke-DependencyInstall bridge $false $false) -eq 0) 'An independent Bridge upgrade still succeeds when rail is cleared.'
+    Assert-True ($script:LastArguments -contains '/MERGETASKS=!gexrail') 'Forward the disabled cab task despite the child installer default.'
+    $script:ChildExitCode = 11
+    Assert-True ((Invoke-DependencyInstall bridge $false $true) -eq 11) 'Report cab provisioning errors separately from Bridge upgrade errors.'
+    $script:ChildExitCode = 0
+    $script:InstalledKeys = @()
+    $script:RegistryValues = @{}
+    $script:ExecutableVersions = @{}
+    Assert-True ((Invoke-DependencyInstall bridge $true $true) -eq 0 -and
+        $script:LastArguments -contains '/MERGETASKS=gexrail') 'Default-selected rail can install the missing Bridge in silent setup.'
+
+    $script:InstalledKeys = @($serviceKey)
+    $script:RegistryValues = @{"$serviceKey|ImagePath" = '"' + $customExecutable + '"'}
+    $script:ExecutableVersions = @{$customExecutable = '0.1.10'}
+    $testCabInstall = Join-Path $stage 'Current Bridge'
+    New-Item -ItemType Directory -Path $testCabInstall | Out-Null
+    $testCabExe = Join-Path $testCabInstall 'GEXMaestroBridgeService.exe'
+    [IO.File]::WriteAllText($testCabExe, '')
+    $installedCab = [pscustomobject]@{Version = [version]'0.1.9.0'; Path = $testCabExe; CommandLine = ''}
+    $cabRequest = Join-Path $testCabInstall 'gex-rail.install'
+    Assert-True ((Install-RailOnCurrentBridge $installedCab) -eq 0 -and [IO.File]::Exists($cabRequest)) 'Queue provisioning for a compatible console Bridge.'
+    Assert-True ((Install-RailOnCurrentBridge $installedCab) -eq 0) 'Reusing an already queued console request succeeds.'
+    $script:RailRestarts = 0
+    function Get-Service { param($Name, $ErrorAction) return [pscustomobject]@{Status = 'Running'} }
+    function Restart-Service { param($InputObject) $script:RailRestarts++ }
+    $installedCab.CommandLine = '"' + $testCabExe + '" --receive-port 9123'
+    Assert-True ((Install-RailOnCurrentBridge $installedCab) -eq 0 -and $script:RailRestarts -eq 1) 'Restart only the running service that matches the selected Bridge.'
+    $script:Downloads = $script:SetupsStarted = $script:RailRequests = 0
+    function Install-RailOnCurrentBridge($Installation) {
+        $script:RailRequests++
+        Assert-True ($Installation.Path -eq $customExecutable) 'Use the current registered Bridge installation.'
+        return 0
+    }
+    foreach ($offline in @($false, $true)) {
+        $script:ApiFails = $offline
+        Assert-True ((Invoke-DependencyInstall bridge $false $true) -eq 0 -and
+            $script:Downloads -eq 0 -and $script:SetupsStarted -eq 0) 'Reuse a compatible Bridge when already current or offline.'
+    }
+    Assert-True ($script:RailRequests -eq 2) 'Queue the cab even when no Bridge upgrade is needed.'
+    $script:ApiFails = $false
+
     foreach ($name in @('hidhide', 'bridge')) {
         $repo = if ($name -eq 'hidhide') { 'nefarius/HidHide' } else { 'muchimi/GEXMaestroBridgeService' }
         $assetName = if ($name -eq 'hidhide') { 'HidHide_1.5.230_x64.exe' } else { 'GEXMaestroBridgeSetup-0.1.0-x64.exe' }
@@ -345,6 +392,10 @@ try {
     Remove-Item -LiteralPath (Join-Path $stage 'dependency-setup.exe') -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $stage 'bridge-status.ini') -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $stage 'appsettings.json') -Force -ErrorAction SilentlyContinue
+    if ($testCabInstall) {
+        Remove-Item -LiteralPath $cabRequest, $testCabExe -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $testCabInstall -Force
+    }
     Remove-Item -LiteralPath $stage -Force
 }
 Write-Host "Passed $script:Checks dependency checks. No installers were run."

@@ -24,8 +24,9 @@ from PySide6 import QtCore, QtWidgets
 from gremlin import shared_state
 from gremlin.event_handler import EventListener
 from gremlin.input_types import InputType
-from gremlin.ui.star_citizen.mapping import DefaultMappingDialog, default_mapping_container
 from gremlin.ui.ui_common import QDataDialogButtonBox, QDataPushButton, getHContainer
+
+from .mapping import choose_default_mapping
 
 
 class CommandDialog(QtWidgets.QDialog):
@@ -161,14 +162,10 @@ def add_default_mapping(profile, parent):
     finally:
         picker.deleteLater()
 
-    dialog = DefaultMappingDialog(profile, item, parent)
     try:
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted or shared_state.is_running:
-            return
-        container = default_mapping_container(item, dialog.selected_binding, dialog.selected_device)
-        item.containerModel.addContainer(container)
-        EventListener().mapping_changed.emit(item)
+        container = choose_default_mapping(profile, item, parent)
+        if container is not None:
+            item.containerModel.addContainer(container)
+            EventListener().mapping_changed.emit(item)
     except ValueError as error:
         QtWidgets.QMessageBox.warning(parent, "Star Citizen default mapping", str(error))
-    finally:
-        dialog.deleteLater()

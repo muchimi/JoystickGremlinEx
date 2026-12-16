@@ -796,7 +796,7 @@ def binding_is_configured(binding: dict[str, Any] | None) -> bool:
                 return True
         except (TypeError, ValueError):
             pass
-        return bool(str(binding.get("device_guid") or "").strip())
+        return bool(str(binding.get("device_guid") or binding.get("maestro_profile_id") or "").strip())
     return bool(str(binding.get("device_guid") or "").strip())
 
 
@@ -894,7 +894,16 @@ def overlay_virtual_key(value):
         device = gremlin.joystick_handling.get_virtual_device(guid) if guid else None
         if device is not None:
             return gremlin.joystick_handling.virtual_device_key(device)
+        profile_id = value.get("maestro_profile_id") if value.get("source") == "vjoy" else None
         value = guid or value.get("vjoy_id") or 0
+        if not value and profile_id:
+            joystick = gremlin.joystick_handling
+            matches = [
+                device for device in joystick.maestro_devices()
+                if device.connected and not device.disabled and device.data.get("maestro_profile_id") == profile_id
+            ]
+            if len(matches) == 1:
+                return joystick.virtual_device_key(matches[0])
     key = gremlin.joystick_handling.parse_virtual_device_key(value)
     return key if key and (not isinstance(key, int) or key > 0) else 0
 
@@ -1863,7 +1872,7 @@ def push_button_feedback(item, pressed=None):
 
 def _read_segment_display(item, binding):
     from .model import resolve_overlay_text
-    from .segments import format_segment_value, segment_decimals, segment_min_digits
+    from .segments import format_segment_value, segment_count, segment_decimals, segment_min_digits
 
     style = item.get("style") or {}
     power = item.get("binding_y") or {}
@@ -1872,6 +1881,12 @@ def _read_segment_display(item, binding):
         return None
 
     source = binding.get("source")
+    if style.get("segment_bitmask") and source == "telemetry" and binding_is_configured(binding):
+        args = TelemetryHub().latest(binding["telemetry_address"])
+        count = segment_count(style)
+        if args is not None and len(args) == count and all(type(mask) is int and 0 <= mask <= 255 for mask in args):
+            return tuple(args)
+        return None
     if source in VALUE_INPUT_SOURCES and binding_is_configured(binding):
         value = _message_argument(binding)
     elif source == "state" and binding_is_configured(binding):

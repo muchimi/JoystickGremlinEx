@@ -701,6 +701,10 @@
       if (!res.ok) throw new Error("session " + res.status);
       const info = await res.json();
       if (generation !== bootGeneration) return;
+      if (!browsePages && !requestedPage && session?.visible && session.page_id &&
+          session.listener_id !== info.listener_id) {
+        requestedPage = session.page_id;
+      }
       session = info;
       designModeEl.hidden = !session.design_mode;
       if (requestedPage && !browsePages) {

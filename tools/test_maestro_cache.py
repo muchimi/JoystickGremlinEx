@@ -510,6 +510,60 @@ class MaestroCacheChecks(unittest.TestCase):
         self.assertCountEqual(shown, published.values())
         self.assertTrue(all(d.connected for d in shown))
 
+    def test_display_inventory_includes_rail_cab_independently_of_output_selection(self):
+        self.definitions = {"gex-1": identity.definition("gex-1") | dict(
+            kind="profile", profileId="gex-rail", name="gex-rail", axes=7, buttons=44, hats=0,
+            vendorId=0x05F3, productId=0x00D2,
+        )}
+        self.active_ids = ["gex-1"]
+        self.local_devices([])
+        profile = NS(devices={}, vjoy_devices={})
+
+        self.load()
+        selected = self.published()["gex-rail"]
+        self.assertEqual(self.registry["display_devices"](profile), [selected])
+
+        CONFIG.maestro_device_map = {}
+        self.maestro.syncBridge()
+        cab, = self.registry["display_devices"](profile)
+        self.assertEqual(cab.device_guid, selected.device_guid)
+        self.assertEqual((cab.axis_count, cab.button_count, cab.hat_count), (7, 44, 0))
+        self.assertEqual((cab.vendor_id, cab.product_id), (0x05F3, 0x00D2))
+        self.assertTrue(cab.connected)
+        self.assertEqual(cab.virtual_id, -1)
+        self.assertEqual(self.registry["maestro_device_map"](), {})
+
+        self.active_ids.clear()
+        self.maestro.syncBridge()
+        cab, = self.registry["display_devices"](profile)
+        self.assertFalse(cab.connected)
+
+        self.definitions.clear()
+        self.maestro.syncBridge()
+        self.assertEqual(self.registry["display_devices"](profile), [])
+
+    def test_display_refresh_reads_rail_inventory_when_maestro_output_is_disabled(self):
+        self.definitions = {"gex-1": identity.definition("gex-1") | dict(
+            kind="profile", profileId="gex-rail", name="gex-rail"
+        )}
+        self.active_ids = ["gex-1"]
+        self.local_devices([])
+        CONFIG.maestro_enabled = False
+        self.maestro._client = None
+        source_definitions("gremlin/joystick_handling.py", {"refresh_device_inventory"}, self.registry)
+        self.registry.update(syslog=Mock(), reset_devices=Mock(return_value=True))
+
+        self.client.close = Mock()
+        with (patch.object(MAESTRO.dinput.DILL, "init", create=True),
+              patch.object(MAESTRO, "Maestro", return_value=self.maestro),
+              patch.object(MAESTRO, "MaestroOscClient", return_value=self.client)):
+            cab, = self.registry["display_devices"](NS(devices={}, vjoy_devices={}), refresh=True)
+        self.assertEqual(cab.name, "gex-rail")
+        self.assertTrue(cab.connected)
+        self.client.close.assert_called_once_with()
+        self.assertIsNone(self.maestro.client)
+        self.assertEqual(self.registry["maestro_device_map"](), {})
+
     def test_setting_maestro_vjoy_id_preserves_name_guid_and_maestro_slot(self):
         device = self.native("Pilot controls")
         device.data["maestro_key"] = "maestro://127.0.0.1:8010/gex-2"
@@ -1124,6 +1178,19 @@ class DeviceInformationChecks(unittest.TestCase):
         self.update(self.dialog)
         self.assertEqual(self.table.rowCount(), 0)
 
+    def test_showing_known_devices_does_not_request_a_rescan(self):
+        self.device("gex-rail")
+        self.device("Offline device", connected=False)
+        self.update(self.dialog)
+        self.query.assert_called_once_with(self.dialog.profile, refresh=False)
+        self.assertEqual(self.table.rowCount(), 2)
+
+        self.config.show_disconnected = False
+        self.update(self.dialog)
+        self.query.assert_called_with(self.dialog.profile, refresh=False)
+        self.assertEqual(self.table.rowCount(), 1)
+        self.assertEqual(self.table.item(0, 0).text(), "gex-rail")
+
     def test_refresh_requests_live_inventory_instead_of_redrawing_the_old_cache(self):
         stale = self.device("GEX Custom Device 3")
         self.update(self.dialog)
@@ -1135,7 +1202,7 @@ class DeviceInformationChecks(unittest.TestCase):
             return list(self.devices)
 
         self.query.side_effect = refreshed_inventory
-        self.update(self.dialog)
+        self.update(self.dialog, refresh=True)
         self.query.assert_called_with(self.dialog.profile, refresh=True)
         self.assertEqual(self.table.rowCount(), 0)
 

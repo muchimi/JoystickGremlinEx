@@ -1284,7 +1284,7 @@ The **Fenix A320 FCU** Web overlay in the local **msfs** profile uses named Loop
 
 Drag a knob’s rim or scroll over it to change its setting. Right-click a knob to pull it. On a touchscreen, hold **PUSH** or **PULL** on the cap. The altitude outer selector sets **100** or **1000** ft steps. Select **inHg** or **hPa** using the labeled buttons above the captain’s barometric knob or the outer ring. Push the barometric knob for the local reference and pull for **STD**. The button lights and display windows reflect simulator data. [Fenix autopilot presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/autopilot/) · [Fenix EFIS presets](https://hubhop.mobiflight.com/aircraft/msfs/fenixsim/a320/efis/)
 
-The [Fenix A320 FCU overlay package](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
+The [Fenix A320 FCU overlay package](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/msfs/Fenix%20A320%20FCU.gexoverlay) contains the layout. Its controls and readouts use the matching Loopback mappings and custom telemetry points in the MSFS profile. The commands require the GremlinEx WASM bridge.
 
 ## Gauge designs { #gauges }
 

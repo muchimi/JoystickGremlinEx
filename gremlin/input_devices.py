@@ -437,15 +437,14 @@ class JoystickWrapper:
             return position
             # return gremlin.util.dill_hat_lookup(DILL.get_hat(self._joystick_guid, self._index))
 
-    def __init__(self, device_guid):
-        """Creates a new wrapper object for the given object id.
-
-        :param device_guid the GUID of the joystick instance to wrap
-        """
-        if DILL.device_exists(device_guid) is False:
-            raise error.GremlinError(f"No device with the provided GUID {device_guid} exist")
+    def __init__(self, device_guid, *, device=None):
+        """Wrap a joystick by GUID, with a summary for software-backed devices."""
+        if device is None:
+            if DILL.device_exists(device_guid) is False:
+                raise error.GremlinError(f"No device with the provided GUID {device_guid} exist")
+            device = DILL.get_device_information_by_guid(device_guid)
         self._device_guid = device_guid
-        self._info = DILL.get_device_information_by_guid(self._device_guid)
+        self._info = device
         self._axis = self._init_axes()
         self._buttons = self._init_buttons()
         self._hats = self._init_hats()
@@ -472,10 +471,7 @@ class JoystickWrapper:
         :param axis_index the index of the axis in the AxisNames enum
         :return True the specified axis exists, False otherwise
         """
-        for i in range(self._info.axis_count):
-            if self._info.axismap_list[i].axis_index == axis_index:
-                return True
-        return False
+        return axis_index in self._axis
 
     def axis(self, index):
         """Returns the current value of the axis with the given index.
@@ -542,11 +538,10 @@ class JoystickWrapper:
 
         :return list of JoystickWrapper.Axis objects
         """
-        axes = {}
-        for i in range(self._info.axis_count):
-            aid = self._info.axismap_list[i].axis_index
-            axes[aid] = JoystickWrapper.Axis(self._device_guid, aid)
-        return axes
+        return {
+            axis_id: JoystickWrapper.Axis(self._device_guid, axis_id)
+            for axis_id in self._info.getValidAxisInputIds()
+        }
 
     def _init_buttons(self):
         """Initializes the buttons of the joystick.
@@ -591,6 +586,19 @@ class JoystickProxy:
         loopback_guid = gremlin.shared_state.loopback_tab_guid
         if device_guid == loopback_guid or device_guid == str(loopback_guid):
             return gremlin.joystick_handling.active_loopback()
+
+        devices = JoystickProxy.joystick_devices
+        device = gremlin.joystick_handling.getDevice(device_guid)
+        cached = devices.get(device_guid)
+        if device and device.data.get("maestro_input_from_output"):
+            if not device.connected or device.disabled:
+                devices.pop(device_guid, None)
+                return None
+            if cached is None or cached._info is not device:
+                devices[device_guid] = JoystickWrapper(device.device_guid, device=device)
+            return devices[device_guid]
+        if cached is not None and cached._info.data.get("maestro_input_from_output"):
+            devices.pop(device_guid)
 
         if device_guid not in JoystickProxy.joystick_devices:
             # If the device exists add process it and add it, otherwise throw

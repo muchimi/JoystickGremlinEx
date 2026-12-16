@@ -51,6 +51,8 @@ from test_qt_marshalling import APP, flush_deletes, pump_until
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = NS(
     maestro_enabled=True,
+    maestro_configured=True,
+    maestro_use_localhost=True,
     maestro_device_count=0,
     maestro_device_map=None,
     maestro_osc_host="127.0.0.1",
@@ -272,6 +274,44 @@ class TransportTests(unittest.TestCase):
         endpoint = Endpoint(handler)
         self.addCleanup(endpoint.close)
         return endpoint
+
+    def test_rail_display_and_speaker_feedback(self):
+        address = "/maestro_rail_feedback"
+        readout = [(0x06, 0xDB, 0x4F, 1)]
+
+        def reply(endpoint, command, values):
+            if command == address:
+                endpoint.send(address, "other-device", 0x3F, 0x3F, 0x3F, 0)
+                endpoint.send(address, values[0], *readout[0])
+
+        endpoint = self.endpoint(reply)
+        with patch.dict(sys.modules, MODULES):
+            from gremlin.telemetry import TelemetryHub
+
+            endpoint.client.rail_device_id = "gex-1"
+            channel = TelemetryHub().channel("gex-rail")
+            pump_until(lambda: channel.latest("/gex-rail/display") is not None)
+            self.assertEqual(channel.latest("/gex-rail/display"), ("12.3",))
+            self.assertEqual(channel.latest("/gex-rail/display/segments"), (0x06, 0xDB, 0x4F))
+            self.assertEqual(channel.latest("/gex-rail/display/value"), (12.3,))
+            self.assertEqual(channel.latest("/gex-rail/speaker-enabled"), (True,))
+            readout[0] = (0x40, 0x40, 0x40, -1)
+            pump_until(lambda: channel.latest("/gex-rail/display/value") == ("---",))
+            self.assertEqual(channel.latest("/gex-rail/display"), ("---",))
+            self.assertEqual(channel.latest("/gex-rail/display/segments"), (0x40, 0x40, 0x40))
+
+            readout[0] = (0x79, 0x79, 0, -1)
+            pump_until(lambda: channel.latest("/gex-rail/display/value") == ("EE ",))
+            self.assertEqual(channel.latest("/gex-rail/display"), ("EE ",))
+
+            readout[0] = (0x54, 0x77, 0x54, -1)
+            pump_until(lambda: channel.latest("/gex-rail/display/value") == ("nAn",))
+
+            readout[0] = (0x06, 0xDB, 0x4F, 1)
+            pump_until(lambda: channel.latest("/gex-rail/display/value") == (12.3,))
+            endpoint.client.rail_device_id = None
+            pump_until(lambda: channel.latest("/gex-rail/display/value") is None)
+            self.assertIsNone(channel.latest("/gex-rail/display"))
 
     def test_osc_encoding_matches_wire_format(self):
         expected = b"/maestro_ping\0\0\0,i\0\0\x00\x00\x00\x2a"
@@ -763,6 +803,7 @@ class RegistryTests(unittest.TestCase):
             "_all_devices_map",
             "_joystick_device_guid_map",
             "_maestro_service_devices",
+            "_maestro_inventory_devices",
             "_maestro_replaced_devices",
             "_maestro_devices_map",
             "_vjoy_devices_map",
@@ -942,6 +983,7 @@ class CSharpIntegrationTests(unittest.TestCase):
                 "--mock",
                 f"--Osc:ReceivePort={cls.port}",
                 f"--Osc:SendPort={cls.reply_port}",
+                "--Osc:ListenAddress=127.0.0.1",
                 f"--Osc:DefinitionsPath={cls.temp.name}/devices.json",
                 "--Logging:EventLog:LogLevel:Default=None",
             ],
@@ -1045,6 +1087,32 @@ class CSharpIntegrationTests(unittest.TestCase):
         self.maestro.populateDeviceList()
         summary = GREMLIN.joystick_handling.set_maestro_devices.call_args.args[0][0]
         self.assertEqual((summary.name, summary.axis_count, summary.button_count, summary.hat_count), ("Updated layout", 3, 128, 4))
+
+    def test_rail_cab_uses_standard_gex_output_slots(self):
+        profiles = self.maestro.client.list("/maestro_profiles")
+        self.assertIn("gex-rail", {profile["id"] for profile in profiles})
+        self.assertTrue(self.maestro.client.request("/maestro_create", "gex-1", "gex-rail"))
+        self.maestro.LoadActiveControllers({"gex-1": 0})
+        output = MAESTRO.MaestroOutputDevice(0, self.maestro)
+        self.assertEqual((output.axis_count, output.button_count, output.hat_count), (7, 44, 0))
+        self.assertEqual(self.maestro.client.rail_device_id, "gex-1")
+        axes = ("X", "Y", "Z", "Rx", "Ry", "Rz", "Slider")
+        for index, axis in enumerate(axes, 1):
+            output.axis(index).value = (index * 32 / 255) * 2 - 1
+        output.button(44).is_pressed = True
+        state = self.state("gex-1")
+        for index, axis in enumerate(axes, 1):
+            self.assertAlmostEqual(state["axes"][axis], index * 32 / 255, places=6)
+        self.assertEqual(state["pressedButtons"], [44])
+
+        cab_key = output.controller.key
+        self.maestro.LoadActiveControllers({})
+        self.assertEqual(self.maestro._controller_map, {})
+        samples = self.maestro.readRailViewerStates([cab_key, "maestro://other:8010/gex-1"])
+        self.assertEqual(list(samples), [cab_key])
+        axis_values, pressed = samples[cab_key]
+        self.assertAlmostEqual(axis_values[-1], 224 / 255 * 2 - 1, places=6)
+        self.assertEqual(pressed, {44})
 
     def test_catalog_profile_uses_its_axis_order_and_button_mask(self):
         self.maestro.client.request("/maestro_create", "catalog", "mock-gamepad", "Catalog pad")

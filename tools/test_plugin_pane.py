@@ -82,6 +82,53 @@ class PluginPaneTests(unittest.TestCase):
             self.assertEqual(user_plugin.get_plugin_name(path), str(path))
             self.assertEqual(user_plugin.get_variable_definitions(path), ())
 
+    def test_class_plugin_instance_limit_applies_to_add_and_copy(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+        ):
+            joystick_handling.registerSpecialDevices()
+            for option in ("", ", singleton=False"):
+                with self.subTest(option=option):
+                    path = Path(directory) / ("multiple.py" if option else "singleton.py")
+                    path.write_text(
+                        "from gremlin.ui.user_plugin_management import AbstractPluginModule\n"
+                        "class TestPlugin(AbstractPluginModule):\n"
+                        "    def __init__(self, profile=None, *, instance_id=None):\n"
+                        f"        super().__init__(profile, instance_id=instance_id{option})\n",
+                        encoding="utf-8",
+                    )
+                    profile = base_profile.Profile()
+                    controller = ModuleManagementController(profile)
+                    self.addCleanup(controller.view.deleteLater)
+                    controller.new_module(str(path))
+                    (entry,) = profile.plugins
+                    (first,) = entry.instances
+                    self.assertEqual(first.plugin_module.singleton, not option)
+                    module_widget = controller.view.module_list.widget_list[0]
+                    first_widget = controller.instance_widget_map[first]
+                    self.assertEqual(module_widget.btn_add_instance.isEnabled(), bool(option))
+                    self.assertEqual(first_widget.btn_copy.isEnabled(), bool(option))
+
+                    module_widget.btn_add_instance.click()
+                    first_widget.btn_copy.click()
+                    self.assertEqual(len(entry.instances), 3 if option else 1)
+                    if not option:
+                        controller.create_new_module_instance(module_widget, entry)
+                        controller.copy_instance(first, first_widget)
+                        controller.new_module(str(path.parent) + "/./" + path.name)
+                        self.assertEqual(profile.plugins, [entry])
+                        self.assertEqual(entry.instances, [first])
+
+                        controller.remove_instance(first, first_widget)
+                        self.assertTrue(module_widget.btn_add_instance.isEnabled())
+                        module_widget.btn_add_instance.click()
+                        (replacement,) = entry.instances
+                        self.assertIsNot(replacement, first)
+                        self.assertFalse(module_widget.btn_add_instance.isEnabled())
+                    controller.remove_module(str(path))
+
     def test_plugins_page_restores_profile_selection_and_defaults_to_first_on_add(self):
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -360,6 +407,39 @@ class PluginPaneTests(unittest.TestCase):
             self.assertLessEqual(button.width(), button.sizeHint().width())
         web_buttons[-1].click()
         self.assertEqual(opened, [pages[-1]])
+
+    def test_web_panel_button_stays_live_while_plugin_editing_is_locked(self):
+        view = ModuleManagementViewWidget()
+        self.addCleanup(view.deleteLater)
+        page = SimpleNamespace(name="Status", mounted_prefix="/status/", widget=None)
+        plugin = SimpleNamespace(
+            panels={},
+            triggers={"Capture": object()},
+            model=SimpleNamespace(rows=lambda: 1),
+            web_panels=[page],
+            _mount_web_panels=lambda: QtCore.QUrl("http://127.0.0.1:8080/"),
+        )
+        plugin.open_web_panel = lambda page, parent: AbstractPluginModule.open_web_panel(plugin, page, parent)
+        controller = SimpleNamespace(view=view, _panel_widgets=[])
+        ModuleManagementController._populate_plugin_module(
+            controller, plugin, view.right_panel_widget.layout(), web_layout=view.web_panel_layout,
+        )
+
+        browser = view.web_panel_layout.itemAt(0).widget().findChild(QDataPushButton)
+        trigger_button = view.right_panel_widget.findChild(QDataPushButton)
+        with (
+            patch.object(shared_state, "is_running", True),
+            patch.object(QtGui.QDesktopServices, "openUrl") as open_url,
+        ):
+            view.set_profile_running(True)
+            self.assertTrue(browser.isEnabled())
+            self.assertFalse(trigger_button.isEnabled())
+            self.assertFalse(view.add_widget.isEnabled())
+            browser.click()
+            open_url.assert_called_once_with(QtCore.QUrl("http://127.0.0.1:8080/status/"))
+        view.set_profile_running(False)
+        self.assertTrue(trigger_button.isEnabled())
+        self.assertTrue(view.add_widget.isEnabled())
 
     def test_class_plugin_modes_apply_to_inputs_and_triggers_after_reload(self):
         triggered = []

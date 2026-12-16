@@ -92,7 +92,7 @@ class MapToStarCitizenWidget(AbstractActionWidget):
 
     @QtCore.Slot()
     def _add_default_mapping(self):
-        from gremlin.ui.star_citizen.mapping import DefaultMappingDialog, default_mapping_container
+        from gremlin import delivered_plugins, user_plugin
 
         if shared_state.is_running:
             self.status.setText("Stop the profile before adding a default mapping.")
@@ -104,16 +104,18 @@ class MapToStarCitizenWidget(AbstractActionWidget):
         profile = shared_state.current_profile
         if input_item is None or mapping is None or profile is None:
             return
-        dialog = DefaultMappingDialog(profile, input_item, self)
+        path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+        plugin_class = user_plugin.get_plugin_class(path)
+        if plugin_class is None:
+            self.status.setText("Star Citizen plugin files are unavailable.")
+            return
         try:
-            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted or shared_state.is_running:
-                return
-            container = default_mapping_container(input_item, dialog.selected_binding, dialog.selected_device)
+            container = plugin_class.choose_default_mapping(profile, input_item, self)
         except ValueError as error:
             self.status.setText(str(error))
             return
-        finally:
-            dialog.deleteLater()
+        if container is None:
+            return
 
         def insert():
             if Shiboken.isValid(mapping) and shared_state.current_profile is profile and not shared_state.is_running:

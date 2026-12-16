@@ -3499,7 +3499,7 @@ class OscInputConfigDialog(QShowAtCursorDialog):
                     or (self._mode == OscInputItem.InputMode.Axis and rule.output == "raw")
                 )
                 edge = rule.condition in GATE_CONDITIONS or rule.condition in ("range_enter", "range_exit")
-                if (edge and kind != "number") or (numeric and kind == "text"):
+                if (edge and kind not in ("number", "number or text")) or (numeric and kind == "text"):
                     return "A selected condition or output requires a numeric argument."
         return None
 

@@ -1289,9 +1289,10 @@ class Settings:
     def _virtual_input_key(device, device_type):
         if isinstance(device, (int, str)):
             return device_type, device
-        # Unmatched native joysticks have no trustworthy service slot. Keep
-        # their input identity even if a later bridge refresh matches them.
-        if device.device_type == DeviceType.Maestro and (device.virtual_id < 0 or device.data.get("maestro_native_input", False)):
+        # Preserve Maestro input identity when a service slot changes.
+        if device.device_type == DeviceType.Maestro and (
+            device.virtual_id < 0 or device.data.get("maestro_native_input") or device.data.get("maestro_input_from_output")
+        ):
             return device.device_type, device.device_id
         index = device.vjoy_id if device.device_type == DeviceType.VJoy else device.virtual_id
         return device.device_type, index

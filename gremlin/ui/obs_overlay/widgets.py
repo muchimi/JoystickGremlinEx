@@ -2377,11 +2377,12 @@ def paint_segment_display(painter: QtGui.QPainter, item: dict[str, Any], value):
     painter.drawRoundedRect(screen, radius * 0.53, radius * 0.53)
     if value is not None:
         margin = side * 0.092
+        masks = value if style.get("segment_bitmask") and isinstance(value, (list, tuple)) else None
         paint_segment_cells(
             painter, screen.adjusted(margin, margin, -margin, -margin),
-            text=format_segment_value(value, segment_decimals(style), segment_min_digits(style)),
-            count=segment_count(style), fourteen=style.get("segment_layout") != "7",
-            color=qcolor(style.get("fill_on"), LED_COLOR_PRESETS["Green"]),
+            text="" if masks is not None else format_segment_value(value, segment_decimals(style), segment_min_digits(style)),
+            count=segment_count(style), fourteen=style.get("segment_layout") != "7" and masks is None,
+            color=qcolor(style.get("fill_on"), LED_COLOR_PRESETS["Green"]), masks=masks,
         )
     painter.restore()
 
@@ -6904,7 +6905,16 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         t = (inner.bottom() - y) / max(1.0, inner.height())
     else:
         t = (x - inner.left()) / max(1.0, inner.width())
-    return _undo_invert_display(item, _clamp(t * 2.0 - 1.0))
+    axis = _clamp(t * 2.0 - 1.0)
+    if widget_type == "axis_fader":
+        detents = style.get("axis_detents")
+        if isinstance(detents, (list, tuple)):
+            nearby = [value for value in detents if type(value) in (int, float) and -1 <= value <= 1]
+            if nearby:
+                nearest = min(nearby, key=lambda value: abs(value - axis))
+                if abs(nearest - axis) <= 0.06:
+                    axis = nearest
+    return _undo_invert_display(item, axis)
 
 
 def _fill_checkerboard(painter: QtGui.QPainter, rect: QtCore.QRect, tile: int = 8):

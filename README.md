@@ -66,6 +66,28 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T128)
+
+- New: API (Bridge): Keyboard and Mouse output is now routed via the GEX Bridge, when installed.  Bridge 0.1.9 implements a new keyboard and mouse device GEX will route to directly.  Because this new route is at the driver level, applications that monitor keyboard/mouse via very low level APIs (RAWINPUT) will now work with GEX. Targeted processes continue using the existing Windows keyboard and mouse API route.  
+For security reasons linked to writing keyboard and mouse at the driver level, a security handshake protocol is implemented that only authorizes specific registered instances of GEX to work with the new devices, and they are not available via bridge's network or OSC listeners. Along with the security model, the GEX client must be located in a protected Windows folder (eg, C:\Program Files\GremlinEx). If not available or security fails, GEX will continue using the existing Windows API.  
+ 
+In summary: 
+
+1. **must install GEX to C:\Program Files** or security will fail.
+2. **Bridge version 0.1.9 or later**
+3. **dill.dll version 1.6.3.0 or later** (bundled with GEX - this version is now compatible with protected folders in Windows).
+4. **GEX m77T128 or later is required**
+
+Please note that the non packaged version of GEX is not secure and will not be able to use the new drivers by design, and will fallback to the windows API.
+
+- New: API (Bridge): Train Cab controller (experimental).  Added train cab controller emulation for train simulators called **gex-rail**.  This can be installed as an option via the installer. The device emulates the hardware train cab controller as supported by some train simulators.  Note that this device does not report as a gamepad or a joystick as it does not support XINPUT or DINPUT.  It is a specific HID controller for train simulation. GEX however lets you map to that device as if it was a joystick via **map to virtual** to **gex-rail**, and games that support a train cab controller will see it as such.
+
+- Change: API (Plugin): plugins are now singleton (single instance) by default.  There are some plugins that could support multiple instances within the same profile.
+
+- Change: UI (Device information): When first displayed, the device information will list known devices.  To do a full rescan, the refresh button can ask GEX to rescan hardware and software devices.
+
+- Change: UI (Plugins): Added a toolbar button when GEX web services are enabled to call up the available web panel index page in the default browser.  Open browser window for web panels stay enabled when a profile is running.  A new panel handshake will attempt to resynchronize browser pages with GEX web services across GEX stop/restart.
+
 ### (m77T127)
  
 As more and more device support is added to GEX, it has become impractical to make the growing list internal devices to GEX from a code maintenance standpoint, and a performance/practicality standpoint:  Carrying modules that you are not using should not add to the code base forcing a recompile/version upate.  Many of these modules are optional - and can be updated standalone, nor should they be loaded all the time or a permanent fixture.  The API provided by GEX for plugins should support these optional modules and facilitate their integration.
@@ -271,7 +293,7 @@ https://muchimi.github.io/JoystickGremlinEx/overlay_widget_showcase/
 - Fix: API: stop creating virtual internal vJoy devices if no configured vJoy devices exist.
 
 ### (m77T111)
-- New: Star Citizen device: (experimental) CIG has included in the latest releases of Star Citizen an undocumented gPRC server that sends (and for 5.0, receives) state data.  The data is incomplete, subject to change so not only is this experimental in GEX but it is also experimental in Star Citizen.  The module uses Google Protobuf for the decoding/encoding and defines a number of game related state changes.  For convenience, inputs may be duplicated to simplify mapping because some states are transition states (such as the landing gear and the wing deployment).  The server self-reports as to what data it provides, and the current implementation is based on what is in 4.10.3 live. More work on this will follow I'm sure as this is all fairly new, but usable right now. To enable this module, you must define an environment variable **GRPC_CLIENT_SERVER_ENABLED=true** before running the SC Launcher and GEX.  The GEX module supports 96 triggers, some of which are derived by GEX, based on the set available via the gPRC interface.   [List of supported input triggers](https://github.com/muchimi/JoystickGremlinEx/blob/develop/gremlin/ui/star_citizen/star-citizen-inputs.md)
+- New: Star Citizen device: (experimental) CIG has included in the latest releases of Star Citizen an undocumented gPRC server that sends (and for 5.0, receives) state data.  The data is incomplete, subject to change so not only is this experimental in GEX but it is also experimental in Star Citizen.  The module uses Google Protobuf for the decoding/encoding and defines a number of game related state changes.  For convenience, inputs may be duplicated to simplify mapping because some states are transition states (such as the landing gear and the wing deployment).  The server self-reports as to what data it provides, and the current implementation is based on what is in 4.10.3 live. More work on this will follow I'm sure as this is all fairly new, but usable right now. To enable this module, you must define an environment variable **GRPC_CLIENT_SERVER_ENABLED=true** before running the SC Launcher and GEX.  The GEX module supports 96 triggers, some of which are derived by GEX, based on the set available via the gPRC interface.   [List of supported input triggers](https://github.com/muchimi/JoystickGremlinEx/blob/develop/docs/devices/star_citizen_inputs.md)
 
 - Change: API: optimization pass using profiler data on a very complex profile. The data yielded a pair of optimizations: the execution engine forward-lookup scan was simplified and cached, and the map to state action cleanup is cleaning up some references it should not keep.
 

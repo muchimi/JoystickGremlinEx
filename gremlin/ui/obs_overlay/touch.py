@@ -307,6 +307,10 @@ class OverlayTouchHandler:
         else:
             grab["kind"] = "value"
             grab["spring"] = widget_type in SPRING_TYPES
+            if widget_type == "axis_radio":
+                rest = (item.get("style") or {}).get("axis_rest")
+                if type(rest) in (int, float) and -1 <= rest <= 1:
+                    grab["return_axis"] = (item, dict(item.get("binding") or {}), rest)
             self._apply_value(item, scene_pos)
         self._grabs[pointer_id] = grab
         return True
@@ -421,6 +425,11 @@ class OverlayTouchHandler:
                 value = select_custom_button_position(source, position, target)
                 if item:
                     self._poke(item, value)
+            if return_axis := grab.get("return_axis"):
+                owner, binding, rest = return_axis
+                write_widget_axis(owner, PRIMARY, binding, rest)
+                if item:
+                    self._poke(item, rest)
             if output := grab.get("rotary_output"):
                 owner, channel, binding, target = output
                 write_widget_button(owner, channel, binding, False, target_hwnd=target)

@@ -8342,11 +8342,8 @@ class JoystickDeviceAxisStateWidget(QtWidgets.QGroupBox):
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
 
-        if device.is_virtual:
-            self.setTitle(f"{device.name} - Axes")
-            self._readonly = False
-        else:
-            self.setTitle(f"{device.name} - Axes")
+        self.setTitle(f"{device.name} - Axes")
+        self._readonly = not device.is_virtual or device.data.get("maestro_inventory_only", False)
 
         self.show_raw = True  # show raw value
         self.axis_widgets = {}
@@ -9782,13 +9779,8 @@ class JoystickDeviceButtonStateWidget(QtWidgets.QGroupBox):
         usage_state = gremlin.joystick_handling.VirtualDeviceUsageState()
         used_buttons = usage_state.used_button_list(device.device_guid) if device.is_virtual else []
 
-        is_disabled = True
-        if device.is_virtual:
-            self.setTitle(f"{device.name} - Buttons")
-            is_disabled = False
-
-        else:
-            self.setTitle(f"{device.name} - Buttons")
+        self.setTitle(f"{device.name} - Buttons")
+        is_disabled = not device.is_virtual or device.data.get("maestro_inventory_only", False)
 
         css = Color().cssRepeater()
         self.setStyleSheet(css)
@@ -9810,7 +9802,7 @@ class JoystickDeviceButtonStateWidget(QtWidgets.QGroupBox):
             widget = QUsedPushButton(
                 str(input_id),
                 input_id,
-                tooltip=device.get_button_name(input_id) if device.device_type == gremlin.types.DeviceType.Loopback else None,
+                tooltip=device.get_button_name(input_id) if device.data.get("button_names") else None,
                 used=is_used,
                 marker=is_marked,
                 used_device_guid=used_device_guid,

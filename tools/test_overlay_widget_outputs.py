@@ -17,6 +17,7 @@ from gremlin.gated_handler import GateConditionEditorDialog, GateConditionType
 from gremlin.input_item import InputItemMappingWidget
 from gremlin.input_types import InputType
 from gremlin.keyboard import key_from_name
+from gremlin.profile import ProfileConverter
 from gremlin.ui import mode_device, state_device
 from gremlin.ui.obs_overlay import widget_outputs
 from gremlin.ui.obs_overlay.binding_dialog import WidgetBindingsDialog
@@ -73,7 +74,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             self.profile.to_xml(str(path))
 
             saved = etree.parse(str(path))
-            self.assertEqual(saved.getroot().get("version"), "18")
+            self.assertEqual(saved.getroot().get("version"), str(ProfileConverter.current_version))
             trigger = saved.find(".//device[@type='overlay']/mode/overlay")
             self.assertIsNotNone(trigger)
             self.assertEqual(trigger.get("type"), "button")
@@ -100,7 +101,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
     def test_fenix_package_resolves_output_to_named_loopback_on_import(self):
         from gremlin.ui.obs_overlay.overlay_package import PackageImport, read_package
 
-        package_path = Path(__file__).resolve().parents[1] / "examples" / "Fenix A320 FCU.gexoverlay"
+        package_path = Path(__file__).resolve().parents[1] / "examples" / "msfs" / "Fenix A320 FCU.gexoverlay"
         for replace in (True, False):
             with self.subTest(replace=replace):
                 layout, assets = read_package(package_path)
@@ -320,7 +321,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             reopened = open_dialog()
             self.assertEqual(reopened.topLeft(), QtCore.QPoint(32, 40))
 
-    def test_legacy_page_links_load_as_standard_output_actions_in_v18(self):
+    def test_legacy_page_links_migrate_to_standard_output_actions(self):
         from action_plugins.map_to_overlay import MapToOverlay
         from gremlin.types import VjoyAction
 
@@ -340,7 +341,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             self.assertTrue(self.profile.from_xml(str(path)))
             self.profile.to_xml(str(path))
             saved = etree.parse(str(path))
-            self.assertEqual(saved.getroot().get("version"), "18")
+            self.assertEqual(saved.getroot().get("version"), str(ProfileConverter.current_version))
             actions = saved.findall(".//device[@type='overlay']/mode/overlay/container/action-set/map_to_overlay")
             self.assertEqual(len(actions), 2)
             for node in actions:
@@ -628,7 +629,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             lambda: target_page.findChild(InputItemMappingWidget),
         )
 
-    def test_v18_builds_multiple_overlay_and_gated_containers(self):
+    def test_current_profile_builds_multiple_overlay_and_gated_containers(self):
         from action_plugins.gated_axis import GatedAxis
         from action_plugins.map_to_vjoy import VjoyAction, VjoyRemap
         from container_plugins.basic import BasicContainer
@@ -672,7 +673,7 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             path = Path(directory) / "containers.xml"
             self.profile.to_xml(str(path))
             root = etree.parse(str(path))
-            self.assertEqual(root.getroot().get("version"), "18")
+            self.assertEqual(root.getroot().get("version"), str(ProfileConverter.current_version))
             for xpath in (".//device[@type='overlay']/mode/overlay/container", ".//gate/action_containers/container"):
                 self.assertEqual([node.get("type") for node in root.findall(xpath)], ["basic", "sequence"])
             self.assertEqual(len(root.findall(".//range/range_containers/container")), 2)

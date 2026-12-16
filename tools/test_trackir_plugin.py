@@ -110,20 +110,25 @@ class TrackIRPluginTests(unittest.TestCase):
         profile.build_inheritance_tree()
         controller = ModuleManagementController(profile, open_input_device=Mock(return_value=False))
         controller.new_module(str(PLUGIN_PATH))
-        original = profile.plugins[0].instances[0]
-        controller.copy_instance(original, controller.instance_widget_map[original])
-        copy = profile.plugins[0].instances[1]
-        devices = [module.input_device for module in profile.plugin_input_modules()]
-        self.assertEqual(len({device.device_guid for device in devices}), 2)
-        self.assertEqual(devices[0].name, "TrackIR")
+        (entry,) = profile.plugins
+        (original,) = entry.instances
+        original_widget = controller.instance_widget_map[original]
+        controller.copy_instance(original, original_widget)
+        self.assertEqual(entry.instances, [original])
+        (device,) = [module.input_device for module in profile.plugin_input_modules()]
+        self.assertEqual(device.name, "TrackIR")
 
         with patch.object(type(config.Configuration()), "show_plugin_inputs_as_devices", False):
-            self.assertTrue(all(device not in joystick_handling.display_devices(profile) for device in devices))
+            self.assertNotIn(device, joystick_handling.display_devices(profile))
             with patch("gremlin.ui.user_plugin_management.PluginMappingDialog") as dialog:
                 controller._map_plugin_inputs(original.plugin_module)
                 dialog.assert_called_once_with(original.plugin_module, controller.view)
-        controller.remove_instance(copy, controller.instance_widget_map[copy])
-        self.assertEqual(list(profile.plugin_input_modules()), [original.plugin_module])
+        module_widget = original_widget.module_widget
+        controller.remove_instance(original, original_widget)
+        self.assertEqual(list(profile.plugin_input_modules()), [])
+        module_widget.btn_add_instance.click()
+        (replacement,) = profile.plugin_input_modules()
+        self.assertNotEqual(replacement.input_device.device_guid, device.device_guid)
         controller.remove_module(str(PLUGIN_PATH))
         self.assertEqual(list(profile.plugin_input_modules()), [])
 

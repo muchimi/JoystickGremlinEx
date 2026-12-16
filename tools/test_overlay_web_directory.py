@@ -91,6 +91,7 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         manager._ws_directory_sessions = []
         manager._web_pending_starts = {}
         manager._web_bind_deadline = None
+        manager._web_bind_reported = False
         manager._web_bind_retry = QtCore.QTimer()
         manager._web_bind_retry.setSingleShot(True)
         manager._web_bind_retry.timeout.connect(manager._sync_web_servers)
@@ -417,11 +418,22 @@ class OverlayWebDirectoryTests(unittest.TestCase):
 
     def test_shutdown_releases_the_configured_port_and_restart_reuses_it(self):
         self.load_profile(web_page("first", "First"), web_page("second", "Second"))
-        self.assertEqual(session_info(self.port, "second")["page_id"], "second")
-        self.manager._stop_all_ws_sessions()
-        self.load_profile(web_page("restarted", "Restarted"))
-        self.assertEqual(session_info(self.port)["page_id"], "restarted")
-        self.assertEqual(self.manager._ws_sessions["restarted"].http_port, self.port)
+        with socket.create_connection(("127.0.0.1", self.port), timeout=2) as client:
+            client.sendall(b"GET /api/session?page=second HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            response = bytearray()
+            while chunk := client.recv(4096):
+                response.extend(chunk)
+            info = json.loads(response.split(b"\r\n\r\n", 1)[1])
+            self.assertEqual(info["page_id"], "second")
+            # Leave the browser end open after the server sent its response and EOF.
+            self.manager._stop_all_ws_sessions()
+            with self.assertRaises(OSError):
+                socket.create_connection(("127.0.0.1", self.port), timeout=0.5).close()
+            self.load_profile(web_page("second", "Second"))
+            restarted = session_info(self.port, "second")
+            self.assertNotEqual(info["listener_id"], restarted["listener_id"])
+            self.assertEqual(restarted["page_id"], "second")
+            self.assertEqual(restarted["http_port"], self.port)
 
     def test_exit_releases_both_http_and_websocket_ports(self):
         port, ws_port = websocket_server.find_free_http_ws_ports(19100)
@@ -516,6 +528,7 @@ class OverlayWebDirectoryTests(unittest.TestCase):
             port = blocker.getsockname()[1]
             self.manager._web_options = (True, True, True, port)
             self.manager._web_bind_deadline = 0  # The retry window has elapsed.
+            self.manager._WEB_BIND_BUSY_RETRY_MS = 25
             errors = []
 
             def trace(frame, event, args):
@@ -536,7 +549,11 @@ class OverlayWebDirectoryTests(unittest.TestCase):
             self.assertFalse(self.manager._ws_sessions["panel"].running)
             self.assertIn(f"Could not open Web server port {port}", "\n".join(logs.output))
 
-        self.manager._sync_web_servers()
+        with self.assertNoLogs("system", level="ERROR"):
+            for _ in range(20):
+                if not self.manager._web_bind_retry.isActive():
+                    break
+                QtTest.QTest.qWait(25)
         self.assertEqual(session_info(port)["pages"][0]["id"], "panel")
 
     def test_explicit_port_change_rebinds_all_pages(self):

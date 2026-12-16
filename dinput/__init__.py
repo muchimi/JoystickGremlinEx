@@ -851,11 +851,15 @@ class DeviceSummary:
             return "N/A"
 
         assert isinstance(index, int) and index > 0, f"invalid index: {index} - should be a 1 based integer"
+        axis_id = self.linear_id_map.get(index) if is_linear else index
+        label = self.data.get("axis_names", {}).get(axis_id)
+        if label:
+            return label
+
         if is_linear:
             input_id = self.getAxisLinearId(index)
         else:
             input_id = index
-
         if not short_name:
             return f"Axis {self.getAxisName(input_id)}"
 
@@ -972,6 +976,10 @@ class DeviceSummary:
 
         """
         assert isinstance(index, int) and index > 0, f"invalid index: {index} - should be a 1 based integer"
+        axis_id = self.linear_id_map.get(index) if is_linear else index
+        label = self.data.get("axis_names", {}).get(axis_id)
+        if label:
+            return label
         if self.device_type in (DeviceType.SpaceMouse, DeviceType.Loopback) and index in self.axis_names:
             return self.axis_names[index]
         try:
@@ -1015,6 +1023,8 @@ class DeviceSummary:
 
     def getAxisData(self):
         """gets the axis name pairs (input_id, axis_name, linear_index) for this device"""
+        if labels := self.data.get("axis_names"):
+            return [(axis, labels[axis], linear) for linear, axis in sorted(self.linear_id_map.items()) if axis in labels]
         am: AxisMap
         pairs = []
         for am in self.axismap_list:
@@ -1024,6 +1034,8 @@ class DeviceSummary:
 
     def getValidAxisInputIds(self):
         """gets the list of valid axis input IDs for the given device"""
+        if self.data.get("axis_names"):
+            return [axis for _, axis in sorted(self.linear_id_map.items()) if axis > 0]
         return [am.axis_index for am in self.axismap_list if am.axis_index > 0]
 
     def __hash__(self):

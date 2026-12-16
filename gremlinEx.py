@@ -196,6 +196,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui = Ui_Gremlin()
         # self.addWidget(QtWidgets.QLabel("TOP"))
         self.ui.build(self)  # build the main window
+        self.ui.toolbar_options.insertAction(self.ui.actionOptions, self._actionOpenWebIndex)
         # Keep the browser shortcut available while the editing tools are locked.
         self._runtime_tools_menu = QtWidgets.QMenu(self.ui.menuTools.title(), self)
         self._runtime_tools_menu.addAction(self._actionOpenWebIndex)
@@ -1174,6 +1175,8 @@ class GremlinUi(QRememberMainWindow):
         self._actionMaestro.setEnabled(config.maestro_enabled)
 
         self._actionOpenWebIndex = menuTools.addAction("Open Web Page Index…", self._open_web_index)
+        self._actionOpenWebIndex.setObjectName("actionOpenWebIndex")
+        self._actionOpenWebIndex.setToolTip("Open Web Panels in Browser")
         menuTools.addSeparator()
 
         self._actionRemapProfileDevices = QtGui.QAction(Icons.deviceMappingIcon(), "Remap Profile Device...", self, triggered=self._remap_profile_devices_cb)
@@ -1812,6 +1815,7 @@ class GremlinUi(QRememberMainWindow):
         this can lock the UI while a profile is running to prevent inadvertent changes
 
         """
+        self._update_device_page_access(enabled)
         if gremlin.shared_state.is_running:
             enabled = self.config.runtime_ui_update
             self.push_highlighting()
@@ -1819,7 +1823,6 @@ class GremlinUi(QRememberMainWindow):
             self.pop_highlighting(True)
 
         self.ui.tab_bar_widget.setEnabled(enabled)
-        self.ui.device_page_widget.setEnabled(enabled)
         self.ui.menuTools.setEnabled(enabled)
         self._refresh_web_index_menu()
         self.ui.actionNewProfile.setEnabled(enabled)
@@ -1849,7 +1852,6 @@ class GremlinUi(QRememberMainWindow):
             self.setUiMode(enabled)
             return
         ui = self.ui
-        ui.devices_tab_header_widget.setEnabled(enabled)  # tab header
         ui.tab_content_widget.setEnabled(enabled)  # content widget
         ui.actionNewProfile.setEnabled(enabled)
         ui.actionOpen.setEnabled(enabled)
@@ -1866,6 +1868,18 @@ class GremlinUi(QRememberMainWindow):
         verbose = gremlin.config.Configuration().verbose_mode_ui
         if verbose:
             syslog.info(f"UI state changed to {gremlin.util.ansiBool(enabled)}")
+
+    def _update_device_page_access(self, enabled):
+        running = gremlin.shared_state.is_running
+        editing = enabled and not running
+        self.ui.devices_tab_header_widget.setEnabled(editing)
+        self.ui.tab_filter_widget.setEnabled(editing)
+        stack = self.ui.device_page_widget
+        plugins = self.getRegisteredWidget(gremlin.shared_state.plugins_tab_guid)
+        if plugins is not None:
+            plugins.set_profile_running(running)
+        browsing = enabled and running and plugins is not None and stack.currentWidget() is plugins
+        stack.setEnabled(editing or browsing)
 
     def _set_activate_state_on(self):
         self._set_activation_state(True)
@@ -2641,8 +2655,7 @@ class GremlinUi(QRememberMainWindow):
 
     def _profile_start_ui(self):
         gremlin.util.assert_ui_thread()
-        # self.setUiMode()
-        self.ui.tab_content_widget.setEnabled(False)
+        self._update_device_page_access(self.ui_enabled)
         self._update_status_bar_active(True)
         self._update_status_bar_modules_ui()
         # highlight toolbar
@@ -2658,7 +2671,7 @@ class GremlinUi(QRememberMainWindow):
         self._update_status_bar_active(False)
         self._update_highlight_toolbar_enabled()
         if not gremlin.shared_state.profile_loading and not self.isProfileLoading():
-            self.ui.tab_content_widget.setEnabled(True)
+            self._update_device_page_access(self.ui_enabled)
             self.ui_statusbar_highlight_container_widget.setEnabled(True)
         # Runtime teardown does not change the tab structure. Keep the editors
         # and their selection/scroll position, updating only the visible tab.
@@ -2854,6 +2867,8 @@ class GremlinUi(QRememberMainWindow):
         current_index = self.ui.device_page_widget.currentIndex()
         if current_index != index:
             self.ui.device_page_widget.setCurrentIndex(index)
+            if gremlin.shared_state.is_running:
+                self._update_device_page_access(self.ui_enabled)
             if index:
                 # not the empty page
                 widget = self.ui.device_page_widget.widget(index)
@@ -3214,6 +3229,9 @@ class GremlinUi(QRememberMainWindow):
 
                 if is_plugin_device:
                     icon = Icons.pluginDeviceIcon()
+                elif device.device_type == DeviceType.Plugins:
+                    icon_color = "#FFFFFF" if self.profile.plugins else Color().grayColor()
+                    icon = load_icon("mdi.puzzle", qta_color=icon_color)
                 self.ui.devices_tab_header_widget.setTabTextColor(position, color)
                 self.ui.devices_tab_header_widget.setTabIcon(position, icon)
 
@@ -4182,6 +4200,7 @@ class GremlinUi(QRememberMainWindow):
                                 self.mm = gremlin.ui.user_plugin_management.ModuleManagementController(
                                     self.profile, parent=self, open_input_device=self._open_plugin_input_tab,
                                 )
+                                self.mm.plugins_changed.connect(lambda device=device: self._update_tab(device))
                                 self.mm.input_devices_changed.connect(self._create_tabs)
                                 self.mm.input_device_renamed.connect(self._rename_plugin_input_tab)
                                 widget = self.mm.view
@@ -5480,6 +5499,7 @@ class GremlinUi(QRememberMainWindow):
         overlay_icon.addPixmap(pm_on, QtGui.QIcon.Active, QtGui.QIcon.On)
         self.ui.actionOverlayControl.setCheckable(True)
         self.ui.actionOverlayControl.setIcon(overlay_icon)
+        self._actionOpenWebIndex.setIcon(load_icon("mdi.web", qta_color=normal_color))
         try:
             self.ui.actionOverlayControl.setVisible(bool(self.config.startup_overlay_enabled))
         except Exception:

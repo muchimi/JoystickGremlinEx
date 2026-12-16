@@ -455,6 +455,7 @@ import struct
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -470,6 +471,12 @@ import gremlin.joystick_handling
 from dinput import GEX_MAX_DEVICES, GEX_PID_BASE, DeviceSummary
 from gremlin.axis_bump import output_lock
 from gremlin.input_types import InputType
+from gremlin.rail_cab import AXIS_LABELS as RAIL_AXIS_LABELS
+from gremlin.rail_cab import AXIS_SELECTORS as RAIL_AXIS_SELECTORS
+from gremlin.rail_cab import BUTTON_LABELS as RAIL_BUTTON_LABELS
+from gremlin.rail_cab import PRODUCT_ID as RAIL_PRODUCT_ID
+from gremlin.rail_cab import PROFILE_ID as RAIL_PROFILE_ID
+from gremlin.rail_cab import VENDOR_ID as RAIL_VENDOR_ID
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.ui.ui_common import (
     Buttons,
@@ -678,6 +685,9 @@ class MaestroResult:
         return self
 
 
+_RAIL_FEEDBACK = "/maestro_rail_feedback"
+
+
 class MaestroOscClient:
     """Dedicated OSC transport, independent of GEX's user OSC input/output.
 
@@ -694,6 +704,8 @@ class MaestroOscClient:
         self._send_lock = threading.Lock()
         self._pending_lock = threading.Lock()
         self._pending = {}
+        self._rail_device_id = None
+        self._rail_source = None
         self.service_callback = None  # called with True on /maestro_start and False on /maestro_stop
         self._port = port
         self._host = host
@@ -809,8 +821,35 @@ class MaestroOscClient:
             if not rows:
                 raise RuntimeError(f"Maestro list made no progress: {address}")
 
+    @property
+    def rail_device_id(self):
+        return self._rail_device_id
+
+    @rail_device_id.setter
+    def rail_device_id(self, device_id):
+        if device_id is not None and self._rail_source is None:
+            from gremlin.telemetry.rail_cab import RailCabTelemetry
+
+            self._rail_source = RailCabTelemetry()
+        self._rail_device_id = device_id
+
     def _receive(self):
+        rail_device = None
+        next_rail_poll = 0.0
         while not self._closed.is_set():
+            selected = self.rail_device_id
+            if selected != rail_device:
+                self._rail_source.clear()
+                rail_device = selected
+                next_rail_poll = 0.0
+            now = time.monotonic()
+            if rail_device is not None and now >= next_rail_poll:
+                next_rail_poll = now + 0.25
+                try:
+                    self._send(_encode_message(_RAIL_FEEDBACK, [rail_device]))
+                except OSError:
+                    if self._closed.is_set():
+                        return
             try:
                 data, source = self._rx.recvfrom(65535)  # @IgnoreException
             except socket.timeout:
@@ -823,7 +862,13 @@ class MaestroOscClient:
                 continue
             try:
                 reply, values = _decode_message(data)
+                if reply == _RAIL_FEEDBACK:
+                    if len(values) == 5 and rail_device is not None and values[0] == rail_device == self.rail_device_id:
+                        self._rail_source.update(*values[1:])
+                    continue
                 if reply in ("/maestro_start", "/maestro_stop"):
+                    if self._rail_source is not None:
+                        self._rail_source.clear()
                     callback = self.service_callback
                     if callback is not None:
                         callback(reply == "/maestro_start")
@@ -856,6 +901,8 @@ class MaestroOscClient:
                 pending.put(None)
         if threading.current_thread() is not self._receiver:
             self._receiver.join(timeout=1)
+        if self._rail_source is not None:
+            self._rail_source.clear()
 
 
 @dataclass
@@ -887,6 +934,7 @@ class MaestroController:
     windows_order: int | None = None  # one-based position among active GEX joysticks
     hid_order_valid: bool | None = None
     native_guids: tuple = ()  # HID/XUSB aliases verified against this instance
+    profile_id: str = ""
     last_axis_outputs: dict = field(default_factory=dict, repr=False, compare=False)
 
     @property
@@ -1572,10 +1620,15 @@ class Maestro:
         custom = definition["kind"] == "custom"
         buttons = definition["buttons"] if custom else capabilities.get("addressableButtons", 32)
         hats = definition["hats"] if custom else capabilities.get("hatCount", 1)
+        profile_id = info.get("profileId") or definition.get("profileId") or ""
+        name = info["name"]
+        if profile_id == RAIL_PROFILE_ID and name == info["id"] and name != RAIL_PROFILE_ID:
+            name = f"{RAIL_PROFILE_ID} ({name})"
         controller = MaestroController(
             index=index,
             id=info["id"],
-            name=info["name"],
+            name=name,
+            profile_id=profile_id,
             axis_count=len(axes),
             button_count=buttons,
             hat_count=hats,
@@ -1660,6 +1713,15 @@ class Maestro:
         with self._lock:
             self._controller_map = active
             self._active_service_devices = host_devices
+            rail_device = next(
+                (
+                    device_id
+                    for device_id in sorted(devices, key=gex_device_sort_key)
+                    if devices[device_id].get("profileId") == RAIL_PROFILE_ID
+                ),
+                None,
+            )
+            self.client.rail_device_id = rail_device
             self._known_service_devices = {
                 f"maestro://{self.client.host}:{self.client.port}/{device_id}": dict(
                     definition, active=device_id in host_devices
@@ -1977,7 +2039,8 @@ class Maestro:
                             missing = [
                                 f"{controller.id} ({controller.name})"
                                 for index, controller in self._controller_map.items()
-                                if index not in self._device_map or not self._device_map[index].input_enabled
+                                if controller.profile_id != RAIL_PROFILE_ID
+                                and (index not in self._device_map or not self._device_map[index].input_enabled)
                             ]
                         syslog.warning(
                             f"MAESTRO: DirectInput discovery timed out; no native input match for: {', '.join(missing)}."
@@ -1996,7 +2059,8 @@ class Maestro:
             if not self._local_service:
                 return False
             return any(
-                index not in self._device_map or not self._device_map[index].input_enabled
+                controller.profile_id != RAIL_PROFILE_ID
+                and (index not in self._device_map or not self._device_map[index].input_enabled)
                 for index, controller in self._controller_map.items()
             )
 
@@ -2202,6 +2266,12 @@ class Maestro:
                 if d.device_guid not in ambiguous_guids
             }
             for index, controller in self._controller_map.items():
+                if controller.profile_id == RAIL_PROFILE_ID:
+                    # The cab is a raw HID collection. Use the bridge's layout
+                    # and identity even if a matching joystick is enumerated.
+                    candidates_by_index[index] = []
+                    controller.native_guids = ()
+                    continue
                 verified = [d for d in identity_groups.get(controller.key, []) if d.device_guid not in ambiguous_guids]
                 controller.native_guids = tuple(d.device_guid for d in verified)
                 candidates = [
@@ -2298,7 +2368,10 @@ class Maestro:
                     self._known_service_devices = known_devices
                     self._active_service_devices = {row["id"]: row for row in snapshot["devices"]}
                 self.syncDinput()
-                joystick_handling.set_maestro_devices(self._native_gamepad_inputs, known_devices=known_devices)
+                joystick_handling.set_maestro_devices(
+                    self._native_gamepad_inputs, known_devices=known_devices,
+                    inventory_devices=self._rail_inventory(known_devices),
+                )
             return []
         self.LoadActiveControllers(snapshot=snapshot)
         self.populateDeviceList()
@@ -2309,12 +2382,102 @@ class Maestro:
         """Generate a stable GUID for the given controller based on its ID and the host endpoint."""
         return dinput.GUID(uuid.uuid5(uuid.NAMESPACE_URL, controller.key))
 
+    @staticmethod
+    def _rail_inventory(known_devices):
+        """Build display-only summaries for Bridge cab definitions."""
+        devices = []
+        for key, row in (known_devices or {}).items():
+            if row.get("profileId") != RAIL_PROFILE_ID:
+                continue
+            device = dinput.DeviceSummary()
+            device.device_guid = dinput.GUID(uuid.uuid5(uuid.NAMESPACE_URL, key))
+            name = row.get("name") or RAIL_PROFILE_ID
+            if name == row["id"] and name != RAIL_PROFILE_ID:
+                name = f"{RAIL_PROFILE_ID} ({name})"
+            device.name = name
+            device.vendor_id, device.product_id = RAIL_VENDOR_ID, RAIL_PRODUCT_ID
+            device.axis_count, device.button_count = len(RAIL_AXIS_LABELS), len(RAIL_BUTTON_LABELS)
+            device.axis_id_map = {axis: axis for axis in range(1, device.axis_count + 1)}
+            device.linear_id_map = dict(device.axis_id_map)
+            device.axis_names = dict(enumerate(RAIL_AXIS_LABELS, 1))
+            device.data.update(
+                maestro_key=key, maestro_profile_id=RAIL_PROFILE_ID, maestro_inventory_only=True,
+                axis_names=dict(device.axis_names), button_names=dict(enumerate(RAIL_BUTTON_LABELS, 1)),
+                maestro_viewer_axes=(0.0,) * device.axis_count, maestro_viewer_buttons=frozenset(),
+            )
+            device.setAxisCallback(lambda axis, d=device: round(d.data["maestro_viewer_axes"][axis - 1] * 32767))
+            device.setButtonCallback(lambda button, d=device: button in d.data["maestro_viewer_buttons"])
+            device.device_type = gremlin.types.DeviceType.Maestro
+            device.setVirtual(True)
+            device.device_category = gremlin.types.DeviceCategory.Virtual
+            device.input_enabled = False
+            device.setConnected(bool(row["active"]))
+            devices.append(device)
+        return devices
+
+    @contextmanager
+    def _rail_read_client(self):
+        client = self.client
+        if client is not None:
+            yield client
+            return
+
+        config = gremlin.config.Configuration()
+        client = MaestroOscClient(
+            config.maestro_osc_host, config.maestro_osc_port,
+            config.maestro_osc_reply_host, config.maestro_osc_reply_port,
+            timeout=0.25, attempts=1,
+        )
+        try:
+            yield client
+        finally:
+            client.close()
+
+    def readRailInventory(self):
+        """Read cab definitions without connecting Maestro output."""
+        try:
+            with self._rail_read_client() as client:
+                definitions = [row for row in client.list("/maestro_definitions") if row.get("profileId") == RAIL_PROFILE_ID]
+                if not definitions:
+                    return []
+                active = {row["id"] for row in client.list("/maestro_devices")}
+                endpoint = f"maestro://{client.host}:{client.port}"
+                return self._rail_inventory({
+                    f"{endpoint}/{row['id']}": dict(row, active=row["id"] in active) for row in definitions
+                })
+        except (OSError, RuntimeError, ValueError):
+            return []
+
+    def readRailViewerStates(self, keys):
+        """Sample Bridge state without attaching or writing to a cab."""
+        samples = {}
+        try:
+            with self._rail_read_client() as client:
+                endpoint = f"maestro://{client.host}:{client.port}/"
+                for key in keys:
+                    if not key.startswith(endpoint):
+                        continue
+                    try:
+                        device_id = key.removeprefix(endpoint)
+                        _, reply_id, payload = client._request("/maestro_state", device_id, timeout=0.25, attempts=1)
+                        if reply_id != device_id:
+                            continue
+                        state = json.loads(payload)
+                        axes = tuple(max(-1.0, min(1.0, 2 * state["axes"][axis] - 1)) for axis in RAIL_AXIS_SELECTORS)
+                        buttons = frozenset(state["pressedButtons"])
+                    except (MaestroServiceError, OSError, KeyError, ValueError, TypeError):
+                        continue
+                    samples[key] = axes, buttons
+        except (OSError, RuntimeError, ValueError):
+            pass
+        return samples
+
     def populateDeviceList(self, *, inputs_scanned=False):
         """Publish selected service devices to Gremlin's virtual device registry.
 
         Use native DirectInput identities where they can be matched uniquely.
-        Other hosts use stable endpoint/device identities and expose output
-        capabilities; they do not generate local joystick input events.
+        Unmatched devices use stable endpoint/device identities. Rail exposes
+        its controls as joystick inputs driven by Gremlin's output writes.
         """
         from gremlin import joystick_handling
         from gremlin.types import DeviceCategory, DeviceType
@@ -2360,6 +2523,13 @@ class Maestro:
                 device.name = controller.name
                 device.data.pop("maestro_output_summary", None)
                 device.data["maestro_key"] = controller.key
+                if controller.profile_id == RAIL_PROFILE_ID:
+                    device.input_enabled = True
+                    device.data["maestro_profile_id"] = controller.profile_id
+                    device.data["maestro_input_from_output"] = True
+                    device.axis_names.update(enumerate(RAIL_AXIS_LABELS[:controller.axis_count], 1))
+                    device.data["axis_names"] = dict(device.axis_names)
+                    device.data["button_names"] = dict(enumerate(RAIL_BUTTON_LABELS[:controller.button_count], 1))
                 device.data["maestro_local_service"] = self._local_service
                 device.device_type = DeviceType.Maestro
                 device.device_category = DeviceCategory.Virtual
@@ -2400,8 +2570,10 @@ class Maestro:
                     device.data["maestro_output_summary"] = output
                 devices.append(device)
                 self._device_map[index] = device
+            inventory_devices = self._rail_inventory(self._known_service_devices)
         published = joystick_handling.set_maestro_devices(
-            devices + self._native_gamepad_inputs, known_devices=self._known_service_devices
+            devices + self._native_gamepad_inputs, known_devices=self._known_service_devices,
+            inventory_devices=inventory_devices,
         )
         if isinstance(published, dict):
             by_key = {device.data.get("maestro_key"): device for device in published.values()}
@@ -2754,8 +2926,8 @@ class Maestro:
             raise ValueError(f"Maestro {kind} index must be 1..{count}")
         return controller
 
-    def _notify_output(self, device_index, input_type, input_id, value):
-        """Publish retained outputs to UI listeners without injecting joystick inputs."""
+    def _notify_output(self, device_index, input_type, input_id, value, *, input_value=None):
+        """Publish retained output state and mirror Rail control changes into input."""
         import gremlin.event_handler
         from gremlin import joystick_handling
         from gremlin.types import EventSourceType
@@ -2792,6 +2964,9 @@ class Maestro:
         el = gremlin.event_handler.EventListener()
         el.vjoy_output_event.emit(event)
         el.vjoy_output_event_ui.emit(event)
+        if input_value is not None and device.data.get("maestro_input_from_output"):
+            native_type = dinput.InputType.Axis if event.is_axis else dinput.InputType.Button
+            el.process_joystick_input(dinput.InputEvent.from_values(device_guid, native_type, input_id, input_value))
 
     def _set_axis(self, device_index, axis_index, value):
         controller = self._control(device_index, axis_index, "axis")
@@ -2803,7 +2978,10 @@ class Maestro:
         raw = value * 32767
         raw = math.floor(raw + 0.5) if raw >= 0 else math.ceil(raw - 0.5)
         offset = (controller.button_count + 7) // 8 + (axis_index - 1) * 2
-        struct.pack_into("<h", self._buffer_map[device_index], offset, raw)
+        buffer = self._buffer_map[device_index]
+        previous, = struct.unpack_from("<h", buffer, offset)
+        struct.pack_into("<h", buffer, offset, raw)
+        return raw if raw != previous else None
 
     def setAxis(self, device_index: int, axis_index: int, value: float):
         """Write a one-based axis, converting GEX -1..1 to service 0..1."""
@@ -2817,19 +2995,21 @@ class Maestro:
                 raise ValueError("Maestro axis value must be finite")
             value = max(-1.0, min(1.0, value))
             self.client.write(f"/maestro_axis/{controller.id}/{controller.axis_names[axis_index - 1]}", (value + 1) / 2)
-            self._set_axis(device_index, axis_index, value)
+            raw = self._set_axis(device_index, axis_index, value)
             controller.last_axis_outputs[axis_index] = (value,)
-        self._notify_output(device_index, InputType.JoystickAxis, axis_index, value)
+        self._notify_output(device_index, InputType.JoystickAxis, axis_index, value, input_value=raw)
 
     def _set_button(self, device_index, button_index, is_pressed):
         if self._control(device_index, button_index, "button") is None:
             return
         offset, bit = divmod(button_index - 1, 8)
         buffer = self._buffer_map[device_index]
+        previous = bool(buffer[offset] & (1 << bit))
         if is_pressed:
             buffer[offset] |= 1 << bit
         else:
             buffer[offset] &= ~(1 << bit)
+        return int(bool(is_pressed)) if bool(is_pressed) != previous else None
 
     def setButton(self, device_index: int, button_index: int, is_pressed: bool):
         """Write a one-based descriptor button, including buttons 33..128."""
@@ -2840,8 +3020,8 @@ class Maestro:
             if controller is None:
                 return
             self.client.write(f"/maestro_button/{controller.id}/{button_index}", int(bool(is_pressed)))
-            self._set_button(device_index, button_index, is_pressed)
-        self._notify_output(device_index, InputType.JoystickButton, button_index, bool(is_pressed))
+            input_value = self._set_button(device_index, button_index, is_pressed)
+        self._notify_output(device_index, InputType.JoystickButton, button_index, bool(is_pressed), input_value=input_value)
 
     def _set_hat(self, device_index, hat_index, value):
         controller = self._control(device_index, hat_index, "hat")
@@ -3230,7 +3410,7 @@ class MaestroNewDeviceDialog(QRememberDialog):
             "id": service_device_id,
             "kind": "custom" if custom else "profile",
             "profileId": self.profile_widget.currentData() or "custom-" + service_device_id,
-            "name": service_device_id,
+            "name": RAIL_PROFILE_ID if self.profile_widget.currentData() == RAIL_PROFILE_ID else service_device_id,
             "axes": self.axes_widget.value() if custom else 0,
             "buttons": self.buttons_widget.value() if custom else 0,
             "hats": self.hats_widget.value() if custom else 0,

@@ -5149,7 +5149,10 @@ class DeviceInformationDialog(BaseDialogUi):
             callback=self._handle_disconnected_changed,
             value=config.show_disconnected,
         )
-        self.refresh_widget = Buttons.getRefreshWidget("Refresh", callback=self._update_data)
+        self.refresh_widget = Buttons.getRefreshWidget(
+            "Refresh", tooltip="Rescan Windows and Maestro Bridge devices",
+            callback=lambda: self._update_data(refresh=True),
+        )
 
         self.scroll_area = QtWidgets.QScrollArea()
         self.scroll_widget = QtWidgets.QWidget()
@@ -5264,15 +5267,15 @@ class DeviceInformationDialog(BaseDialogUi):
         config.show_disconnected = checked
         self._update_data()
 
-    def _update_data(self):
-        """reloads the data in the table"""
+    def _update_data(self, *, refresh=False):
+        """Show known devices, with a full rescan only on request."""
 
         config = gremlin.config.Configuration()
         show_disconnected = config.show_disconnected
 
         devices = [
             device
-            for device in gremlin.joystick_handling.display_devices(self.profile, refresh=True)
+            for device in gremlin.joystick_handling.display_devices(self.profile, refresh=refresh)
             if device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Maestro) and not device.disabled
         ]
 

@@ -1931,9 +1931,11 @@ class EventListener(QtCore.QObject):
         input_id = event.input_index
         value = event.value
 
-        # A SpaceMouse report already carries the button state. Buffered HID
-        # reports can arrive together, so their dispatch times cannot debounce edges.
-        if event_type == dinput.InputType.Button and device.device_type == DeviceType.SpaceMouse:
+        # Buffered SpaceMouse reports and virtual Rail writes already carry
+        # button edges. Their dispatch times cannot be used to debounce them.
+        if event_type == dinput.InputType.Button and (
+            device.device_type == DeviceType.SpaceMouse or device.data.get("maestro_input_from_output")
+        ):
             return False
 
         # A GUID prevents two controllers with the same vendor and product

@@ -988,6 +988,9 @@ class CodeRunner:
         # Notify the UI after runtime state and callbacks have been restored.
         # Stopping does not require rebuilding every device tab.
         el.profile_stopped.emit()
+        from gremlin.sendinput import close_maestro_output
+
+        close_maestro_output()
         checkpoint("completion callbacks")
         elapsed = last_checkpoint - started
         if elapsed >= 1.0:

@@ -119,6 +119,9 @@ class Bus(QtCore.QObject):
     profile_loaded = QtCore.Signal()
     profile_unhook = QtCore.Signal()
     device_initialized = QtCore.Signal()
+    refresh_devices = QtCore.Signal()
+    maestro_devices_changed = QtCore.Signal()
+    profile_devices_remapped = QtCore.Signal(object)
     changed = QtCore.Signal(str, object)
     vjoy_output_event = QtCore.Signal(object)
     vjoy_output_event_ui = QtCore.Signal(object)
@@ -199,6 +202,8 @@ Maestro = load(
 )
 for name in ("MaestroAxis", "MaestroButton", "MaestroHat", "MaestroOutputDevice"):
     load("gremlin/maestro.py", name)
+for name in ("_viewer_loopback_device", "_viewer_input_devices"):
+    load("gremlin/ui/input_viewer.py", name)
 Selector = load(
     "gremlin/ui/input_viewer.py", "VisualizationSelector", {"selectVirtualDevice", "_available_devices", "_reload_selector_ui"}, "QtWidgets.QWidget"
 )
@@ -247,6 +252,7 @@ class MaestroRepeaterTests(unittest.TestCase):
         macro.gremlin.event_handler.AxisState = lambda: NS(getAxisValues=lambda *args: AxisValues(0), getAxisData=lambda *args: None)
         macro.gremlin.shared_state.is_running = False
         macro.gremlin.shared_state.current_profile = None
+        macro.gremlin.shared_state.plugins_tab_guid = uuid.uuid4()
         macro.CONFIG.verbose_mode_ui_level = lambda level: False
         macro.CONFIG.verbose_mode_maestro = False
         macro.CONFIG.enable_remote_broadcast = False
@@ -260,11 +266,14 @@ class MaestroRepeaterTests(unittest.TestCase):
         macro.gremlin.util.delete_widget = ENV["delete_widget"]
         macro.gremlin.joystick_handling.VirtualDeviceUsageState = lambda: NS(used_button_list=lambda guid: [])
         self.maestro.button_count, self.maestro.hat_count = 40, 2
+        self.maestro.get_button_input_ids = lambda: range(1, self.maestro.button_count + 1)
         self.maestro.input_enabled = True
         self.vjoy.data = {}
         self.maestro.device_id = self.maestro.key = str(self.maestro.device_guid)
         self.vjoy.device_id = self.vjoy.key = str(self.vjoy.device_guid)
         macro.gremlin.joystick_handling.all_joystick_devices = lambda: self.devices
+        macro.gremlin.joystick_handling.active_maestro_inventory = lambda: []
+        macro.gremlin.joystick_handling.active_loopback = lambda: None
         macro.gremlin.shared_state.ui = NS(_get_tab_map=lambda: {})
         self.maestro.getAxisInputIdList = lambda: [1, 2]
         self.maestro.getAxisLinearId = lambda input_id: input_id
@@ -279,6 +288,7 @@ class MaestroRepeaterTests(unittest.TestCase):
             button_count=40,
             hat_count=2,
             axis_names=["X", "Y"],
+            profile_id="",
             instance_token=None,
             profile=NS(VendorId=1, ProductId=0x4701),
             last_axis_outputs={},
@@ -287,7 +297,7 @@ class MaestroRepeaterTests(unittest.TestCase):
         self.service._active_service_devices = {}
         self.service._known_service_devices = {}
         self.service._native_gamepad_inputs = []
-        ENV.update(GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, gex_product_id=lambda device_id: 0x4701)
+        ENV.update(GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, RAIL_PROFILE_ID="gex-rail", gex_product_id=lambda device_id: 0x4701)
         self.service._device_map = {1: self.maestro}
         self.maestro.data = {"maestro_key": controller.key}
         macro.gremlin.joystick_handling.maestro_devices = lambda connected_only=True: [
@@ -731,6 +741,7 @@ class MaestroRepeaterTests(unittest.TestCase):
         output_view.input_enabled = False
         output_view.is_gamepad = False
         output_view.data = self.maestro.data.copy()
+        output_view.get_button_input_ids = lambda: range(1, output_view.button_count + 1)
         output_view.get_axis = lambda axis: self.service._read_axis_raw(1, axis)
         output_view.get_button = lambda button: self.service._read_button(1, button)
         output_view.get_hat = lambda hat: self.service._read_hat(1, hat)
@@ -867,10 +878,18 @@ class MaestroRepeaterTests(unittest.TestCase):
         widget.refresh, widget.reload, widget._cleanup_joystick_widgets = Mock(), Mock(), Mock()
         widget.main_layout = QtWidgets.QVBoxLayout(widget)
         widget._viewer_widget_map, widget._device_key_map, widget._event_data, widget._visualizer_widgets = {}, {}, {}, {}
+        widget._rail_timer = QtCore.QTimer(widget)
+        widget._rail_timer.start(250)
         self.bus.profile_loaded.connect(widget.refresh)
         self.bus.profile_unhook.connect(widget.reload)
         self.bus.device_initialized.connect(widget.refresh)
+        self.bus.refresh_devices.connect(widget.refresh)
+        self.bus.maestro_devices_changed.connect(widget.refresh)
+        widget._refresh_after_remap = Mock()
+        self.bus.profile_devices_remapped.connect(widget._refresh_after_remap)
+        widget._observe_loopback = Mock()
         widget._closed()
+        self.assertFalse(widget._rail_timer.isActive())
         widget._cleanup_joystick_widgets.assert_called_once()
         self.bus.profile_loaded.emit()
         self.bus.profile_unhook.emit()

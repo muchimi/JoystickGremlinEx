@@ -1,9 +1,11 @@
 param(
     [Parameter(Mandatory)][ValidateSet('hidhide', 'bridge')][string]$Component,
     [switch]$Silent,
+    [switch]$InstallRail,
     [switch]$CheckOnly,
     [switch]$ConnectionOnly,
-    [string]$StatusFile
+    [string]$StatusFile,
+    [string]$RegisterHidClient
 )
 
 $ErrorActionPreference = 'Stop'
@@ -387,12 +389,13 @@ function Get-DependencyInstaller {
 }
 
 function Invoke-DependencySetup {
-    param([string]$Name, [string]$SetupPath, [bool]$Quiet, [string]$InstallDirectory)
+    param([string]$Name, [string]$SetupPath, [bool]$Quiet, [string]$InstallDirectory, [bool]$RailSelected)
     if ($Name -eq 'hidhide') {
         $arguments = @('/norestart')
         if ($Quiet) { $arguments += '/quiet' }
     } else {
-        $arguments = @('/NORESTART', '/RESTARTEXITCODE=3010')
+        $railTask = if ($RailSelected) { 'gexrail' } else { '!gexrail' }
+        $arguments = @('/NORESTART', '/RESTARTEXITCODE=3010', "/MERGETASKS=$railTask")
         if ($InstallDirectory) {
             # Keep a drive-root path valid inside a quoted Windows command-line argument.
             if ($InstallDirectory.EndsWith('\')) { $InstallDirectory += '.' }
@@ -407,8 +410,35 @@ function Invoke-DependencySetup {
     return $process.ExitCode
 }
 
+function Install-RailOnCurrentBridge {
+    param($Installation)
+    if (-not $Installation.Path -or $Installation.Version -lt [version]'0.1.9.0') {
+        Write-Warning 'Installing gex-rail requires Maestro Bridge 0.1.9 or newer.'
+        return 1
+    }
+    try {
+        $directory = Split-Path -LiteralPath $Installation.Path
+        $request = Join-Path $directory 'gex-rail.install'
+        if (-not [IO.File]::Exists($request)) {
+            [IO.File]::Open($request, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write).Dispose()
+        }
+        if ($Installation.CommandLine -match '^\s*"([^"]+\.exe)"|^\s*(.+?\.exe)(?:\s|$)') {
+            $registeredExe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+            $registeredExe = [Environment]::ExpandEnvironmentVariables($registeredExe)
+            if ([IO.Path]::GetFullPath($registeredExe) -eq [IO.Path]::GetFullPath($Installation.Path)) {
+                $service = Get-Service -Name 'GEXMaestroBridgeService' -ErrorAction SilentlyContinue
+                if ($service -and $service.Status -eq 'Running') { Restart-Service -InputObject $service }
+            }
+        }
+        return 0
+    } catch {
+        Write-Warning "gex-rail setup failed: $_"
+        return 11
+    }
+}
+
 function Invoke-DependencyInstall {
-    param([string]$Name, [bool]$Quiet)
+    param([string]$Name, [bool]$Quiet, [bool]$RailSelected)
     $stage = $null
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -416,7 +446,15 @@ function Invoke-DependencyInstall {
         $installDirectory = ''
         if ($Name -eq 'bridge') {
             $status = Get-BridgeUpdateStatus
+            if ($RailSelected -and $status.Installation.Version -ge [version]'0.1.9.0' -and
+                ($status.Error -or $status.Action -notin @('install', 'upgrade'))) {
+                return Install-RailOnCurrentBridge $status.Installation
+            }
             if ($status.Error) { throw $status.Error }
+            if ($RailSelected -and ($status.Action -notin @('install', 'upgrade') -or
+                $status.LatestVersion -lt [version]'0.1.9.0')) {
+                throw 'Installing gex-rail requires an installed or available Maestro Bridge 0.1.9 or newer.'
+            }
             if ($status.Action -notin @('install', 'upgrade')) {
                 Write-Host 'Bridge installation or upgrade is not needed or could not be confirmed; skipping.'
                 return 0
@@ -438,15 +476,16 @@ function Invoke-DependencyInstall {
         $current = if ($Name -eq 'bridge') { Get-BridgeInstallation }
         if (($Name -eq 'bridge' -and ($current.Installed -ne $status.Installed -or
             $current.Path -ne $status.Installation.Path)) -or -not (Test-DependencyNeeded $Name $release.Version $current)) {
-            Write-Host "$Name was installed or upgraded while downloading; skipping."
+            Write-Host "$Name was installed or upgraded while downloading; skipping the downloaded setup."
+            if ($Name -eq 'bridge' -and $RailSelected) { return Install-RailOnCurrentBridge $current }
             return 0
         }
-        $exitCode = Invoke-DependencySetup $Name $InstallerPath $Quiet $installDirectory
+        $exitCode = Invoke-DependencySetup $Name $InstallerPath $Quiet $installDirectory $RailSelected
         if ($Name -eq 'bridge') {
             # Inno Setup reports user cancellation as 2 or 5.
             if ($exitCode -in 2, 5) {
                 $exitCode = 1602
-            } elseif ($status.Action -eq 'upgrade' -and $exitCode -notin 0, 1602, 1641, 3010) {
+            } elseif ($status.Action -eq 'upgrade' -and $exitCode -notin 0, 11, 1602, 1641, 3010) {
                 Write-Warning "The existing bridge could not be upgraded (bridge setup exit code $exitCode)."
                 # Tell the parent installer to show the manual reinstall instructions.
                 $exitCode = 10001
@@ -467,8 +506,81 @@ function Invoke-DependencyInstall {
     return $exitCode
 }
 
+function Test-ProtectedHidClientPath {
+    param([string]$Path)
+
+    $directory = [IO.Path]::GetDirectoryName($Path)
+    $programRoots = @($env:ProgramW6432, $env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))
+    $protectedRoot = $programRoots | Where-Object {
+        $_ -and $directory.StartsWith($_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
+    } | Select-Object -First 1
+    if (-not $protectedRoot) { return $false }
+
+    $trusted = @(
+        'S-1-5-18', 'S-1-5-32-544',
+        'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    )
+    $writeRights = [Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+    $paths = @($directory)
+    $ancestor = [IO.Directory]::GetParent($directory)
+    while ($ancestor -and $ancestor.FullName.StartsWith($protectedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        $paths += $ancestor.FullName
+        $ancestor = $ancestor.Parent
+    }
+    $paths += @(Get-ChildItem -LiteralPath $directory -Force -Recurse | ForEach-Object FullName)
+    foreach ($item in $paths) {
+        if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $acl = Get-Acl -LiteralPath $item
+        $sidType = [Security.Principal.SecurityIdentifier]
+        if ($acl.GetOwner($sidType).Value -notin $trusted) { return $false }
+        foreach ($rule in $acl.GetAccessRules($true, $true, $sidType)) {
+            if ($rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $writeRights) -and
+                -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
+                $rule.IdentityReference.Value -notin $trusted) { return $false }
+        }
+    }
+    return $true
+}
+
+function Register-MaestroHidClient {
+    param([string]$Path)
+
+    $executable = (Get-Item -LiteralPath $Path).FullName
+    if ($executable.StartsWith('\\') -or [IO.Path]::GetFileName($executable) -ine 'GremlinEx.exe') {
+        throw 'Select an installed, local GremlinEx.exe.'
+    }
+    $digest = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash
+    $access = if (Test-ProtectedHidClientPath $executable) { 'standard' } else { 'administrator' }
+    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,
+        [Microsoft.Win32.RegistryView]::Registry64)
+    try {
+        $key = $root.CreateSubKey('SOFTWARE\EMCS\GremlinEx\MaestroHidClients')
+        try {
+            $previous = $key.GetValue($executable)
+            if ($previous -is [string[]] -and $previous.Count -eq 2 -and
+                $previous[0] -eq $digest -and $previous[1] -eq $access) { return }
+            $key.SetValue($executable, [string[]]@($digest, $access), [Microsoft.Win32.RegistryValueKind]::MultiString)
+        } finally { $key.Dispose() }
+    } finally { $root.Dispose() }
+
+    # Older Bridge releases only check for the first HID registration at startup.
+    $service = Get-Service -Name 'GEXMaestroBridgeService' -ErrorAction SilentlyContinue
+    if ($service) {
+        Restart-Service -InputObject $service
+    }
+}
+
 # Dot-sourcing exposes the functions for verification without running an installer.
 if ($MyInvocation.InvocationName -eq '.') { return }
+if ($RegisterHidClient) {
+    try {
+        Register-MaestroHidClient $RegisterHidClient
+        exit 0
+    } catch {
+        Write-Warning "Unable to register the GremlinEx HID client: $_"
+        exit 1
+    }
+}
 if ($CheckOnly) {
     try {
         if ($Component -ne 'bridge') { throw 'CheckOnly is supported for the bridge component.' }
@@ -481,4 +593,4 @@ if ($CheckOnly) {
         exit 1
     }
 }
-exit (Invoke-DependencyInstall $Component ([bool]$Silent))
+exit (Invoke-DependencyInstall $Component ([bool]$Silent) ([bool]$InstallRail))

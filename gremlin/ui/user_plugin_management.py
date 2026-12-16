@@ -109,6 +109,7 @@ def update_plugin_device_name(instance):
 
 
 class ModuleManagementController(QtCore.QObject):
+    plugins_changed = QtCore.Signal()
     input_devices_changed = QtCore.Signal()
     input_device_renamed = QtCore.Signal(object)
 
@@ -151,10 +152,26 @@ class ModuleManagementController(QtCore.QObject):
     def module_list(self):
         return [module.file_name for module in self.profile_data.plugins]
 
+    def _modules_for_path(self, fname):
+        key = os.path.normcase(os.path.realpath(fname))
+        return (
+            module for module in self.profile_data.plugins
+            if module.file_name and os.path.normcase(os.path.realpath(module.file_name)) == key
+        )
+
+    def _can_add_instance(self, module_data):
+        instances = [instance for module in self._modules_for_path(module_data.file_name) for instance in module.instances]
+        if not instances:
+            return True
+        loaded = [instance.plugin_module for instance in instances if instance.plugin_module is not None]
+        if loaded:
+            return not any(module.singleton for module in loaded)
+        return gremlin.user_plugin.get_plugin_class(module_data.file_name) is None
+
     def new_module(self, fname):
         fname = gremlin.user_plugin.resolve_plugin_path(fname)
         # Only add a new entry if the module doesn't exist yet
-        if fname and fname not in [v.file_name for v in self.profile_data.plugins]:
+        if fname and next(self._modules_for_path(fname), None) is None:
             # Update the model
             module = gremlin.base_profile.Plugin(self.profile_data)
             module.file_name = fname
@@ -170,6 +187,7 @@ class ModuleManagementController(QtCore.QObject):
             self.view.module_list.add_module(self._create_module_widget(module))
             if self._selected_module is None:
                 self._restore_module_selection()
+            self.plugins_changed.emit()
             self._notify_input_devices_changed(instance)
 
     def remove_module(self, file_name):
@@ -195,9 +213,12 @@ class ModuleManagementController(QtCore.QObject):
                     self.profile_data.setLastPluginSelection(None)
                 self.view.module_list.remove_module(module_widget)
         if removed is not None:
+            self.plugins_changed.emit()
             self._notify_input_devices_changed(*removed.instances)
 
     def create_new_module_instance(self, module_widget, module_data):
+        if not self._can_add_instance(module_data):
+            return
         # Create new data instance
         instance = self._create_module_instance("New Instance", module_data)
 
@@ -205,6 +226,7 @@ class ModuleManagementController(QtCore.QObject):
         instance_widget = InstanceWidget(instance.name, module_widget)
         self._connect_instance_signals(instance, instance_widget)
         module_widget.add_instance(instance_widget)
+        self._update_instance_controls(module_data, module_widget)
         self._notify_input_devices_changed(instance)
 
     def refresh_module_list(self):
@@ -237,6 +259,7 @@ class ModuleManagementController(QtCore.QObject):
         instance.unload_plugin_module()
         self.instance_widget_map.pop(instance, None)
         widget.module_widget.remove_instance(widget)
+        self._update_instance_controls(instance.parent, widget.module_widget)
         if self._selected_instance is instance:
             self._select_module(instance.parent, widget.module_widget)
         self._notify_input_devices_changed(instance)
@@ -263,6 +286,7 @@ class ModuleManagementController(QtCore.QObject):
         layout = panel.layout()
         if layout is not None:
             clear_layout(layout)
+        clear_layout(self.view.web_panel_layout)
 
     def _disconnect_variable_callbacks(self):
         # Plugin definitions are cached and reused across instances.
@@ -283,6 +307,8 @@ class ModuleManagementController(QtCore.QObject):
         import re
 
         module_data = instance.parent
+        if not self._can_add_instance(module_data):
+            return
         new_instance = gremlin.base_profile.PluginInstance(module_data)
 
         not_unique = True
@@ -330,6 +356,7 @@ class ModuleManagementController(QtCore.QObject):
 
         module_widget.add_instance(new_instance_widget)
         self._connect_instance_signals(new_instance, new_instance_widget)
+        self._update_instance_controls(module_data, module_widget)
         self._notify_input_devices_changed(new_instance)
 
     def _select_module(self, module, widget):
@@ -366,7 +393,9 @@ class ModuleManagementController(QtCore.QObject):
         self._clear_instance_pane()
         if instance is not None:
             self._configured_instance = instance
-            self._populate_instance_form(instance, self.view.right_panel_widget.layout())
+            self._populate_instance_form(
+                instance, self.view.right_panel_widget.layout(), web_layout=self.view.web_panel_layout,
+            )
             self.view.right_scroll.verticalScrollBar().setValue(0)
             self.view.right_scroll.horizontalScrollBar().setValue(0)
 
@@ -393,7 +422,7 @@ class ModuleManagementController(QtCore.QObject):
             self._disconnect_variable_callbacks()
             dialog.deleteLater()
 
-    def _populate_instance_form(self, instance, layout):
+    def _populate_instance_form(self, instance, layout, *, web_layout=None):
         variables = gremlin.user_plugin.get_variable_definitions(instance.parent.file_name)
 
         # add the name of the instance being configured
@@ -414,7 +443,7 @@ class ModuleManagementController(QtCore.QObject):
         layout.addWidget(header_container_widget)
         layout.addWidget(QHLine())
         if instance.plugin_module is not None:
-            self._populate_plugin_module(instance.plugin_module, layout)
+            self._populate_plugin_module(instance.plugin_module, layout, web_layout=web_layout)
         verbose = gremlin.config.Configuration().verbose
 
         if verbose:
@@ -457,7 +486,7 @@ class ModuleManagementController(QtCore.QObject):
                 syslog.error(f"Invalid variable type encountered in user plugin {instance.parent.file_name} : {var.label}")
                 layout.addWidget(QLabel(var.label))
 
-    def _populate_plugin_module(self, plugin, layout):
+    def _populate_plugin_module(self, plugin, layout, *, web_layout=None):
         for name, panel in plugin.panels.items():
             if name:
                 layout.addWidget(QLabel(name))
@@ -492,7 +521,8 @@ class ModuleManagementController(QtCore.QObject):
                 web_group.addWidget(button)
                 web_buttons.append(button)
             AutoSize(web_buttons)
-            layout.addWidget(web_group, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+            destination = web_layout if web_layout is not None else layout
+            destination.addWidget(web_group, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
 
     def _open_plugin_triggers(self, plugin):
         if plugin.triggers:
@@ -564,8 +594,19 @@ class ModuleManagementController(QtCore.QObject):
         module_widget.btn_delete.clicked.connect(lambda x: self.remove_module(module_data.file_name))
         if module_widget.has_variables:
             module_widget.btn_add_instance.clicked.connect(lambda: self.create_new_module_instance(module_widget, module_data))
+        self._update_instance_controls(module_data, module_widget)
 
         return module_widget
+
+    def _update_instance_controls(self, module_data, module_widget):
+        can_add = self._can_add_instance(module_data)
+        if module_widget.has_variables:
+            module_widget.btn_add_instance.setEnabled(can_add)
+            module_widget.btn_add_instance.setToolTip("Add an instance" if can_add else "This plugin allows one instance per profile")
+        for index in range(module_widget.instance_layout.count()):
+            button = module_widget.instance_layout.itemAt(index).widget().btn_copy
+            button.setEnabled(can_add)
+            button.setToolTip("Copy this instance" if can_add else "This plugin allows one instance per profile")
 
     def _connect_instance_signals(self, instance, widget):
         self.instance_widget_map[instance] = widget
@@ -680,7 +721,16 @@ This is due to the way dynamic module loading and packaging works in Python.
         panel_layout.addLayout(header)
 
         self.configuration_empty = QEmptyWidget()
-        self.right_scroll, self.right_panel_widget = _configuration_scroll_area()
+        self.right_scroll, scroll_content = _configuration_scroll_area()
+        scroll_layout = scroll_content.layout()
+        scroll_layout.setContentsMargins(0, 0, 0, 0)
+        self.web_panel_layout = QtWidgets.QVBoxLayout()
+        self.web_panel_layout.setContentsMargins(8, 8, 8, 0)
+        scroll_layout.addLayout(self.web_panel_layout)
+        self.right_panel_widget = QtWidgets.QWidget()
+        edit_layout = QtWidgets.QVBoxLayout(self.right_panel_widget)
+        edit_layout.setContentsMargins(8, 8, 8, 8)
+        scroll_layout.addWidget(self.right_panel_widget)
         panel_layout.addWidget(self.configuration_empty, 1)
         panel_layout.addWidget(self.right_scroll, 1)
         self.set_configuration_title(None)
@@ -690,6 +740,11 @@ This is due to the way dynamic module loading and packaging works in Python.
         self.setChildrenCollapsible(False)
         self.configuration_panel.setVisible(self.configuration_visible)
         self.splitterMoved.connect(self._remember_splitter_sizes)
+
+    def set_profile_running(self, running):
+        self.module_list.setEnabled(not running)
+        self.add_widget.setEnabled(not running)
+        self.right_panel_widget.setEnabled(not running)
 
     @property
     def configuration_visible(self):
@@ -1673,7 +1728,13 @@ class AbstractPluginModule:
     TAG = "PLUGIN"
     live_axis_preview = False
 
-    def __init__(self, profile=None, *, instance_id=None):
+    def __init__(self, profile=None, *, instance_id=None, singleton=True):
+        """Initialize the plugin module instance.
+
+        :params profile: The profile this plugin instance belongs to.
+        :params instance_id: Unique identifier for this plugin instance.
+        :params singleton: (optional) Whether this plugin should have a single instance per profile.
+        """
         self.profile = profile if profile is not None else shared_state.current_profile
         self.id = instance_id or get_guid()
         self.model = pluginInputItemListModel(self.profile)
@@ -1695,6 +1756,12 @@ class AbstractPluginModule:
         self._input_device.setConnected(True)
         self._module_conditions = ModuleConditionRegistry()
         self._module_conditions_attached = False
+        self._singleton : bool = singleton # true if the plugin is intended to have a single instance per profile
+
+    @property
+    def singleton(self):
+        """Return True if the plugin is intended to have a single instance per profile."""
+        return self._singleton
 
     @property
     def input_device(self):

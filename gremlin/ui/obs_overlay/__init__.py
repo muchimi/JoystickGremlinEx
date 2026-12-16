@@ -61,6 +61,7 @@ class OverlayManager:
 
     _WEB_BIND_GRACE_SECONDS = 5
     _WEB_BIND_RETRY_MS = 250
+    _WEB_BIND_BUSY_RETRY_MS = 2000
 
     visibility_changed = Signal()
     websocket_status_changed = Signal()
@@ -75,6 +76,7 @@ class OverlayManager:
         self._ws_directory_sessions: list[OverlayWebsocketSession] = []
         self._web_pending_starts: dict[str, bool] = {}
         self._web_bind_deadline = None
+        self._web_bind_reported = False
         self._web_bind_retry = QtCore.QTimer()
         self._web_bind_retry.setSingleShot(True)
         self._web_bind_retry.timeout.connect(self._sync_web_servers)
@@ -609,6 +611,7 @@ class OverlayManager:
         if port != previous_port:
             self._web_bind_retry.stop()
             self._web_bind_deadline = None
+            self._web_bind_reported = False
         if not self.web_services_enabled:
             self._web_index_requested = False
             self._stop_all_ws_sessions()
@@ -646,7 +649,10 @@ class OverlayManager:
                 self._stop_ws_session(page_id)
 
         keep = self._keeping_web_servers()
-        report_error = self._web_bind_deadline is not None and time.monotonic() >= self._web_bind_deadline
+        report_error = (
+            not self._web_bind_reported and self._web_bind_deadline is not None
+            and time.monotonic() >= self._web_bind_deadline
+        )
         for page in pages:
             page_id = page["id"]
             session = self._ws_sessions.get(page_id)
@@ -669,16 +675,17 @@ class OverlayManager:
                 self._retry_web_bind(report_error)
                 return
         self._web_bind_deadline = None
+        self._web_bind_reported = False
         for session in self._ws_directory_sessions:
             session.set_design_mode(not self._profile_active)
         self._refresh_websocket_directory()
 
     def _retry_web_bind(self, reported_error: bool):
-        if reported_error:
-            return
+        self._web_bind_reported |= reported_error
         if self._web_bind_deadline is None:
             self._web_bind_deadline = time.monotonic() + self._WEB_BIND_GRACE_SECONDS
-        self._web_bind_retry.start(self._WEB_BIND_RETRY_MS)
+        interval = self._WEB_BIND_BUSY_RETRY_MS if self._web_bind_reported else self._WEB_BIND_RETRY_MS
+        self._web_bind_retry.start(interval)
 
     def _sync_telemetry_settings(self):
         profile = gremlin.shared_state.current_profile
@@ -829,11 +836,11 @@ class OverlayManager:
             if visible:
                 existing.set_visible(True)
             return True
-        if existing is not None:
-            self._stop_ws_session(page_id)
         port = self._web_options[3]
         session = next((idle for idle in self._ws_directory_sessions if idle.http_port == port), None)
         if session is not None:
+            if existing is not None:
+                self._stop_ws_session(page_id)
             self._ws_directory_sessions.remove(session)
             session.set_page(page_id)
             session.set_design_mode(not self._profile_active)
@@ -844,12 +851,12 @@ class OverlayManager:
                  if other.running and other.http_port == port),
                 None,
             )
-            session = self._new_ws_session(page_id)
+            session = existing if existing is not None else self._new_ws_session(page_id)
             if not session.start(port, visible=visible, listener=listener, report_error=report_error):
                 if report_error:
                     self._ws_sessions[page_id] = session
                     self._emit_ws_status()
-                else:
+                elif existing is None:
                     session.deleteLater()
                 return False
         self._ws_sessions[page_id] = session
@@ -935,6 +942,7 @@ class OverlayManager:
     def _stop_all_ws_sessions(self):
         self._web_bind_retry.stop()
         self._web_bind_deadline = None
+        self._web_bind_reported = False
         self._web_pending_starts.clear()
         for page_id in list(self._ws_sessions):
             self._stop_ws_session(page_id)

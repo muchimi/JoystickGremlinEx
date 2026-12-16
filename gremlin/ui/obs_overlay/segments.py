@@ -141,7 +141,7 @@ def _segments(fourteen):
     )
 
 
-def paint_segment_cells(painter, rect, *, text, count, fourteen, color):
+def paint_segment_cells(painter, rect, *, text, count, fourteen, color, masks=None):
     """Draw lit glyphs on the dim segments of a powered display."""
     if rect.isEmpty():
         return
@@ -156,8 +156,14 @@ def paint_segment_cells(painter, rect, *, text, count, fourteen, color):
     painter.translate(origin)
     painter.scale(width, height)
     painter.setPen(QtCore.Qt.PenStyle.NoPen)
-    for char, decimal in segment_cells(text, count):
-        active = glyphs.get(char, "")
+    if masks is None:
+        cells = [(glyphs.get(char, ""), decimal) for char, decimal in segment_cells(text, count)]
+    else:
+        cells = [
+            ("".join(key for bit, key in enumerate("abcdefg") if mask & (1 << bit)), bool(mask & 0x80))
+            for mask in masks
+        ]
+    for active, decimal in cells:
         for key, outline in _segments(fourteen):
             painter.setBrush(color if key in active else dim)
             painter.drawPolygon(outline)

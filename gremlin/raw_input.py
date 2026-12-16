@@ -38,6 +38,8 @@ import win32con
 import win32gui
 from winerror import ERROR_INSUFFICIENT_BUFFER
 
+from functools import lru_cache
+
 import gremlin.types
 
 syslog = logging.getLogger("system")
@@ -258,6 +260,43 @@ _raw_input_thread = None
 _raw_input_thread_id = None
 _raw_input_running = False
 _raw_input_callbacks = [] # callback to call when hooking the raw input (x,y)
+_raw_input_lock = threading.RLock()
+_raw_input_ready = threading.Event()
+_raw_input_started = False
+_maestro_capture_requested = False
+
+
+def maestro_capture_active():
+    return _maestro_capture_requested and _raw_input_started
+
+
+def enable_maestro_capture():
+    """Use device-aware capture before GEX emits its first virtual HID report."""
+    global _maestro_capture_requested
+    _maestro_capture_requested = True
+    registerHook(None)
+    return _raw_input_ready.wait(1) and _raw_input_started
+
+
+_GetRawInputDeviceName = user32["GetRawInputDeviceInfoW"]
+_GetRawInputDeviceName.argtypes = (w.HANDLE, w.UINT, w.LPVOID, w.PUINT)
+_GetRawInputDeviceName.restype = w.UINT
+
+
+@lru_cache(maxsize=256)
+def _is_maestro_output(device):
+    if not device:
+        return False
+    size = w.UINT()
+    name_code = 0x20000007  # RIDI_DEVICENAME
+    failed = w.UINT(-1).value
+    if _GetRawInputDeviceName(device, name_code, None, ct.byref(size)) == failed or not size.value:
+        return False
+    name = ct.create_unicode_buffer(size.value)
+    if _GetRawInputDeviceName(device, name_code, name, ct.byref(size)) == failed:
+        return False
+    path = name.value.upper()
+    return "VID_0001&PID_4901" in path or "VID_0001&PID_4902" in path
 
 
 
@@ -309,13 +348,25 @@ class RawInputData():
 def handle_raw_input(lparam):
     ''' called when a raw mouse input is received '''
     # global _raw_input_callbacks
-    if _raw_input_callbacks:
+    if _raw_input_callbacks or maestro_capture_active():
         raw_input_data = RAWINPUT()
         raw_input_size = w.UINT(ct.sizeof(raw_input_data))
 
         # convert to the delta values
         GetRawInputData(HRAWINPUT(lparam), RawInputCon.RID_INPUT, ct.byref(raw_input_data), ct.byref(raw_input_size), ct.sizeof(RAWINPUTHEADER))
-        if raw_input_data.header.dwType == RawInputCon.RIM_TYPEMOUSE:
+        if _is_maestro_output(raw_input_data.header.hDevice):
+            return
+        if maestro_capture_active():
+            from gremlin import windows_event_hook
+            if raw_input_data.header.dwType == RawInputCon.RIM_TYPEKEYBOARD:
+                key = raw_input_data.data.keyboard
+                if key.vKey != 255 and key.MakeCode and key.MakeCode != 541:
+                    windows_event_hook.dispatch_raw_key(key.vKey, key.MakeCode & 0xff, bool(key.Flags & 2), not (key.Flags & 1))
+                return
+            if raw_input_data.header.dwType == RawInputCon.RIM_TYPEMOUSE:
+                mouse = raw_input_data.data.mouse
+                windows_event_hook.dispatch_raw_mouse(mouse.usButtonFlags, ct.c_short(mouse.usButtonData).value)
+        if raw_input_data.header.dwType == RawInputCon.RIM_TYPEMOUSE and _raw_input_callbacks:
             # raw input is a mouse
             data : RAWMOUSE = raw_input_data.data.mouse
             packets = []
@@ -374,7 +425,12 @@ def handle_raw_input(lparam):
 def raw_input_wnd_proc(hwnd, msg, wparam, lparam):
     ''' custom message loop message processor '''
     if msg == RawInputCon.WM_INPUT:
-        handle_raw_input(lparam)
+        try:
+            handle_raw_input(lparam)
+        except OSError:
+            syslog.debug("Raw input device disappeared while processing its event", exc_info=True)
+    elif msg == 0x00FE:  # WM_INPUT_DEVICE_CHANGE
+        _is_maestro_output.cache_clear()
     elif msg == win32con.WM_QUIT:
             syslog.info("quit")
             return 0
@@ -386,55 +442,48 @@ def registerHook(callback):
     if callback and callback not in _raw_input_callbacks:
         _raw_input_callbacks.append(callback)
 
-    if not _raw_input_callbacks:
-        # no callbacks to process - ignore
-        return
-
-    if _raw_input_hooked:
-        # already hooked
-        return
-
-    verbose = gremlin.config.Configuration().verbose_mode_remote
-    if verbose:
-        syslog.info("KVM: start")
-
-    # start the message loop if not started
-    _raw_input_hooked = True
-    _raw_input_running = True
-    _raw_input_thread = threading.Thread(target = _raw_input_runner)
-    _raw_input_thread.name = "raw input runner"
-    _raw_input_thread.start()
+    with _raw_input_lock:
+        if _raw_input_hooked or not (_raw_input_callbacks or _maestro_capture_requested):
+            return
+        _raw_input_ready.clear()
+        _raw_input_hooked = True
+        _raw_input_running = True
+        _raw_input_thread = threading.Thread(target=_raw_input_runner, name="raw input runner", daemon=True)
+        _raw_input_thread.start()
 
 
 def _raw_input_runner():
     ''' raw input message loop - each thread gets its own message loop'''
     global _raw_input_hooked, _raw_input_hwnd, _raw_input_thread, _raw_input_running, _raw_input_callbacks, _raw_input_thread_id
 
-    #syslog.info("raw input thread start")
+    global _raw_input_started
 
-    # register a dummpy windows class for our message loop
-    wndclass = WNDCLASSW()
-    wndclass.lpfnWndProc = raw_input_wnd_proc
-    wndclass.lpszClassName = 'RawInputClass'
-    RegisterClassW(ct.byref(wndclass)) # will fail if registered a second time but we ignore that error
-
-    # get a handle to our message loop
-    hwnd = CreateWindowExW(0, 'RawInputClass', 'Raw Input Window', 0, 0, 0, 0, 0, None, None, None, None)
-
-    # Register raw input device
-    rid = RAWINPUTDEVICE()
-    rid.usUsagePage = RawInputCon.HID_USAGE_PAGE_GENERIC
-    rid.usUsage = RawInputCon.HID_USAGE_GENERIC_MOUSE
-    rid.dwFlags = RawInputCon.RIDEV_INPUTSINK
-    rid.hwndTarget = hwnd
-
-    RegisterRawInputDevices(ct.byref(rid), 1, ct.sizeof(rid)) # will also fail if already registered
-
-    # grab the thread ID so we can send a quit message to it later
-    _raw_input_thread_id = win32api.GetCurrentThreadId()
-
-    win32gui.PumpMessages() # blocks until WM_QUIT is sent
-    syslog.info("raw input thread terminate")
+    hwnd = None
+    try:
+        wndclass = WNDCLASSW()
+        wndclass.lpfnWndProc = raw_input_wnd_proc
+        wndclass.lpszClassName = 'RawInputClass'
+        RegisterClassW(ct.byref(wndclass))
+        hwnd = CreateWindowExW(0, 'RawInputClass', 'Raw Input Window', 0, 0, 0, 0, 0, None, None, None, None)
+        flags = RawInputCon.RIDEV_INPUTSINK | 0x2000  # RIDEV_DEVNOTIFY
+        devices = (RAWINPUTDEVICE * 2)(
+            RAWINPUTDEVICE(1, 2, flags, hwnd),
+            RAWINPUTDEVICE(1, 6, flags, hwnd),
+        )
+        RegisterRawInputDevices(devices, len(devices), ct.sizeof(RAWINPUTDEVICE))
+        _raw_input_thread_id = win32api.GetCurrentThreadId()
+        _raw_input_started = True
+        _raw_input_ready.set()
+        if _raw_input_running:
+            win32gui.PumpMessages()
+    except (OSError, win32gui.error):
+        syslog.exception("Could not start raw keyboard and mouse capture")
+    finally:
+        _raw_input_started = False
+        _raw_input_hooked = False
+        _raw_input_ready.set()
+        if hwnd:
+            win32gui.DestroyWindow(hwnd)
 
 
 def registerUnhook(callback):
@@ -444,7 +493,7 @@ def registerUnhook(callback):
         _raw_input_callbacks.remove(callback)
 
     # kill the message loop if there are no more callbacks
-    if not _raw_input_callbacks and _raw_input_hooked:
+    if not _raw_input_callbacks and not _maestro_capture_requested and _raw_input_hooked:
         rawInputShutdown()
 
 
@@ -453,14 +502,11 @@ def rawInputShutdown():
     if _raw_input_running:
         _raw_input_running = False
         # kill the window
-        win32api.PostThreadMessage(_raw_input_thread_id, win32con.WM_QUIT, 0, 0)
+        if _raw_input_thread_id is not None and _raw_input_started:
+            win32api.PostThreadMessage(_raw_input_thread_id, win32con.WM_QUIT, 0, 0)
         # # win32gui.DestroyWindow(_raw_input_hwnd)
-        verbose = gremlin.config.Configuration().verbose_mode_remote
-        if verbose:
-            syslog.info("KVM: shutdown")
-
-        # wait for the dispatch to finish
-        gremlin.util.safeJoin(_raw_input_thread)
+        if _raw_input_thread is not None:
+            _raw_input_thread.join(timeout=1)
    
         _raw_input_thread = None
         _raw_input_hwnd = None

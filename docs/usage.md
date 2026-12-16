@@ -76,9 +76,11 @@ Use **Manage Profile Modes** to create contexts such as flight, landing, or grou
 
 To select a startup mode, initialize states, or run startup actions, see [Profile Startup and States](profile_startup_user_guide.md).
 
-Use the **Profile Settings** tab to select the startup mode and configure profile-specific device settings. Under **Virtual as Input → Configure…**, select a local Maestro or vJoy joystick if its controls should appear as an input tab. A Maestro joystick must be visible locally through DirectInput for this purpose.
+Use the **Profile Settings** tab to select the startup mode and configure profile-specific device settings. Under **Virtual as Input → Configure…**, select a local Maestro or vJoy joystick if its controls should appear as an input tab. GEX Rail can also be selected here. Its controls update when GEX writes to the cab, and you can use them in joystick mappings and conditions.
 
 Set **Keyboard and mouse target** in **Profile Settings** or **Profile Options** if keyboard and mouse outputs should reach a named process. Enter an executable name such as `StarCitizen.exe` or click **Select…** to pick a running process or browse to an `.exe`. Save the profile. Leave the field blank to send output to the foreground window. A keyboard action or Web page with its own keyboard target uses that selection for keystrokes.
+
+With **Maestro** enabled, a GremlinEx installation registered by Setup can use the local Bridge's **gex-kbd** and **gex-mouse** for actions without a process target. Protected installations in Program Files can use the pipe without elevation. GEX falls back to Windows input when the pipe is unavailable or access is denied. Process-targeted mappings use Windows input. See the [Maestro Bridge local HID setup](https://github.com/muchimi/GEXMaestroBridgeService#local-keyboard-and-mouse).
 
 The named process needs an available window. GremlinEx briefly focuses that window to send keystrokes. It sends targeted mouse actions using Windows messages, which games that require raw input may ignore.
 
@@ -97,6 +99,9 @@ Save frequently used mappings as templates to reuse their containers and actions
 ## Virtual controllers
 
 Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepad. Existing setups can use vJoy for virtual joysticks or ViGEm with **Map to Gamepad**. Create the virtual controller before assigning its controls in the game.
+
+GEX and Maestro Bridge installers select **gex-rail** train cab support by default. GEX installs or upgrades Maestro Bridge as needed and includes the train cab demo panel. Clearing the installer option preserves existing cabs. To add one later, select the experimental **gex-rail** profile in GEX's Maestro device manager. Its seven axes and 44 buttons are available to GEX output mappings. The cab's display and speaker state are available through the **GEX Rail** telemetry module when the simulator sends those reports.
+
 
 1. For Maestro, enable **Maestro** in Modules, then open **Tools → Maestro Devices…**. Connect to the bridge service, mark the device **Active on host**, check **Include in Gremlin**, and select **Apply to Gremlin**. For an existing vJoy setup, use its configured controller. Run one stack at a time because Maestro and vJoy/ViGEm can conflict.
 2. On the source input, add **Virtual Remap** for Maestro or vJoy. For an existing ViGEm gamepad, use **Map to Gamepad**. Pick the device and the control to drive. For a joystick, that can be an axis, button, or hat. For a Maestro gamepad, it can be a stick axis, trigger, button, or D-pad direction.

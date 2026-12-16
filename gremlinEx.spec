@@ -182,8 +182,7 @@ a = Analysis(
     binaries=added_binaries,
     datas=added_files,
     hiddenimports=[
-        "gremlin.ui.star_citizen",
-        "gremlin.ui.star_citizen.tab",
+        "compression.zstd",
         "action_plugins.map_to_star_citizen",
         "grpc",
         "grpc._cython.cygrpc",
@@ -341,6 +340,10 @@ plugin_manifest = "plugins/delivered.txt"
 plugin_entries = (Path(SPECPATH) / plugin_manifest).read_text(encoding="utf-8").splitlines()
 plugin_data = [
     "plugins/screenshot/screenshot_demo_profile.xml",
+    "plugins/starcitizen/bindings.py",
+    "plugins/starcitizen/configuration.py",
+    "plugins/starcitizen/installation.py",
+    "plugins/starcitizen/mapping.py",
     "plugins/starcitizen/starcitizen_commands.py",
     "plugins/starcitizen/starcitizen_panels.py",
     "plugins/starcitizen/starcitizen_telemetry/__init__.py",

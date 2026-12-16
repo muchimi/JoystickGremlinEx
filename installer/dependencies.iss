@@ -192,6 +192,8 @@ begin
   Params := '-NoProfile -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\dependencies.ps1') + '" -Component ' + Component;
   if WizardSilent then Params := Params + ' -Silent';
+  if (Component = 'bridge') and WizardIsTaskSelected('gexrail') then
+    Params := Params + ' -InstallRail';
   Log('Running optional installer: ' + DisplayName);
   WizardForm.StatusLabel.Caption := 'Installing optional dependency: ' + DisplayName;
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
@@ -207,6 +209,12 @@ begin
       CheckMaestroBridgeStatus(True);
       NotifyBridgeConnection;
     end;
+    exit;
+  end
+  else if (Component = 'bridge') and (ExitCode = 11) then begin
+    SuppressibleMsgBox('Maestro Bridge was installed or is current, but gex-rail setup failed. ' +
+      'Rerun Bridge Setup with the gex-rail task selected or check the Windows Application event log.',
+      mbError, MB_OK, IDOK);
     exit;
   end
   else if (Component = 'bridge') and (ExitCode = 10001) then begin
@@ -228,12 +236,24 @@ begin
     mbInformation, MB_OK, IDOK);
 end;
 
+procedure RegisterMaestroHidClient;
+var Params: String; ResultCode: Integer;
+begin
+  ExtractTemporaryFile('dependencies.ps1');
+  Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\dependencies.ps1') + '" -Component bridge -RegisterHidClient "' +
+    ExpandConstant('{app}\gremlinEx.exe') + '"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    Log('Unable to register GremlinEx for the local Maestro keyboard and mouse pipe.');
+end;
+
 procedure InstallQueuedDependencies;
 begin
   // Run sequentially, before the [Run] entry can launch GremlinEx.
   if WizardIsTaskSelected('hidhide') and NeedsHidHide then
     InstallDependency('hidhide', 'HidHide');
-  if WizardIsTaskSelected('maestrobridge') and NeedsMaestroBridge then
+  if WizardIsTaskSelected('gexrail') or (WizardIsTaskSelected('maestrobridge') and NeedsMaestroBridge) then
     InstallDependency('bridge', 'GEX Maestro Bridge');
 end;
 
