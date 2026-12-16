@@ -1184,6 +1184,7 @@ class GremlinUi(QRememberMainWindow):
 
         menuTools.addAction("Profile Statistics...", self._show_profile_statistics)
         menuTools.addAction(profile_visualization_action)
+        menuTools.addAction("Template Catalog...", self._show_template_catalog)
         menuTools.addAction(self._actionRemapProfileDevices)
         menuTools.addAction(self._ationTabCopyAssignments)
         menuTools.addAction(self._actionTabClearMap)
@@ -1271,6 +1272,11 @@ class GremlinUi(QRememberMainWindow):
             from gremlin.ui.profile_statistics import ProfileStatisticsDialog
 
             ProfileStatisticsDialog(profile, parent=self).exec()
+
+    def _show_template_catalog(self):
+        from gremlin.ui.template_catalog import open_catalog
+
+        open_catalog(self)
 
     def _show_hidhide(self):
         from gremlin.ui.hidhide import HidHideDialog
@@ -7237,6 +7243,17 @@ if __name__ == "__main__":
         DILL.init()
         DILL.initialize_capi()
         syslog.info(f"Found DirectInput Interface version {DILL.version}")
+
+        bridge_version = gremlin.maestro.MaestroOscClient.probe_version(
+            config.maestro_osc_host,
+            config.maestro_osc_port,
+            config.maestro_osc_reply_host,
+            config.maestro_osc_reply_port,
+        )
+        if bridge_version:
+            syslog.info("Found Bridge version %s", bridge_version)
+        else:
+            syslog.info("Bridge version: Not found")
 
         # qt version
         syslog.info(f"Found QT version {PySide6.__version__}")

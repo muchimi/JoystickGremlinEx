@@ -888,6 +888,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         tooltip: str | None = None,
         data: object = None,
         extra_data: dict | None = None,
+        editor_only: bool = False,
     ):
         """Creates a new InputItem instance.
         :param mode_node: profile mode node
@@ -911,6 +912,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         assert isinstance(mode_node, (str, gremlin.base_profile.ProfileModeNode)), "Parent parameter must be a string or mode object, cannot be NULL"
 
         self._initialized = False
+        self.editor_only = editor_only
 
         if not device_guid:
             # grab the device from the mode object
@@ -967,6 +969,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             assert callable(custom_mode_name_handler), "Mode name handler must be callable "
         self._profile_mode_callback = custom_mode_name_handler  # special callback to use to get the profile mode for this item (if special)
         self._containers = ContainerModel(self, content_callback=self._handle_content_changed)  # holds the containers for this input
+        self._template_model = None
 
         if custom_description_handler is not None:
             assert callable(custom_description_handler), "Description handler must be callable "
@@ -1002,10 +1005,11 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
         self._latched_input_ids = set()  # set of input ids that are latched for this input item
 
-        el = gremlin.event_handler.EventListener()
-        el.profile_before_start.connect(self._profile_before_start)
-        el.profile_start.connect(self._profile_start)
-        el.reload_axis_state.connect(self._handle_axis_state_request)
+        if not self.editor_only:
+            el = gremlin.event_handler.EventListener()
+            el.profile_before_start.connect(self._profile_before_start)
+            el.profile_start.connect(self._profile_start)
+            el.reload_axis_state.connect(self._handle_axis_state_request)
 
         self._initialized = True
 
@@ -1015,7 +1019,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
     def _handle_content_changed(self, extra_data: dict | None = None, force: bool = False, operation: str | None = None):
         """called when the containers or container contents change"""
-        if self._initialized and not gremlin.shared_state.profile_loading:
+        if self._initialized and not self.editor_only and not gremlin.shared_state.profile_loading:
             gremlin.event_handler.EventListener().profile_mappings_changed.emit()
         if self._input_widget:
             self._input_widget.updateActionIcons(force=True)
@@ -1213,6 +1217,8 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         if not containers:
             return False
         for container in containers:
+            if getattr(container, "catalog_only", False):
+                return True
             action_sets = container.action_sets
             if not action_sets:
                 continue
@@ -1360,6 +1366,8 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
     def remove_container(self, container):
 
+        if getattr(container, "catalog_only", False):
+            container.release_children()
         if container not in self._containers:
             id = container.id
             for c in self._containers:
@@ -1389,6 +1397,15 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
     def get_containers(self):
         return self._containers
+
+    @property
+    def templateModel(self):
+        """Linked template entries in the mapping's container order."""
+        from container_plugins.template_reference import TemplateReferenceModel
+
+        if self._template_model is None:
+            self._template_model = TemplateReferenceModel(self)
+        return self._template_model
 
     @property
     def containers(self) -> ContainerModel:
@@ -1525,6 +1542,8 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         input_type = override_type if self.is_action else self.input_type
         is_axis = override_type == InputType.JoystickAxis if self.is_action else self.is_axis
         for entry in gremlin.plugin_manager.ContainerPlugins().repository.values():
+            if getattr(entry, "catalog_only", False):
+                continue
             if not entry.input_types or input_type in entry.input_types or override_type in entry.input_types:
                 if entry.axis_only and not is_axis:
                     continue
@@ -1539,6 +1558,11 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
 
         input_id = self.input_id
         input_type = self.input_type
+        if self.editor_only:
+            self._is_axis = self.getOverrideInputType() == InputType.JoystickAxis
+            self._is_button = not self._is_axis
+            self._input_name = "Linear template" if self._is_axis else "Momentary template"
+            return
         if input_id is not None and self._device_guid is not None:
             match input_type:
                 case InputType.JoystickAxis:
@@ -3507,6 +3531,14 @@ class InputItemWidget(QBoxFrame):
             widgets.append(widget)
 
             for container in input_item.containers:
+                if getattr(container, "catalog_only", False):
+                    template = container.catalog_entry()
+                    icon = gremlin.util.load_icon("fa5s.link") or Icons.containerIcon()
+                    label = f"Linked template: {template.name}" if template else "Missing linked template"
+                    widgets.append(QIconPushButton(
+                        icon=icon, icon_size=size, height=button_size, width=button_size, tooltip=label
+                    ))
+                    continue
                 actions = container.getActions()
                 for action in actions:
                     if action is not None:
@@ -5195,6 +5227,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
 
     # by default the container works with either axis or momentary inputs
     axis_only = False
+    preserve_empty_action_sets = False
 
     interaction_types: ClassVar[
         list[Interactions]
@@ -5227,6 +5260,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
         # must exist before parent call
         self._conditions = ConditionModel(self)
         self._activation_condition = BaseActivationCondition(self, ActivationRule.All)  # conditions
+        self.mapping_conditions = []  # independent gates preserved when a linked mapping is detached
         self._content_callback = content_callback
 
         super().__init__(parent, extra_data=extra_data)
@@ -5509,7 +5543,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
 
     def hasConditions(self):
         """true if the container has a condition or contains actions with conditions"""
-        return self.has_conditions or self.has_action_conditions
+        return self.has_conditions or self.has_action_conditions or any(group.conditions for group in self.mapping_conditions)
 
     @property
     def has_action_conditions(self):
@@ -5525,7 +5559,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
     @property
     def condition_count(self) -> int:
         """gets the count of container conditions currently defined at the container level"""
-        return len(self._conditions)
+        return len(self._conditions) + sum(len(group.conditions) for group in self.mapping_conditions)
 
     @property
     def action_condition_count(self) -> int:
@@ -5755,6 +5789,15 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
         self._parse_virtual_button_xml(node, data, extra_data)
         # parse activation conditions for the container
         self._parse_activation_condition_xml(node, data, extra_data)
+        self.mapping_conditions.clear()
+        for condition_node in node.findall("mapping-condition"):
+            self.load_mapping_condition(condition_node, extra_data)
+
+    def load_mapping_condition(self, node, extra_data=None):
+        model = ConditionModel(self, content_callback=self.input_item.notifyContentChanged)
+        condition = BaseActivationCondition(self, ActivationRule.All, conditions=model)
+        condition.from_xml(node, (self.input_item, self), extra_data)
+        self.mapping_conditions.append(condition)
 
     def to_xml(self):
         """Returns a XML node representing the instance's contents.
@@ -5805,6 +5848,11 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
                 condition_node = self.activation_condition.to_xml()
                 if condition_node is not None:
                     node.append(condition_node)
+
+            for condition in self.mapping_conditions:
+                condition_node = condition.to_xml()
+                condition_node.tag = "mapping-condition"
+                node.append(condition_node)
 
             return node
         finally:
@@ -5868,7 +5916,7 @@ class AbstractContainer(BaseProfileData, ConditionContainer):
             if action_set is None:
                 action_set = ActionSet(model_description=model_prefix or "Action Set")
             self._parse_action_xml(child, action_set, data, extra_data)
-            if action_set:
+            if action_set or self.preserve_empty_action_sets:
                 if index == len(self.action_sets):
                     self.action_sets.append(action_set)
                 else:
@@ -7233,6 +7281,8 @@ class ConditionModel(AbstractCallbackModel):
         self,
         container: AbstractContainer | AbstractAction | ConditionContainer,
         content_callback: Callable | None = None,
+        *,
+        draft: bool = False,
         # condition_data: BaseActivationCondition = None,
     ):
         """Creates a new model to store condition data.
@@ -7254,6 +7304,7 @@ class ConditionModel(AbstractCallbackModel):
         )
 
         self.container = None
+        self.draft = draft
         self.setContainer(container)
 
     def onItemChanged(self, model, index: int, new_item, old_item, operation):
@@ -7377,7 +7428,7 @@ class BaseActivationCondition(gremlin.base_classes.BaseCallbacks):
             else:
                 mode = mode_node.get("name")
         else:
-            mode = gremlin.shared_state.edit_mode
+            mode = (extra_data or {}).get("mode") or gremlin.shared_state.edit_mode
         assert data is not None, f"XML: error: data not provided for activation condition - offending line: {node.sourceline}"
         input_item, container = data
         self.rule = rule
@@ -7973,7 +8024,10 @@ class ActionSetView(AbstractView):
         if value and not self._selected:
             self._selected = True
             background_color = Color().selectedDockTabBackgroundColor()
-            self.setStyleSheet(f"background: {background_color};")
+            if getattr(self.container.input_item, "editor_only", False):
+                self.setStyleSheet(f"ActionSetView {{ background: {background_color}; }}")
+            else:
+                self.setStyleSheet(f"background: {background_color};")
         elif not value and self._selected:
             self._selected = False
             self.setStyleSheet("")
@@ -8692,7 +8746,10 @@ class ContainerSelector(QtWidgets.QWidget):
     def _update_template_controls_ui(self):
         if not Shiboken.isValid(self) or self.data is None:
             return
-        self.save_template_widget.setEnabled(bool(self.data.containers))
+        has_link = any(getattr(container, "catalog_only", False) for container in self.data.containers)
+        self.save_template_widget.setEnabled(bool(self.data.containers) and not has_link)
+        self.save_template_widget.setToolTip("Convert linked templates to regular mappings before saving"
+                                             if has_link else "Save mappings to template")
         self.load_template_widget.setEnabled(not self.data.locked)
 
     def _handle_lock_changed(self, input_item):
@@ -8986,6 +9043,8 @@ class ConditionStateTracker:
 class AbstractContainerWidget(QtWidgets.QDockWidget):
     """Base class for container widgets."""
 
+    header_class = "collapsible_title"
+
     # Signal which is emitted whenever the widget is closed
     closed = QtCore.Signal(QtWidgets.QWidget)
 
@@ -9026,7 +9085,11 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         self._cleanup_started = False
 
         background_color = Color().containerBackgroundColor()
-        css = f"background-color:{background_color}"
+        if self.header_class == "collapsible_title" and not input_item.editor_only:
+            css = f"background-color:{background_color}"
+        else:
+            # Scope the dock fill so the application theme can paint the custom header.
+            css = f"QDockWidget {{ background-color: {background_color}; }}"
         self.setStyleSheet(css)
 
         (
@@ -9056,9 +9119,6 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         self.input_item = input_item
         self._widget_map = {}  # map of action sets to the action set view widget
 
-        mode = container.get_mode()
-        if mode == gremlin.shared_state.master_mode:
-            mode = "[Master]"
         if hasattr(container, "hint"):
             hint = container.hint
         else:
@@ -9071,9 +9131,9 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
             priority_label="Container Execution Order:",
         )
 
-        container_name = f"{self._get_window_title()} ({mode})"
-
-        self.collapsible_widget = QCollapsible(title=container_name, titlebar_widget=self._title_bar_widget)
+        self.collapsible_widget = QCollapsible(
+            title=self._get_header_title(), titlebar_widget=self._title_bar_widget, header_class=self.header_class,
+        )
         self.collapsible_widget.toggled.connect(self._handle_toggled)
         self.collapsible_widget.setMaximumHeight(108)
 
@@ -9114,9 +9174,9 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
 
         self.container.input_item.lockedChanged.connect(self._handle_lock_changed)
 
-        save_widget = Buttons.getSaveWidget(tooltip="Save this container to a template", callback=self._save_template)
-
-        self._title_bar_widget.extra_layout.addWidget(save_widget)
+        if not getattr(container, "catalog_only", False):
+            save_widget = Buttons.getSaveWidget(tooltip="Save this container to a template", callback=self._save_template)
+            self._title_bar_widget.extra_layout.addWidget(save_widget)
 
         # this is for CONTAINER CONDITIONS only (Action conditions are handled elsewhere) - this hooks the condition state tab to the conditions added to the container
         el = gremlin.event_handler.EventListener()
@@ -9367,7 +9427,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
     def _update_container_ui(self, container):
         """update the condition icon in the RIGHT PANEL tab"""
         gremlin.util.assert_ui_thread()
-        if not Shiboken.isValid(self.dock_tabs):
+        if self.dock_tabs is None or not Shiboken.isValid(self.dock_tabs):
             return
         dock_tabs = self.dock_tabs
         if dock_tabs.data == container:
@@ -9433,6 +9493,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         for signal, callback in (
             (el.condition_redraw, self._condition_redraw),
             (el.condition_changed, self._condition_changed),
+            (el.condition_state_changed, self._update_container),
         ):
             try:
                 signal.disconnect(callback)
@@ -9490,10 +9551,12 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
             input_label = input_item.short_display_name
         else:
             input_label = f"input {self.container.input_display_name}"
+        colors = Color()
+        template_header = input_item.editor_only or self.header_class == "template_container_title"
         widget = QStepTile(
             f"{self.container.name} Container Mapping Actions for {input_label}",
-            background_color=Color().selectColor(),
-            foreground_color=Color().normalLightColor(),
+            background_color=colors.templateHeaderBackgroundColor() if template_header else colors.selectColor(),
+            foreground_color=colors.templateHeaderTextColor() if template_header else colors.normalLightColor(),
         )
 
         self._action_tab_container_layout.addWidget(widget)
@@ -9535,6 +9598,11 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         # Put everything together
         self.activation_condition_tab_layout.addWidget(self.activation_condition_widget)
         self.condition_tab_index = self.dock_tabs.addTab(self.activation_condition_tab_widget, "Conditions")
+
+        for condition in self.container.mapping_conditions:
+            view = ConditionView(self.container, "Mapping entry conditions", activation=condition)
+            self.activation_condition_tab_layout.addWidget(view)
+            view.redraw()
 
         # conditions for the actions in the container
         self.action_condition_frame_widget = QBoxFrame()
@@ -9764,6 +9832,12 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
 
     def _update_condition_ui(self, container=None):
         """updates the condition UI for the widget"""
+
+    def _get_header_title(self):
+        mode = self.container.get_mode()
+        if mode == gremlin.shared_state.master_mode:
+            mode = "[Master]"
+        return f"{self._get_window_title()} ({mode})"
 
     def _get_window_title(self):
         """Returns the title to show on the widget."""
@@ -10121,7 +10195,11 @@ class BasicActionWrapper(AbstractActionWrapper):
         self.title_frame_widget = QBorderWidget()
         self.title_frame_widget.addWidget(self._title_bar_widget)
 
-        self.title_frame_widget.setBackgroundColor(Color().actionBackgroundColor())
+        if getattr(action.input_item, "editor_only", False):
+            self.title_frame_widget.setProperty("cssClass", "template_container_title")
+            self.title_frame_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground)
+        else:
+            self.title_frame_widget.setBackgroundColor(Color().actionBackgroundColor())
         self.setTitleBarWidget(self.title_frame_widget)
 
         self.main_layout.addWidget(self.action_widget)
@@ -10250,6 +10328,8 @@ class ContainerModel(AbstractCallbackModel):
         if container not in self:
             return
 
+        if getattr(container, "catalog_only", False):
+            container.release_children()
         el = gremlin.event_handler.EventListener()
         el.container_delete.emit(self._input_item, container)
 
@@ -11194,9 +11274,19 @@ class InputItemMappingWidget(QtWidgets.QWidget):
             valid_names = self._input_item.get_valid_container_list()
             for node in nodes:
                 factory = plugin_manager.tag_map.get(node.get("type"))
-                if node.tag != "container" or factory is None or factory.name not in valid_names:
+                linked = factory is not None and getattr(factory, "catalog_only", False)
+                if node.tag != "container" or factory is None or (factory.name not in valid_names and not linked):
                     syslog.warning("Skipping an unsupported container in the clipboard: %s", node.get("type"))
                     continue
+                if linked:
+                    if getattr(self._input_item, "editor_only", False):
+                        raise ValueError("Convert a linked template to a regular mapping before pasting it into a template.")
+                    from container_plugins.template_reference import check_compatible
+                    from gremlin.template_catalog import user_catalog
+
+                    template = user_catalog().get(node.get("template-id"))
+                    if template is not None:
+                        check_compatible(template, self._input_item)
                 new_container = factory(self._input_item)
                 new_container.from_xml(node, data=self._input_item, extra_data=extra_data)
                 container_list.append(new_container)
@@ -11283,8 +11373,12 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         self.container_selector.container_copy.connect(self._copy_container)
         self.container_selector.container_paste.connect(self._paste_container)
 
-        self.container_selector.container_from_template.connect(self._load_container_from_template)
-        self.container_selector.container_to_template.connect(self._save_container_to_template)
+        if self._input_item.editor_only:
+            self.container_selector.save_template_widget.hide()
+            self.container_selector.load_template_widget.hide()
+        else:
+            self.container_selector.container_from_template.connect(self._open_template_catalog)
+            self.container_selector.container_to_template.connect(self._save_to_template_catalog)
         self.container_selector.container_delete.connect(self._delete_container)
         self.always_execute = QtWidgets.QCheckBox("Always execute")
         self.always_execute.setToolTip("If enabled, the mapping continues to process triggers even if the profile is paused.")
@@ -11313,6 +11407,16 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         layout.addWidget(self.dropdown_widget)
         # Do not lock minimumWidth to sizeHint — that forced the right splitter
         # pane (and Stream Deck designer) to stay wide. Narrow panes H-scroll.
+
+    def _open_template_catalog(self):
+        from gremlin.ui.template_catalog import open_catalog
+
+        open_catalog(self, self._input_item)
+
+    def _save_to_template_catalog(self, item):
+        from gremlin.ui.template_catalog import save_input_mapping
+
+        save_input_mapping(self, item)
 
     def _sync_list(self):
         input_item = self._input_item
@@ -11446,7 +11550,7 @@ class ConditionHelper:
         el.copy_condition.connect(self.copy_condition)
 
     @QtCore.Slot(object, object)
-    def paste_condition(self, container, oc):
+    def paste_condition(self, container, oc, activation=None):
         """pastes a condition to a container
 
         :param container: the container object receiving the condition
@@ -11456,7 +11560,7 @@ class ConditionHelper:
         from gremlin.clipboard import ObjectEncoder
 
         if not gremlin.util.is_ui_thread():
-            gremlin.util.InvokeUiMethod(self.paste_condition, container, oc)
+            gremlin.util.InvokeUiMethod(self.paste_condition, container, oc, activation)
             return
         if isinstance(container, ConditionModel):
             container = getattr(container, "target", container.container)
@@ -11474,14 +11578,12 @@ class ConditionHelper:
             node = gremlin.plugin_manager.clone_xml_for_paste(oc.data)
             if node.tag != expected_tag:
                 raise ValueError(f"Expected {expected_tag}, found {node.tag}")
-            activation = container.activation_condition
-            if activation is None:
-                activation = BaseActivationCondition(container, ActivationRule.All)
+            destination = activation or container.activation_condition or BaseActivationCondition(container, ActivationRule.All)
             nodes = [node] if expected_tag == "condition" else node.findall("condition")
             conditions = []
             for condition_node in nodes:
                 condition_type = safe_read(condition_node, "condition-type", str, "").casefold()
-                factory = activation.condition_lookup.get(condition_type)
+                factory = destination.condition_lookup.get(condition_type)
                 if factory is None:
                     raise ValueError(f"Unknown condition type: {condition_type}")
                 condition = factory(target=container)
@@ -11494,17 +11596,20 @@ class ConditionHelper:
 
         if not conditions:
             return False
-        container.activation_condition = activation
-        model = activation.conditions
-        tracker = ConditionTracker()
+        if activation is None:
+            container.activation_condition = destination
+        model = destination.conditions
+        tracker = None if getattr(model, "draft", False) else ConditionTracker()
         model.pushSuspend()
         try:
             for condition in conditions:
                 model.add(condition)
-                tracker.registerCondition(ConditionTrackerData(gremlin.shared_state.edit_mode, input_item, container, condition, activation.rule))
+                if tracker is not None:
+                    tracker.registerCondition(ConditionTrackerData(input_item.profile_mode, input_item, container, condition, destination.rule))
         finally:
             model.popSuspend()
-        self.update_condition_ui(container.get_container() if isinstance(container, AbstractAction) else container)
+        if tracker is not None:
+            self.update_condition_ui(container.get_container() if isinstance(container, AbstractAction) else container)
         return True
 
     def update_condition_ui(self, container):
@@ -11565,6 +11670,7 @@ class AbstractConditionWidget(QtWidgets.QGroupBox):
 
         # attached input item for the condition - this is the trigger input item
         self.attached_input_item = extra_data.get("input_item") if extra_data else None
+        self._condition_activation = extra_data.get("activation") if extra_data else None
         self._remove_callback = remove_callback
 
         self._create(extra_data)
@@ -11586,7 +11692,7 @@ class AbstractConditionWidget(QtWidgets.QGroupBox):
     def _paste_condition(self):
         clipboard = gremlin.clipboard.Clipboard()
         helper = ConditionHelper()
-        helper.paste_condition(self.condition.target, clipboard.data)
+        helper.paste_condition(self.condition.target, clipboard.data, getattr(self, "_condition_activation", None))
 
     def handle_remove(self):
         if self._remove_callback:
@@ -12134,7 +12240,7 @@ class InputActionConditionWidget(AbstractConditionWidget):
         self.state_dropdown.currentTextChanged.connect(self._state_selection_changed)
 
         self.delete_button_widget = Buttons.getDeleteWidget(
-            callback=lambda: self.deleted.emit(self.condition),
+            callback=self.handle_remove,
             tooltip="Delete Condition",
         )
         widgets = getHContainer(
@@ -12177,7 +12283,8 @@ class ConditionView(AbstractView):
         ActivationRule.Any: "Any",
     }
 
-    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None, *, exclude=(), show_rule=True):
+    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None, *,
+                 exclude=(), show_rule=True, activation=None):
         """Creates a new instance.
 
         :param parent the parent of this widget
@@ -12187,7 +12294,8 @@ class ConditionView(AbstractView):
         from gremlin.ui.state_device import BaseStateCondition, StateConditionWidget
 
         assert isinstance(container, AbstractContainer | AbstractAction), "invalid container"
-        super().__init__(model=container.conditions, parent=parent)
+        self._activation = activation
+        super().__init__(model=activation.conditions if activation is not None else container.conditions, parent=parent)
 
         self.condition_map = {
             "Keyboard": [BaseKeyboardCondition, KeyboardConditionWidget],
@@ -12211,7 +12319,13 @@ class ConditionView(AbstractView):
         self.main_layout = QtWidgets.QVBoxLayout(self)
 
         self._title = title
-        self.title_widget = QStepTile(title, font_size=12)
+        colors = Color()
+        template_header = getattr(container, "catalog_only", False) or getattr(self._input_item, "editor_only", False)
+        self.title_widget = QStepTile(
+            title, font_size=12,
+            background_color=colors.templateHeaderBackgroundColor() if template_header else None,
+            foreground_color=colors.templateHeaderTextColor() if template_header else None,
+        )
         self.main_layout.addWidget(self.title_widget)
 
         self.controls_layout = QtWidgets.QHBoxLayout()
@@ -12225,6 +12339,10 @@ class ConditionView(AbstractView):
         self.rule_selector = QDataComboBox()
         self.rule_selector.addItem("All")
         self.rule_selector.addItem("Any")
+        activation = self._activation if self._activation is not None else container.activation_condition
+        if activation is not None:
+            self.model.rule = activation.rule
+            self.rule_selector.setCurrentText(self.rules_map[activation.rule])
         self.rule_selector.currentTextChanged.connect(self._rule_changed_cb)
         if show_rule:
             self.controls_layout.addWidget(QtWidgets.QLabel("Requires"))
@@ -12289,6 +12407,10 @@ class ConditionView(AbstractView):
         count = len(self.model)
         self.title_widget.setText(f"{self._title} ({count if count > 0 else 'None'})")
 
+    def setTitle(self, title):
+        self._title = title
+        self._update_count_ui()
+
     @property
     def input_item(self) -> InputItem:
         return self._container.input_item if self._container else None
@@ -12301,13 +12423,13 @@ class ConditionView(AbstractView):
     @QtCore.Slot()
     def _copy_condition(self):
         helper = ConditionHelper()
-        helper.copy_condition(self._container.activation_condition)
+        helper.copy_condition(getattr(self, "_activation", None) or self._container.activation_condition)
 
     @QtCore.Slot()
     def _paste_condition(self):
         clipboard = gremlin.clipboard.Clipboard()
         helper = ConditionHelper()
-        helper.paste_condition(self._container, clipboard.data)
+        helper.paste_condition(self._container, clipboard.data, getattr(self, "_activation", None))
 
     @QtCore.Slot()
     def _handle_condition_selector_changed(self, data):
@@ -12329,7 +12451,8 @@ class ConditionView(AbstractView):
             lookup[entry[0]] = entry[1]
 
         condition: AbstractCondition
-        extra_data = {"input_item": self.input_item, "container": self._container}
+        extra_data = {"input_item": self.input_item, "container": self._container,
+                      "activation": getattr(self, "_activation", None)}
         for condition in self.model:
             condition_widget = lookup[type(condition)](condition, remove_callback=self._handle_remove, extra_data=extra_data)
             self.conditions_layout.addWidget(condition_widget)
@@ -12376,6 +12499,11 @@ class ConditionView(AbstractView):
         :param text the new rule value
         """
         self._model.rule = ConditionView.rules_map[text]
+        activation = self._activation if self._activation is not None else self._container.activation_condition
+        if activation is not None:
+            activation.rule = self._model.rule
+            if not getattr(self.model, "draft", False):
+                self.input_item.notifyContentChanged()
 
     def _model_changed(self):
         """Updates the view when the model changes."""
@@ -12429,10 +12557,12 @@ class ActivationConditionWidget(QtWidgets.QWidget):
         self.help_button = Buttons.getHelpWidget(callback=self._show_hint)
         self.help_button.setMaximumWidth(20)
 
+        colors = Color()
+        template_header = getattr(self.container, "catalog_only", False) or getattr(self.container.input_item, "editor_only", False)
         widget = QStepTile(
             f"Mapping conditions for input {self.container.input_display_name}",
-            background_color=Color().selectColor(),
-            foreground_color=Color().normalLightColor(),
+            background_color=colors.templateHeaderBackgroundColor() if template_header else colors.selectColor(),
+            foreground_color=colors.templateHeaderTextColor() if template_header else colors.normalLightColor(),
         )
 
         widgets = [(widget, 100), self.help_button]

@@ -17,7 +17,7 @@ class KeyboardInputWidget(QtWidgets.QWidget):
     selection_finished = QtCore.Signal()
 
     def __init__(self, get_keys=None, *, allow_mouse=True, single=False,
-                 offer_both=False, show_select=True, parent=None):
+                 offer_both=False, show_select=True, show_listen=True, parent=None):
         super().__init__(parent)
         self._get_keys = get_keys
         self._allow_mouse = allow_mouse
@@ -27,13 +27,14 @@ class KeyboardInputWidget(QtWidgets.QWidget):
         self._listen_result = None
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.listen_button = Buttons.getListenWidget()
-        self.listen_button.clicked.connect(lambda: self.listen(multi=not (single or offer_both)))
-        layout.addWidget(self.listen_button)
-        if offer_both:
-            listen_multi = Buttons.getListenWidget(label="Listen (multi)")
-            listen_multi.clicked.connect(lambda: self.listen())
-            layout.addWidget(listen_multi)
+        if show_listen:
+            self.listen_button = Buttons.getListenWidget()
+            self.listen_button.clicked.connect(lambda: self.listen(multi=not (single or offer_both)))
+            layout.addWidget(self.listen_button)
+            if offer_both:
+                listen_multi = Buttons.getListenWidget(label="Listen (multi)")
+                listen_multi.clicked.connect(lambda: self.listen())
+                layout.addWidget(listen_multi)
         if show_select:
             self.select_button = Buttons.getKeyboardWidget(label="Select Keys")
             self.select_button.clicked.connect(lambda: self.select())

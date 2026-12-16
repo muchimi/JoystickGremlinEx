@@ -30,7 +30,7 @@ from . import common, error
 syslog = logging.getLogger("system")
 
 
-def clone_xml_for_paste(source):
+def clone_xml_for_paste(source, *, remapped_ids=None, restore_ids=None):
     """Copy XML and replace owned IDs before readers register the pasted data."""
     import copy
 
@@ -42,18 +42,22 @@ def clone_xml_for_paste(source):
         node = copy.deepcopy(source)
     else:
         raise ValueError("Clipboard data does not contain XML")
-    ids = {}
-    for child in node.iter():
-        attributes = ["action_id", "container_id", "condition_id"]
-        if child.tag == "action-set":
-            attributes += ["guid", "set-guid"]
-        elif child.tag in ("gate", "range"):
-            attributes += ["id"]
-        for attribute in attributes:
-            old_id = child.get(attribute)
-            if old_id:
-                if old_id not in ids:
+    ids = dict(restore_ids or {})
+    if restore_ids is None:
+        for child in node.iter():
+            attributes = ["action_id", "container_id", "condition_id"]
+            if child.tag == "action-set":
+                attributes += ["guid", "set-guid"]
+            elif child.tag in ("gate", "range"):
+                attributes += ["id"]
+            elif child.tag in ("merge-data", "switch"):
+                attributes += ["binding-id"]
+            for attribute in attributes:
+                old_id = child.get(attribute)
+                if old_id and old_id not in ids:
                     ids[old_id] = get_guid()
+    if remapped_ids is not None:
+        remapped_ids.update(ids)
     # Resolve references after collecting every definition, including forward
     # references and range endpoints in a gated-axis mapping.
     references = {"action-id", "container-id", "condition-id", "action-ref", "container-ref", "condition-ref",
@@ -64,6 +68,8 @@ def clone_xml_for_paste(source):
             owned.update(("guid", "set-guid"))
         elif child.tag in ("gate", "range"):
             owned.add("id")
+        elif child.tag in ("merge-data", "switch"):
+            owned.add("binding-id")
         for attribute, value in list(child.attrib.items()):
             if attribute in owned | references and value in ids:
                 child.set(attribute, ids[value])
@@ -146,6 +152,11 @@ class ContainerPlugins:
         if item_data not in self._input_data_container_map.keys():
             return []
         return self._input_data_container_map[item_data]
+
+    def forget_editor_input(self, item_data):
+        """Release references to a temporary mapping editor and its containers."""
+        self._parent_widget_map.pop(item_data, None)
+        self._input_data_container_map.pop(item_data, None)
 
     def get_parent_widget(self, container):
         """gets the parent widget of the given container"""
@@ -232,48 +243,24 @@ class ContainerPlugins:
 
     def save_template(self, fname, containers):
         """Save a template atomically, preserving the previous file on failure."""
-        import tempfile
+        from gremlin.template_catalog import build_mapping_tree, write_xml
 
-        from lxml import etree
-
-        root = etree.Element("container_template")
-        for container in containers:
-            node = container.to_xml()
-            if node is None or node.tag != "container":
-                raise ValueError("A mapping could not be serialized as a container")
-            root.append(node)
-        tree = etree.ElementTree(root)
-        target = os.path.abspath(os.fspath(fname))
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="wb", dir=os.path.dirname(target), prefix=".gex-template-", suffix=".tmp", delete=False) as stream:
-                temporary = stream.name
-                tree.write(stream, pretty_print=True, xml_declaration=True, encoding="utf-8")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, target)
-        finally:
-            if temporary is not None and os.path.exists(temporary):
-                os.unlink(temporary)
+        write_xml(os.fsdecode(fname), build_mapping_tree(containers))
         return True
 
-    def load_template(self, fname, input_item, extra_data=None):
+    def load_template(self, fname, input_item, extra_data=None, *, remapped_ids=None):
         """Read new mappings with consistent IDs; attach only after validation."""
-        from lxml import etree
-
         import gremlin.shared_state
+        from gremlin.template_catalog import mapping_tree
 
-        parser = etree.XMLParser(remove_comments=True, remove_blank_text=True, resolve_entities=False, no_network=True)
-        root = etree.parse(fname, parser=parser).getroot()
-        if root.tag != "container_template":
-            raise ValueError("The file is not a mapping template (expected container_template)")
-        root = clone_xml_for_paste(root)
+        root = mapping_tree(fname, from_file=True)
+        root = clone_xml_for_paste(root, remapped_ids=remapped_ids)
         nodes = list(root)
         valid_names = input_item.get_valid_container_list()
         factories = []
         for node in nodes:
             factory = self.tag_map.get(node.get("type"))
-            if node.tag != "container" or factory is None or factory.name not in valid_names:
+            if factory is None or factory.name not in valid_names:
                 raise ValueError(f"Container {node.get('type', node.tag)!r} is not available for the destination input")
             factories.append(factory)
         context = dict(extra_data or {})

@@ -138,7 +138,9 @@ class _OscTriggerQueue:
 
 # Avoid re-executing user plugins on every Plugins-tab rebuild (profile load).
 # Keyed by absolute path; invalidated when mtime/size change.
-_plugin_definition_cache: dict[str, tuple[int, int, str | None, tuple, type | None]] = {}
+_plugin_definition_cache: dict[
+    str, tuple[int, int, str | None, tuple, type | None, str | None, str | None]
+] = {}
 
 
 def load_module(module_name, file_path, *, identifier=None):
@@ -226,14 +228,24 @@ def get_plugin_name(fname):
     return _plugin_definition(fname)[0] or os.fspath(fname)
 
 
+def get_plugin_version(fname):
+    """Return the version from version() or the plugin class's version attribute."""
+    return _plugin_definition(fname)[3] or "0.0.0"
+
+
 def get_plugin_class(fname):
     """Return the optional AbstractPluginModule subclass exported by the file."""
     return _plugin_definition(fname)[2]
 
 
+def get_plugin_description(fname):
+    """Return the description from the plugin's optional description() method."""
+    return _plugin_definition(fname)[4] or ""
+
+
 def _plugin_definition(fname):
     if not os.path.isfile(fname):
-        return None, (), None
+        return None, (), None, None, None
 
     cache_key = os.path.normcase(os.path.abspath(fname))
     try:
@@ -247,7 +259,7 @@ def _plugin_definition(fname):
     module = load_plugin_module(fname)
 
     variables = {}
-    for key, value in module.__dict__.items():
+    for value in module.__dict__.values():
         if isinstance(value, AbstractVariable):
             if value.label in variables:
                 syslog.error(f"Plugin: Duplicate label {value.label} present in {fname}")
@@ -279,10 +291,29 @@ def _plugin_definition(fname):
         except Exception:
             syslog.exception("Plugin display name could not be read from %s", fname)
 
-    result = plugin_name, tuple(variables.values()), plugin_class
+    plugin_version = plugin_class.version if plugin_class else None
+    if plugin_version == AbstractPluginModule.version:
+        plugin_version = None
+    plugin_description = plugin_class.description if plugin_class else None
+    plugin_version = _plugin_metadata(module, "version", plugin_version, fname)
+    plugin_description = _plugin_metadata(module, "description", plugin_description, fname)
+
+    result = plugin_name, tuple(variables.values()), plugin_class, plugin_version, plugin_description
     if stat is not None:
         _plugin_definition_cache[cache_key] = (stat.st_mtime_ns, stat.st_size, *result)
     return result
+
+
+def _plugin_metadata(module, attribute, fallback, fname):
+    method = getattr(module, attribute, None)
+    if callable(method):
+        try:
+            value = method()
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        except Exception:
+            syslog.exception("Plugin %s could not be read from %s", attribute, fname)
+    return fallback.strip() if isinstance(fallback, str) else None
 
 
 def clamp_value(value, min_val, max_val):

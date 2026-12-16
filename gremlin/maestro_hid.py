@@ -17,10 +17,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Client for the local Maestro keyboard and mouse pipe.
+"""Client for the local Maestro HID pipe.
 
 The bridge checks the local client's executable path and fingerprint. This client
 checks that the Windows service owns the pipe before sending reports.
+
+
+Use of this module requires elevated rights in debug mode, using the launcher option via ctrl-shift-D
 """
 
 import ctypes
@@ -46,6 +49,8 @@ class MaestroHidClient:
     SERVICE = "GEXMaestroBridgeService"
     _VERSION = b"\x02"
     _OK = b"\x00"
+    _CONTROLLER_REQUEST = b"\x06"
+    _CONTROLLER_FRAME_LIMIT = 4096
 
     def __init__(self):
         self._lock = Lock()
@@ -65,15 +70,19 @@ class MaestroHidClient:
 
     def connect(self):
         """Connect only to the local Windows bridge service."""
+        self._connect_to_server(self.PIPE)
+
+    def _connect_to_server(self, name, server_pid=None):
         with self._lock:
             if self._pipe is not None:
                 return
-            service_pid = psutil.win_service_get(self.SERVICE).pid()
-            if not service_pid:
+            if server_pid is None:
+                server_pid = psutil.win_service_get(self.SERVICE).pid()
+            if not server_pid:
                 raise ConnectionError("The local Maestro Bridge service is stopped")
             # Specific data rights avoid requesting FILE_CREATE_PIPE_INSTANCE.
             pipe = win32file.CreateFile(
-                self.PIPE,
+                name,
                 ntsecuritycon.FILE_READ_DATA | ntsecuritycon.FILE_WRITE_DATA | win32con.SYNCHRONIZE,
                 0,
                 None,
@@ -82,19 +91,19 @@ class MaestroHidClient:
                 None,
             )
             try:
-                if win32pipe.GetNamedPipeServerProcessId(pipe) != service_pid:
+                if win32pipe.GetNamedPipeServerProcessId(pipe) != server_pid:
                     raise PermissionError("The local HID pipe is not owned by the Maestro Bridge service")
-                version = win32file.ReadFile(pipe, 1)[1]
+                version = win32file.ReadFile(pipe, 1)[1]  # @IgnoreException
                 if version != self._VERSION:
                     raise ConnectionError("The Maestro Bridge rejected the local HID session or uses an incompatible protocol")
             except BaseException:
                 pipe.Close()
-                raise
+                raise  # @IgnoreException
             self._pipe = pipe
             logging.getLogger("system").info(
                 "MAESTRO HID: keyboard/mouse pipe handshake accepted (protocol %d, Bridge PID %d)",
                 version[0],
-                service_pid,
+                server_pid,
             )
 
     def close(self):
@@ -108,13 +117,26 @@ class MaestroHidClient:
             self._pipe = None
 
     def _send(self, report: bytes):
+        self._exchange(report, 1)
+
+    def controller(self, packet: bytes) -> bytes:
+        """Send an OSC control packet over the authorized local HID pipe."""
+        if not 0 < len(packet) < self._CONTROLLER_FRAME_LIMIT:
+            raise ValueError("Invalid Maestro controller packet length")
+        return self._exchange(self._CONTROLLER_REQUEST + packet, self._CONTROLLER_FRAME_LIMIT)
+
+    def _exchange(self, report: bytes, reply_size: int) -> bytes:
         with self._lock:
             if self._pipe is None:
                 raise ConnectionError("The local Maestro HID connection is closed")
             try:
                 _, count = win32file.WriteFile(self._pipe, report)
-                if count != len(report) or win32file.ReadFile(self._pipe, 1)[1] != self._OK:
+                if count != len(report):
+                    raise ConnectionError("The Maestro HID report could not be written")
+                reply = win32file.ReadFile(self._pipe, reply_size)[1]
+                if reply[:1] != self._OK:
                     raise ConnectionError("The Maestro Bridge rejected the HID report")
+                return reply[1:]
             except pywintypes.error, ConnectionError:
                 self._close_locked()
                 raise

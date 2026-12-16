@@ -252,6 +252,9 @@ class Color:
                 "tabTextColor": "#B6B6B6",
                 "tabSelectedBackgroundColor": "#2b2b2b",
                 "headerBackgroundColor": "#353535",
+                "templateHeaderBackgroundColor": "#56612B",
+                "templateHeaderBorderColor": "#AAB64E",
+                "templateHeaderTextColor": "#F1F6CF",
                 "categoryColor": "#09406D",
                 "attributeColor": "#2D582E",
                 "nameColor": "#4D4D4D",
@@ -381,6 +384,9 @@ class Color:
                 "tabTextColor": "#303030",
                 "tabSelectedBackgroundColor": "#DDDDDD",
                 "headerBackgroundColor": "#DDDDDD",
+                "templateHeaderBackgroundColor": "#E7EDB7",
+                "templateHeaderBorderColor": "#7D8D30",
+                "templateHeaderTextColor": "#292F12",
                 "categoryColor": "#103C68",
                 "attributeColor": "#3C5F3E",
                 "nameColor": "#5F5F5F",
@@ -538,6 +544,9 @@ class Color:
             "tabTextColor": "Tab text color",
             "tabSelectedBackgroundColor": "Selected tab background color",
             "headerBackgroundColor": "Header background color",
+            "templateHeaderBackgroundColor": "Template header background color",
+            "templateHeaderBorderColor": "Template header border color",
+            "templateHeaderTextColor": "Template header text color",
             "categoryColor": "Category color",
             "attributeColor": "Attribute color",
             "nameColor": "Name color",
@@ -1020,6 +1029,15 @@ class Color:
 
     def headerBackgroundColor(self):
         return self._get_color("headerBackgroundColor")
+
+    def templateHeaderBackgroundColor(self):
+        return self._get_color("templateHeaderBackgroundColor")
+
+    def templateHeaderBorderColor(self):
+        return self._get_color("templateHeaderBorderColor")
+
+    def templateHeaderTextColor(self):
+        return self._get_color("templateHeaderTextColor")
 
     def categoryColor(self):
         return self._get_color("categoryColor")
@@ -1506,6 +1524,17 @@ class Color:
                         background-color: {header_background_color};
 
                     }}
+
+            QWidget[cssClass="template_container_title"] {{
+                border: 4px solid {self.templateHeaderBorderColor()};
+                border-radius: 8px;
+                background-color: {self.templateHeaderBackgroundColor()};
+            }}
+
+            QWidget[cssClass="template_container_title"] QLabel,
+            QWidget[cssClass="template_container_title"] QPushButton[collapsibleToggle="true"] {{
+                color: {self.templateHeaderTextColor()};
+            }}
 
             QWidget[cssClass="box_frame"]  {{
                         border: 1px solid {border_color};
@@ -14253,7 +14282,7 @@ class QPaginator(QWidget):
         """updates the display items"""
         enabled = self._item_count > 0
         if enabled:
-            self._page_label_widget.setText(f"Page {self._current_page} of {self._total_pages} ({self._start_index + 1}-{self._end_index + 1})")
+            self._page_label_widget.setText(f"Page {self._current_page} of {self._total_pages} ({self._start_index + 1}-{self._end_index})")
             with QtCore.QSignalBlocker(self._page_input_widget):
                 self._page_input_widget.setText(f"{self._current_page}")
         else:
@@ -15618,11 +15647,11 @@ class QCollapsible(QFrame):
         parent: QWidget | None = None,
         expandedIcon: QIcon | str | None = "\u25bc",
         collapsedIcon: QIcon | str | None = "\u25b2",
+        header_class: str = "collapsible_title",
     ):
         super().__init__(parent)
         self._locked = False
         self._is_animating = False
-        self._text = title
 
         # main widget - this widget has two parts - a header title part and a collapsible content part.
         # the header has two rows - a top header bar holding the toggle switch and header components, and a bottom row for additional content if needed.
@@ -15630,6 +15659,7 @@ class QCollapsible(QFrame):
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self._toggle_widget = QPushButton()
+        self._toggle_widget.setProperty("collapsibleToggle", True)
         self._toggle_widget.setCheckable(True)
         # self._toggle_widget.setMaximumHeight(32)
 
@@ -15642,7 +15672,7 @@ class QCollapsible(QFrame):
 
         # title section
         self._title_widget = QWidget()  # placeholder for title widget if needed
-        self._title_widget.setProperty("cssClass", "collapsible_title")
+        self._title_widget.setProperty("cssClass", header_class)
         self._title_layout = QVBoxLayout(self._title_widget)
 
         # holds the collapse button
@@ -15653,8 +15683,10 @@ class QCollapsible(QFrame):
         self._top_bar_widget.setContentsMargins(0, 0, 0, 0)
 
         # row 1 of the title widget has the button and the optional main content
-        title_label_widget = QLabel(title) if title else None
-        widgets = [title_button_widget, title_label_widget, "||", self._top_bar_widget]
+        self._title_label = QLabel(title, parent=self._title_widget)
+        self._title_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.setTitle(title)
+        widgets = [title_button_widget, self._title_label, "||", self._top_bar_widget]
         self._row_1_widget = getHContainer(widgets, widget_only=True)
 
         height = 40  # row 1 height
@@ -15740,6 +15772,16 @@ class QCollapsible(QFrame):
     def toggleButton(self) -> QPushButton:
         """Return the toggle button."""
         return self._toggle_widget
+
+    def setTitle(self, title: str) -> None:
+        """Update the header label next to the collapse button."""
+        self._title_label.setText(title)
+        self._title_label.setVisible(bool(title))
+        self._toggle_widget.setAccessibleName(f"Toggle {title}" if title else "Toggle section")
+
+    def title(self) -> str:
+        """Return the header label."""
+        return self._title_label.text()
 
     def setText(self, text: str) -> None:
         """Set the text of the toggle button."""

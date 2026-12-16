@@ -25,6 +25,7 @@ import traceback
 from abc import ABC, abstractmethod
 from enum import Enum, auto
 from threading import Event
+from typing import ClassVar
 
 import anytree
 from psygnal import Signal
@@ -47,7 +48,7 @@ from gremlin.input_item import InputItem
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ActivationRule, DeviceType
-from gremlin.util import ansiFail, ansiOk, ansiResult
+from gremlin.util import ansiFail, ansiResult
 
 syslog = logging.getLogger("system")
 
@@ -163,7 +164,7 @@ class ExecutionGraphNode(ABC, anytree.NodeMixin):
         return [
             functor
             for functor in functor_list
-            if isinstance(functor, gremlin.input_item.BaseActivationCondition) or isinstance(functor, gremlin.actions.AbstractCondition)
+            if isinstance(functor, (gremlin.input_item.BaseActivationCondition, gremlin.actions.AbstractCondition))
         ]
 
     def getActionFunctors(self):
@@ -899,11 +900,10 @@ class ExecutionContext:
                         break
 
             # activation_conditions = [n for n in node.descendants if n.nodeType == ExecutionGraphNodeType.ActivationCondition]
-            if verbose:
-                if activation_conditions:
-                    syslog.info(f"(node {node.id} type: {node.nodeType.name}) Activation condition functors for node {node.description}  :")
-                    for n in activation_conditions:
-                        syslog.info(f"\t(node {node.id} type: {node.nodeType.name}) Functor node: {n.description}")
+            if verbose and activation_conditions:
+                syslog.info(f"(node {node.id} type: {node.nodeType.name}) Activation condition functors for node {node.description}  :")
+                for n in activation_conditions:
+                    syslog.info(f"\t(node {node.id} type: {node.nodeType.name}) Functor node: {n.description}")
 
         return activation_conditions
 
@@ -967,10 +967,13 @@ class ExecutionContext:
             self._rebuild()
         if self.graph:
             for node in anytree.PreOrderIter(self.graph):
-                if node.nodeType == ExecutionGraphNodeType.Device and node.device.device_id == device_guid:
+                if (
+                    node.nodeType == ExecutionGraphNodeType.Device
+                    and node.device.device_id == device_guid
+                    and anytree.find(node, filter_=lambda n: n.nodeType == ExecutionGraphNodeType.Container)
+                ):
                     # found the device
-                    if anytree.find(node, filter_=lambda n: n.nodeType == ExecutionGraphNodeType.Container):
-                        return True
+                    return True
         return False
 
     def find(self, item, node_type):
@@ -982,9 +985,12 @@ class ExecutionContext:
         """
         item_id = item.id
         node = self._node_map.get(item_id)
-        if node is not None and node.nodeType == node_type:
-            if node.id == item_id or getattr(node, "container", None) is item or getattr(node, "action", None) is item:
-                return node
+        if (
+            node is not None
+            and node.nodeType == node_type
+            and (node.id == item_id or getattr(node, "container", None) is item or getattr(node, "action", None) is item)
+        ):
+            return node
 
         for node in self._safe_preorder_iter(self.graph):
             if node.id == item_id:
@@ -996,18 +1002,14 @@ class ExecutionContext:
                 return node
             if node.nodeType != node_type:
                 continue
-            if hasattr(node, "container"):
-                if node.container == item:
-                    return node
-            if hasattr(node, "functor"):
-                if node.functor == item:
-                    return node
-            if hasattr(node, "action_set"):
-                if node.action_set == item:
-                    return node
-            if hasattr(node, "functor"):
-                if item in node.functors:
-                    return node
+            if hasattr(node, "container") and node.container == item:
+                return node
+            if hasattr(node, "functor") and node.functor == item:
+                return node
+            if hasattr(node, "action_set") and node.action_set == item:
+                return node
+            if hasattr(node, "functor") and item in node.functors:
+                return node
         return None
 
     def findNodeById(self, id):
@@ -1026,9 +1028,8 @@ class ExecutionContext:
         if self.graph is None:
             self.reset()
         for node in anytree.PreOrderIter(self.graph):
-            if node.nodeType == ExecutionGraphNodeType.Action:
-                if node.action.name == plugin_name:
-                    nodes.append(node)
+            if node.nodeType == ExecutionGraphNodeType.Action and node.action.name == plugin_name:
+                nodes.append(node)
 
         return nodes
 
@@ -1118,13 +1119,10 @@ class ExecutionContext:
         syslog.info("Execution Tree:")
         if root:
             for pre, fill, node in anytree.RenderTree(root, style=anytree.AsciiStyle()):
-                if exclude_empty:
-                    if node.nodeType == ExecutionGraphNodeType.InputItem:
-                        if node.is_leaf:
-                            continue  # skip blank node
-                if conditions_only:
-                    if node.nodeType != ExecutionGraphNodeType.ActivationCondition:
-                        continue  # activation conditions only
+                if exclude_empty and node.nodeType == ExecutionGraphNodeType.InputItem and node.is_leaf:
+                    continue  # skip blank node
+                if conditions_only and node.nodeType != ExecutionGraphNodeType.ActivationCondition:
+                    continue  # activation conditions only
                 msg = node.to_string()
                 syslog.info(f"{pre}{msg}")
 
@@ -1174,61 +1172,20 @@ class ExecutionContext:
 
         return gremlin.input_item.BaseActivationCondition(target=target, conditions=conditions, rule=activation_condition.rule)
 
-    def _get_condition_node(self, owner, parent=None):
-        """gets a condition node"""
-        condition_node = ExecutionGraphConditionNode()
-        condition_node.container = owner
-        condition_node.parent = parent
-        condition_node.description = f"Condition node for parent owner: {owner!s} "
-        conditions = None
-        root_node = condition_node
-        if isinstance(owner, gremlin.input_item.AbstractContainer):
-            conditions = owner.activation_condition.conditions
-            condition_node.addCondition(owner.activation_condition)
-
-        elif isinstance(owner, gremlin.base_profile.AbstractAction):
-            if owner.activation_condition:
-                conditions = owner.activation_condition.conditions
-            condition_node.addCondition(owner.activation_condition)
+    def _get_condition_node(self, owner, parent=None, activation=None):
+        """Build one executable condition group with no empty sibling branches."""
+        activation = activation if activation is not None else owner.activation_condition
+        if activation.rule == ActivationRule.Any:
+            node = ExecutionGraphActivationConditionNexusNode()
         else:
-            assert False, f"don't know how to handle: {owner.__class__.__name__}"
-
-        rule = owner.activation_condition.rule
-
-        match rule:
-            case ActivationRule.Any:
-                # create a condition nexus node for the ANY rule (any condition that passes means the action is good to go)
-                condition_nexus = ExecutionGraphActivationConditionNexusNode()
-                condition_nexus.parent = condition_node
-                condition_nexus.description = f"ActivationConditionNexus: {owner!s}"
-                condition_nexus.container = owner
-                condition_nexus.rule = rule
-                node = condition_nexus
-                for index, condition in enumerate(conditions):
-                    functor = self._convert_condition(condition)
-                    condition_nexus.functors.append(functor)
-                    condition_nexus.addCondition(condition)
-                    condition_nexus.description += f"[{index + 1}] {condition!s} "
-
-            case ActivationRule.All:
-                # no nexus created for the all condition - conditions in ALL mode are nested so they are all evaluated
-                node = root_node  #
-
-                if conditions:
-                    sub_node = ExecutionGraphActivationConditionNode()
-                    sub_node.description = f"(sub) ActivationCondition {len(conditions)} condition(s)"
-                    sub_node.container = owner
-                    sub_node.parent = node
-                    sub_node.rule = rule
-                    for index, condition in enumerate(conditions):
-                        functor = self._convert_condition(condition)
-                        sub_node.functors.append(functor)
-                        if not sub_node:
-                            sub_node.addCondition(condition)
-                            sub_node.description += f"[{index + 1}] {condition!s} "
-
-                        node = sub_node  # first node
-
+            node = ExecutionGraphActivationConditionNode()
+        node.container = owner
+        node.parent = parent
+        node.rule = activation.rule
+        node.description = f"Activation conditions for {owner!s}"
+        for condition in activation.conditions:
+            node.functors.append(self._convert_condition(condition))
+            node.addCondition(condition)
         return node
 
     def _get_functor_node(self, container, functor, parent):
@@ -1354,23 +1311,22 @@ class ExecutionContext:
         functors = []
         n = node.parent
         while n:
-            if n.nodeType in (ExecutionGraphNodeType.ActivationCondition, ExecutionGraphNodeType.Condition):
+            if n.nodeType in (ExecutionGraphNodeType.ActivationCondition, ExecutionGraphNodeType.Condition) and n.conditions:
                 # execution condition
-                if n.conditions:
-                    for condition in n.conditions:
-                        container = n.container
-                        if condition and container:
-                            if isinstance(condition, gremlin.input_item.BaseActivationCondition):
-                                functor = self._create_activation_condition(condition, container, True)
-                            elif isinstance(condition, gremlin.actions.AbstractCondition):
-                                # Already a runtime functor (e.g. VirtualButtonCondition)
-                                functor = condition
-                            else:
-                                functor = self._convert_condition(condition)
-                            logtabs = gremlin.shared_state.logTabs()
-                            if self._verbose_exec:
-                                syslog.info(f"{logtabs}\tAdding activation container condition: {condition!s}")
-                            functors.append(functor)
+                for condition in n.conditions:
+                    container = n.container
+                    if condition and container:
+                        if isinstance(condition, gremlin.input_item.BaseActivationCondition):
+                            functor = self._create_activation_condition(condition, container, True)
+                        elif isinstance(condition, gremlin.actions.AbstractCondition):
+                            # Already a runtime functor (e.g. VirtualButtonCondition)
+                            functor = condition
+                        else:
+                            functor = self._convert_condition(condition)
+                        logtabs = gremlin.shared_state.logTabs()
+                        if self._verbose_exec:
+                            syslog.info(f"{logtabs}\tAdding activation container condition: {condition!s}")
+                        functors.append(functor)
 
             if n.nodeType == ExecutionGraphNodeType.InputItem:
                 break  # stop at input type
@@ -1393,7 +1349,7 @@ class ExecutionContext:
         functor: gremlin.base_profile.AbstractFunctor = container.functor(container, node)
         return functor
 
-    def _get_action_functor(self, action, node, container_condition_node, action_condition_node, extra_data: dict | None = None):
+    def _get_action_functor(self, action, node, container_condition_node, action_condition_node, extra_data: dict | None = None, *, linked_conditions=None):
         """creates a functor instance for an action"""
         import gremlin.keyboard
 
@@ -1402,15 +1358,17 @@ class ExecutionContext:
         self._action_functor_map[action.id] = functor  # update the map of the action to its functor instance
 
         # get the list of latched inputs for the action - these are additional input triggers that need to execute an action when they are seen
-        extra_inputs = functor.latch_extra_inputs(container_condition_node, action_condition_node)
+        if linked_conditions is not None:
+            functor.latched_condition_nodes = linked_conditions + ((action_condition_node,) if action_condition_node else ())
+            extra_inputs = functor.latch_extra_inputs()
+        else:
+            extra_inputs = functor.latch_extra_inputs(container_condition_node, action_condition_node)
         if extra_inputs:
-            verbose = gremlin.config.Configuration().verbose_mode_exec
             # register the extra inputs for this functor
             eh = gremlin.event_handler.EventHandler()
             # add_latched_functor(self, device_guid, mode, event, functor):
             mode = action.profile_mode
-            events = []
-            for device_guid, input_type, input_id, functor in extra_inputs:
+            for device_guid, input_type, input_id, latched_functor in extra_inputs:
                 assert isinstance(input_type, gremlin.input_types.InputType), f"invalid input type: {input_type}"
                 if isinstance(input_id, gremlin.keyboard.Key):
                     # create multiple events for each key in the latch series as any could trigger the functor
@@ -1421,11 +1379,8 @@ class ExecutionContext:
                     event = gremlin.event_handler.Event(
                         event_type=input_type, device_guid=device_guid, identifier=input_id, virtual_code=input_id.virtual_code, extra_data=extra_data
                     )
-                    events.append(event)
-
                 else:
                     event = gremlin.event_handler.Event(event_type=input_type, device_guid=device_guid, identifier=input_id)
-                    events.append(event)
 
                 # store the latched functor in the latch map
                 if extra_data and "input_item" in extra_data:
@@ -1433,11 +1388,7 @@ class ExecutionContext:
                     self.registerInputItemLatchedNode(input_item, input_id, node)
                     input_item.registerLatchedInput(input_id)  # register the additional latched input with the input item
 
-            for event in events:
-                # if verbose:
-                #     device_name = gremlin.joystick_handling.device_name_from_guid(device_guid)
-                #     syslog.info(f"LATCH: (_get_action_functor) Add extra functor: [{device_name}] input type: [{input_type.name if input_type else 'n/a'} ({input_type.value if input_type else 'n/a'})] input id: [{input_id}] mode: {mode} event: {str(event)} ")
-                eh.add_latched_functor(device_guid, mode, event, functor)
+                eh.add_latched_functor(device_guid, mode, event, latched_functor)
 
         action.setEnabled(True)
         return functor
@@ -1477,12 +1428,24 @@ class ExecutionContext:
         action_set.extend(items)
         return action_set
 
-    def _build_container_tree(self, container, parent_group, mode_name, device_node, input_item, m_input_node) -> ExecutionGraphNode:
+    def _build_container_tree(
+        self, container, parent_group, mode_name, device_node, input_item, m_input_node, inherited_link_conditions=None
+    ) -> ExecutionGraphNode:
         """builds a tree branch for the given container"""
 
         import gremlin.config
         import gremlin.gated_handler
         import gremlin.shared_state
+
+        if getattr(container, "catalog_only", False):
+            first_node = None
+            for child in container.refresh_children():
+                node = self._build_container_tree(child, parent_group, mode_name, device_node, input_item, m_input_node)
+                if node is None:
+                    return None
+                if first_node is None:
+                    first_node = node
+            return first_node if first_node is not None else ExecutionGraphGroupNode()
 
         gremlin.shared_state.pushLog()
         try:
@@ -1530,9 +1493,26 @@ class ExecutionContext:
             return_node = None
 
             latched_conditions = []  # for gated axis, add latched conditions each item has to evaluate
+            linked_conditions = list(inherited_link_conditions or ())
 
             return_node = None
             container_node.parent = parent_group
+
+            entry = getattr(container, "template_entry", None)
+            mapping_conditions = list(container.mapping_conditions)
+            if entry is not None:
+                mapping_conditions.insert(0, entry.activation_condition)
+            has_mapping_scope = bool(mapping_conditions) or inherited_link_conditions is not None
+            for activation in mapping_conditions:
+                if not activation.conditions:
+                    continue
+                condition_node = self._get_condition_node(activation.container, container_node.parent, activation=activation)
+                condition_node.parent = container_node.parent
+                container_node.parent = condition_node
+                if return_node is None:
+                    return_node = condition_node
+                latched_conditions.append(condition_node)
+                linked_conditions.append(condition_node)
 
             if container.has_virtual_button:
                 condition = gremlin.actions.VirtualButtonCondition(container.virtual_button)
@@ -1557,6 +1537,16 @@ class ExecutionContext:
                 if not return_node:
                     return_node = container_condition_node
                 latched_conditions.append(container_condition_node)
+                linked_conditions.append(container_condition_node)
+
+            for guid, kind, identifier, latched_functor in functor.latch_extra_inputs():
+                if not guid or not kind or not identifier:
+                    continue
+                if (guid, kind, identifier) == (input_item.device_guid, input_item.input_type, input_item.input_id):
+                    continue
+                latched_functor.latched_condition_nodes = tuple(linked_conditions)
+                event = gremlin.event_handler.Event(event_type=kind, device_guid=guid, identifier=identifier)
+                gremlin.event_handler.EventHandler().add_latched_functor(guid, mode_name, event, latched_functor)
 
             if not return_node:
                 return_node = container_node  # default return node is the container
@@ -1581,11 +1571,7 @@ class ExecutionContext:
                     action_set_node.parent = container_group
                     action_set_group_node.parent = action_set_node
 
-                    action_list = [
-                        ((action.priority, index), action)
-                        for index, action in enumerate(action_set)
-                        if action.hasOutput()
-                    ]
+                    action_list = [((action.priority, index), action) for index, action in enumerate(action_set) if action.hasOutput()]
                     if not action_list:
                         # empty set
                         continue
@@ -1625,12 +1611,21 @@ class ExecutionContext:
                         action_node.link = m_action_node  # link the execution tree action node to the input tree action node
 
                         action_node.container = container
-                        functor = self._get_action_functor(action, action_node, container_condition_node, action_condition_node, extra_data=extra_data)
+                        linked = tuple(linked_conditions) if has_mapping_scope else None
+                        functor = self._get_action_functor(
+                            action,
+                            action_node,
+                            container_condition_node,
+                            action_condition_node,
+                            extra_data=extra_data,
+                            linked_conditions=linked,
+                        )
                         action_node.functors.append(functor)
                         action_node.description = f"Action node: [{action!s}]"
 
                         # build gate action execution subtree
                         if action.name == "Gated Axis":
+                            nested_conditions = linked + (action_condition_node,) if linked is not None and action_condition_node else linked
                             # build gate subtree
                             gate_data: gremlin.gated_handler.GateData = action.gate_data
                             gates = gate_data.getUsedGates()
@@ -1680,8 +1675,16 @@ class ExecutionContext:
                                         containers = list(item_data.containers)
                                         containers.sort(key=lambda c: c.priority)  # lower priority runs first
 
-                                        for container in containers:
-                                            node = self._build_container_tree(container, group_node, mode_name, device_node, input_item, m_input_node)
+                                        for container_item in containers:
+                                            node = self._build_container_tree(
+                                                container_item,
+                                                group_node,
+                                                mode_name,
+                                                device_node,
+                                                input_item,
+                                                m_input_node,
+                                                nested_conditions,
+                                            )
                                             if not node:
                                                 syslog.error(f"{logtabs}Container build error")
                                                 return None
@@ -1729,8 +1732,16 @@ class ExecutionContext:
                                         containers = list(item_data.containers)
                                         containers.sort(key=lambda c: c.priority)  # lower priority runs first
 
-                                        for container in containers:
-                                            node = self._build_container_tree(container, group_node, mode_name, device_node, input_item, m_input_node)
+                                        for range_container in containers:
+                                            node = self._build_container_tree(
+                                                range_container,
+                                                group_node,
+                                                mode_name,
+                                                device_node,
+                                                input_item,
+                                                m_input_node,
+                                                nested_conditions,
+                                            )
                                             if node is None:
                                                 # error building the tree
                                                 syslog.error(f"{logtabs}Container build error")
@@ -1784,7 +1795,7 @@ class ExecutionContext:
                 if not node:
                     syslog.error(f"BUILD ERROR: failed to obtain a node for container: {container.id}")
                     self._build_error = True
-                    return None
+                    return
                 node.parent = input_container_group
 
     def _build_execution_tree(self):
@@ -2102,7 +2113,7 @@ class ExecutionContext:
                     )
                 return False
 
-            def evaluate_condition_functors(functors, is_latched=False):
+            def evaluate_condition_functors(functors, is_latched=False, condition_rule=rule):
                 nonlocal result
                 matched_any = False
                 for functor in functors:
@@ -2118,21 +2129,23 @@ class ExecutionContext:
                                 f"{logTabs}>{'Executed latched condition' if is_latched else 'Executed condition'} {condition_name} result: {ansiResult(result)}"
                             )
 
-                    if rule == ActivationRule.Any:
+                    if condition_rule == ActivationRule.Any:
                         if result:
                             matched_any = True
                             break
                     elif not result:
                         return False
 
-                if rule == ActivationRule.Any:
+                if condition_rule == ActivationRule.Any:
                     return matched_any
                 return True
 
             if node.latched_conditions:
                 # node has latched conditions - validate those and exit if they are not met
                 for condition_node in node.latched_conditions:
-                    if not evaluate_condition_functors(condition_node.getConditionFunctors(), is_latched=True):
+                    if not evaluate_condition_functors(
+                        condition_node.getConditionFunctors(), is_latched=True, condition_rule=getattr(condition_node, "rule", ActivationRule.All)
+                    ):
                         return False
 
             result = True
@@ -2155,10 +2168,13 @@ class ExecutionContext:
                     # if all priorities are the same, execute in the order added
                     # if they are not, sort by priority number with the lowest number executing first
                     if len(container_nodes) > 1:
-                        priorities = set((c.container.priority for c in container_nodes))
+                        priorities = {c.container.priority for c in container_nodes}
                         if len(priorities) > 1:
                             container_nodes.sort(key=lambda c: c.container.priority)  # lower priority runs first
                     for container_node in container_nodes:
+                        container = container_node.container
+                        if getattr(container, "template_entry", None) is not None or container.mapping_conditions:
+                            container_node = container_node.ExecutionPoint()
                         result = self.execute_node(container_node, event, value, extra_data, manual, visited)
                 return True  # input item nodes always pass
 
@@ -2227,11 +2243,8 @@ class ExecutionContext:
                     for functor in functor_list:
                         action_result = self.process_functor(functor, event, value, extra_data, manual)
                         description = str(functor.action_data)
-                        if verbose_exec:
-                            if not functor.manual_callback:  # manual callbacks will always fail so skip any message for those
-                                syslog.info(
-                                    f"{logTabs}>!!! Executed action {functor.__class__.__name__} {description} action result: {ansiResult(action_result)}"
-                                )
+                        if verbose_exec and not functor.manual_callback:  # manual callbacks will always fail so skip any message for those
+                            syslog.info(f"{logTabs}>!!! Executed action {functor.__class__.__name__} {description} action result: {ansiResult(action_result)}")
 
             # execute children nodes
             children = node.children
@@ -2417,7 +2430,7 @@ class ContainerCallback:
                         case InputType.JoystickAxis:
                             if isinstance(value, gremlin.actions.Value):
                                 value_stub = f"current: {value.current:0.3f} raw: {value.raw:0.3f}"
-                            elif isinstance(value, float) or isinstance(value, int):
+                            elif isinstance(value, (float, int)):
                                 value_stub = f"{value:0.3f}"
 
                         case InputType.JoystickButton:
@@ -2575,7 +2588,7 @@ class AbstractExecutionGraph(QtCore.QObject):
         :return return True if an input action is present, False otherwise
         """
         if activation_condition:
-            return any([isinstance(cond, gremlin.input_item.BaseInputActionCondition) for cond in activation_condition.conditions])
+            return any(isinstance(cond, gremlin.input_item.BaseInputActionCondition) for cond in activation_condition.conditions)
         else:
             return False
 
@@ -2594,10 +2607,9 @@ class AbstractExecutionGraph(QtCore.QObject):
                 # On failure, transition to the condition node after the
                 # next action node
                 while offset < seq_count:
-                    if sequence[offset] == "Action":
-                        if offset + 1 < seq_count:
-                            self.transitions[(i, False)] = offset + 1
-                            break
+                    if sequence[offset] == "Action" and offset + 1 < seq_count:
+                        self.transitions[(i, False)] = offset + 1
+                        break
                     offset += 1
             elif seq == "Action" and i + 1 < seq_count:
                 # Transition to the next node irrespective of failure or success
@@ -2625,9 +2637,8 @@ class ContainerExecutionGraph(AbstractExecutionGraph):
         """
 
         verbose = gremlin.config.Configuration().verbose_mode_details
-        if __debug__:
-            if parent is not None:
-                assert isinstance(parent, ExecutionGraphNode), "invalid parent type: parent must be a graph node"
+        if __debug__ and parent is not None:
+            assert isinstance(parent, ExecutionGraphNode), "invalid parent type: parent must be a graph node"
 
         sequence = []
 
@@ -2681,7 +2692,11 @@ class ContainerExecutionGraph(AbstractExecutionGraph):
 class ActionSetExecutionGraph(AbstractExecutionGraph):
     """Execution graph for the content of a set of actions."""
 
-    comparison_map = {(True, True): "always", (True, False): "pressed", (False, True): "released"}
+    comparison_map: ClassVar[dict[tuple[bool, bool], str]] = {
+        (True, True): "always",
+        (True, False): "pressed",
+        (False, True): "released",
+    }
 
     def __init__(self, action_set, parent=None):
         """Creates a new instance for a specific set of actions.

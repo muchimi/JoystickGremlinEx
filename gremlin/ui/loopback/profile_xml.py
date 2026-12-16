@@ -76,6 +76,12 @@ def _references(loopback, root):
             if is_loopback(source.get("device-id")):
                 yield source, AXIS, ("input-id",), "input-guid", "merged axis"
 
+    for node in root.iter("switch", "osc-arg"):
+        if node.tag == "switch" and node.get("input-type") in ("button", "hat") and is_loopback(node.get("device_id")):
+            yield node, InputType.to_enum(node.get("input-type")), ("input_id",), "input-guid", "switch position"
+        elif node.tag == "osc-arg" and node.get("source-mode") == "device" and is_loopback(node.get("device-guid")):
+            yield node, AXIS, ("axis",), "input-guid", "OSC argument"
+
 
 def _slot(node, attrs):
     digit_limit = sys.get_int_max_str_digits()

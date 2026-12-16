@@ -7973,6 +7973,7 @@ class MergeData:
     def to_xml(self):
         """saves data to xml and return that xml node"""
         node = ElementTree.Element("merge-data")
+        node.set("binding-id", self.id)
         node.set("device-id", self.device_id)
         node.set("input-id", safe_format(self.input_id, int))
         operation = MergeOperationType.to_string(self.operation)
@@ -7998,6 +7999,7 @@ class MergeData:
         device_id = safe_read(node, "device-id", str, "")
         if not device_id:
             return
+        self.id = node.get("binding-id") or self.id
         device_id = gremlin.util.normalize_guid(device_id)
         device_guid = gremlin.util.parse_guid(device_id)
         self.device_id = device_id

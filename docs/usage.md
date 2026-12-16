@@ -94,7 +94,13 @@ Use process-based profile mapping if you want GremlinEx to load a profile when a
 
 ### Templates
 
-Save frequently used mappings as templates to reuse their containers and actions on another input. Review device and state references when applying a template in a different profile. For a complete overlay layout with media, use an [overlay package](#share-an-overlay).
+Use **Save template** on a mapped input to name a template, add a description and keywords, and save its containers and actions. After saving, you can replace the input’s regular mappings with a link to the catalog entry. The editor can also save a mapping as legacy XML.
+
+Use **Load template** to open the catalog. Search by name, description, or keyword, and use the pager to browse the results. The catalog starts by showing templates compatible with the input’s linear or momentary behavior. You can add a link, create or duplicate a template, or mark multiple templates for XML export. When importing XML, select or mark the entries to import.
+
+Each linked template appears as its own row in the mapping editor. Open **Edit shared template** to edit its contents, or use that row’s **Conditions** tab to gate the whole entry for this input. Conditions inside the shared template apply wherever the template is linked. **Convert to regular mapping** copies the current contents into the input and preserves both levels of conditions.
+
+The catalog lives in `mapping_templates.sqlite3` in the GremlinEx user data directory. Profiles store template IDs and per-input conditions. Shared edits take effect the next time a profile is activated. Removing a template from the catalog hides it from the picker while preserving existing links. When moving templates to another machine, import their XML export to restore the template IDs. Review device, mode, and state references in the receiving profile. For a complete overlay layout with media, use an [overlay package](#share-an-overlay).
 
 ## Virtual controllers
 

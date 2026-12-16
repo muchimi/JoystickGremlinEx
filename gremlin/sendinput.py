@@ -17,13 +17,20 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""keyboard/mouse dispatcher - uses the HID virtual drivers if available (via the GEX bridge) and a specific process is not targetted"""
+"""new m77T128+
+
+   HID pipe dispatcher for keyboard/mouse and other devices - uses the HID virtual drivers if available (via the GEX bridge) and a specific process is not targetted
+
+   Note: HID pipe requires elevated rights in debug mode, using the launcher option via ctrl-shift-D.  Packaged clients do not.
+
+"""
 
 import ctypes
 import ctypes.wintypes
 import enum
 import logging
 import math
+import os
 import threading
 import time
 
@@ -154,8 +161,7 @@ class FixedMouseMotion(MouseMotion):
         """
         super().__init__(dx, dy)
         self._call_time = None
-        if rate < 0:
-            rate = 0
+        rate = max(rate, 0)
         self._rate = rate
 
     def set_dx(self, value):
@@ -707,6 +713,8 @@ class _MaestroDesktopOutput:
         self.buttons = 0
         self.native_held = set()
         self.enabled = False
+        self.capturing = False
+        self.controller_supported = True
 
     def close(self):
         with self.lock:
@@ -716,13 +724,14 @@ class _MaestroDesktopOutput:
             self.keys.clear()
             self.consumer_keys.clear()
             self.modifiers = self.buttons = 0
+            self.capturing = False
 
-    def _connected(self):
+    def _connected(self, *, capture=True):
         from gremlin.config import Configuration
         from gremlin.maestro_hid import MaestroHidClient
         from gremlin.raw_input import enable_maestro_capture
 
-        enabled = Configuration().maestro_enabled
+        enabled = os.environ.get("GEX_DEBUG_MAESTRO_PIPE") != "0" and Configuration().maestro_enabled
         if self.enabled != enabled:
             self.close()
             self.enabled = enabled
@@ -737,12 +746,33 @@ class _MaestroDesktopOutput:
                 self.retry_at = time.monotonic() + 2.0
                 return False
             client.connect()
-            if not enable_maestro_capture():
-                client.close()
-                raise ConnectionError("Device-aware keyboard and mouse capture is unavailable")
             self.client = client
             self.retry_at = 0.0
+        if capture and not self.capturing:
+            if not enable_maestro_capture():
+                self.close()
+                raise ConnectionError("Device-aware keyboard and mouse capture is unavailable")
+            self.capturing = True
         return True
+
+    def controller(self, packet):
+        """Share the profile's HID pipe with the controller debug transport."""
+        import psutil
+        import pywintypes
+
+        with self.lock:
+            if not self.controller_supported:
+                return None
+            try:
+                if self._connected(capture=False):
+                    return self.client.controller(packet)
+            except (OSError, psutil.Error, pywintypes.error):
+                if self.client is not None:
+                    self.controller_supported = False
+                    syslog.warning("MAESTRO HID: controller pipe request failed, using OSC for this debug run")
+                self.close()
+                self.retry_at = time.monotonic() + 2.0
+            return None
 
     def submit(self, callback, held=None, pressed=None):
         """Return whether this output was handled. Hold the chosen transport until release."""
@@ -852,6 +882,10 @@ def close_maestro_output():
     with _maestro_output.lock:
         _maestro_output.close()
         _maestro_output.native_held.clear()
+
+
+def send_maestro_controller_packet(packet):
+    return _maestro_output.controller(packet)
 
 
 def _send_desktop_input(*inputs):

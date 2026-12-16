@@ -181,12 +181,14 @@ class QGatedAxisWidget(QtWidgets.QWidget):
         self._setup_icon = Icons.gearIcon(qta_color=Color().inactiveColor())
         self._setup_container_icon = Icons.gearIcon(qta_color=Color().activeContentColor())
 
-        # get the curent axis normalized value -1 to +1
-        if action_data.input_is_hardware():
+        # A template draft has no live input until it is attached to a profile.
+        if getattr(action_data.input_item, "editor_only", False):
+            value = 0.0
+        elif action_data.input_is_hardware():
             value = gremlin.joystick_handling.get_curved_axis(action_data.hardware_device_guid, action_data.hardware_input_id)
         else:
             # virtual device
-            value = self.action_data.hardware_input_id.axis_value
+            value = getattr(self.action_data.hardware_input_id, "axis_value", 0.0)
 
         self._axis_value = value
 

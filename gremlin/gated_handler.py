@@ -1454,6 +1454,8 @@ class GateData:
     def hook(self):
         """hook events"""
 
+        if getattr(getattr(self._action_data, "input_item", None), "editor_only", False):
+            return
         if not self._hooked:
             self._hooked = True
             verbose = gremlin.config.Configuration().verbose_mode_gate
@@ -1488,7 +1490,7 @@ class GateData:
                     self._action_data.hardware_input_id,
                 )
             else:
-                self._axis_value = self._action_data.hardware_input_id.axis_value
+                self._axis_value = getattr(self._action_data.hardware_input_id, "axis_value", 0.0)
 
     def unhook(self):
         """unhook events"""

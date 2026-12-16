@@ -66,6 +66,32 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T129)
+ 
+- New: API (bridge): Bridge updated to version **0.1.10**. GEX now sends all controller output via the GEX secure pipe which yields a 28% (button) to 35% (axis) increase in performance based on benchmark data.  This drops latency further by about 5 microseconds (0.05 milliseconds) per packet - from 125 micro seconds to 81 micro seconds on a 3,000 packet sample.  
+ 
+- New: API (**Template Mapping**): The existing GEX template feature is expanded to include a centralized persisted mapping catalog.  The UI may need some more polish as the feature is refined.
+
+**Concept** The GEX template catalog lets you store mappings (a collection of containers and their actions) across multiple inputs or profiles in a centralized database. A template mapping includes one or more containers and actions, latches and conditions.  Profile inputs can then use a templated mapping in the central repository  using a **Template Container**.  Changes made to a template changed the mapping across all profiles and inputs using the template, enabling true sharing of mapping across inputs and profiles.
+ 
+**Templates mappings** can be created from existing input mappings.  Templates are created when saving a template from the toolbar.
+
+**Instantiations** are supported.  A template can be instantiated locally to an input and be disconnected from the repository.
+ 
+**Sharing** The template catalog lets you export or import one or more selected template mappings as a group for sharing purposes.
+
+To reference template mappings, you add the **template container** to your list of containers.  The template load button in the mapping toolbar lets you select a catalog entry, or a legacy template file.
+
+
+**Latching** is supported.  When adding a template item that uses a latched input or condition, GEX lets you override each latch/condition on a per input basis.  The override stay local to the profile/input.  The template itself can have default latching and conditions defined.
+
+**Nesting is not allowed** currently, meaning a template may not contain another template.  This may change in the future.
+
+- Change: UI (Plugins): Added plugin version number and description (if one exists).  
+ 
+
+
+
 ### (m77T128)
 
 - New: API (Bridge): Keyboard and Mouse output is now routed via the GEX Bridge, when installed.  Bridge 0.1.9 implements a new keyboard and mouse device GEX will route to directly.  Because this new route is at the driver level, applications that monitor keyboard/mouse via very low level APIs (RAWINPUT) will now work with GEX. Targeted processes continue using the existing Windows keyboard and mouse API route.  

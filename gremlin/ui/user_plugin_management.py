@@ -65,6 +65,7 @@ from gremlin.ui.ui_common import (
     QDataPushButton,
     QEmptyWidget,
     QHLine,
+    QHorizontalLine,
     QInfoBox,
     QKeyboardKeysWidget,
     QLabel,
@@ -154,10 +155,7 @@ class ModuleManagementController(QtCore.QObject):
 
     def _modules_for_path(self, fname):
         key = os.path.normcase(os.path.realpath(fname))
-        return (
-            module for module in self.profile_data.plugins
-            if module.file_name and os.path.normcase(os.path.realpath(module.file_name)) == key
-        )
+        return (module for module in self.profile_data.plugins if module.file_name and os.path.normcase(os.path.realpath(module.file_name)) == key)
 
     def _can_add_instance(self, module_data):
         instances = [instance for module in self._modules_for_path(module_data.file_name) for instance in module.instances]
@@ -394,7 +392,9 @@ class ModuleManagementController(QtCore.QObject):
         if instance is not None:
             self._configured_instance = instance
             self._populate_instance_form(
-                instance, self.view.right_panel_widget.layout(), web_layout=self.view.web_panel_layout,
+                instance,
+                self.view.right_panel_widget.layout(),
+                web_layout=self.view.web_panel_layout,
             )
             self.view.right_scroll.verticalScrollBar().setValue(0)
             self.view.right_scroll.horizontalScrollBar().setValue(0)
@@ -889,9 +889,11 @@ class ModuleWidget(QSideBarContainer):
         self.has_variables = bool(variables) or gremlin.user_plugin.get_plugin_class(module_path) is not None
         self._module_path = module_path
         self.display_name = gremlin.user_plugin.get_plugin_name(module_path)
+        self.version = gremlin.user_plugin.get_plugin_version(module_path)
+        self.description = gremlin.user_plugin.get_plugin_description(module_path)
 
         header_layout = QtWidgets.QHBoxLayout()
-        self.btn_select = _plugin_row_button(self.display_name)
+        self.btn_select = _plugin_row_button(f"{self.display_name} v{self.version}")
         self.btn_select.setToolTip(module_path)
         self.btn_select.setCheckable(True)
         self.btn_select.setStyleSheet(
@@ -909,8 +911,14 @@ class ModuleWidget(QSideBarContainer):
         header_layout.addWidget(self.btn_delete)
 
         self.instance_layout = QtWidgets.QVBoxLayout()
-
+        self.content_layout.addWidget(QHorizontalLine())
         self.content_layout.addLayout(header_layout)
+
+        if self.description:
+            description_label = QLabel(self.description)
+            description_label.setWordWrap(True)
+            self.content_layout.addWidget(description_label)
+            description_label.setStyleSheet("font-style: italic;")
         self.content_layout.addLayout(self.instance_layout)
 
     def get_module_name(self):
@@ -1246,7 +1254,10 @@ class PluginOscAddressEdit(QLineEdit):
         command = address or trigger.default_osc_address
         if command and command != trigger.osc_address:
             owner = _find_osc_device_address_conflict(self._profile, command) or find_plugin_osc_address_conflict(
-                self._profile, command, exclude=trigger, drafts=self._drafts,
+                self._profile,
+                command,
+                exclude=trigger,
+                drafts=self._drafts,
             )
             if owner:
                 self.setText(trigger.osc_address)
@@ -1376,7 +1387,9 @@ class PluginTriggerDialog(QtWidgets.QDialog):
         self.hint_widget = QLabel("")
         self.hint_widget.setWordWrap(True)
         form.addRow(self.hint_widget)
-        info_box = QInfoBox("State, voice and other specialized inputs can use the Map to OSC feature to trigger the OSC command above to trigger this binding.")
+        info_box = QInfoBox(
+            "State, voice and other specialized inputs can use the Map to OSC feature to trigger the OSC command above to trigger this binding."
+        )
         form.addRow(info_box)
         self.device_widget.currentIndexChanged.connect(self._load_device)
         self.triggers.currentRowChanged.connect(self._show_trigger)
@@ -1706,7 +1719,9 @@ class PluginWebPanel:
         if self.mounted_prefix:
             return
         for prefix in (self.prefix or fallback_prefix, fallback_prefix):
-            if register_http_get_mount(prefix, self.handler, page_name=self.name if self.list_in_index else None, post_handler=self.post_handler, replace=False):
+            if register_http_get_mount(
+                prefix, self.handler, page_name=self.name if self.list_in_index else None, post_handler=self.post_handler, replace=False
+            ):
                 self.mounted_prefix = prefix
                 return
         raise ValueError(f"Web panel is already mounted: {self.name}")
@@ -1720,12 +1735,12 @@ class PluginWebPanel:
 
 
 class AbstractPluginModule:
-    """Base for a profile-scoped plugin with triggers, mapped outputs and panels."""
+    """Base class for a GEX plugin"""
 
-    name = "<plugin_name>"
-    description = ""
-    version = "<plugin_version>"
-    TAG = "PLUGIN"
+    name = "<plugin_name>"  # plugin name - must be unique
+    description = ""  # optional plugin description
+    version = "<plugin_version>"  # plugin version string, e.g., "1.0.0"
+    TAG = "PLUGIN"  # tag for persistence - must be unique
     live_axis_preview = False
 
     def __init__(self, profile=None, *, instance_id=None, singleton=True):
@@ -1756,7 +1771,7 @@ class AbstractPluginModule:
         self._input_device.setConnected(True)
         self._module_conditions = ModuleConditionRegistry()
         self._module_conditions_attached = False
-        self._singleton : bool = singleton # true if the plugin is intended to have a single instance per profile
+        self._singleton: bool = singleton  # true if the plugin is intended to have a single instance per profile
 
     @property
     def singleton(self):
@@ -1815,9 +1830,7 @@ class AbstractPluginModule:
     def register_conditions(self):
         """Override to register module conditions after profile settings have been restored."""
 
-    def registerCondition(
-        self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""
-    ):
+    def registerCondition(self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""):
         """Register a plugin condition the profile can evaluate at runtime."""
         entry = self._module_conditions.register(condition_id, name, callback, description)
         return self._publish_module_condition(entry)
@@ -1837,7 +1850,7 @@ class AbstractPluginModule:
         return entry
 
     def unregisterCondition(self, condition_id: str):
-        """ unregister a module condition by its ID """
+        """unregister a module condition by its ID"""
         entry = self._module_conditions.unregister(condition_id)
         if entry is not None and self._module_conditions_attached:
             self.profile.module_conditions.discard(entry)
@@ -1978,7 +1991,11 @@ class AbstractPluginModule:
 
     def _check_web_panels(self, *args):
         config = Configuration()
-        if not (config.startup_overlay_enabled and config.overlay_web_services_enabled) or not shared_state.is_running and not config.overlay_web_server_in_design_mode:
+        if (
+            not (config.startup_overlay_enabled and config.overlay_web_services_enabled)
+            or not shared_state.is_running
+            and not config.overlay_web_server_in_design_mode
+        ):
             self._unmount_web_panels()
 
     def _unmount_web_panels(self, *args):
@@ -1991,6 +2008,7 @@ class AbstractPluginModule:
             self._web_events = None
 
     def open_web_panel(self, panel, parent=None):
+        """Open the specified web panel in a dialog or external browser."""
         url = self._mount_web_panels()
         if url is None:
             MessageBoxWarning(panel.name, "The GEX Web server is unavailable. Check Overlay Web Services and design-mode settings.")
@@ -2014,10 +2032,10 @@ class AbstractPluginModule:
             dialog.deleteLater()
 
     def start(self):
-        """Start this instance's runtime services."""
+        """Start this instance's runtime services. (override in subclass)"""
 
     def stop(self):
-        """Stop this instance's runtime services."""
+        """Stop this instance's runtime services. (override in subclass)"""
 
     def _start_runtime(self):
         try:

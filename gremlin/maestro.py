@@ -455,7 +455,7 @@ import struct
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -624,7 +624,7 @@ class MaestroResult:
     error       the underlying exception (MaestroServiceError, TimeoutError, OSError) or None
     """
 
-    __slots__ = ("ok", "address", "reply", "args", "data", "code", "message", "error")
+    __slots__ = ("address", "args", "code", "data", "error", "message", "ok", "reply")
 
     def __init__(self, ok, address, reply=None, args=(), data=None, code=None, message=None, error=None):
         self.ok, self.address, self.reply = ok, address, reply
@@ -727,6 +727,18 @@ class MaestroOscClient:
         self._receiver = threading.Thread(target=self._receive, name="Maestro OSC replies", daemon=True)
         self._receiver.start()
 
+    @classmethod
+    def probe_version(cls, host, port, reply_host, reply_port) -> str | None:
+        """Read the Bridge version through a temporary OSC connection."""
+        try:
+            with closing(cls(host, port, reply_host, reply_port)) as client:
+                reply = client._request("/maestro_ping", timeout=0.5, attempts=1)
+        except (OSError, MaestroServiceError, TypeError, ValueError, OverflowError):
+            return None
+        if len(reply) >= 4 and tuple(reply[1:3]) == ("MaestroOscService", 1) and isinstance(reply[3], str):
+            return reply[3].strip() or None
+        return None
+
     @property
     def host(self):
         """connected UDP host IP (IPV4 string)"""
@@ -745,7 +757,22 @@ class MaestroOscClient:
 
     def write(self, address, value):
         """Send a value-first control message without a management request ID."""
-        self._send(_encode_message(address, [value]))
+        packet = _encode_message(address, [value])
+        reply = self._controller_pipe(packet)
+        if reply is None:
+            self._send(packet)
+        elif reply:
+            _, values = _decode_message(reply)
+            syslog.error("MAESTRO HID: controller write failed for %s: %s", address, values)
+
+    def _controller_pipe(self, packet):
+        import os
+
+        if os.environ.get("GEX_DEBUG_MAESTRO_PIPE") != "1" or not self.destination[0].startswith("127."):
+            return None
+        from gremlin.sendinput import send_maestro_controller_packet
+
+        return send_maestro_controller_packet(packet)
 
     def request(self, address, *arguments, timeout=None, attempts=None) -> MaestroResult:
         """Send a management request and return the data in MaestroResult"""
@@ -846,13 +873,20 @@ class MaestroOscClient:
             if rail_device is not None and now >= next_rail_poll:
                 next_rail_poll = now + 0.25
                 try:
-                    self._send(_encode_message(_RAIL_FEEDBACK, [rail_device]))
+                    packet = _encode_message(_RAIL_FEEDBACK, [rail_device])
+                    pipe_reply = self._controller_pipe(packet)
+                    if pipe_reply is None:
+                        self._send(packet)
+                    elif pipe_reply:
+                        reply, values = _decode_message(pipe_reply)
+                        if reply == _RAIL_FEEDBACK:
+                            self._update_rail_feedback(rail_device, values)
                 except OSError:
                     if self._closed.is_set():
                         return
             try:
                 data, source = self._rx.recvfrom(65535)  # @IgnoreException
-            except socket.timeout:
+            except socket.timeout:  # noqa: UP041
                 continue
             except OSError:
                 if not self._closed.is_set():
@@ -863,8 +897,7 @@ class MaestroOscClient:
             try:
                 reply, values = _decode_message(data)
                 if reply == _RAIL_FEEDBACK:
-                    if len(values) == 5 and rail_device is not None and values[0] == rail_device == self.rail_device_id:
-                        self._rail_source.update(*values[1:])
+                    self._update_rail_feedback(rail_device, values)
                     continue
                 if reply in ("/maestro_start", "/maestro_stop"):
                     if self._rail_source is not None:
@@ -890,6 +923,10 @@ class MaestroOscClient:
                         syslog.error("MAESTRO: %s: %s: %s", *values[1:])
             except (ValueError, IndexError, struct.error) as error:
                 syslog.warning("MAESTRO: invalid OSC reply: %s", error)
+
+    def _update_rail_feedback(self, rail_device, values):
+        if len(values) == 5 and rail_device is not None and values[0] == rail_device == self.rail_device_id:
+            self._rail_source.update(*values[1:])
 
     def close(self):
         with self._send_lock:
@@ -992,7 +1029,7 @@ def service_snapshot(client):
     """
     definitions = client.list("/maestro_definitions")
     devices = client.list("/maestro_devices")
-    return dict(definitions=definitions, devices=devices, profiles=client.list("/maestro_profiles"))
+    return {"definitions": definitions, "devices": devices, "profiles": client.list("/maestro_profiles")}
 
 
 def save_device_definition(client, definition, previous=None):
@@ -1294,7 +1331,7 @@ class Maestro:
         """Ping through the connection handshake, which supplies a request ID."""
         return bool(self.connect())
 
-    def getCapabilities(self, service_device_id: str) -> "MaestroProfileInfo | None":
+    def getCapabilities(self, service_device_id: str) -> MaestroProfileInfo | None:
         """Query one service device, retaining its ID separately from the payload's profile ID."""
         if not self.initialized or self.client is None:
             return None
@@ -1400,7 +1437,7 @@ class Maestro:
 
     def scan(self, network_str, port, max_threads=100):
         """Scan the specified network for Maestro services on the given port."""
-        import gremlin.network as network
+        from gremlin import network
 
         config = gremlin.config.Configuration()
         possible_hosts = network.scan_local_network(port, max_threads, reply_port=config.maestro_osc_reply_port)
@@ -1491,7 +1528,7 @@ class Maestro:
 
         try:
             settings = (socket.gethostbyname(host), port, reply_host, reply_port)
-        except socket.error as e:
+        except socket.error as e:  # noqa: UP024
             syslog.error(f"MAESTRO: Failed to resolve host {host}: {e}")
             if throw_on_error:
                 raise
@@ -3791,15 +3828,15 @@ class MaestroDialog(QRememberDialog):
             try:
                 for service_device_id in planned_ids:
                     if kind == "joystick":
-                        definition = dict(
-                            id=service_device_id,
-                            name=service_device_id,
-                            kind="custom",
-                            axes=axes,
-                            buttons=buttons,
-                            hats=hats,
-                            enabled=True,
-                        )
+                        definition = {
+                            "id": service_device_id,
+                            "name": service_device_id,
+                            "kind": "custom",
+                            "axes": axes,
+                            "buttons": buttons,
+                            "hats": hats,
+                            "enabled": True,
+                        }
                         if not save_device_definition(client, definition):
                             raise RuntimeError(
                                 f"The bridge could not create {service_device_id}. See the log for details."

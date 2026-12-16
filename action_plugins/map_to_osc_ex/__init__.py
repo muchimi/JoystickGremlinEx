@@ -263,7 +263,8 @@ class OscArg(QtCore.QObject):
                     axis_name = device.get_axis_name(self._source_axis_id)
                 else:
                     axis_name = f"unknown device [{self._source_device_id}] Source Axis: [{self._source_axis_id}]"
-                comment_node = ElementTree.Comment(f" Source device: {device.name} Source axis: {axis_name} ")
+                device_name = device.name if device else self._source_device_id
+                comment_node = ElementTree.Comment(f" Source device: {device_name} Source axis: {axis_name} ")
                 node.append(comment_node)
                 node.set("device-guid", self._source_device_id)
                 node.set("axis", safe_format(self._source_axis_id, int))

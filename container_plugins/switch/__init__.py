@@ -608,7 +608,7 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         latch_list = []
         data: SwitchData
         for data in self.action_data.position_data.values():
-            latch_list.append((data.device_guid, InputType.JoystickButton, data.input_id, self))
+            latch_list.append((data.device_guid, data.input_type, data.input_id, self))
         return latch_list
 
     def process_event(self, event: gremlin.event_handler.Event, value: gremlin.actions.Value, extra_data=None):
@@ -630,7 +630,7 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         for data in self.action_data.position_data.values():
             if data.device_guid != event.device_guid:
                 continue
-            if data.input_id != event.identifier:
+            if data.input_type != event.event_type or data.input_id != event.identifier:
                 continue
 
             if self.verbose:
@@ -710,6 +710,7 @@ class SwitchData:
     """data block for each switch position"""
 
     def __init__(self, index=-1, device_guid=None, input_type=None, input_id=None, mode: SwitchModeType = SwitchModeType.NotSet):
+        self.id = gremlin.util.get_guid()
         self.index = index  # sequence
         self.device_guid = device_guid
         self.input_id = input_id
@@ -735,6 +736,7 @@ class SwitchData:
     def _generate_xml(self):
         """create xml data"""
         node = ElementTree.Element("switch")
+        node.set("binding-id", self.id)
         node.set("index", str(self.index))
         node.set("mode", SwitchModeType.to_string(self.mode))
         node.set("input_id", str(self.input_id))
@@ -747,6 +749,7 @@ class SwitchData:
     def _parse_xml(self, node, data=None, extra_data=None):
         """read xml data"""
         if node.tag == "switch":
+            self.id = node.get("binding-id") or self.id
             if "index" in node.attrib:
                 self.index = safe_read(node, "index", int, -1)
             if "mode" in node.attrib:
@@ -786,6 +789,7 @@ class SwitchContainer(AbstractContainer):
 
     name = "Switch"
     tag = "switch"
+    preserve_empty_action_sets = True
     hint = """Use this container to define multiple input triggers and perform them when the input changes, is pressed, or is released.
 This feature is primarily intended for three way switches but can be used for any other use that requires an action to trigger on
 an input toggle, press or release.  Multiple inputs can be specified for latching purposes."""
@@ -842,7 +846,6 @@ an input toggle, press or release.  Multiple inputs can be specified for latchin
             data = SwitchData()
             data._parse_xml(child)
             self.position_data[data.index] = data
-            self.action_sets.append([])
 
     def _generate_xml(self):
         """Returns an XML node representing this container's data.

@@ -21,6 +21,7 @@ Run: python tools/test_mapping_templates.py
 """
 
 import copy
+import sys
 import tempfile
 import threading
 import unittest
@@ -34,6 +35,11 @@ import test_ui_refresh as ui
 from lxml import etree
 from PySide6 import QtWidgets
 from shiboken6 import Shiboken
+
+sys.path.insert(0, str(cp.ROOT))
+from gremlin import template_catalog
+
+cp.MODULES["gremlin.template_catalog"] = template_catalog
 
 # Reuse the hardware-free fixtures, loading the actual template entry points.
 FixtureInputItem = cp.InputItem
@@ -74,6 +80,8 @@ def horizontal_container(widgets, **kwargs):
 cp.module("gremlin.ui.ui_common", MessageBox=Mock(), QDataComboBox=QtWidgets.QComboBox,
           getHContainer=horizontal_container,
           Buttons=NS(**{f"get{name}Widget": button for name in ("Add", "Save", "Folder", "Copy", "Paste", "Delete")}))
+for name in ("MessageBox", "QDataComboBox", "getHContainer", "Buttons"):
+    setattr(cp, name, getattr(cp.gremlin.ui.ui_common, name))
 cp.gremlin.event_handler.EventHandler = lambda: NS(last_container_changed=Mock())
 cp.CONFIG.last_container = "Basic"
 cp.CONFIG.sync_last_selection = False
@@ -190,6 +198,36 @@ class MappingTemplateTests(unittest.TestCase):
         with patch.object(source, "to_xml", side_effect=ValueError("bad mapping")), self.assertRaises(ValueError):
             cp.CONTAINERS.save_template(self.path, [source])
         self.assertEqual(self.path.read_bytes(), original)
+
+    def test_linked_templates_are_rejected_in_legacy_save_and_load(self):
+        source = self.source()
+        original = self.path.read_bytes()
+        link = b'<container type="template-reference" template-id="example"/>'
+        for xml in (link, cp.CONTAINER_XML.replace(b"</action-set>", b"<axis>" + link + b"</axis></action-set>")):
+            with self.subTest(xml=xml):
+                with patch.object(source, "to_xml", return_value=etree.fromstring(xml)):
+                    with self.assertRaisesRegex(ValueError, "cannot contain other templates"):
+                        cp.CONTAINERS.save_template(self.path, [source])
+                self.assertEqual(self.path.read_bytes(), original)
+                imported = self.path.with_name("nested.xml")
+                imported.write_bytes(b"<container_template>" + xml + b"</container_template>")
+                initial_conditions = dict(cp.TRACKER._data_map)
+                with self.assertRaisesRegex(ValueError, "cannot contain other templates"):
+                    cp.CONTAINERS.load_template(imported, self.item)
+                self.assertEqual(cp.TRACKER._data_map, initial_conditions)
+
+    def test_save_all_control_disables_when_a_template_link_is_present(self):
+        regular, = self.item.load_container_from_template(self.path)
+        selector = self.selector()
+        self.assertTrue(selector.save_template_widget.isEnabled())
+        link = cp.FixtureContainer(self.item)
+        link.catalog_only = True
+        self.item.containers.add(link)
+        self.assertFalse(selector.save_template_widget.isEnabled())
+        self.assertTrue(selector.load_template_widget.isEnabled())
+        self.item.containers.clear()
+        self.item.containers.add(regular)
+        self.assertTrue(selector.save_template_widget.isEnabled())
 
     def test_programmatic_load_appends_and_notifies_once(self):
         changed = Mock()
@@ -343,7 +381,9 @@ class MappingTemplateTests(unittest.TestCase):
         self.assertEqual(len(restored.getUsedRanges()), 2)
 
     def test_nested_input_reader_tracks_conditions_under_nested_owner(self):
-        reader = cp.load("gremlin/input_item.py", "InputItem", {"from_xml"}, "object").from_xml
+        readers = cp.load("gremlin/input_item.py", "InputItem", {"from_xml", "_load_containers_from_xml"}, "object")
+        self.item._load_containers_from_xml = readers._load_containers_from_xml.__get__(self.item)
+        reader = readers.from_xml
         cp.InputItem = FixtureInputItem
         self.item._containers = self.item.containers
         self.item.setInputType = Mock()

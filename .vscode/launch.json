@@ -5,9 +5,10 @@
     "version": "0.2.0",
     "configurations": [
 
+
         {
             "variablePresentation": {"all": "hide"},
-            "name": "Python: Current File",
+            "name": "GremlinEx: OSC and Windows SendInput",
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/gremlinEx.py",
@@ -15,6 +16,32 @@
             "args": ["/no-mousehook"],
             "env": {
                 "PYTHONPATH": "${workspaceFolder};${env:PYTHONPATH}",
+                "GEX_DEBUG_MAESTRO_PIPE": "0",
+                "GEX_DIAGNOSTIC_MODE": "1",
+                "GEX_MAESTRO_ENABLED": "1",
+                "GEX_OSC_ENABLED": "1",
+                "GEX_MIDI_ENABLED": "0",
+                "GEX_OVERLAY_ENABLED": "1",
+                "GEX_AFCS_ENABLED": "0",
+                "GEX_STREAMDECK_ENABLED": "0",
+                "GEX_OCTAVI_ENABLED": "0"
+            },
+            "justMyCode": true,
+            "subProcess": false
+        },
+         {
+            // this will prompt for elevated rights to use the pipe as packaged clients will do
+            "variablePresentation": {"all": "hide"},
+            "name": "GremlinEx: Maestro pipe (UAC)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/gremlinEx.py",
+            "pythonArgs": ["-X", "frozen_modules=off", "${workspaceFolder}/.vscode/maestro_pipe_debug.py"],
+            "console": "integratedTerminal",
+            "args": ["/no-mousehook"],
+            "env": {
+                "PYTHONPATH": "${workspaceFolder};${env:PYTHONPATH}",
+                "GEX_DEBUG_MAESTRO_PIPE": "1",
                 "GEX_DIAGNOSTIC_MODE": "1",
                 "GEX_MAESTRO_ENABLED": "1",
                 "GEX_OSC_ENABLED": "1",
@@ -23,7 +50,7 @@
                 "GEX_AFCS_ENABLED": "0",
                 "GEX_STREAMDECK_ENABLED": "0",
                 "GEX_OCTAVI_ENABLED": "0",
-                
+
 
             },
             //"justMyCode": false,

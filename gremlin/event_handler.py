@@ -4361,7 +4361,8 @@ class EventHandler(QtCore.QObject):
             execution_guard.checkpoint(event=event, functor=functor)
             try:
                 value = gremlin.actions.Value(event.value)
-                functor.process_event(event, value)
+                if all(node.execute(event, value) for node in getattr(functor, "latched_condition_nodes", ())):
+                    functor.process_event(event, value)
             except execution_guard.ExecutionAborted:
                 raise
             except Exception as ex:

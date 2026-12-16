@@ -213,6 +213,7 @@ load(
         "_parse_action_set_xml",
         "_parse_action_xml",
         "_parse_activation_condition_xml",
+        "load_mapping_condition",
         "add_action",
     },
     "ProfileData",
@@ -229,6 +230,7 @@ for name in (
 ):
     load("gremlin/input_item.py", name)
 BaseVJoyCondition = BaseInputActionCondition = BaseModeCondition
+BaseTelemetryCondition = BaseModuleCondition = BaseModeCondition
 TrackerClass = ConditionTracker
 ConditionTracker = lambda: TRACKER
 gremlin.input_item.ConditionTracker = ConditionTracker
@@ -281,6 +283,7 @@ class FixtureContainer(AbstractContainer):
     def __init__(self, item):
         self.parent = self.input_item = item
         self.conditions = ConditionModel(self)
+        self.mapping_conditions = []
         self.activation_condition = BaseActivationCondition(self, ActivationRule.All)
         self.action_sets = ActionSets(self)
         self.id = self._id = get_guid()
