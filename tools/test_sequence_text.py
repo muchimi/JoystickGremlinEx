@@ -138,6 +138,16 @@ say "She said: \\"Gear up\\" ✓" engine=edge
         with self.assertRaisesRegex(ValueError, "Export requires at least one action"):
             self.codec.format(root)
 
+    def test_execution_mode_and_auto_restart_survive_text_export(self):
+        for mode in ("sequential", "concurrent", "preemptive"):
+            with self.subTest(mode=mode):
+                original = self.codec.parse(
+                    f'sequence once with {{"attrs": {{"execution-mode": "{mode}", "auto-restart": "True"}}}}\npause 25ms'
+                )
+                restored = self.codec.parse(self.codec.format(original))
+                self.assertEqual(restored.get("execution-mode"), mode)
+                self.assertEqual(restored.get("auto-restart"), "True")
+
     def test_validation_reports_the_line_and_rejects_unavailable_actions(self):
         for text, message in (
             ("step\npause 25ms", "Line 1"),

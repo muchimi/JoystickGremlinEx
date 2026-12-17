@@ -32,6 +32,7 @@ const haulingImagePreview = createHaulingImagePreview(discordActionColors, disco
 const haulingDiscordUpload = createHaulingDiscordUpload(discordActionColors, discordBoxColors);
 const selectedIds = new Set();
 const checkedAnchors = new Map();
+const chartCanonicalNames = new Map();
 const chartNames = new Map();
 let catalog = [], selected = [], boxSizes = [];
 let routePlan = null;
@@ -77,10 +78,10 @@ function locationKey(text) {
 
 function groupingLocation(location) {
   const name = locationKey(location);
-  const shorter = locationKey(location.split(/\s+(?:above|on|orbiting)\s+/i, 1)[0]);
+  const shorter = locationKey(location.split(/\s+(?:above|at|on|orbiting)\s+/i, 1)[0]);
   for (const key of [name, shorter]) {
-    const names = chartNames.get(key);
-    if (names?.size === 1) return [...names][0];
+    const names = chartCanonicalNames.get(key) || chartNames.get(key);
+    if (names) return names.size === 1 ? [...names][0] : location.trim();
   }
   return location.trim();
 }
@@ -156,6 +157,7 @@ async function loadChart(revision, version) {
     const data = await json("chart.json");
     if (version !== refreshVersion) return false;
     const systems = new Map(data.systems.map(system => [system.id, system.name]));
+    chartCanonicalNames.clear();
     chartNames.clear();
     $("chart-locations").replaceChildren();
     for (const point of data.points) {
@@ -164,11 +166,16 @@ async function loadChart(revision, version) {
       const option = node("option");
       option.value = label;
       $("chart-locations").append(option);
-      for (const name of [point.name, ...(point.aliases || [])]) {
-        for (const value of [name, name + " " + system, system + " " + name]) {
-          const key = locationKey(value);
-          if (!chartNames.has(key)) chartNames.set(key, new Set());
-          chartNames.get(key).add(label);
+      const station = point.name.match(/^[a-z0-9]+[- ]L[1-5]\s+(.+)$/i);
+      const aliases = [...(point.aliases || [])];
+      if (station) aliases.push(station[1]);
+      for (const [index, names] of [[chartCanonicalNames, [point.name]], [chartNames, aliases]]) {
+        for (const name of names) {
+          for (const value of [name, name + " " + system, system + " " + name]) {
+            const key = locationKey(value);
+            if (!index.has(key)) index.set(key, new Set());
+            index.get(key).add(label);
+          }
         }
       }
     }
@@ -324,9 +331,11 @@ function loadingPlan() {
       const maximum = maximums.get(contract.id);
       for (const delivery of contract.deliveries) {
         for (const pickup of delivery.pickups) {
-          const inferred = pickup.scu == null && delivery.pickups.length === 1;
+          const quantity = pickup.scu ?? pickup.estimated_scu;
+          const inferred = pickup.scu == null && quantity != null;
+          if (quantity === 0) continue;
           addAt(pickup.location, contract.id, "Pickup", delivery.commodity,
-            inferred ? delivery.scu : pickup.scu, inferred, maximum);
+            quantity, inferred, maximum);
         }
         addAt(delivery.destination, contract.id, "Drop-off", delivery.commodity, delivery.scu, false, maximum);
       }
@@ -343,7 +352,7 @@ function loadingPlan() {
   });
   if (!routePlan) stops.sort((a, b) => a.label.localeCompare(b.label));
   const notes = [];
-  if (needsQuantity) notes.push("Some pickups have no per-location quantity in the contract.");
+  if (needsQuantity) notes.push("Some pickup quantities could not be inferred from the delivery total.");
   if (needsSize) notes.push("Choose a box size to estimate shipments with no recognized container size.");
   if (exceedsSize) notes.push("The selected estimate size exceeds the stated container size on at least one contract.");
   if (needsReview) notes.push("Some objectives could not be matched. Check the recognized text against the screenshot.");
@@ -819,8 +828,8 @@ function discordSections() {
         markdownText(delivery.commodity) +
         " to " + markdownText(delivery.destination));
       for (const pickup of delivery.pickups) {
-        const quantity = pickup.scu == null ? (delivery.pickups.length === 1 ?
-          number.format(delivery.scu) + " SCU inferred" : "quantity unknown") : number.format(pickup.scu) + " SCU";
+        const scu = pickup.scu ?? pickup.estimated_scu;
+        const quantity = scu == null ? "quantity unknown" : number.format(scu) + " SCU" + (pickup.scu == null ? " inferred" : "");
         lines.push("  - " + discordActionColors.Pickup + " Collect from " + markdownText(pickup.location) + " (" + quantity + ")");
       }
     }

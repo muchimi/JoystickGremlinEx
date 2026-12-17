@@ -1666,6 +1666,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -2055,7 +2083,7 @@
 <p>Each container in GremlinEx is a Python plugin.</p>
 <h2 id="sequence-container">Sequence Container<a class="headerlink" href="#sequence-container" title="Permanent link">¶</a></h2>
 <p>The Sequence container runs groups of full GremlinEx actions as steps. Each step can contain multiple actions, including macros, with configurable press/release timing and repetition.</p>
-<p>It offers five execution modes:</p>
+<p>It offers five run patterns:</p>
 <ul>
 <li><strong>Normal (run once)</strong> runs the steps once in order.</li>
 <li><strong>Toggle</strong> starts a loop on one trigger and stops it on the next.</li>
@@ -2063,7 +2091,8 @@
 <li><strong>Wiggle (random)</strong> supports random step selection, intervals, and a step-count limit.</li>
 <li><strong>Step</strong> runs one step per trigger and wraps after the final step.</li>
 </ul>
-<p><strong>Continue on trigger reset</strong> determines whether Normal and Wiggle continue after the source changes state. It is enabled for new containers; disable it when releasing the source should stop the run. Other settings control startup synchronization, resuming a loop, and resetting the Step cursor.</p>
+<p><strong>Execution mode</strong> sets scheduling to Concurrent, Sequential, or Preemptive. Use <strong>Auto-restart on retrigger</strong> to restart an active run when the source triggers again. Toggle uses the next trigger to stop its loop. <a href="sequence_user_guide/#choose-an-execution-mode">Sequence execution modes</a></p>
+<p><strong>Continue on trigger reset</strong> lets Normal and Wiggle continue after the source resets. It is enabled for new containers. Turn it off when releasing the source should stop the run.</p>
 <p>See the <a href="sequence_user_guide/">Sequence Container User Guide</a> for setup instructions, timing and repeat options, runtime settings, worked examples, and troubleshooting.</p>
 
 

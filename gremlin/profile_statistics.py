@@ -2,6 +2,7 @@
 
 import logging
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -11,7 +12,7 @@ from gremlin.base_profile import AbstractContainerAction
 from gremlin.gated_handler import GateConditionType
 from gremlin.input_item import BaseInputActionCondition, BaseModeCondition, BaseVJoyCondition, getInputIdKey
 from gremlin.input_types import InputType
-from gremlin.types import ButtonOutputMode, DeviceType, GamePadOutput, HatDirection, PlayMode, VjoyAction
+from gremlin.types import ButtonOutputMode, DeviceType, GamePadOutput, HatDirection, MouseAction, PlayMode, VjoyAction
 from gremlin.ui.joystick_device import BaseJoystickCondition
 from gremlin.ui.keyboard_device import BaseKeyboardCondition
 from gremlin.ui.state_device import BaseStateCondition
@@ -64,6 +65,8 @@ class InputBinding:
     actions: list = field(default_factory=list)
     key_conditions: list = field(default_factory=list)
     conditions: list[tuple[str, str]] = field(default_factory=list)
+    templates: list[tuple[str, str]] = field(default_factory=list)
+    outputs: list[tuple[str, str, str, str]] = field(default_factory=list)
 
     @cached_property
     def input_name(self):
@@ -77,7 +80,7 @@ class InputBinding:
 
 @dataclass
 class MappedAction:
-    action: object
+    name: str
     chain: tuple[str, ...]
 
 
@@ -164,7 +167,12 @@ class ProfileStatistics:
             ),
             key=lambda row: tuple(value.casefold() for value in row),
         )
-        return (
+        templates = [
+            (binding.mode, binding.device_name, binding.input_name, name, controls)
+            for binding in self.bindings
+            for name, controls in binding.templates
+        ]
+        sections = (
             ("Overview", ("Metric", "Count"), summary),
             ("Actions", ("Action", "Count"), actions),
             ("Conditions", ("Mode", "Input device", "Input", "Mapping", "Condition details"), self.condition_bindings),
@@ -176,6 +184,9 @@ class ProfileStatistics:
             ("State and Loopback Mappings", ("Device", "Mode", "Input", "Maps to"), device_mappings),
             ("Output Bindings", ("Output", "Input device", "Input", "Mode", "Mapping chain"), self.output_bindings),
         )
+        if templates:
+            sections += (("Template References", ("Mode", "Input device", "Input", "Template", "Secondary inputs"), templates),)
+        return sections
 
     def to_markdown(self, *, statistics=True, keybinds=False, bindings=False):
         title = "Profile Report" if keybinds or bindings else "Profile Statistics"
@@ -248,7 +259,8 @@ class ProfileStatistics:
             case "virpil-led":
                 return (action.device.name,) if action.device else ()
             case "map-to-mouse" | "map_to_mouse_ex":
-                return ("Mouse movement" if action.motion_input else f"Mouse {action.button_id.name}",)
+                motion = action.motion_input or getattr(action, "action_mode", None) == MouseAction.MouseRelativeMotion
+                return ("Mouse movement" if motion else f"Mouse {action.button_id.name}",)
             case "map-to-simconnect":
                 return (f"SimConnect {action.command}",) if action.command else ()
             case _:
@@ -291,24 +303,26 @@ class ProfileStatistics:
         rows = list(self.profile_output_bindings)
         for binding in self.bindings:
             device = self._binding_device_names[binding.device_name, binding.device_key]
-            for mapping in binding.actions:
-                chain = " → ".join(mapping.chain)
-                action = mapping.action
-                if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyHatToButton and action.virtual_device:
-                    for button, directions in self._hat_buttons(action).items():
-                        output = f"{action.virtual_device.name} {_control_label(action.virtual_device, 'Button', button)}"
-                        hat_condition = f"Hat direction {' or '.join(directions)}"
-                        rows.append((output, device, binding.input_name, binding.mode, f"{chain} [if {hat_condition}]"))
-                else:
-                    outputs = tuple(filter(None, self._action_outputs(action)))
-                    rows.extend((output, device, binding.input_name, binding.mode, chain) for output in outputs)
-                    if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyMergeAxis:
-                        for source in action.merge_data:
-                            if source.device_guid and source.input_id:
-                                key = str(source.device_guid)
-                                name = self.inputs.get(key, (key, None))[0]
-                                rows.extend((output, name, f"Axis {source.input_id}", binding.mode, f"{chain} (merged input)") for output in outputs)
+            for output, source, control, chain in binding.outputs:
+                name = self.inputs.get(source, (source, None))[0] if source else device
+                rows.append((output, name, control or binding.input_name, binding.mode, chain))
         return sorted(dict.fromkeys(rows), key=lambda row: tuple(value.casefold() for value in row))
+
+    def _mapped_outputs(self, action, chain):
+        if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyHatToButton and action.virtual_device:
+            for button, directions in self._hat_buttons(action).items():
+                output = f"{action.virtual_device.name} {_control_label(action.virtual_device, 'Button', button)}"
+                hat_condition = f"Hat direction {' or '.join(directions)}"
+                yield output, "", "", f"{chain} [if {hat_condition}]"
+            return
+        outputs = tuple(filter(None, self._action_outputs(action)))
+        for output in outputs:
+            yield output, "", "", chain
+        if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyMergeAxis:
+            for source in action.merge_data:
+                if source.device_guid and source.input_id:
+                    for output in outputs:
+                        yield output, str(source.device_guid), f"Axis {source.input_id}", f"{chain} (merged input)"
 
     def _action_label(self, action):
         if action.tag == "vjoyremap":
@@ -355,7 +369,9 @@ class ProfileStatistics:
         return detail if detail and detail != "Action" else action.name
 
     def _binding_targets(self, binding):
-        return " · ".join(" → ".join(mapping.chain) for mapping in binding.actions) or "No actions defined"
+        if binding.actions:
+            return " · ".join(" → ".join(mapping.chain) for mapping in binding.actions)
+        return " · ".join(name for name, _ in binding.templates) or "No actions defined"
 
     @cached_property
     def condition_bindings(self):
@@ -411,9 +427,9 @@ class ProfileStatistics:
         else:
             lines.extend(("No keyboard inputs are mapped.", ""))
         conditions = {
-            (condition.key.name, condition.comparison, binding.mode, binding.device_name, binding.input_name)
+            (name, comparison, binding.mode, binding.device_name, binding.input_name)
             for binding in self.bindings
-            for condition in binding.key_conditions
+            for name, comparison in binding.key_conditions
         }
         if conditions:
             lines.extend(("### Keyboard Conditions", ""))
@@ -481,9 +497,10 @@ def _input_kind(device_type, device, name):
 
 
 class _Collector:
-    def __init__(self, profile, master_mode):
+    def __init__(self, profile, master_mode, resources):
         self.profile = profile
         self.master_mode = master_mode
+        self.resources = resources
         self.stats = ProfileStatistics(profile.name or "Untitled")
         self.states = list(profile.state.getStates().values())
         self.state_keys = {_state_key(state.key) for state in self.states}
@@ -555,8 +572,8 @@ class _Collector:
             elif isinstance(condition, BaseKeyboardCondition) and condition.key:
                 self.input_device("keyboard", "Keyboard", DeviceType.Keyboard)
                 self.condition_keys.add((condition.scan_code, condition.is_extended))
-                binding.key_conditions.append(condition)
-        rule = getattr(getattr(owner, "activation_condition", None), "rule", None)
+                binding.key_conditions.append((condition.key.name, condition.comparison))
+        rule = getattr(getattr(owner, "activation_condition", owner), "rule", None)
         return (" OR " if getattr(rule, "name", None) == "Any" else " AND ").join(labels)
 
     def length(self, name, steps):
@@ -643,23 +660,35 @@ class _Collector:
         pending = [(binding.item, (), (), frozenset())]
         seen = set()
         container_types = set()
-        while pending:
-            current, parent_chain, parent_location, ancestors = pending.pop()
-            if current is None or id(current) in ancestors:
-                continue
-            ancestors = ancestors | {id(current)}
-            count = id(current) not in seen
-            seen.add(id(current))
-            for position, container in enumerate(current.containers, start=1):
+
+        def walk(containers, parent_chain, parent_location):
+            for position, container in enumerate(containers, start=1):
                 name = getattr(container, "name", None) or container.tag
-                location_name = f"{name} (container {position})" if len(current.containers) > 1 else name
+                reference = getattr(container, "catalog_only", False)
+                location_name = name
+                if reference:
+                    title, inputs = container.report_details()
+                    location_name = f"Template: {title}"
+                    binding.templates.append((title, " · ".join(f"{role} → {control}" for role, control in inputs)))
+                if len(containers) > 1:
+                    location_name += f" (container {position})"
                 container_location = (*parent_location, location_name)
                 if count:
                     self.stats.containers[name] += 1
                 container_types.add(name)
                 condition = self.conditions(container, mode_counts, binding, count=count)
+                for group in getattr(container, "mapping_conditions", ()):
+                    if group_text := self.conditions(group, mode_counts, binding, count=count):
+                        condition = f"({condition}) AND ({group_text})" if condition else group_text
                 if condition:
                     binding.conditions.append((" → ".join(container_location), condition))
+                if reference:
+                    label = f"Template: {title}"
+                    if condition:
+                        label += f" [if {condition}]"
+                    children = self.resources.enter_context(container.report_children())
+                    walk(children, (*parent_chain, label), container_location)
+                    continue
                 state = getattr(container, "state", None) if container.tag == "state" else None
                 gates = []
                 if state:
@@ -697,7 +726,8 @@ class _Collector:
                             binding.conditions.append((" → ".join(action_location), condition_text))
                             label += f" [if {condition_text}]"
                         action_chain = (*chain, label)
-                        binding.actions.append(MappedAction(action, action_chain))
+                        binding.actions.append(MappedAction(action.name, action_chain))
+                        binding.outputs.extend(self.stats._mapped_outputs(action, " → ".join(action_chain)))
                         if isinstance(action, AbstractContainerAction):
                             pending.extend((child, action_chain, action_location, ancestors) for child in action._item_data_map.values())
                         if action.tag == "gated-axis":
@@ -710,8 +740,17 @@ class _Collector:
                                     for trigger, child in axis_range.item_data_map.items():
                                         branch = f"{GateConditionType.to_display_name(trigger)} [{axis_range.range_min:g}, {axis_range.range_max:g}]"
                                         pending.append((child, (*action_chain, branch), (*action_location, branch), ancestors))
+
+        while pending:
+            current, parent_chain, parent_location, ancestors = pending.pop()
+            if current is None or id(current) in ancestors:
+                continue
+            ancestors = ancestors | {id(current)}
+            count = id(current) not in seen
+            seen.add(id(current))
+            walk(current.containers, parent_chain, parent_location)
         self.stats.mapping_usage.update(("Container", name) for name in container_types)
-        self.stats.mapping_usage.update(("Action", name) for name in {mapping.action.name for mapping in binding.actions})
+        self.stats.mapping_usage.update(("Action", name) for name in {mapping.name for mapping in binding.actions})
 
     def input_mapping(self, item, mode, guid=None, device_type=DeviceType.NotSet, name=None):
         if item is None or not item.containers:
@@ -752,12 +791,12 @@ class _Collector:
                 parent = node.parent.name
                 self.stats.mode_parents[node.name] = "Profile-wide" if parent == self.master_mode else parent
         self.stats.totals["modes"] = len(modes)
-        for guid, device in self.profile.devices.items():
+        for guid, device in tuple(self.profile.devices.items()):
             if device.device_type in (DeviceType.State, DeviceType.Voice):
                 continue
-            for mode, data in device.modes.items():
-                for items in data.config.values():
-                    for item in items.values():
+            for mode, data in tuple(device.modes.items()):
+                for items in tuple(data.config.values()):
+                    for item in tuple(items.values()):
                         self.input_mapping(item, None if mode == self.master_mode else mode, str(guid), device.device_type, device.name)
 
         for state in self.states:
@@ -820,4 +859,5 @@ class _Collector:
 
 
 def collect_profile_statistics(profile, master_mode):
-    return _Collector(profile, master_mode).collect()
+    with ExitStack() as resources:
+        return _Collector(profile, master_mode, resources).collect()

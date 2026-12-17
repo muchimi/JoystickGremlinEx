@@ -25,6 +25,7 @@ import enum
 import functools
 import inspect
 import logging
+import re
 import time
 import unittest
 import uuid
@@ -157,6 +158,7 @@ NAMESPACE = dict(
     gremlin=SERVICES,
     ui_common=COMMON,
     inspect=inspect,
+    re=re,
     time=time,
     Color=Colors,
     Icons=ICONS,
@@ -208,7 +210,11 @@ load(
     },
 )
 COMMON.JoystickDeviceWidget = NAMESPACE["JoystickDeviceWidget"]
-load("gremlin/ui/input_viewer.py", {"VisualizerWidget", "VisualizationSelector", "_viewer_loopback_device", "_viewer_input_devices", "_viewer_device"})
+load("gremlin/maestro_identity.py", {"joystick_number"})
+load("gremlin/ui/input_viewer.py", {
+    "VisualizerWidget", "VisualizationSelector", "_viewer_loopback_device", "_viewer_input_devices",
+    "_viewer_device", "_order_viewer_gex_devices",
+})
 load(
     "gremlin/ui/input_viewer.py",
     {"InputViewerDialog"},
@@ -753,6 +759,37 @@ class SelectUsedTests(unittest.TestCase):
         self.selector._select_used()
         self.assertEqual(self.selector._devices, [self.vjoy])
         self.assertEqual(set(self.viewer._visualizer_widgets), {(self.vjoy.key, VisualizationType.AxisCurrent)})
+
+    def test_gex_devices_are_in_numeric_order_in_input_viewer(self):
+        gex = {number: DeviceSummary(f"gex-{number}") for number in (1, 2, 3, 10)}
+        for device in gex.values():
+            device.is_virtual = True
+        gex[2].data = {"maestro_key": "maestro://127.0.0.1:8010/gex-2"}
+        gex[2].name = "Flight controls"
+        self.devices.extend(gex[number] for number in (10, 3, 2, 1))
+        expected = list(gex.values())
+        tab_order = {device.device_id: None for device in (gex[10], self.stick, gex[3], gex[2], gex[1])}
+        handling = SERVICES.joystick_handling
+        original_name = handling.getDeviceName
+        gex_by_guid = {device.device_guid: device for device in expected}
+        self.enterContext(patch.object(
+            handling, "getDeviceName",
+            side_effect=lambda guid: gex_by_guid[guid].name if guid in gex_by_guid else original_name(guid),
+        ))
+        with patch.object(SERVICES.shared_state.ui, "_get_tab_map", return_value=tab_order):
+            self.viewer.load_viewer_widgets()
+            self.selector.updateSelector()
+        self.assertEqual(self.selector._devices[:5], [gex[1], self.stick, gex[2], gex[3], gex[10]])
+        self.assertEqual([device for device in self.viewer.devices if device in expected], expected)
+        combo = self.viewer.virtual_device_selector
+        gex_keys = {device.device_guid for device in expected}
+        self.assertEqual(
+            [combo.itemData(index) for index in range(combo.count()) if combo.itemData(index) in gex_keys],
+            [device.device_guid for device in expected],
+        )
+        self.actions[:] = [NS(virtual_device=device) for device in expected]
+        self.selector._select_used()
+        self.assertEqual(self.selector._devices, expected)
 
     def test_loopback_is_in_both_selectors_and_can_be_selected_after_select_used(self):
         loopback = DeviceSummary("Loopback")

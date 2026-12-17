@@ -182,6 +182,12 @@ def template_inputs(root):
             index = merge.findall("merge-data").index(node) + 1
             entry = _binding(node, f"Merged axis {index}", "axis", "device-id", "input-id", "input-guid",
                              slot=_row_id(node), allow_unassigned=True)
+            override = node.find("override-input")
+            if override is not None and override.get("input-type", "3") == "3" and node.get("operation") in ("switch-override", "16"):
+                if entry is not None:
+                    yield entry
+                entry = _binding(override, f"Merge step {index} override button", "button", "device-guid", "input-id",
+                                 "input-guid", slot=_row_id(node))
         elif node.tag == "vjoyremap":
             mode = node.get("mode", "").casefold().replace("-", "").replace("_", "")
             if mode in ("vjoymergeaxis", "20") and "merge_device_id" in node.attrib and "merge_input_id" in node.attrib:
@@ -194,7 +200,11 @@ def template_inputs(root):
                     if "pid" in step_mode and node.get("stepped-input-type") == "axis":
                         role = "PID feedback axis"
                     latch_type = node.get("latched-input-type", "")
-                    if latch_type in ("key", "keylatched", "keyboard", "keyboardlatched", "keyboard-latched"):
+                    momentary = node.find("momentary-input")
+                    if momentary is not None:
+                        if momentary.get("input-type", "3") == "3":
+                            entry = _binding(momentary, role, "button", "device-guid", "input-id", "input-guid")
+                    elif latch_type in ("key", "keylatched", "keyboard", "keyboardlatched", "keyboard-latched"):
                         keys = _key_chord(node.findall("latched-key"))
                         if keys:
                             key = json.dumps((_owner_id(node), node.tag, "latched-key", "keyboard"), separators=(",", ":"))

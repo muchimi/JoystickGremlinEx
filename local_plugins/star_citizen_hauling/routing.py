@@ -33,7 +33,9 @@ from typing import NamedTuple
 
 _SEARCH_LIMIT = 60_000
 _CAPACITY_STEP_LIMIT = 4_000
-_LOCATION_QUALIFIER = re.compile(r"\s+(?:above|on|orbiting)\s+", re.I)
+_LOCATION_QUALIFIER = re.compile(r"\s+(?:above|at|on|orbiting)\s+", re.I)
+_LAGRANGE_STATION = re.compile(r"^[a-z0-9]+[- ]L[1-5]\s+(.+)$", re.I)
+_LAGRANGE_QUALIFIER = re.compile(r"^(.+?)(?:['’]s)?\s+(L[1-5])\s+(?:Lagrange\s+)?point$", re.I)
 # Mission text uses numbered planets where the chart uses their common names.
 _PLANET_DESIGNATIONS = {
     "pyro:monox": "Pyro II",
@@ -45,6 +47,12 @@ _PLANET_DESIGNATIONS = {
     "stanton:microtech": "Stanton IV",
 }
 _PYRO_III_OCR = re.compile(r"\b(pyro\s+)iiil\b", re.I)
+_LAGRANGE_PREFIXES = {
+    "stanton:arccorp": "ARC", "stanton:crusader": "CRU",
+    "stanton:hurston": "HUR", "stanton:microtech": "MIC",
+    "pyro:pyro-i": "PYR1", "pyro:monox": "PYR2", "pyro:bloom": "PYR3",
+    "pyro:pyro-iv": "PYR4", "pyro:pyro-v": "PYR5", "pyro:terminus": "PYR6",
+}
 
 
 def _key(value):
@@ -57,23 +65,35 @@ class Chart:
         self.points = {item["id"]: item for item in data["points"]}
         self.links = {(link["depart"], link["arrive"]) for link in data["links"]}
         self.gates = sorted({gate for edge in self.links for gate in edge})
+        self._canonical_names = defaultdict(set)
         self._names = defaultdict(set)
         for ident, point in self.points.items():
             system = self.systems[point["system"]]
             names = [point["name"], *point.get("aliases", [])]
+            for name in (point["name"], self.label(ident), f"{system} {point['name']}"):
+                self._canonical_names[_key(name)].add(ident)
+            if station := _LAGRANGE_STATION.fullmatch(point["name"]):
+                names.append(station[1])
             if ident in _PLANET_DESIGNATIONS:
                 names.append(_PLANET_DESIGNATIONS[ident])
+            self._names[_key(ident)].add(ident)
             for name in names:
-                for variant in (name, f"{name} {system}", f"{system} {name}", ident):
+                for variant in (name, f"{name} {system}", f"{system} {name}"):
                     self._names[_key(variant)].add(ident)
         self.segment = lru_cache(maxsize=8192)(self._segment)
 
     def resolve(self, text):
-        names = self._names.get(_key(text), ())
-        if not names:
-            short = _LOCATION_QUALIFIER.split(text, maxsplit=1)[0]
-            names = self._names.get(_key(short), ())
-        return next(iter(names)) if len(names) == 1 else None
+        text = text.strip()
+        ident = text.casefold()
+        if ident in self.points:
+            return ident
+        short = _LOCATION_QUALIFIER.split(text, maxsplit=1)[0]
+        for name in (text, short):
+            key = _key(name)
+            matches = self._canonical_names.get(key) or self._names.get(key)
+            if matches:
+                return next(iter(matches)) if len(matches) == 1 else None
+        return None
 
     def proxy_for(self, text):
         """Use the nearest named chart location in the cargo stop's qualifiers."""
@@ -82,6 +102,13 @@ class Chart:
         if suffix:
             places.append(suffix[1])
         for place in places:
+            if lagrange := _LAGRANGE_QUALIFIER.fullmatch(place):
+                body = self.resolve(_PYRO_III_OCR.sub(r"\1III", lagrange[1]))
+                if prefix := _LAGRANGE_PREFIXES.get(body):
+                    point = self.resolve(f"{prefix} {lagrange[2]} ({self.systems[self.points[body]['system']]})")
+                    if point is not None:
+                        return point
+                continue
             point = self.resolve(place) or self.resolve(_PYRO_III_OCR.sub(r"\1III", place))
             if point is not None:
                 return point
@@ -199,16 +226,27 @@ def _cargo(contract, row, direction, scu, inferred=False):
             "direction": direction, "scu": scu, "inferred": inferred}
 
 
+def pickup_quantities(delivery):
+    """Share the remaining whole SCU among pickups without a stated amount."""
+    quantities = [pickup.get("scu") for pickup in delivery["pickups"]]
+    missing = [index for index, quantity in enumerate(quantities) if quantity is None]
+    total = delivery.get("scu")
+    known = sum(quantity for quantity in quantities if quantity is not None)
+    if missing and total is not None and total >= known:
+        share, remainder = divmod(total - known, len(missing))
+        for offset, index in enumerate(missing):
+            quantities[index] = share + (offset < remainder)
+    return quantities
+
+
 def _unlimited_visits(costs, jobs):
     pickups_at = defaultdict(list)
     objectives = defaultdict(list)
     for contract, row, destination, sources in jobs:
-        objectives[destination, frozenset(stop for stop, _ in sources)].append(
+        objectives[destination, frozenset(stop for stop, _, _ in sources)].append(
             _cargo(contract, row, "Drop-off", row.get("scu")))
-        for stop, pickup in sources:
-            quantity = pickup.get("scu")
-            inferred = quantity is None and len(sources) == 1 and row.get("scu") is not None
-            pickups_at[stop].append(_cargo(contract, row, "Pickup", row["scu"] if inferred else quantity, inferred))
+        for stop, quantity, inferred in sources:
+            pickups_at[stop].append(_cargo(contract, row, "Pickup", quantity, inferred))
 
     pickup_bits = {stop: 1 << index for index, stop in enumerate(pickups_at)}
     tasks = [(stop, sum(pickup_bits[source] for source in sources)) for stop, sources in objectives]
@@ -230,22 +268,19 @@ def _pack_jobs(jobs, capacity, box_limits, box_sizes):
     assumed_size = False
     for contract, row, destination, sources in jobs:
         total = row.get("scu")
-        quantities = [pickup.get("scu") for _, pickup in sources]
-        unknown = quantities.count(None)
-        known = sum(quantity for quantity in quantities if quantity is not None)
-        if total is None or unknown > 1 or known > total or (not unknown and known != total):
+        quantities = [quantity for _, quantity, _ in sources]
+        if total is None or any(quantity is None or quantity < 0 for quantity in quantities) or sum(quantities) != total:
             raise ValueError(
                 f"Ship capacity needs matching delivery and pickup quantities for {contract['title']} ({row['commodity']})."
             )
         maximum = box_limits.get(str(contract.get("id"))) or contract.get("max_box_scu")
         assumed_size |= maximum is None and total > 0
         maximum = min(capacity, maximum or box_sizes[0])
-        for (source, _), quantity in zip(sources, quantities):
-            quantity_scu = total - known if quantity is None else quantity
+        for source, quantity, inferred in sources:
             # Estimate full shiploads first so a large box doesn't strand space on every trip.
-            full_loads, remaining = divmod(quantity_scu, capacity)
+            full_loads, remaining = divmod(quantity, capacity)
             full_load_scu = capacity if full_loads else 0
-            cargo = _cargo(contract, row, "Pickup", None, quantity is None)
+            cargo = _cargo(contract, row, "Pickup", None, inferred)
             for size in box_sizes:
                 if size <= maximum:
                     per_load, full_load_scu = divmod(full_load_scu, size)
@@ -372,9 +407,11 @@ def plan_route(chart, start, contracts, anchors, *, capacity=None, box_limits=No
         for row in deliveries:
             destination = stop_for(row["destination"])
             pickup_stops = []
-            for pickup in row["pickups"]:
+            for pickup, quantity in zip(row["pickups"], pickup_quantities(row)):
+                if quantity == 0:
+                    continue
                 pickup_stop = stop_for(pickup["location"])
-                pickup_stops.append((pickup_stop, pickup))
+                pickup_stops.append((pickup_stop, quantity, pickup.get("scu") is None and quantity is not None))
             jobs.append((contract, row, destination, pickup_stops))
 
     if missing or incomplete:

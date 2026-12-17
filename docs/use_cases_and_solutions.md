@@ -44,7 +44,7 @@ Use GremlinEx to map a physical stick’s X axis to the X axis of a GEX Maestro 
 5. Select the **target virtual device** from the device list in the mapper (in this case, gex-1)
 6. Select the **target button** on the **target virtual device** (in this case, Button 10).
 
-The mode of the mapper is important.  See the [virtual mapper guide for a list of modes and what they do.]( actions/map_to_virtual_user_guide.md##choose-a-mapping-mode)
+The mapping mode determines how the virtual button responds. [Choose a mapping mode](actions/map_to_virtual_user_guide.md#choose-a-mapping-mode)
 
 #### Make the virtual joystick available { #make-the-virtual-joystick-available }
 
@@ -118,8 +118,6 @@ For the game setup, select the actual shortcut in the output action and use a di
 
 ### Record and edit a macro { #record-and-edit-a-macro }
 
-Macros are mappings that run in sequence.  There are two ways to do macros in GEX.  One is the **Macro Action**, the other is the **Sequence Container**.  Of the two, the container is the most advanced as it supports all actions in GEX whereas the Macro Action only supports a subset, and does not support advanced timing options either.  However it can also be easier to setup.
-
 A **Macro** action records or replays individual events such as key presses, mouse clicks, pauses, and controller output. Start with a macro that types **ab** in a blank text editor.
 
 #### Build a macro by hand { #build-a-macro-by-hand }
@@ -138,9 +136,27 @@ A **Macro** action records or replays individual events such as key presses, mou
 
 1. In the macro toolbar, enable **Record keyboard events** and turn off the device types you don’t need. Enable **Record pauses between actions** only if the time between your inputs matters.
 2. Click **Start/Stop recording**, press and release the keys, then click the same control again. Review the entries and remove incidental inputs or long pauses before saving.
-3. Use **Count** under **Repeat Mode** for a set number of repetitions, **Hold** to repeat while the trigger stays down, or **Toggle** to start and stop repeating with successive presses. Test with **None** first.
+3. Use **Count** under **Repeat Mode** for a set number of repetitions, **Hold** with **Stop on release** to repeat while the trigger is held, or **Toggle** to start and stop repeating with successive presses. Test with **None** first.
 
-The toolbar buttons are icon-only. Hover over them for the tooltips. **Auto-restart** starts over on a new trigger while the macro is already running. **Stop on release** interrupts playback when the trigger is released.
+Hover over a recording control for its tooltip. **Auto-restart** starts the macro again from its first event on a new trigger while it is running. **Stop on release** interrupts playback when the trigger is released in a press-triggered macro.
+
+#### Schedule macros { #schedule-macros }
+
+Select **Execution mode** in the Macro settings. This setting controls how a macro runs alongside other macros. **Repeat Mode** controls how often its own event list plays.
+
+| Execution mode | What happens | Example |
+| --- | --- | --- |
+| **Concurrent** (default) | Runs alongside other Concurrent macros. | A status-light macro can play while a separate macro types a command. |
+| **Sequential** | Waits for active macros to finish, then runs alone. | A second macro waits until the first has finished typing into the same application. |
+| **Preemptive** | Interrupts active macros and starts after they stop. Preemptive requests are handled in submission order, so a later one can interrupt an earlier Preemptive run. | A reset macro interrupts a repeating keyboard routine. A second reset macro can then interrupt the first reset. |
+
+Stopping the profile or shutting down GEX aborts active macros and clears queued work. Macro actions and Sequence containers use separate schedulers. [Sequence execution modes](containers/sequence_user_guide.md#choose-an-execution-mode)
+
+#### Convert a Macro to a Sequence { #convert-a-macro-to-a-sequence }
+
+When the Macro is the only action in a **Basic** container, click **Convert to Sequence…** and review the confirmation. GEX replaces the mapping in place with editable Sequence actions. Trigger settings, conditions, the selected execution mode, and supported repeat behavior carry over. Mouse movement becomes a **Map to Mouse Ex** step with the original X and Y offsets.
+
+**Auto-restart** carries over where the Sequence run pattern supports it. Toggle uses the next trigger to stop. If a step or repeat setting cannot be converted, the dialog explains what to check and keeps the Macro in place. [Sequence run patterns](containers/sequence_user_guide.md#choose-a-run-pattern)
 
 #### Choose between Macro and Sequence { #choose-between-macro-and-sequence }
 

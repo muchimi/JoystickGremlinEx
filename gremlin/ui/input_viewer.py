@@ -41,6 +41,7 @@ import gremlin.ui.ui_common
 import gremlin.ui.virtual_keyboard
 import gremlin.util
 from gremlin.input_types import InputType
+from gremlin.maestro_identity import joystick_number
 from gremlin.types import EventSourceType, VisualizationType
 from gremlin.ui.ui_common import (
     BaseDialogUi,
@@ -286,6 +287,21 @@ def _viewer_input_devices():
     return [device for device in devices if device.connected and not device.disabled]
 
 
+def _order_viewer_gex_devices(devices):
+    """Sort GEX joysticks by service number within the existing device order."""
+    numbered = []
+    for index, device in enumerate(devices):
+        if device.is_virtual:
+            service_key = getattr(device, "data", {}).get("maestro_key")
+            service_id = service_key.rsplit("/", 1)[-1] if service_key else device.name.casefold()
+            if (number := joystick_number(service_id)) is not None:
+                numbered.append((index, number, device))
+    ordered = [device for _, _, device in sorted(numbered, key=lambda entry: entry[1])]
+    for (index, _, _), device in zip(numbered, ordered):
+        devices[index] = device
+    return devices
+
+
 class VisualizationSelector(QtWidgets.QWidget):
     """Presents a list of devices and visualization widgets."""
 
@@ -364,7 +380,7 @@ class VisualizationSelector(QtWidgets.QWidget):
             if service_key:
                 service_keys.add(service_key)
         tab_ids = list(gremlin.shared_state.ui._get_tab_map())
-        return sorted(
+        ordered = sorted(
             unique,
             key=lambda dev: (
                 tab_ids.index(dev.device_id) if dev.device_id in tab_ids else len(tab_ids),
@@ -374,6 +390,7 @@ class VisualizationSelector(QtWidgets.QWidget):
                 str(dev.device_guid),
             ),
         )
+        return _order_viewer_gex_devices(ordered)
 
     def getCallback(self, key):
         """gets callback associated with the key"""
@@ -689,7 +706,7 @@ class VisualizationSelector(QtWidgets.QWidget):
 
         # Clear active visualizers and their saved selections before rebuilding.
         self.viewer._clear_all()
-        self._devices = [device for device in _viewer_input_devices() if device.key in mapped_devices]
+        self._devices = _order_viewer_gex_devices([device for device in _viewer_input_devices() if device.key in mapped_devices])
         self._update_selector_ui()
 
         for key, widget in self._selector_widgets.items():
@@ -1237,7 +1254,8 @@ States can be toggled by clicking on the state button.  Expression states will u
             devices.extend(cab for cab in gremlin.joystick_handling.active_maestro_inventory() if cab.device_guid not in guids)
             if loopback := _viewer_loopback_device():
                 devices = [*devices, loopback]
-            for device in sorted(devices, key=lambda dev: (dev.name.casefold(), str(dev.device_guid))):
+            devices.sort(key=lambda dev: (dev.name.casefold(), str(dev.device_guid)))
+            for device in _order_viewer_gex_devices(devices):
                 if device.connected and not device.disabled:
                     self.virtual_device_selector.addItem(device.name, device.device_guid)
             index = self.virtual_device_selector.findData(previous)
@@ -1353,6 +1371,7 @@ States can be toggled by clicking on the state button.  Expression states will u
         # filter disconnected/disabled
         devices = [device for device in devices if device.connected and not device.disabled]
         devices.sort(key=lambda device: (device.is_virtual, device.name.casefold(), str(device.device_guid)))
+        _order_viewer_gex_devices(devices)
         verbose = False
 
         device: DeviceSummary

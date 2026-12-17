@@ -640,8 +640,7 @@ class CodeRunner:
             # overlay HUD / OCR rule-as-button events (always available with overlay)
             evt_listener.overlay_event.connect(self.event_handler.execute_event)
 
-            # # hook state events
-            # evt_listener.state_event.connect(self.event_handler.execute_event)
+            evt_listener.state_event.connect(self.event_handler.execute_direct_momentary_event)
 
             # set keyboard startup state for numlock - use global numlock or profile numlock
             # determine numlock state
@@ -934,7 +933,7 @@ class CodeRunner:
             el.overlay_event.disconnect(self.event_handler.execute_event)
         except Exception:
             pass
-        # el.state_event.disconnect(self.event_handler.execute_event)
+        el.state_event.disconnect(self.event_handler.execute_direct_momentary_event)
 
         el.keyboard_event.disconnect(kb.keyboard_event)
         el.gremlin_active = False

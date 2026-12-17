@@ -22,6 +22,7 @@ Run: python tools/test_macro_virtual_output.py
 
 import ast
 import collections
+import enum
 import logging
 import os
 import sys
@@ -138,6 +139,7 @@ module("gremlin.remote", remote_control=NS(state=(True, False)), remote_client=R
 module("gremlin.event_handler", JoystickState=lambda: STATE)
 module("gremlin.joystick_handling")
 module("gremlin.macro")
+gremlin.macro.MacroExecutionMode = load("gremlin/macro.py", "MacroExecutionMode")
 module("gremlin.ui")
 module("gremlin.ui.state_device", StateData=lambda: NS())
 directions = {(0, 0): "Center", (0, 1): "North", (1, 0): "East"}
@@ -427,7 +429,8 @@ class MacroVirtualOutputTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 macro = Macro()
                 macro.sequence = [self.action(kind, value, axis_type="relative")]
-                macro.exclusive, macro.repeat, macro.force_remote = False, None, False
+                macro.execution_mode = gremlin.macro.MacroExecutionMode.Concurrent
+                macro.repeat, macro.force_remote = None, False
                 macro.execute_on_press, macro.execute_on_release = True, False
                 macro.auto_restart, macro.auto_stop = False, False
                 node = macro._generate_xml()
@@ -447,6 +450,23 @@ class MacroVirtualOutputTests(unittest.TestCase):
         self.assertIsNone(macro.sequence[0].device_guid)
         self.assertEqual(macro.sequence[0].vjoy_id, 1)
         self.assertEqual(macro.sequence[0].value, "press")
+
+    def test_execution_mode_roundtrips_and_migrates_legacy_exclusive(self):
+        modes = gremlin.macro.MacroExecutionMode
+        for mode in modes:
+            macro = Macro()
+            node = ElementTree.fromstring(b'<macro><properties/><actions/></macro>')
+            node.set("execution-mode", mode.value)
+            macro._parse_xml(node)
+            saved = macro._generate_xml()
+            self.assertEqual(saved.get("execution-mode"), mode.value)
+            self.assertEqual(saved.find("properties/exclusive") is not None, mode is modes.Sequential)
+
+        macro = Macro()
+        macro._parse_xml(ElementTree.fromstring(b'<macro><properties><exclusive/></properties><actions/></macro>'))
+        self.assertIs(macro.execution_mode, modes.Sequential)
+        macro._parse_xml(ElementTree.fromstring(b'<macro><properties/><actions/></macro>'))
+        self.assertIs(macro.execution_mode, modes.Concurrent)
 
 
 if __name__ == "__main__":

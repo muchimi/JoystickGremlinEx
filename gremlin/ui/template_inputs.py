@@ -70,7 +70,7 @@ def _binding_slot(entry, binding):
     return binding.input_id
 
 
-def _binding_label(entry, binding, devices, *, compact=False):
+def binding_label(entry, binding, devices, *, compact=False):
     if entry.kind == "keyboard" or binding.keys:
         label = _key_label(binding)
         return f"Keyboard · {label}" if compact else label
@@ -231,7 +231,7 @@ class _JoystickBinding(QtWidgets.QWidget):
         if key:
             self.control.addItem("Select input…", None)
         elif self.compact:
-            source = _binding_label(self.entry, self.entry.original, self.devices, compact=True)
+            source = binding_label(self.entry, self.entry.original, self.devices, compact=True)
             self.control.addItem(source, None)
         else:
             self.control.addItem("", None)
@@ -385,7 +385,7 @@ class TemplateInputDialog(QRememberDialog):
             row.changed.connect(self._update_ok)
             self.rows[entry.key] = row
             grid.addWidget(_label(entry.location), index, 0)
-            grid.addWidget(_label(_binding_label(entry, entry.original, devices)), index, 1)
+            grid.addWidget(_label(binding_label(entry, entry.original, devices)), index, 1)
             grid.addWidget(row, index, 2)
         grid.setRowStretch(len(entries) + 1, 1)
         scroll.setWidget(content)

@@ -857,6 +857,7 @@ class MouseAction(Enum):
     MouseMotion = 1  # output a mouse motion
     MousePosition = 2  # set the exact mouse position (via setcursorposition)
     MouseSetPrecisionPosition = 3  # set the exact mouse position via send input precision
+    MouseRelativeMotion = 4  # move the cursor once by a specified offset
 
     @staticmethod
     def to_string(mode):
@@ -895,6 +896,8 @@ class MouseAction(Enum):
                 return "Maps to a mouse motion axis"
             case MouseAction.MousePosition:
                 return "Sets the mouse position"
+            case MouseAction.MouseRelativeMotion:
+                return "Moves the cursor once by the specified X and Y offsets"
 
         return f"Unknown [{action}]"
 
@@ -910,6 +913,8 @@ class MouseAction(Enum):
                 return "Mouse position"
             case MouseAction.MouseSetPrecisionPosition:
                 return "Mouse position (precision)"
+            case MouseAction.MouseRelativeMotion:
+                return "Relative mouse movement"
 
         return f"Unknown [{action}]"
 

@@ -43,6 +43,7 @@ _OUTPUT_ACTIONS = {
 _TRIGGER = {"exec_on_press": "True", "exec_on_release": "False"}
 _CONTAINER_DEFAULTS = {
     "priority": "0", "collapsed": "False", "trigger-on-press": "True", "trigger-on-release": "False",
+    "execution-mode": "concurrent", "auto-restart": "False",
     "ignore-release": "True", "resume-mode": "False", "sync-mode": "0", "stepped-exec-reset": "True",
     "normal-exec": "0", "autorelease-exec": "0", "wiggle-min": "250", "wiggle-max": "5000",
     "wiggle-exec": "250", "wiggle-step": "250", "wiggle-random": "True", "wiggle-random-steps": "False",
@@ -186,6 +187,8 @@ class SequenceText:
                     document = etree.Element("container", _CONTAINER_DEFAULTS | {"type": "sequence", "mode": mode})
                     _apply_settings(document, settings, protected=("type", "mode"),
                                     child_tags={"virtual-button", "activation-condition"})
+                    if document.get("execution-mode") not in ("sequential", "concurrent", "preemptive"):
+                        raise ValueError("Execution mode must be sequential, concurrent, or preemptive.")
                 elif command == "step":
                     if step is not None:
                         raise ValueError("Close the current step before opening another.")
@@ -309,8 +312,15 @@ class SequenceText:
         if notes is None:
             notes = []
         mode = next((label for label, mode in _MODES.items() if mode == document.get("mode", "normal")), "once")
-        lines = [f"sequence {mode}"]
-        if _has_extra_settings(document, {"mode", "type"}, _CONTAINER_DEFAULTS) or any(
+        header = f"sequence {mode}"
+        settings = {
+            key: document.get(key) for key in ("execution-mode", "auto-restart")
+            if document.get(key, _CONTAINER_DEFAULTS[key]) != _CONTAINER_DEFAULTS[key]
+        }
+        if settings:
+            header += " with " + json.dumps({"attrs": settings})
+        lines = [header]
+        if _has_extra_settings(document, {"mode", "execution-mode", "auto-restart", "type"}, _CONTAINER_DEFAULTS) or any(
             child.tag in ("virtual-button", "activation-condition") for child in document
         ):
             notes.append("Container settings beyond the execution mode use import defaults.")

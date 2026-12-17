@@ -66,6 +66,28 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T130)
+
+- New: API (Macro): Macro Actions gain three execution modes as to how they are scheduled.
+
+1. **Sequential** - macro will execute after other macros (default)
+2. **Concurrent** - macro will execute at the same time as other macros  
+3. **Preemptive** - macro will stop any other macro execution, including a prior premptive macro, and execute. Prior macros will resume execution once the preemptive macro completes. 
+
+- New: API (Sequence Container): Sequence container which is the full features macro engine in GEX gains the same modes as the Macro Action.
+
+- New: API (Macro Action):  Macro actions can now be converted a Sequence Container via the conversion button.  This will map the macro steps into the equivalent action steps.
+
+- New: Virtual Remap Action: added new merge axis modes per step:
+
+1. **Blended Weight**. Mixes A and B in an adjustable proportion. Example: Give a steering wheel 80% and a gamepad stick 20% for fine corrections.
+2. **Switch Override**: Uses A normally and switches to B while a latched input button is held.  The input can be latched directly at the step level to enable or disable the merge step.
+3. **Maximum Deviation**: Uses A or B farthest from center (0) and keeps its sign.
+4. **Closest to Center**: Uses A or B closest to center (0) and keeps its sign.
+
+Fix: Profile Open: filter by .XML files only (note that typing a file name will match on all files, not just the .XML files).
+Fix: Input Viewer: Bridge devices do not appear in sequence on the left panel pick list.
+
 ### (m77T129)
  
 - New: API (bridge): Bridge updated to version **0.1.10**. GEX now sends all controller output via the GEX secure pipe which yields a 28% (button) to 35% (axis) increase in performance based on benchmark data.  This drops latency further by about 5 microseconds (0.05 milliseconds) per packet - from 125 micro seconds to 81 micro seconds on a 3,000 packet sample.  

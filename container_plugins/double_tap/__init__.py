@@ -22,7 +22,7 @@ import time
 from typing import ClassVar
 
 from lxml import etree as ElementTree
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 from shiboken6 import Shiboken
 
 import gremlin
@@ -47,7 +47,7 @@ syslog = logging.getLogger("system")
 class DoubleTapContainerWidget(AbstractContainerWidget):
     """DoubleTap container for actions for double or single taps."""
 
-    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: "DoubleTapContainer", parent=None):
+    def __init__(self, input_item: gremlin.input_item.AbstractInputItem, container: DoubleTapContainer, parent=None):
         """Creates a new instance.
 
         :param input_item the input item represented by this widget
@@ -56,7 +56,7 @@ class DoubleTapContainerWidget(AbstractContainerWidget):
         """
         super().__init__(input_item, container, parent)
 
-    def _create(self, container: "DoubleTapContainer"):
+    def _create(self, container: DoubleTapContainer):
         self.container = container
         self.action_data = container
         self.input_item: InputItem = self.container.input_item
@@ -401,7 +401,7 @@ class DoubleTapContainerWidget(AbstractContainerWidget):
 class DoubleTapContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
     """Executes the contents of the associated DoubleTap container."""
 
-    def __init__(self, container: "DoubleTapContainer", parent=None):
+    def __init__(self, container: DoubleTapContainer, parent=None):
         super().__init__(container, parent)
         self._timers = RuntimeTimers()
 
@@ -443,9 +443,8 @@ class DoubleTapContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor)
         self.switch_on_press = False
         if container.has_conditions:
             for cond in container.activation_condition.conditions:
-                if isinstance(cond, gremlin.input_item.BaseInputActionCondition):
-                    if cond.comparison == "press":
-                        self.switch_on_press = True
+                if isinstance(cond, gremlin.input_item.BaseInputActionCondition) and cond.comparison == "press":
+                    self.switch_on_press = True
 
 
         self.autorelease_enabled = container.auto_release

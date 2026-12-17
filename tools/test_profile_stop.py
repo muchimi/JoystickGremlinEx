@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,11 +13,12 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTextEdit
 
 import gremlin.base_classes
 import gremlin.base_profile
 from action_plugins.map_to_state import MapToStateFunctor
+from action_plugins.macro import MacroSettingsWidget
 from container_plugins.double_tap import DoubleTapContainerFunctor
 from container_plugins.tempo import TempoContainerFunctor
 from container_plugins.tempoEx import TempoExContainerFunctor
@@ -30,9 +32,10 @@ from gremlin.execution_graph import (
     ExecutionGraphRootNode,
 )
 from gremlin.input_types import InputType
-from gremlin.macro import Macro, MacroManager, MacroState, PauseAction
+from gremlin.macro import Macro, MacroExecutionMode, MacroManager, MacroState, PauseAction
 from gremlin.runtime_timers import RuntimeTimers
 from gremlin.types import SyncMode
+from gremlin.ui.ui_common import QDataRadioButton, QInfoBox
 
 
 class PendingTimer:
@@ -195,8 +198,11 @@ class ProfileStopTests(unittest.TestCase):
 
     def test_macro_stop_interrupts_pause_and_drops_old_work(self):
         manager = MacroManager()
-        for use_v2 in (False, True):
-            with self.subTest(use_v2=use_v2), patch.object(manager, "_use_v2_mode", use_v2):
+        listener = EventListener()
+        self.assertIn(manager._profile_stop, listener.profile_stop)
+        self.assertIn(manager._profile_stop, listener.shutdown)
+        for use_v2, mode in product((False, True), MacroExecutionMode):
+            with self.subTest(use_v2=use_v2, mode=mode), patch.object(manager, "_use_v2_mode", use_v2):
                 entered = threading.Event()
                 calls = []
 
@@ -206,21 +212,91 @@ class ProfileStopTests(unittest.TestCase):
                         super().__call__(*args, **kwargs)
 
                 macro = Macro()
+                macro.execution_mode = mode
                 macro.add_action(MarkedPause(60))
                 macro.add_action(lambda *args, **kwargs: calls.append("action"))
                 macro.completed_callback = lambda: calls.append("completion")
+                pending = Macro()
+                pending.execution_mode = MacroExecutionMode.Sequential
+                pending.add_action(lambda *args, **kwargs: calls.append("queued action"))
                 manager.start()
                 try:
                     self.assertEqual(manager.queue_macro(macro, is_local=True), macro.id)
                     self.assertTrue(entered.wait(timeout=2))
-                    manager.stop()
+                    self.assertEqual(manager.queue_macro(pending), pending.id)
+                    self.assertIs(pending.state, MacroState.Scheduled)
+                    manager._profile_stop()
                     self.assertIsNone(manager.queue_macro(macro, is_local=True))
                     manager.start()
                     self.pump_until(lambda: macro.id not in manager._active and macro.id not in manager._macro_flags)
                     self.assertIs(macro.state, MacroState.Idle)
+                    self.assertIs(pending.state, MacroState.Idle)
                     self.assertEqual(calls, [])
                 finally:
                     manager.stop()
+
+    def test_macro_modes_preserve_submission_order_during_preemption(self):
+        manager = MacroManager()
+        for use_v2 in (False, True):
+            with self.subTest(use_v2=use_v2), patch.object(manager, "_use_v2_mode", use_v2):
+                calls = []
+
+                def make_macro(name, mode, *, pause=False):
+                    macro = Macro()
+                    macro.execution_mode = mode
+                    entered = threading.Event()
+
+                    def start(*args, **kwargs):
+                        calls.append(name)
+                        entered.set()
+
+                    macro.add_action(start)
+                    if pause:
+                        macro.add_action(PauseAction(60))
+                        macro.add_action(lambda *args, **kwargs: calls.append(f"{name} finished"))
+                    return macro, entered
+
+                running, running_started = make_macro("running", MacroExecutionMode.Concurrent, pause=True)
+                overlap, overlap_started = make_macro("overlap", MacroExecutionMode.Concurrent)
+                sequential, sequential_started = make_macro("sequential", MacroExecutionMode.Sequential)
+                first, first_started = make_macro("first preemption", MacroExecutionMode.Preemptive, pause=True)
+                last, last_started = make_macro("last preemption", MacroExecutionMode.Preemptive)
+                manager.start()
+                try:
+                    manager.queue_macro(running)
+                    self.assertTrue(running_started.wait(2))
+                    manager.queue_macro(overlap)
+                    self.assertTrue(overlap_started.wait(2))
+                    manager.queue_macro(sequential)
+                    self.assertFalse(sequential_started.is_set())
+                    manager.queue_macro(first)
+                    self.assertTrue(first_started.wait(2))
+                    self.assertFalse(sequential_started.is_set())
+                    manager.queue_macro(last)
+                    self.assertTrue(last_started.wait(2))
+                    self.assertTrue(sequential_started.wait(2))
+                    self.pump_until(lambda: all(macro.state is MacroState.Idle for macro in (running, overlap, sequential, first, last)))
+                    self.assertEqual(calls, ["running", "overlap", "first preemption", "last preemption", "sequential"])
+                finally:
+                    manager.stop()
+
+    def test_macro_settings_uses_the_mode_widget_and_updates_help(self):
+        changed = threading.Event()
+        action = SimpleNamespace(
+            execution_mode=MacroExecutionMode.Concurrent, force_remote=False, repeat=None,
+            notifyContentChanged=changed.set,
+        )
+        widget = MacroSettingsWidget(action)
+        self.addCleanup(widget.deleteLater)
+        selector = widget.execution_mode_widget
+        radios = selector.findChildren(QDataRadioButton)
+        self.assertEqual([button.text() for button in radios], ["Sequential", "Concurrent", "Preemptive"])
+        self.assertTrue(all(button.toolTip() for button in radios))
+        self.assertTrue(radios[1].isChecked())
+        radios[2].click()
+        self.assertIs(action.execution_mode, MacroExecutionMode.Preemptive)
+        self.assertTrue(changed.is_set())
+        self.assertIn("submission order", selector.findChild(QInfoBox).findChild(QTextEdit).toPlainText())
 
 
 if __name__ == "__main__":

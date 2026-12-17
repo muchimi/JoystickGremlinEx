@@ -5,4 +5,4 @@ description: "Set up a Maestro virtual joystick, map a physical joystick or HOTA
 
 # Map a Windows joystick or HOTAS to a virtual joystick
 
-[Read this walkthrough in Use Cases and Solutions](../use_cases_and_solutions.md#map-a-joystick-or-hotas).
+[Read this walkthrough in Use Cases and Solutions](../use_cases_and_solutions.md#map-a-joystick-or-hotas-axis).

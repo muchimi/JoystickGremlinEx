@@ -14,7 +14,7 @@ The action will then convert the input into an output to a virtual devices based
 
 Older versions of this action were called this action **Map to vJoy** or **Vjoy Remap** as GEX evolved, and older profiles using these names will automatically convert to the new version.
 
-This guide applies to GEX m77 and later. For a single-axis example, follow [Map a joystick to a GEX device](../use_cases_and_solutions.md#map-a-joystick-or-hotas). For an existing profile, see [Convert a vJoy profile to GEX devices](../use_cases_and_solutions.md#migrate-vjoy-to-maestro).
+This guide applies to GEX m77 and later. See the walkthroughs for single-axis mapping and existing profiles. [Map a joystick to a GEX device](../use_cases_and_solutions.md#map-a-joystick-or-hotas-axis) · [Convert a vJoy profile to GEX devices](../use_cases_and_solutions.md#migrate-vjoy-to-maestro)
 
 ## Contents
 
@@ -51,6 +51,7 @@ This guide applies to GEX m77 and later. For a single-axis example, follow [Map 
     - [Encoder: adjust with pulses](#encoder-adjust-with-pulses)
     - [PID: move a target and follow it smoothly](#pid-move-a-target-and-follow-it-smoothly)
   - [Merge axes](#merge-axes)
+    - [Set a blend weight or override input](#set-a-blend-weight-or-override-input)
   - [Startup and output options](#startup-and-output-options)
     - [Startup state](#startup-state)
     - [Local and remote output](#local-and-remote-output)
@@ -480,7 +481,7 @@ Use axis merging to combine a primary axis with one or more additional axes. For
 
 1. Select the primary axis and choose the merge-axis mode.
 2. Choose the destination device and axis.
-3. In **Merge Information**, select a **Merge Device** and **Merge Axis**, or use the listen control.
+3. In **Merge Information**, select a **Merge Device** and **Merge Axis**. You can also click **Listen** and move the axis, or click **Choose input…** in the listener to pick it from a list.
 4. Choose the merge operation.
 5. Configure a curve for the additional axis if needed.
 6. Test each source separately, then move them together.
@@ -488,24 +489,38 @@ Use axis merging to combine a primary axis with one or more additional axes. For
 
 ![Merge Axis mode targeting the gex-1 X axis and averaging the primary axis with an additional pedal axis](../assets/virtual-remap-merge-axes.png)
 
-Each merge entry uses the running result as **A** and its selected axis as **B**. Entries are processed in order, so changing the sequence can change the result.
+Each merge entry uses the running result as **A** and its selected axis as **B**. On the first step, A is the primary axis. Each step's result becomes A for the next step. The examples below use normalized values, the default output range, and no curves or inversion.
 
-| Operation family | Use |
-| --- | --- |
-| Add | Combines A and B by addition. |
-| Average | Uses `(A + B) / 2`. |
-| Center | Uses `(A - B) / 2`, useful for opposing controls. |
-| Minimum / Maximum | Chooses the lower or higher value. |
-| Scale variants | Uses B as a scaling control; centered and half variants interpret B differently. |
-| Trim / Trim (centered) | Uses B to adjust the primary axis's response. |
+| Merge mode | How it works | Example |
+| --- | --- | --- |
+| **Add** | Adds A and B. | A = `+0.60`, B = `−0.20` → `+0.40`. |
+| **Average** | Gives both axes equal weight. | A = `+0.60`, B = `−0.20` → `+0.20`. |
+| **Center** | Subtracts B from A and halves the difference. | A = `+0.60`, B = `−0.20` → `+0.40`. Useful for opposing pedals. |
+| **Minimum** | Uses the numerically lower value. | A = `−0.80`, B = `+0.30` → `−0.80`. |
+| **Maximum** | Uses the numerically higher value. | A = `−0.80`, B = `+0.30` → `+0.30`. |
+| **Maximum Deflection** | Uses A or B farthest from center (0) and keeps its sign. | A = `−0.80`, B = `+0.30` → `−0.80`. |
+| **Closest to Center** | Uses A or B closest to center (0). | A = `−0.80`, B = `+0.30` → `+0.30`. |
+| **Weighted Blend** | Uses the selected percentage from B and the remaining percentage from A. | A = `+0.60`, B = `−0.40`, B weight = `20%` → `+0.40`. |
+| **Switch Override** | Uses B while the override input is active. It uses A when the input is inactive. | A = `+0.60`, B = `−0.40` → `−0.40` while held and `+0.60` after release. |
+| **Scale** | Multiplies A by the signed value of B. | A = `+0.60`, B = `−0.50` → `−0.30`. |
+| **Scale half** | Uses B's distance from center as the multiplier and reverses the result when B is negative. | A = `+0.60`, B = `−0.50` → `−0.30`. |
+| **Scale (centered)** | Maps B's full travel to a 0–100% multiplier. | A = `+0.60`, B = `0` → `+0.30`. |
+| **Scale half (centered)** | Uses B's distance from center as a positive multiplier. | A = `+0.60`, B = `−0.50` → `+0.30`. |
+| **Trim** | Uses B's full travel to offset A. | A = `0`, B = `−0.50` → `+0.25`. |
+| **Trim (centered)** | Uses B as a centered trim control for A. | A = `0`, B = `−0.50` → `−0.50`. |
 
-Scaling and range processing also affect the final output. For scale and trim variants, watch the live values while moving B through both ends and center rather than assuming the variant matches your device's rest position.
+**Maximum Deflection** and **Closest to Center** both select **B** on a tie. With A = `−0.50` and B = `+0.50`, both return `+0.50`.
 
-For opposing axes such as rudder toe brakes, start with **Center** and move each pedal independently. Use **Invert** on the merge row to reverse that added input, **Reverse Axis** for the primary input, or **Invert Merged Output** for the result.
+### Set a blend weight or override input
+
+- For **Weighted Blend**, set **Axis B weight**. At `0%` the step uses only A, at `50%` it averages the axes, and at `100%` it uses only B.
+- For **Switch Override**, use **Listen** beside **Override input** and press a joystick button, or click **Choose input…** in the listener. The picker also supports Loopback, keyboard and mouse buttons via the virtual keyboard, configured OSC and MIDI button inputs, States, Stream Deck, and Overlay buttons. Pressing or releasing the input updates the output even when both axes are stationary. A State selects B while it is on.
+
+Output range and inversion can affect the final value. For opposing axes such as toe brakes, start with **Center** and move each pedal separately. Use **Reverse Axis** to reverse the primary input or **Invert Merged Output** to reverse the final result.
 
 ![Merge Axis with Center selected and the per-input Output Curve and Clear Curve controls under Merge Curve](../assets/virtual-remap-merge-step-curve.png)
 
-Use the row’s **Merge Curve → Output Curve** to shape the added input before that step. Use the top **Output Curve** when the combined response should be shaped as a whole. [Choose which axis to curve](../curve_editor_user_guide.md#choose-which-axis-to-curve)
+Use the row’s **Merge Curve → Output Curve** to shape the added input before that step. The main **Output Curve** shapes the primary input before the first merge step. [Choose which axis to curve](../curve_editor_user_guide.md#choose-which-axis-to-curve)
 
 When axis repeaters are enabled, each merge entry shows a **Step Output** value for its selected source axis. The main **Output** preview reflects the combined result and updates when either the primary axis or an additional merge axis moves. Use both displays to check which input changes the result before testing in the target application.
 

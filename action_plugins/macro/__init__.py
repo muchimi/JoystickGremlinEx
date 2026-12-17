@@ -45,6 +45,7 @@ from gremlin.input_types import InputType
 from gremlin.keyboard import key_from_code, key_from_name
 from gremlin.remote import VjoyAction
 from gremlin.ui.keyboard_input import KeyboardInputWidget
+from gremlin.ui.macro_execution import MacroExecutionModeWidget
 from gremlin.ui.ui_common import (
     Buttons,
     Color,
@@ -1384,7 +1385,8 @@ class MacroSettingsWidget(QContentWidget):
         if not Shiboken.isValid(self):
             return
         # Create UI elements
-        self.exclusive_checkbox = QtWidgets.QCheckBox("Exclusive")
+        self.execution_mode_widget = MacroExecutionModeWidget(self.data.execution_mode)
+        self.execution_mode_widget.mode_changed.connect(self._set_execution_mode)
         self.force_remote_checkbox = QtWidgets.QCheckBox("Remote Only")
         self.repeat_dropdown = QDataComboBox(auto_adjust=True)
         self.repeat_dropdown.addItems(["None", "Count", "Toggle", "Hold"])
@@ -1396,7 +1398,6 @@ class MacroSettingsWidget(QContentWidget):
             self.repeat_widget = MacroSettingsWidget.name_to_widget[mode_name](self.data.repeat)
 
         # Populate UI elements
-        self.exclusive_checkbox.setChecked(self.data.exclusive)
         self.force_remote_checkbox.setChecked(self.data.force_remote)
         if self.data.repeat is not None:
             mode_name = MacroSettingsWidget.storage_to_name[type(self.data.repeat)]
@@ -1404,13 +1405,12 @@ class MacroSettingsWidget(QContentWidget):
             self.repeat_dropdown.setCurrentText(mode_name)
 
         # Connect signals
-        self.exclusive_checkbox.clicked.connect(self._update_settings)
         self.force_remote_checkbox.clicked.connect(self._update_settings)
         self.repeat_dropdown.currentTextChanged.connect(self._update_settings)
 
         # Place UI elements
-        widget = getHContainer([self.exclusive_checkbox, self.force_remote_checkbox], widget_only=True)
-        self.group_layout.addWidget(widget)
+        self.group_layout.addWidget(self.execution_mode_widget)
+        self.group_layout.addWidget(self.force_remote_checkbox)
 
         widget = getHContainer(self.repeat_dropdown, "Repeat Mode:", widget_only=True)
         self.group_layout.addWidget(widget)
@@ -1421,12 +1421,15 @@ class MacroSettingsWidget(QContentWidget):
             widget = getHContainer(self.repeat_widget, widget_only=True)
             self.container_repeat_layout.addWidget(widget)
 
+    def _set_execution_mode(self, mode):
+        self.data.execution_mode = mode
+        self.data.notifyContentChanged()
+
     def _update_settings(self, value=None):
         """Updates the action data based on UI content.
 
         :param value the value of a change (ignored)
         """
-        self.data.exclusive = self.exclusive_checkbox.isChecked()
         self.data.force_remote = self.force_remote_checkbox.isChecked()
 
         # Only create a new repeat widget if it changed
@@ -1526,7 +1529,14 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
             self.autostop_widget.setChecked(self.action_data.auto_stop)
             self.autostop_widget.clicked.connect(self._autostop_changed)
 
-            widgets = [execute_label, self.execute_on_press_widget, self.execute_on_release_widget, self.autorestart_widget, self.autostop_widget]
+            self.convert_to_sequence_button = QDataPushButton(
+                "Convert to Sequence…", tooltip="Replace a standalone Macro with a Sequence of editable actions."
+            )
+            self.convert_to_sequence_button.clicked.connect(self._convert_to_sequence)
+            widgets = [
+                execute_label, self.execute_on_press_widget, self.execute_on_release_widget,
+                self.autorestart_widget, self.autostop_widget, self.convert_to_sequence_button,
+            ]
             self.execute_container_widget = getHContainer(widgets, widget_only=True)
 
             self.main_layout.addWidget(self.execute_container_widget)
@@ -1710,6 +1720,58 @@ class MacroWidget(gremlin.input_item.AbstractActionWidget):
         button.setCheckable(is_checkable)
         button.setChecked(is_checkable and default_on)
         return button
+
+    def _convert_to_sequence(self):
+        from io import BytesIO
+
+        from action_plugins.macro.sequence_conversion import build_sequence
+        from gremlin.plugin_manager import ContainerPlugins, discard_pasted_conditions
+
+        mapping = self.parentWidget()
+        while mapping is not None and not isinstance(mapping, gremlin.input_item.InputItemMappingWidget):
+            mapping = mapping.parentWidget()
+        if mapping is None or mapping.input_item.locked:
+            MessageBoxWarning("Convert to Sequence", "Open the Macro in an unlocked input mapping to convert it.", parent=self)
+            return
+
+        input_item = mapping.input_item
+        action = self.action_data
+        source = next((container for container in input_item.containers if action in container.getActions()), None)
+        if source is None:
+            return
+        try:
+            document, warnings = build_sequence(source, action)
+        except ValueError as error:
+            MessageBoxWarning("Convert to Sequence", str(error), parent=self)
+            return
+
+        steps = document.findall("action-set")
+        message = f"Replace this Macro with a Sequence containing {len(steps)} steps?"
+        if not ConfirmBox(message, "\n\n".join(warnings) or None, parent=self):
+            return
+
+        def install():
+            if input_item is not mapping.input_item or input_item.locked or source not in input_item.containers:
+                return
+            root = ElementTree.Element("container_template")
+            root.append(document)
+            replacement = None
+            try:
+                replacement, = ContainerPlugins().load_template(BytesIO(ElementTree.tostring(root)), input_item)
+                expected = [step[0].tag for step in steps]
+                actual = [tuple(action.tag for action in step) for step in replacement.action_sets]
+                if actual != [(tag,) for tag in expected]:
+                    raise ValueError("One or more Sequence actions could not be loaded.")
+                if mapping.replace_configured_container(source, replacement):
+                    return
+            except Exception as error:
+                syslog.exception("Unable to convert Macro to Sequence")
+                MessageBoxWarning("Convert to Sequence", str(error), parent=mapping)
+            if replacement is not None and replacement not in input_item.containers:
+                discard_pasted_conditions(replacement.to_xml())
+                replacement.deleteLater()
+
+        QtCore.QTimer.singleShot(0, mapping, install)
 
     def _populate_ui(self):
         """Populate the UI with content from the data."""
@@ -1973,7 +2035,7 @@ class MacroFunctor(gremlin.base_profile.AbstractFunctor):
         self.macro = gremlin.macro.Macro(self.id)
         for seq in action.sequence:
             self.macro.add_action(seq)
-        self.macro.exclusive = action.exclusive
+        self.macro.execution_mode = action.execution_mode
         self.macro.repeat = action.repeat
         self.client_list = [0]  # list of remote clients, default to any
         self.verbose = gremlin.config.Configuration().verbose_mode_macro
@@ -1992,7 +2054,7 @@ class MacroFunctor(gremlin.base_profile.AbstractFunctor):
             syslog.info(f"MACROFUNCTOR: {self.action_data.comment if self.action_data.comment else ''} trigger: [{trigger}] event: [{event!s}")
 
         if not trigger:  # event.is_pressed:
-            if self.action_data.auto_stop and self.macro.state == gremlin.macro.MacroState.Running:
+            if self.action_data.auto_stop and self.macro.state in (gremlin.macro.MacroState.Scheduled, gremlin.macro.MacroState.Running):
                 if verbose:
                     syslog.info(f"\t{gremlin.util.ansiText('auto_stop triggered, terminating macro', 'magenta', True)}")
                 MacroFunctor.manager.terminate_macro(self.macro)  # terminate existing running macro on release
@@ -2044,7 +2106,7 @@ To send complex sequences, please look at the sequence container."""
         super().__init__(parent, extra_data=extra_data)
         self.parent = parent
         self.sequence = []
-        self.exclusive = False
+        self.execution_mode = gremlin.macro.MacroExecutionMode.Concurrent
         self.repeat = None
 
         self.force_remote = False
@@ -2058,7 +2120,7 @@ To send complex sequences, please look at the sequence container."""
         stub = ""
         if self.repeat:
             stub = " (repeat)"
-        return f"Macro sequence: steps: [{len(self.sequence)}] exclusive: [{self.exclusive}] EOR: [{self.execute_on_release}] AutoRestart: [{self.auto_restart}] AutoStop: [{self.auto_stop}]{stub}"
+        return f"Macro sequence: steps: [{len(self.sequence)}] mode: [{self.execution_mode.name}] EOR: [{self.execute_on_release}] AutoRestart: [{self.auto_restart}] AutoStop: [{self.auto_stop}]{stub}"
 
     def icon(self):
         return "ei.cogs"
@@ -2074,7 +2136,7 @@ To send complex sequences, please look at the sequence container."""
         """
         # Reset storage
         self.sequence = []
-        self.exclusive = False
+        self.repeat = None
 
         self.force_remote = False
         self.execute_on_press = True  # true if macro executes on input press/change
@@ -2096,10 +2158,15 @@ To send complex sequences, please look at the sequence container."""
             self.auto_stop = safe_read(node, "autostop", bool, False)
 
         # Read properties
-        for child in node.find("properties"):
-            if child.tag == "exclusive":
-                self.exclusive = True
-            elif child.tag == "force_remote":
+        properties = node.find("properties")
+        modes = gremlin.macro.MacroExecutionMode
+        legacy_mode = modes.Sequential if properties is not None and properties.find("exclusive") is not None else modes.Concurrent
+        try:
+            self.execution_mode = modes(node.get("execution-mode", legacy_mode.value))
+        except ValueError:
+            self.execution_mode = legacy_mode
+        for child in properties if properties is not None else ():
+            if child.tag == "force_remote":
                 self.force_remote = True
             elif child.tag == "repeat":
                 repeat_type = child.get("type")
@@ -2242,7 +2309,8 @@ To send complex sequences, please look at the sequence container."""
         """
         node = ElementTree.Element("macro")
         properties = ElementTree.Element("properties")
-        if self.exclusive:
+        node.set("execution-mode", self.execution_mode.value)
+        if self.execution_mode is gremlin.macro.MacroExecutionMode.Sequential:
             prop_node = ElementTree.Element("exclusive")
             properties.append(prop_node)
         if self.repeat:

@@ -2163,11 +2163,16 @@ class GremlinUi(QRememberMainWindow):
 
         if not fname:
             fname, _ = QtWidgets.QFileDialog.getOpenFileName(
-                None,
-                "Load Profile",
+                self,
+                "Open Profile",
                 gremlin.shared_state.data_path,
-                "XML files (*.xml)",
+                "XML profiles (*.xml)",
             )
+            if not fname:
+                return
+            if os.path.splitext(fname)[1].casefold() != ".xml":
+                MessageBoxWarning("Open Profile", "Select a profile with an .xml extension.", parent=self)
+                return
 
         if os.path.isfile(fname):
             self._load_recent_profile(fname)
@@ -2295,11 +2300,45 @@ class GremlinUi(QRememberMainWindow):
             self.save_profile_as()
 
     def save_profile_as(self):
-        """Prompts the user for a file to save to profile to."""
+        """Prompts the user for a new profile file and optional template conversion."""
+        from gremlin.ui.template_catalog import TEMPLATE_ERRORS, show_error
+        from container_plugins.template_reference import ProfileTemplateConversion, profile_template_references
+
+        if next(profile_template_references(self.profile), None) is not None:
+            dialog = QtWidgets.QFileDialog(self, "Save Profile", gremlin.shared_state.data_path, "XML files (*.xml)")
+            try:
+                dialog.setOption(QtWidgets.QFileDialog.Option.DontUseNativeDialog)
+                dialog.setAcceptMode(QtWidgets.QFileDialog.AcceptMode.AcceptSave)
+                dialog.setDefaultSuffix("xml")
+                option = QtWidgets.QCheckBox("Convert linked templates to regular mappings", dialog)
+                layout = dialog.layout()
+                layout.addWidget(option, layout.rowCount(), 0, 1, layout.columnCount())
+                if not dialog.exec():
+                    return
+                fname = dialog.selectedFiles()[0]
+                convert = option.isChecked()
+            finally:
+                dialog.deleteLater()
+        else:
+            fname, _ = QtWidgets.QFileDialog.getSaveFileName(None, "Save Profile", gremlin.shared_state.data_path, "XML files (*.xml)")
+            convert = False
+
+        if not fname:
+            return
+        if not convert:
+            self._save_profile_to_new_file(fname)
+            return
+
+        try:
+            with ProfileTemplateConversion(profile_template_references(self.profile)) as conversion:
+                self._save_profile_to_new_file(fname, conversion)
+        except TEMPLATE_ERRORS as error:
+            show_error("Convert profile templates", error)
+
+    def _save_profile_to_new_file(self, fname, conversion=None):
         from pathlib import Path
 
-        fname, _ = QtWidgets.QFileDialog.getSaveFileName(None, "Save Profile", gremlin.shared_state.data_path, "XML files (*.xml)")
-        if fname != "":
+        if fname:
             # Seed the new sidecar from the previous profile companion before the
             # path switch. Overlay/save used to create a sparse JSON (overlay +
             # last_input only) and Stream Deck page names were lost on Save As.
@@ -2339,7 +2378,16 @@ class GremlinUi(QRememberMainWindow):
                         syslog.warning(f"SAVE AS: could not copy file {old_file} to {new_file}: {err}")
 
             self.profile.setProfileFile(fname)
-            self.profile.save()
+            if conversion is None:
+                saved = self.profile.save()
+            else:
+                saved = self.profile.save(template_conversion=conversion)
+            if not saved:
+                self.profile.setProfileFile(old_xml)
+                MessageBoxWarning(prompt=f"Could not save the profile to {fname}.", parent=self)
+                return
+            if conversion is not None:
+                conversion.apply()
             # update the hash so we can detect changes
             self._profile_hash = self.profile.getMappingHash()
             self.config.last_profile = self.profile.profile_file
@@ -7339,6 +7387,7 @@ if __name__ == "__main__":
 
         # Create Gremlin UI
         ui = GremlinUi()
+        app.aboutToQuit.connect(ui.runner.stop)
 
         # joystick state
         sd = gremlin.event_handler.JoystickState()
@@ -7445,13 +7494,13 @@ if __name__ == "__main__":
             ui._arm_exit_watchdog()
 
         try:
+            # Also stop the runner if the event loop exited without aboutToQuit.
+            ui.runner.stop()
+
             # Terminate potentially running EventListener loop
             gremlin.joystick_handling.VJoyProxy.reset()
             el = gremlin.event_handler.EventListener()
             el.terminate()  # terminates and sends the relevant shutdown triggers
-
-            # Stop active profiles using either vJoy or Maestro output.
-            ui.runner.stop()
         finally:
             config.stop()
 

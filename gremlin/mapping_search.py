@@ -43,6 +43,7 @@ class Endpoint:
     control: int = 0
     keys: frozenset = frozenset()
     message_id: str | tuple = ""
+    device_type: str = ""
     search_text: str = field(init=False, repr=False)
 
     def __post_init__(self):
@@ -94,7 +95,7 @@ class MappingQuery:
 def _keyboard_endpoint(keys):
     keys = tuple(key for key in keys if key is not None)
     if keys:
-        return Endpoint("Keyboard", InputType.Keyboard, " + ".join(key.name for key in keys), keys=key_ids(keys))
+        return Endpoint("Keyboard", InputType.Keyboard, " + ".join(key.name for key in keys), keys=key_ids(keys), device_type="Keyboard")
     return None
 
 
@@ -183,10 +184,10 @@ class MappingCollector:
                         location = BindingLocation(None, device.device_guid, input_type, number, None, "")
                         yield MappingMatch(endpoint, location, mapped=False)
 
-    def _control(self, guid, kind, number, name=None):
+    def _control(self, guid, kind, number, name=None, device_type=""):
         if kind in CONTROLS and isinstance(number, int) and number > 0 and guid:
             key = util.normalize_guid(guid)
-            return Endpoint(name or self.devices.get(key) or str(guid), kind, f"{CONTROLS[kind]} {number}", key, number)
+            return Endpoint(name or self.devices.get(key) or str(guid), kind, f"{CONTROLS[kind]} {number}", key, number, device_type=device_type)
         return None
 
     def _virtual(self, key, kind, number, device=None):
@@ -196,11 +197,11 @@ class MappingCollector:
                 self._virtual_devices[key] = target.device if target else None
             device = self._virtual_devices[key]
         if device is not None:
-            return self._control(device.device_guid, kind, number, device.name)
+            return self._control(device.device_guid, kind, number, device.name, DeviceType.to_display_name(device.device_type))
         if key in (None, "", 0, -1):
             return None
         name = f"vJoy {key}" if isinstance(key, int) else None
-        return self._control(key, kind, number, name)
+        return self._control(key, kind, number, name, "VJoy" if name else "Virtual device")
 
     def _input_endpoint(self, item, name):
         kind = item.input_type
@@ -261,7 +262,7 @@ class MappingCollector:
                 if action.command:
                     device = f"OSC {action.server_ip}:{action.server_port}" if action.server_ip else "OSC"
                     yield Endpoint(
-                        device, InputType.OpenSoundControl, action.command, message_id=action.command.casefold()
+                        device, InputType.OpenSoundControl, action.command, message_id=action.command.casefold(), device_type="OSC"
                     )
             case "map-to-keyboard" | "map-to-keyboard-ex":
                 yield _keyboard_endpoint(_keyboard_output_keys(action))
@@ -279,7 +280,17 @@ class MappingCollector:
                 mode = action.output_mode
                 if mode != GamePadOutput.NotSet:
                     kind = InputType.JoystickButton if mode.name.startswith("Button") else InputType.JoystickAxis
-                    yield Endpoint(f"Gamepad {action.device_index + 1}", kind, GamePadOutput.to_display_name(mode))
+                    yield Endpoint(f"Gamepad {action.device_index + 1}", kind, GamePadOutput.to_display_name(mode), device_type="Gamepad")
+
+    def output_bindings(self, item, containers, fallback):
+        """List outputs from detached mappings using their normal nested action traversal."""
+        location = BindingLocation(item, item.device_guid, item.input_type, getInputIdKey(item.input_id), item.profile_mode, "")
+
+        def outputs(action):
+            known = tuple(filter(None, self._action_outputs(action)))
+            return known or fallback(action)
+
+        return (match for match in self._walk(item, location, containers=containers, output_reader=outputs) if match.output)
 
     def _item(self, item, mode, name):
         if item is None:
@@ -297,11 +308,12 @@ class MappingCollector:
             matches.extend(self._walk(item, location))
         return matches
 
-    def _walk(self, item, location, path=(), visible_action=None, ancestors=frozenset()):
+    def _walk(self, item, location, path=(), visible_action=None, ancestors=frozenset(), *, containers=None, output_reader=None):
         if item is None or id(item) in ancestors:
             return
         ancestors = ancestors | {id(item)}
-        for index, container in enumerate(item.containers, 1):
+        output_reader = output_reader or self._action_outputs
+        for index, container in enumerate(item.containers if containers is None else containers, 1):
             container_path = (*path, f"{container.name} {index}")
             container_label = " › ".join(container_path)
             for condition in container.conditions:
@@ -315,7 +327,7 @@ class MappingCollector:
                     action_path = (*set_path, f"{action.name} {action_index}" if len(actions) > 1 else action.name)
                     action_label = " › ".join(action_path)
                     reveal_action = visible_action if visible_action is not None else action
-                    for endpoint in dict.fromkeys(filter(None, self._action_outputs(action))):
+                    for endpoint in dict.fromkeys(filter(None, output_reader(action))):
                         yield MappingMatch(endpoint, location, action_label, reveal_action, output=True)
                     for condition in action.conditions:
                         if endpoint := self._condition_endpoint(condition):
@@ -327,7 +339,7 @@ class MappingCollector:
                     if isinstance(action, AbstractContainerAction):
                         for branch, child in action._item_data_map.items():
                             yield from self._walk(
-                                child, location, (*action_path, str(branch)), reveal_action, ancestors
+                                child, location, (*action_path, str(branch)), reveal_action, ancestors, output_reader=output_reader
                             )
                     if action.tag == "gated-axis":
                         for data in action.gates:
@@ -339,10 +351,11 @@ class MappingCollector:
                                         (*action_path, f"{trigger.name} at {gate.value:g}"),
                                         reveal_action,
                                         ancestors,
+                                        output_reader=output_reader,
                                     )
                             for axis_range in data.getRanges():
                                 for trigger, child in axis_range.item_data_map.items():
                                     branch = f"{trigger.name} [{axis_range.range_min:g}, {axis_range.range_max:g}]"
                                     yield from self._walk(
-                                        child, location, (*action_path, branch), reveal_action, ancestors
+                                        child, location, (*action_path, branch), reveal_action, ancestors, output_reader=output_reader
                                     )

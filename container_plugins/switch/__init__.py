@@ -38,7 +38,9 @@ import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.input_item import AbstractContainer, AbstractContainerWidget, ActionSelector
 from gremlin.input_types import InputType
+from gremlin.momentary_input import MomentaryBinding
 from gremlin.runtime_timers import RuntimeTimers
+from gremlin.ui.momentary_input import MomentaryBindingWidget
 from gremlin.types import ContainerViewTypes, Interactions, SyncMode
 from gremlin.ui.ui_common import (
     Buttons,
@@ -49,7 +51,6 @@ from gremlin.ui.ui_common import (
     QDelayWidget,
     QFrameBox,
     QHorizontalLine,
-    QJoystickSelectorWidget,
     QSyncModeWidget,
     getHContainer,
     getVContainer,
@@ -127,44 +128,8 @@ class SwitchWidget(QtWidgets.QWidget):
         self.profile_data = profile_data
         self.container = container
 
-        # figure out the default device to use
-        devices = list(self.profile_data.device_map.values())
-        default_device = None
-        selected_input_id = 1
-        if data.device_id is not None:
-            default_device = next((dev for dev in devices if dev.device_id == data.device_id), None)
-            if default_device:
-                if default_device.device_guid == data.device_guid and default_device.button_count == 1:
-                    # the merge device to pick is the same as the current device
-                    # there is only one input which is already used
-                    self._selector_enabled = False
-
-                if data.input_id is not None and data.input_id < default_device.button_count:
-                    selected_input_id = data.input_id
-
-        if not default_device:
-            default_device = next((dev for dev in devices if dev.device_guid == self.profile_data.hardware_device_guid), None)
-            if default_device:
-                button_count = default_device.button_count
-                if button_count == 1:
-                    # there is only one input which is already used
-                    self._selector_enabled = False
-
-                else:
-                    # pick a suitable input
-                    input_id = data.input_id
-                    if input_id < button_count:
-                        # pick next if possoble
-                        selected_input_id = input_id + 1
-                    elif input_id > 1:
-                        # pick one below if next not available
-                        selected_input_id = input_id - 1
-
-        # allow buttons or hats as inputs to the switch
-        input_types = [InputType.JoystickButton, InputType.JoystickHat]
-        self.selector_widget = QJoystickSelectorWidget(
-            input_types, default_device, InputType.JoystickButton, selected_input_id, show_listen=True, callback=self._handle_input_changed
-        )
+        self.selector_widget = MomentaryBindingWidget(data.binding, allow_hat=True, parent=self)
+        self.selector_widget.bindingChanged.connect(self._handle_input_changed)
 
         self.delete_button = Buttons.getDeleteWidget(f"Delete position {data.index + 1}", callback=self._delete_cb, tooltip="Deletes this switch position")
 
@@ -244,11 +209,10 @@ class SwitchWidget(QtWidgets.QWidget):
     def _handle_delay_changed(self, value: int):
         self.data.releaseDelay = value
 
-    def _handle_input_changed(self, device, input_type, input_id):
+    def _handle_input_changed(self, binding):
         """occurs when the input is changed"""
-        self.data.device_guid = device.device_guid
-        self.data.input_type = input_type
-        self.data.input_id = input_id
+        self.data.set_binding(binding)
+        self.container.container_modified.emit()
 
     @QtCore.Slot()
     def _delete_cb(self):
@@ -285,6 +249,10 @@ class SwitchContainerWidget(AbstractContainerWidget):
         """
         super().__init__(input_item, container, parent)
         self.action_data = container
+
+    @property
+    def profile_data(self):
+        return self.container
 
     def _update_ui(self):
         """redraws the entire switch content"""
@@ -353,7 +321,6 @@ class SwitchContainerWidget(AbstractContainerWidget):
         self.action_layout.addWidget(switch_widget)
         self._widget_map[data.index] = switch_widget
         self.action_widget = switch_widget.action_widget
-        self._widget_map = {}.append(switch_widget.action_widget)
 
     def _create_condition_ui(self):
         if self.profile_data.action_sets:
@@ -383,26 +350,19 @@ class SwitchContainerWidget(AbstractContainerWidget):
         index = len(self.profile_data.position_data)
         used_inputs = [data.input_id for data in self.profile_data.position_data.values()]
         device_id = self.profile_data.hardware_device_id
-        device = self.profile_data.device_map[device_id]
+        device = self.profile_data.device_map.get(device_id)
 
-        input_id = 0
-        for id in range(device.button_count):
-            if id not in used_inputs:
-                input_id = id
-                break
+        input_id = next((number for number in device.get_button_input_ids() if number not in used_inputs), None) if device else None
 
-        self.profile_data.position_data[index] = SwitchData(index, self.profile_data.hardware_device_guid, input_id, SwitchModeType.OnChange)
+        self.profile_data.position_data[index] = SwitchData(
+            index, self.profile_data.hardware_device_guid, InputType.JoystickButton, input_id, SwitchModeType.OnChange
+        )
 
         self._reload_ui()
 
     def _reload_ui(self):
         # reload the UI
-        self._widget_map = {}.clear()
-        syslog.info("reload")
-
-        # re-create the layout and place it inside the dock widget
-        Shiboken.delete(self.action_layout)
-        self.action_layout = QtWidgets.QVBoxLayout(self.action_tab_widget)
+        gremlin.util.clear_layout(self.action_layout)
         self._update_ui()
 
     def _delete_cb(self, data):
@@ -510,90 +470,20 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
     profile_stopping = profile_stop
 
     def profile_after_start(self):
-        """occurs after the start is completed"""
-
-        # check the sync - trigger on the first button pressed
-        if self.action_data.sync_mode == SyncMode.Input:
-            trigger = False
-            # look for pressed input first
+        """Synchronize the first matching pressed position, then try a released one."""
+        if self.action_data.sync_mode != SyncMode.Input:
+            return
+        for mode, pressed in ((SwitchModeType.OnPress, True), (SwitchModeType.OnRelease, False)):
             for data in self.action_data.position_data.values():
-                if not trigger:
-                    if data.mode == SwitchModeType.OnPress:
-                        device_guid = data.device_guid
-                        input_id = data.input_id
-                        input_type = data.input_type
-
-                        match input_type:
-                            case InputType.JoystickHat:
-                                hat_position = gremlin.joystick_handling.get_hat_position(data.device_guid, data.input_id)
-                                if hat_position != (0, 0):
-                                    event = gremlin.event_handler.Event(
-                                        event_type=input_type,
-                                        identifier=input_id,
-                                        value=hat_position,
-                                        is_pressed=True,
-                                        device_guid=device_guid,
-                                    )
-                                    if self.verbose:
-                                        syslog.info("SWITCH: auto trigger due to input sync")
-                                    self.process_event(event, event.value)
-                                    trigger = True
-                            case InputType.JoystickButton:
-                                # sync and invert as needed
-                                is_pressed = gremlin.joystick_handling.get_button(data.device_guid, data.input_id)
-                                if is_pressed:
-                                    event = gremlin.event_handler.Event(
-                                        event_type=input_type,
-                                        identifier=input_id,
-                                        value=is_pressed,
-                                        is_pressed=is_pressed,
-                                        device_guid=device_guid,
-                                    )
-                                    if self.verbose:
-                                        syslog.info(f"SWITCH: auto trigger due to input sync: pressed: [{is_pressed}]")
-                                    self.process_event(event, event.value)
-                                    trigger = True
-
-            if not trigger:
-                # not triggered - look for the first released input as the sync position
-                for data in self.action_data.position_data.values():
-                    if not trigger:
-                        if data.mode == SwitchModeType.OnRelease:
-                            device_guid = data.device_guid
-                            input_id = data.input_id
-                            input_type = data.input_type
-
-                            match input_type:
-                                case InputType.JoystickHat:
-                                    hat_position = gremlin.joystick_handling.get_hat_position(data.device_guid, data.input_id)
-                                    if hat_position == (0, 0):
-                                        event = gremlin.event_handler.Event(
-                                            event_type=input_type,
-                                            identifier=input_id,
-                                            value=hat_position,
-                                            is_pressed=is_pressed,
-                                            device_guid=device_guid,
-                                        )
-                                        if self.verbose:
-                                            syslog.info(f"SWITCH: auto trigger due to input sync: pressed: [{is_pressed}]")
-                                        self.process_event(event, event.value)
-                                        trigger = True
-
-                                case InputType.JoystickButton:
-                                    # sync and invert as needed
-                                    is_pressed = gremlin.joystick_handling.get_button(data.device_guid, data.input_id)
-                                    if not is_pressed:
-                                        event = gremlin.event_handler.Event(
-                                            event_type=input_type,
-                                            identifier=input_id,
-                                            value=is_pressed,
-                                            is_pressed=is_pressed,
-                                            device_guid=device_guid,
-                                        )
-                                        if self.verbose:
-                                            syslog.info(f"SWITCH: auto trigger due to input sync: pressed: [{is_pressed}]")
-                                        self.process_event(event, event.value)
-                                        trigger = True
+                if data.mode != mode or (binding := data.binding) is None or (source := binding.input) is None:
+                    continue
+                if binding.is_pressed() != pressed:
+                    continue
+                guid, kind, identifier = source
+                value = gremlin.joystick_handling.get_hat_position(guid, identifier) if kind == InputType.JoystickHat else pressed
+                event = gremlin.event_handler.Event(kind, identifier, guid, value=value, is_pressed=pressed)
+                self.process_event(event, gremlin.actions.Value(value, is_pressed=pressed))
+                return
 
     def profile_stop(self):
         """called on profile stop"""
@@ -608,8 +498,13 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         latch_list = []
         data: SwitchData
         for data in self.action_data.position_data.values():
-            latch_list.append((data.device_guid, data.input_type, data.input_id, self))
+            if (binding := data.binding) is not None and (source := binding.input) is not None:
+                latch = (*source, self)
+                if latch not in latch_list:
+                    latch_list.append(latch)
         return latch_list
+
+    direct_momentary_latch = True
 
     def process_event(self, event: gremlin.event_handler.Event, value: gremlin.actions.Value, extra_data=None):
         if not self._timers.active:
@@ -628,9 +523,7 @@ class SwitchContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
 
         # process each switch option
         for data in self.action_data.position_data.values():
-            if data.device_guid != event.device_guid:
-                continue
-            if data.input_type != event.event_type or data.input_id != event.identifier:
+            if (binding := data.binding) is None or not binding.matches(event):
                 continue
 
             if self.verbose:
@@ -725,6 +618,25 @@ class SwitchData:
         self.releaseEvent = None  # event data for the release
         self.releaseValue = None  # value for the release
         self.releaseExtraData = None  # extra data for the release
+        self.momentary_binding = None
+
+    @property
+    def binding(self):
+        if self.momentary_binding is not None:
+            return self.momentary_binding
+        if self.device_guid and self.input_id is not None:
+            return MomentaryBinding(self.device_guid, self.input_type, self.input_id)
+        return None
+
+    def set_binding(self, binding):
+        self.momentary_binding = binding
+        self.device_guid = binding.device_guid if binding is not None else None
+        self.device_id = gremlin.util.normalize_guid(self.device_guid)
+        self.input_type = binding.kind if binding is not None else InputType.JoystickButton
+        self.input_id = None
+        if binding is not None and binding.kind in (InputType.JoystickButton, InputType.JoystickHat):
+            self.input_id = binding.input_id
+            self.momentary_binding = None
 
     @property
     def device(self) -> DeviceSummary | None:
@@ -739,9 +651,12 @@ class SwitchData:
         node.set("binding-id", self.id)
         node.set("index", str(self.index))
         node.set("mode", SwitchModeType.to_string(self.mode))
-        node.set("input_id", str(self.input_id))
-        node.set("device_id", self.device_id)
-        node.set("input-type", InputType.to_string(self.input_type))
+        if self.momentary_binding is not None:
+            node.append(self.momentary_binding.to_xml())
+        elif self.device_id and self.input_id is not None:
+            node.set("input_id", str(self.input_id))
+            node.set("device_id", self.device_id)
+            node.set("input-type", InputType.to_string(self.input_type))
         node.set("release-delay", safe_format(self.releaseDelay, int))
         node.set("auto-release", safe_format(self.autoRelease, bool))
         return node
@@ -778,6 +693,9 @@ class SwitchData:
             # release delay
             self.releaseDelay = safe_read(node, "release-delay", int, 250)
             self.autoRelease = safe_read(node, "auto-release", bool, True)
+            binding = MomentaryBinding.from_xml(node.find("momentary-input"))
+            if binding is not None:
+                self.set_binding(binding)
 
 
 class SwitchContainer(AbstractContainer):

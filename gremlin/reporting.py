@@ -19,6 +19,7 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
+from contextlib import ExitStack
 import enum
 import html
 import logging
@@ -472,12 +473,15 @@ class ReportEngine:
                 if container.comment:
                     table.addField("Description", html.escape(container.comment))
 
-                if container.has_conditions:
+                groups = [group for group in (container.activation_condition, *container.mapping_conditions)
+                          if group is not None and group.conditions]
+                if groups:
                     ct = ReportTable(cellpadding=4, bgcolor="#C79AD4")
-                    ct.addField("Count", f"{len(container.activation_condition.conditions)}")
-                    for index, condition in enumerate(container.activation_condition.conditions):
-                        if hasattr(condition, "to_html"):
-                            ct.addField(f"C{index}", condition.to_html())
+                    for group in groups:
+                        ct.addField(group.rule.name, str(len(group.conditions)))
+                        for index, condition in enumerate(group.conditions):
+                            if hasattr(condition, "to_html"):
+                                ct.addField(f"C{index}", condition.to_html())
                     table.addField("Conditions", ct.to_html())
 
                 if hasattr(container, "to_html"):
@@ -545,44 +549,39 @@ class ReportEngine:
             return "box", text
         return None
 
-    def generate_input_item(self, input_item, parent):
+    def generate_input_item(self, input_item, parent, resources):
         input_node = ReportNode(ReportNodeType.InputItem, data=input_item)
         input_node.parent = parent
-        if input_item.containers:
-            # mapping exists, link to the tree
+        for container in input_item.containers:
+            self._generate_container(container, input_node, resources)
 
-            for container in input_item.containers:
-                container_node = ReportNode(ReportNodeType.Container, data=container)
-                container_node.parent = input_node
-                for action_set in container.action_sets:
-                    for action in action_set:
-                        action_node = ReportNode(ReportNodeType.Action, data=action)
-                        action_node.parent = container_node
+    def _generate_container(self, container, parent, resources):
+        container_node = ReportNode(ReportNodeType.Container, data=container)
+        container_node.parent = parent
+        if getattr(container, "catalog_only", False):
+            for child in resources.enter_context(container.report_children()):
+                self._generate_container(child, container_node, resources)
+            return
+        for action_set in container.get_action_sets():
+            for action in action_set or ():
+                if action is None:
+                    continue
+                action_node = ReportNode(ReportNodeType.Action, data=action)
+                action_node.parent = container_node
 
-                        if action.tag == "gated-axis":
-                            # special handling for gated axis
-                            gate_data: gremlin.gated_handler.GateData = action.gate_data
-                            gate: gremlin.gated_handler.GateInfo
-                            for gate in gate_data.getGates():
-                                gate_node = ReportNode(ReportNodeType.GateDataGate, data=gate)
-                                gate_node.parent = action_node
-
-                                # gate containers
-                                for condition, item in gate.item_data_map.items():
-                                    condition_node = ReportNode(ReportNodeType.GateDataCondition, data=condition.name)
-                                    condition_node.parent = gate_node
-                                    self.generate_input_item(item, condition_node)
-
-                            rng: gremlin.gated_handler.RangeInfo
-                            for rng in gate_data.getRanges():
-                                range_node = ReportNode(ReportNodeType.GateDataRange, data=rng)
-                                range_node.parent = action_node
-
-                                # gate containers
-                                for condition, item in rng.item_data_map.items():
-                                    condition_node = ReportNode(ReportNodeType.GateDataCondition, data=condition.name)
-                                    condition_node.parent = range_node
-                                    self.generate_input_item(item, condition_node)
+                if action.tag == "gated-axis":
+                    gate_data = action.gate_data
+                    for branch_type, branches in (
+                        (ReportNodeType.GateDataGate, gate_data.getGates()),
+                        (ReportNodeType.GateDataRange, gate_data.getRanges()),
+                    ):
+                        for branch in branches:
+                            branch_node = ReportNode(branch_type, data=branch)
+                            branch_node.parent = action_node
+                            for condition, item in branch.item_data_map.items():
+                                condition_node = ReportNode(ReportNodeType.GateDataCondition, data=condition.name)
+                                condition_node.parent = branch_node
+                                self.generate_input_item(item, condition_node, resources)
 
     def generate(self, options: ReportOptions):
         """generate a map of the current profile"""
@@ -590,12 +589,16 @@ class ReportEngine:
             MessageBox(prompt="This feature requires GraphViz.\nGraphViz could not be located.")
             return
 
+        with ExitStack() as resources:
+            self._generate(options, resources)
+
+    def _generate(self, options, resources):
         # current profile
         profile = gremlin.shared_state.current_profile
 
         root = ReportNode(ReportNodeType.Root)
 
-        for device in profile.devices.values():
+        for device in tuple(profile.devices.values()):
             device_node = ReportNode(ReportNodeType.Device, data=device)
 
             # special handling of state device
@@ -611,20 +614,20 @@ class ReportEngine:
                     mode_node = ReportNode(ReportNodeType.Mode, data=mode_object)
                     mode_node.parent = device_node
                 for input_item in input_items:
-                    self.generate_input_item(input_item, mode_node)
+                    self.generate_input_item(input_item, mode_node, resources)
 
             else:
                 # non state device
-                for mode_object in device.modes.values():
+                for mode_object in tuple(device.modes.values()):
                     mode_node = ReportNode(ReportNodeType.Mode, data=mode_object)
-                    for input_type in mode_object.config.keys():
-                        for input_item in mode_object.config[input_type].values():
+                    for items in tuple(mode_object.config.values()):
+                        for input_item in tuple(items.values()):
                             if input_item and input_item.containers:
                                 if not device_node.parent:
                                     device_node.parent = root
                                 if not mode_node.parent:
                                     mode_node.parent = device_node
-                                self.generate_input_item(input_item, mode_node)
+                                self.generate_input_item(input_item, mode_node, resources)
 
         from gremlin.ui.obs_overlay.reporting import overlay_report_tables
 

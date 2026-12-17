@@ -35,6 +35,7 @@ def clone_xml_for_paste(source, *, remapped_ids=None, restore_ids=None):
     import copy
 
     from lxml import etree
+    from gremlin.template_catalog import iter_live_xml
 
     if isinstance(source, str | bytes):
         node = etree.fromstring(source, parser=etree.XMLParser(resolve_entities=False, no_network=True))
@@ -44,7 +45,7 @@ def clone_xml_for_paste(source, *, remapped_ids=None, restore_ids=None):
         raise ValueError("Clipboard data does not contain XML")
     ids = dict(restore_ids or {})
     if restore_ids is None:
-        for child in node.iter():
+        for child in iter_live_xml(node):
             attributes = ["action_id", "container_id", "condition_id"]
             if child.tag == "action-set":
                 attributes += ["guid", "set-guid"]
@@ -62,7 +63,7 @@ def clone_xml_for_paste(source, *, remapped_ids=None, restore_ids=None):
     # references and range endpoints in a gated-axis mapping.
     references = {"action-id", "container-id", "condition-id", "action-ref", "container-ref", "condition-ref",
                   "action_ref", "container_ref", "condition_ref", "min_id", "max_id"}
-    for child in node.iter():
+    for child in iter_live_xml(node):
         owned = {"action_id", "container_id", "condition_id"}
         if child.tag == "action-set":
             owned.update(("guid", "set-guid"))
@@ -79,9 +80,10 @@ def clone_xml_for_paste(source, *, remapped_ids=None, restore_ids=None):
 def discard_pasted_conditions(node):
     """Roll back tracker entries belonging to newly cloned XML."""
     from gremlin.input_item import ConditionTracker
+    from gremlin.template_catalog import iter_live_xml
 
     ConditionTracker().discardConditionIds(
-        child.get("condition_id") for child in node.iter() if child.get("condition_id")
+        child.get("condition_id") for child in iter_live_xml(node) if child.get("condition_id")
     )
 
 

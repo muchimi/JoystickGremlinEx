@@ -13,6 +13,17 @@ from lxml import etree
 
 
 NESTED_TEMPLATE_ERROR = "Templates cannot contain other templates. Convert linked templates to regular mappings before saving."
+TEMPLATE_SNAPSHOT_TAG = "template-snapshot"
+
+
+def iter_live_xml(root, *tags):
+    """Walk mapping XML without visiting the saved copies under template links."""
+    walk = etree.iterwalk(root, events=("start",))
+    for _, node in walk:
+        if node.tag == TEMPLATE_SNAPSHOT_TAG:
+            walk.skip_subtree()
+        elif not tags or node.tag in tags:
+            yield node
 
 
 @dataclass(frozen=True)
@@ -25,6 +36,7 @@ class MappingTemplate:
     xml: bytes
     revision: int = 0
     archived: bool = False
+    target_application: str = ""
 
     @classmethod
     def new(cls, input_kind, xml=b"<container_template/>"):
@@ -85,6 +97,7 @@ class TemplateCatalog:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS mapping_templates (
                     id TEXT PRIMARY KEY,
@@ -94,9 +107,13 @@ class TemplateCatalog:
                     input_kind TEXT NOT NULL CHECK (input_kind IN ('linear', 'momentary')),
                     xml BLOB NOT NULL,
                     revision INTEGER NOT NULL,
-                    archived INTEGER NOT NULL DEFAULT 0
+                    archived INTEGER NOT NULL DEFAULT 0,
+                    target_application TEXT NOT NULL DEFAULT ''
                 )
             """)
+            columns = {column[1] for column in connection.execute("PRAGMA table_info(mapping_templates)")}
+            if "target_application" not in columns:
+                connection.execute("ALTER TABLE mapping_templates ADD COLUMN target_application TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def _connect(self):
@@ -116,6 +133,18 @@ class TemplateCatalog:
             ).fetchall()
         return sorted((MappingTemplate(*row) for row in rows), key=lambda entry: (entry.name.casefold(), entry.id))
 
+    def target_applications(self):
+        with self._connect() as connection:
+            rows = connection.execute("""
+                SELECT DISTINCT target_application FROM mapping_templates
+                WHERE archived = 0 AND target_application != ''
+                ORDER BY target_application COLLATE NOCASE, target_application
+            """)
+            applications = {}
+            for (name,) in rows:
+                applications.setdefault(name.casefold(), name)
+        return list(applications.values())
+
     def save(self, entry):
         return self.save_many([entry])[0]
 
@@ -128,16 +157,17 @@ class TemplateCatalog:
     def _save(connection, entry):
         entry = replace(entry, id=str(uuid.UUID(entry.id)), name=entry.name.strip(),
                         description=entry.description.strip(), keywords=entry.keywords.strip(),
+                        target_application=entry.target_application.strip(),
                         xml=etree.tostring(mapping_tree(entry.xml)))
         if not entry.name:
             raise ValueError("Enter a template name.")
         if entry.input_kind not in ("linear", "momentary"):
             raise ValueError("Select a template input type.")
-        fields = (entry.name, entry.description, entry.keywords, entry.input_kind, entry.xml)
+        fields = (entry.name, entry.description, entry.keywords, entry.input_kind, entry.xml, entry.target_application)
         if entry.revision:
             result = connection.execute("""
                 UPDATE mapping_templates
-                SET name = ?, description = ?, keywords = ?, input_kind = ?, xml = ?,
+                SET name = ?, description = ?, keywords = ?, input_kind = ?, xml = ?, target_application = ?,
                     revision = revision + 1, archived = 0
                 WHERE id = ? AND revision = ? AND input_kind = ?
             """, (*fields, entry.id, entry.revision, entry.input_kind))
@@ -146,8 +176,8 @@ class TemplateCatalog:
         else:
             connection.execute("""
                 INSERT INTO mapping_templates
-                    (id, name, description, keywords, input_kind, xml, revision, archived)
-                VALUES (?, ?, ?, ?, ?, ?, 1, 0)
+                    (id, name, description, keywords, input_kind, xml, target_application, revision, archived)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0)
             """, (entry.id, *fields))
         return replace(entry, revision=entry.revision + 1, archived=False)
 
@@ -160,6 +190,15 @@ class TemplateCatalog:
             """, (entry.id, entry.revision))
             if result.rowcount != 1:
                 raise ValueError("The catalog entry has changed. Refresh the catalog before deleting it.")
+
+    def delete_permanently(self, entry):
+        with self._connect() as connection:
+            result = connection.execute(
+                "DELETE FROM mapping_templates WHERE id = ? AND revision = ? AND archived = 1",
+                (entry.id, entry.revision),
+            )
+            if result.rowcount != 1:
+                raise ValueError("The removed template has changed. Refresh the catalog before deleting it permanently.")
 
 
 @lru_cache(maxsize=4)
@@ -197,7 +236,8 @@ def read_export(path, legacy_kind="momentary"):
         ids.add(template_id)
         payload = mapping_tree(etree.tostring(node.find("container_template")))
         entries.append(MappingTemplate(template_id, name, node.findtext("description", ""),
-                                       node.findtext("keywords", ""), kind, etree.tostring(payload)))
+                                       node.findtext("keywords", ""), kind, etree.tostring(payload),
+                                       target_application=node.findtext("target-application", "")))
     if not entries:
         raise ValueError("The export does not contain any templates.")
     return entries
@@ -224,5 +264,6 @@ def write_export(path, entries):
         node = etree.SubElement(root, "template", id=entry.id, name=entry.name, attrib={"input-kind": entry.input_kind})
         etree.SubElement(node, "description").text = entry.description
         etree.SubElement(node, "keywords").text = entry.keywords
+        etree.SubElement(node, "target-application").text = entry.target_application
         node.append(mapping_tree(entry.xml))
     write_xml(path, root)

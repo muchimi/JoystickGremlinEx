@@ -356,7 +356,7 @@ This action sends output to the Octavie IFR 1 to control LEDs and modes.
 
 ### Macro
 
-Follow the [macro walkthrough](use_cases_and_solutions.md#record-and-edit-a-macro) for recording and editing steps, configuring repetition, and deciding when to use Sequence.
+Follow the Macro walkthrough to record or edit steps, configure repetition, and choose how macros are scheduled. [Record and edit a macro](use_cases_and_solutions.md#record-and-edit-a-macro) · [Schedule macros](use_cases_and_solutions.md#schedule-macros) · [Convert a Macro to a Sequence](use_cases_and_solutions.md#convert-a-macro-to-a-sequence)
 
 ![macro action](assets/action_macro.png)
 

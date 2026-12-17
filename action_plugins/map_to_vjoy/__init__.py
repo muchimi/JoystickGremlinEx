@@ -72,6 +72,7 @@ from gremlin import input_devices, joystick_handling, util
 from gremlin.axis_bump import AxisBump, output_lock
 from gremlin.error import ProfileError
 from gremlin.input_types import InputType
+from gremlin.momentary_input import MomentaryBinding
 from gremlin.remote import RemoteClientWidget, remote_control
 from gremlin.repeater import AcceleratedEncoder, PulseWorker
 from gremlin.types import ActivationRule, ButtonOutputMode, DeviceType, SendType, SyncMode, VjoyAction
@@ -328,6 +329,8 @@ class MergeWidget(QDataWidget):
                 MergeOperationType.Min,
                 MergeOperationType.Max,
             ],
+            [MergeOperationType.MaximumDeflection, MergeOperationType.ClosestToCenter],
+            [MergeOperationType.WeightedBlend, MergeOperationType.SwitchOverride],
             [
                 MergeOperationType.ScaleFull,
                 MergeOperationType.ScaleFullCentered,
@@ -340,15 +343,16 @@ class MergeWidget(QDataWidget):
         for merge_group in merge_options:
             widgets = []
             for merge_type in merge_group:
+                description = MergeOperationType.to_description(merge_type)
                 rb = QDataRadioButton(
                     label=MergeOperationType.to_display_name(merge_type),
                     data=merge_type,
+                    tooltip=f"{description}\nA is the running result. B is the axis selected for this step.",
                 )
                 widgets.append(rb)
                 self._merge_widgets_map[merge_type] = rb
                 if merge_type == self.data.operation:
                     rb.setChecked(True)
-                    description = _merge_operation_to_description_lookup[merge_type]
                     self.merge_description_widget.setText(description)
                 rb.clicked.connect(self._merge_mode_changed_cb)
                 self.option_widget.addButton(rb, id=id)
@@ -368,6 +372,23 @@ class MergeWidget(QDataWidget):
 
         self.container_merge_layout.addWidget(widget)
         self.container_merge_layout.addWidget(self.container_merge_options_widget)
+
+        self.blend_weight_widget = QtWidgets.QSpinBox()
+        self.blend_weight_widget.setRange(0, 100)
+        self.blend_weight_widget.setSuffix("%")
+        self.blend_weight_widget.setValue(self.data.blend_weight)
+        self.blend_weight_widget.setToolTip("Percentage from the added axis B. The remaining percentage comes from A.")
+        self.blend_weight_widget.valueChanged.connect(self._blend_weight_changed)
+        self.blend_options = getHContainer(["Axis B weight", self.blend_weight_widget], widget_only=True)
+        self.container_merge_layout.addWidget(self.blend_options)
+
+        from gremlin.ui.momentary_input import MomentaryBindingWidget
+
+        self.override_widget = MomentaryBindingWidget(self.data.override_binding)
+        self.override_widget.bindingChanged.connect(self._set_override_binding)
+        self.override_options = getHContainer(["Override input", self.override_widget], widget_only=True)
+        self.container_merge_layout.addWidget(self.override_options)
+        self._update_operation_options()
 
         widgets = [self.merge_curve_widget]
         if config.show_input_axis:
@@ -604,6 +625,19 @@ class MergeWidget(QDataWidget):
         self.data.operation = op
         description = _merge_operation_to_description_lookup[op]
         self.merge_description_widget.setText(description)
+        self._update_operation_options()
+        self.changed.emit(self.data)
+
+    def _update_operation_options(self):
+        self.blend_options.setVisible(self.data.operation == MergeOperationType.WeightedBlend)
+        self.override_options.setVisible(self.data.operation == MergeOperationType.SwitchOverride)
+
+    def _blend_weight_changed(self, weight):
+        self.data.blend_weight = weight
+        self.changed.emit(self.data)
+
+    def _set_override_binding(self, binding):
+        self.data.override_binding = binding
         self.changed.emit(self.data)
 
     def _remove_cb(self):
@@ -632,6 +666,7 @@ class MergeWidget(QDataWidget):
             return_kb_event=False,
             filter_func=self._filter_input,
             callback=self._update_merged_axis,
+            manual_selection=True,
         )
 
         # Display the dialog centered in the middle of the UI
@@ -655,7 +690,7 @@ class MergeWidget(QDataWidget):
         self.data.device_id = device_id
         self.data.input_id = input_id
         self._select_merge_target(device_id, input_id)
-        self.axis_listen_dialog.close()
+        self.changed.emit(self.data)
 
     def _select_merge_target(self, device_id, input_id):
         gremlin.util.InvokeUiMethod(self._select_merge_target_ui, device_id, input_id)
@@ -767,6 +802,10 @@ class MergeOperationType(enum.IntEnum):
     TrimCentered = 10  # centered trim
     ScaleFullCentered = 11  # scale centered
     ScaleHalfCentered = 12
+    MaximumDeflection = 13
+    ClosestToCenter = 14
+    WeightedBlend = 15
+    SwitchOverride = 16
 
     @staticmethod
     def to_display_name(value: MergeOperationType):
@@ -799,6 +838,10 @@ _merge_operation_to_enum_lookup = {
     "trimcentered": MergeOperationType.TrimCentered,
     "scalefullc": MergeOperationType.ScaleFullCentered,
     "scalehalfc": MergeOperationType.ScaleHalfCentered,
+    "maximum-deflection": MergeOperationType.MaximumDeflection,
+    "closest-to-center": MergeOperationType.ClosestToCenter,
+    "weighted-blend": MergeOperationType.WeightedBlend,
+    "switch-override": MergeOperationType.SwitchOverride,
 }
 
 _merge_operation_to_string_lookup = {
@@ -815,6 +858,10 @@ _merge_operation_to_string_lookup = {
     MergeOperationType.TrimCentered: "trimcentered",
     MergeOperationType.ScaleFullCentered: "scalefullc",
     MergeOperationType.ScaleHalfCentered: "scalehalfc",
+    MergeOperationType.MaximumDeflection: "maximum-deflection",
+    MergeOperationType.ClosestToCenter: "closest-to-center",
+    MergeOperationType.WeightedBlend: "weighted-blend",
+    MergeOperationType.SwitchOverride: "switch-override",
 }
 
 
@@ -832,22 +879,30 @@ _merge_operation_display_lookup = {
     MergeOperationType.TrimCentered: "Trim (centered)",
     MergeOperationType.ScaleFullCentered: "Scale (centered)",
     MergeOperationType.ScaleHalfCentered: "Scale half (centered)",
+    MergeOperationType.MaximumDeflection: "Maximum Deflection",
+    MergeOperationType.ClosestToCenter: "Closest to Center",
+    MergeOperationType.WeightedBlend: "Weighted Blend",
+    MergeOperationType.SwitchOverride: "Switch Override",
 }
 
 _merge_operation_to_description_lookup = {
     MergeOperationType.NotSet: "Not set",
-    MergeOperationType.Add: "A + B",
-    MergeOperationType.Average: "Average (A+B)/2",
-    MergeOperationType.Center: "Centered (A-B)/2",
-    MergeOperationType.Min: "Min(A, B)",
-    MergeOperationType.Max: "Max(A, B)",
-    MergeOperationType.ScaleFull: "Scale 0..1 is derived from full deviation, results in an output -1 to +1",
-    MergeOperationType.ScaleHalf: "Scale 0..1 is derived from half axis value - use for centered scale inputs, and results in an output -1 to +1",
-    MergeOperationType.Multiply: "A * B",
-    MergeOperationType.Trim: "Trim A with B - B is scaled 0 to 1 and applies a trim value to A",
-    MergeOperationType.TrimCentered: "Trim A with B - B is centered adpplies a trim value to A",
-    MergeOperationType.ScaleFullCentered: "Scale 0..1 is derived from full deviation",
-    MergeOperationType.ScaleHalfCentered: "Scale 0..1 is derived from half axis value - use for centered scale inputs",
+    MergeOperationType.Add: "Add A and B.",
+    MergeOperationType.Average: "Give A and B equal weight by taking their average.",
+    MergeOperationType.Center: "Subtract B from A and halve the result. Useful for opposing controls such as pedals.",
+    MergeOperationType.Min: "Use the numerically lower value of A and B.",
+    MergeOperationType.Max: "Use the numerically higher value of A and B.",
+    MergeOperationType.ScaleFull: "Scale A by the signed value of B. Negative B reverses A.",
+    MergeOperationType.ScaleHalf: "Scale A by B’s distance from center and reverse A when B is negative.",
+    MergeOperationType.Multiply: "Multiply A by B.",
+    MergeOperationType.Trim: "Use B’s full travel to offset A.",
+    MergeOperationType.TrimCentered: "Use B as a centered trim control for A.",
+    MergeOperationType.ScaleFullCentered: "Scale A from 0% to 100% as B moves from one end of its travel to the other.",
+    MergeOperationType.ScaleHalfCentered: "Scale A by B’s distance from center. Either direction increases the scale.",
+    MergeOperationType.MaximumDeflection: "Use the signed value farthest from zero. Equal distances select B.",
+    MergeOperationType.ClosestToCenter: "Use the signed value nearest zero. Equal distances select B.",
+    MergeOperationType.WeightedBlend: "Mix A and B using the selected percentage for B.",
+    MergeOperationType.SwitchOverride: "Use B while the override input is active. Use A when it is inactive.",
 }
 
 
@@ -2120,19 +2175,33 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _hook_merged_input(self):
         """hooks merged data inputs"""
+        overrides = {
+            binding for data in self.action_data.merge_data
+            if (binding := data.override_input) and binding[1] == InputType.JoystickButton
+        }
+        jep = gremlin.event_handler.JoystickEventProcessor()
+        for binding in tuple(self._hooked_inputs):
+            device_guid, input_type, input_id = binding
+            if input_type == InputType.JoystickButton and binding not in overrides:
+                jep.unregisterListenerUICallback(
+                    device_guid=device_guid, input_type=input_type, input_id=input_id, callback=self._handle_axis_input_event
+                )
+                self._hooked_inputs.remove(binding)
         for data in self.action_data.merge_data:
             if data.device_guid is None:
                 continue
             self._hook_input(data.device_guid, data.input_id)
+        for device_guid, input_type, input_id in overrides:
+            self._hook_input(device_guid, input_id, input_type)
 
-    def _hook_input(self, device_guid, input_id):
+    def _hook_input(self, device_guid, input_id, input_type=InputType.JoystickAxis):
         jep = gremlin.event_handler.JoystickEventProcessor()
-        data_key = (device_guid, input_id)
+        data_key = (device_guid, input_type, input_id)
         if data_key not in self._hooked_inputs:
             self._hooked_inputs.append(data_key)
             jep.registerListenerUICallback(
                 device_guid=device_guid,
-                input_type=InputType.JoystickAxis,
+                input_type=input_type,
                 input_id=input_id,
                 callback=self._handle_axis_input_event,  # this is called on the UI thread
             )
@@ -2141,14 +2210,17 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         """unhooks merged data inputs"""
 
         jep = gremlin.event_handler.JoystickEventProcessor()
-        for device_guid, input_id in self._hooked_inputs:
+        for device_guid, input_type, input_id in self._hooked_inputs:
             jep.unregisterListenerUICallback(
-                device_guid=device_guid, input_type=InputType.JoystickAxis, input_id=input_id, callback=self._handle_axis_input_event
+                device_guid=device_guid, input_type=input_type, input_id=input_id, callback=self._handle_axis_input_event
             )
         self._hooked_inputs.clear()
 
     def _handle_axis_input_event(self, event):
-        """called when one of the merged axes changes"""
+        """Refresh the preview when a merged input changes."""
+        if event.event_type == InputType.JoystickButton:
+            self._joystick_event_handler(event)
+            return
         if self._repeater_axis_widget is not None and Shiboken.isValid(self._repeater_axis_widget) and Shiboken.isValid(self._repeater_value_widget):
             if self.action_data.action_mode == VjoyAction.VJoyMergeAxis:
                 value = self.action_data.getMergedValue()
@@ -2415,9 +2487,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             input_id = event.identifier
             event_key = (device_guid, input_id)
 
-            md_list = [md for md in self.action_data._merge_data if md.key == event_key and md.callback is not None]
-            for data in md_list:
-                data.callback(event.value)
+            if event.is_axis:
+                for data in self.action_data._merge_data:
+                    if data.key == event_key and data.callback is not None:
+                        data.callback(event.value)
 
             # Compute and display the complete merge once for any participating input.
             values = self._update_repeater(event=event)
@@ -3487,6 +3560,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _create_latched_selector(self):
         """creates the selector that allows the user to enable or disable latched input for the secondary action"""
+        from gremlin.ui.momentary_input import MomentaryBindingWidget
+
         container = QRoundedGroupBox("Latched Input")
 
         self.step_latched_enabled_widget = QtWidgets.QCheckBox("Latch secondary input for reverse action")
@@ -3500,6 +3575,18 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         sub_container_layout = QtWidgets.QVBoxLayout(self.latch_configuration_container)
         sub_container_layout.setContentsMargins(4, 0, 0, 0)
         container.addWidget(self.latch_configuration_container)
+        self.step_binding_widget = MomentaryBindingWidget(
+            self.action_data.stepped_momentary, filter_func=self._is_new_step_binding, parent=self,
+        )
+        self.step_binding_widget.bindingChanged.connect(self._set_step_binding)
+        sub_container_layout.addWidget(self.step_binding_widget)
+
+        advanced = QDataCheckbox("Keyboard chord or hat direction", callback=self._show_advanced_step_binding)
+        sub_container_layout.addWidget(advanced)
+        self.step_advanced_widget = QtWidgets.QWidget()
+        sub_container_layout.addWidget(self.step_advanced_widget)
+        sub_container_layout = QtWidgets.QVBoxLayout(self.step_advanced_widget)
+        sub_container_layout.setContentsMargins(0, 0, 0, 0)
 
         # latch mode selector
         latched_inputs = [
@@ -3590,8 +3677,43 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
         self.latched_visualizer_container.addWidget(device_selector_widget)  # index 1
         self.stepped_hat_container = grids[-1]
+        self._refresh_step_binding()
+        self.step_advanced_widget.hide()
 
         return container
+
+    def _show_advanced_step_binding(self, checked):
+        self.step_advanced_widget.setVisible(checked)
+
+    def _is_new_step_binding(self, event):
+        if not util.compare_guid(event.device_guid, self.action_data.hardware_device_guid):
+            return True
+        if event.event_type == InputType.KeyboardLatched:
+            key = getattr(self.action_data.hardware_input_id, "key", self.action_data.hardware_input_id)
+            return getattr(key, "key_tuple", key) != event.identifier.key_tuple
+        return getattr(event.identifier, "input_id", event.identifier) != self.action_data.hardware_input_id
+
+    def _set_step_binding(self, binding):
+        self.action_data.stepped_momentary = binding
+        self.action_data.setKeys([])
+        self.action_data.stepped_device_guid = None
+        self.action_data.stepped_input_id = None
+        self.action_data.stepped_input_type = None
+        self._refresh_step_binding()
+        self.action_modified.emit()
+
+    def _refresh_step_binding(self):
+        binding = self.action_data.stepped_momentary
+        fallback = "Unassigned"
+        if binding is None:
+            if self.action_data.latched_keys:
+                fallback = self.action_data.latched_keys[0].display_name
+            elif self.action_data.stepped_device_guid and self.action_data.stepped_input_id:
+                fallback = MomentaryBinding(
+                    self.action_data.stepped_device_guid, self.action_data.stepped_input_type,
+                    self.action_data.stepped_input_id,
+                ).label()
+        self.step_binding_widget.set_binding(binding, fallback=fallback)
 
     def _handle_direction_changed(self, direction):
         self.action_data.stepped_hat_direction = direction.value
@@ -3917,8 +4039,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _latched_input_type_changed(self, widget, checked):
         if checked:
+            self.action_data.stepped_momentary = None
             self.action_data.latched_input_type = widget.data
             self._update_latched_vizualiser()
+            self._refresh_step_binding()
 
     def _update_latched_vizualiser(self):
         match self.action_data.latched_input_type:
@@ -4194,8 +4318,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         return latched_keys[0].getKeys() if latched_keys else []
 
     def _set_latched_keys(self, keys):
+        self.action_data.stepped_momentary = None
         self.action_data.setKeys(keys)
         self._update_latched_keys()
+        self._refresh_step_binding()
 
     def _update_button(self, event: gremlin.event_handler.Event):
         gremlin.util.InvokeUiMethod(self._update_button_ui, event)
@@ -4208,18 +4334,22 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         """Store the captured reverse input before refreshing the selectors."""
         if not self._is_stepped_latch_input(event):
             return
+        self.action_data.stepped_momentary = None
 
         self.action_data.stepped_device_id = event.device_id
         self.action_data.stepped_input_type = event.event_type
         self.action_data.stepped_input_id = event.identifier
+        self._refresh_step_binding()
         if event.event_type == InputType.JoystickHat:
             self.action_data.stepped_hat_direction = event.value
         self._update_stepped_selectors()
 
     @QtCore.Slot()
     def _stepped_device_changed_cb(self, device_id):
+        self.action_data.stepped_momentary = None
         self.action_data.stepped_device_id = device_id
         self._update_stepped_selectors()
+        self._refresh_step_binding()
 
     def _update_stepped_selectors(self):
         device_id = self.action_data.stepped_device_id
@@ -4252,11 +4382,15 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     @QtCore.Slot()
     def _stepped_input_changed_cb(self, input_id):
+        self.action_data.stepped_momentary = None
         self.action_data.stepped_input_id = input_id
+        self._refresh_step_binding()
 
     def _stepped_input_type_changed_cb(self, input_type):
+        self.action_data.stepped_momentary = None
         self.action_data.stepped_input_type = input_type
         self._update_stepped_selectors()
+        self._refresh_step_binding()
 
     def load_actions_from_input_type(self):
         """occurs when the type of input is changed"""
@@ -5500,6 +5634,13 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
     """Executes a remap action when called."""
 
+    @property
+    def direct_momentary_latch(self):
+        return self.action_mode == VjoyAction.VJoyMergeAxis or (
+            self.action_mode == VjoyAction.VJoySetAxisStepped
+            and getattr(self.action_data, "stepped_momentary", None) is not None
+        )
+
     _fixed_pid_lock = threading.Lock()
 
     def _is_maestro_target(self):
@@ -5834,6 +5975,10 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             verbose = config.verbose_mode_merge
             for data in self.action_data._merge_data:
                 latched.append((data.device_guid, InputType.JoystickAxis, data.input_id, self))
+                if override := data.override_input:
+                    binding = (*override, self)
+                    if binding not in latched:
+                        latched.append(binding)
                 device = gremlin.joystick_handling.getDevice(data.device_guid)
                 if verbose:
                     syslog.info(f"MERGE: latched [{device.name}] axis: {data.input_id}  {device.get_axis_name(data.input_id)}")
@@ -5842,6 +5987,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             # return [(self.action_data.merge_device_guid, self.action_data.merge_input_type, self.action_data.merge_input_id)]
         if self.action_data.action_mode == VjoyAction.VJoySetAxisStepped:
             if self.action_data._stepped_latched:
+                if binding := getattr(self.action_data, "stepped_momentary", None):
+                    return [(*binding.input, self)] if binding.input is not None else []
                 match self.action_data.latched_input_type:
                     case InputType.JoystickButton:
                         # latch is a button or hat
@@ -6678,7 +6825,14 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
         if action_value is None:
             action_value = gremlin.actions.Value(event.value, event.raw_value, event.is_pressed)
-        if event.is_axis:
+        if self.action_mode == VjoyAction.VJoySetAxisStepped and (
+            binding := getattr(self.action_data, "stepped_momentary", None)
+        ) and self.action_data._stepped_latched and binding.matches(event):
+            for node in (self._latched_container_condition_node, self._latched_action_condition_node):
+                if node is not None and not node.execute(event, action_value, extra_data):
+                    return True
+        override_event = self.action_mode == VjoyAction.VJoyMergeAxis and self.action_data.isMergeOverrideEvent(event)
+        if event.is_axis or override_event:
             # axis input
             verbose = self.verbose
 
@@ -6686,7 +6840,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             # the reason is conditions are only evaluated for the actual mapped input, not the latched inputs
             # therfore we need to evaluate the conditions for the latched input as well
             if self.action_data.action_mode == VjoyAction.VJoyMergeAxis and (
-                event.device_guid != self.hardware_device_guid or event.identifier != self.hardware_input_id
+                override_event or event.device_guid != self.hardware_device_guid or event.identifier != self.hardware_input_id
             ):
                 # event is for a latched input = run conditions if any are applied
 
@@ -6703,6 +6857,24 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     result = node.execute(event, action_value, extra_data)
                     if not result:
                         return True  # condition failed but functor is ok
+
+            if override_event:
+                # Route the recalculated analog value through the standard axis output path.
+                axis_event = gremlin.event_handler.Event(
+                    InputType.JoystickAxis, self.hardware_input_id, self.hardware_device_guid,
+                    is_axis=True, force_remote=event.force_remote, is_remote=event.is_remote, source=event.source,
+                    client_list=event.client_list,
+                )
+                primary = joystick_handling.get_curved_axis(self.hardware_device_guid, self.hardware_input_id)
+                if primary is None:
+                    return True
+                axis_event.value = axis_event.raw_value = primary
+                curves = self.getCurveData(axis_event, gremlin.actions.Value(primary, primary))
+                value = self.action_data.get_merged_axis_value(event=event, curves=curves)
+                if value is None:
+                    return True
+                axis_event.value = axis_event.raw_value = axis_event.curve_value = value
+                return self._process_event(axis_event, gremlin.actions.Value(value, value), extra_data)
 
             if event.is_repeater:
                 # use the repeater value
@@ -6778,6 +6950,13 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         self.action_data: VjoyRemap
 
         input_type = event.getInputType()
+        step_binding = getattr(self.action_data, "stepped_momentary", None)
+        momentary_secondary = (
+            self.action_mode == VjoyAction.VJoySetAxisStepped
+            and step_binding is not None and self.action_data._stepped_latched and step_binding.matches(event)
+        )
+        if momentary_secondary:
+            input_type = InputType.JoystickButton
         result = True  # assume functor executes
 
         if event.is_axis:  # self.input_type == InputType.JoystickAxis:
@@ -7328,10 +7507,10 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     # process stepped axis request
                     input_type = InputType.JoystickAxis
                     position = None
-                    latched = False
+                    latched = momentary_secondary
                     # verbose = True
 
-                    if self.action_data._stepped_latched:
+                    if self.action_data._stepped_latched and step_binding is None:
                         # latch mode
                         match self.action_data.latched_input_type:
                             case InputType.JoystickButton:
@@ -7348,7 +7527,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                             if latched or fire_event or self._pulse_active:
                                 identifier = self.action_data.input_item.identifier
-                                primary = event.device_guid == self.hardware_device_guid and event.identifier == identifier
+                                primary = not momentary_secondary and event.device_guid == self.hardware_device_guid and event.identifier == identifier
 
                                 if primary or latched:
                                     trigger = False
@@ -7440,7 +7619,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                             if event.is_pressed and (fire_event or latched):
                                 identifier = self.action_data.input_item.identifier
-                                primary = event.device_guid == self.hardware_device_guid and event.identifier == identifier
+                                primary = not momentary_secondary and event.device_guid == self.hardware_device_guid and event.identifier == identifier
 
                                 # reverse the direction for the latch
                                 direction = self.action_data.encoder_direction if primary else -self.action_data.encoder_direction
@@ -7655,6 +7834,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         # Implement the logic to determine the step input direction based on the event
         fire_event = (self.action_data.exec_on_press and event.is_pressed) or (self.action_data.exec_on_release and not event.is_pressed)
         secondary = self.action_data.isInputLatched(event)
+        if secondary and getattr(self.action_data, "stepped_momentary", None) is not None and not fire_event:
+            return 0
         primary = fire_event and not secondary
         if primary:
             return 1
@@ -7921,6 +8102,8 @@ class MergeData:
         self._input_id = input_id
         self.operation = operation
         self.invert = invert
+        self.blend_weight = 50
+        self.override_binding = None
         self.id = gremlin.util.get_guid()
         self.curve_data = None  # curve applied to the merged axis
         self.callback = None  # axis callback - holds the update callback when an axis input changes to update the curve
@@ -7933,6 +8116,18 @@ class MergeData:
     def keyOp(self) -> tuple:
         """gets a key that includes the operation to conduct"""
         return (self._device_id, self._input_id, self.operation)  # unique key
+
+    @property
+    def override_input(self):
+        if self.operation == MergeOperationType.SwitchOverride and self.override_binding is not None:
+            return self.override_binding.input
+        return None
+
+    def matches_override_event(self, event):
+        return self.operation == MergeOperationType.SwitchOverride and self.override_binding is not None and self.override_binding.matches(event)
+
+    def override_is_pressed(self, event):
+        return self.override_binding is not None and self.override_binding.is_pressed(event)
 
     @property
     def device_id(self):
@@ -7979,6 +8174,10 @@ class MergeData:
         operation = MergeOperationType.to_string(self.operation)
         node.set("operation", safe_format(operation, str))
         node.set("invert", safe_format(self.invert, bool))
+        if self.operation == MergeOperationType.WeightedBlend or self.blend_weight != 50:
+            node.set("blend-weight", str(self.blend_weight))
+        if self.override_binding is not None:
+            node.append(self.override_binding.to_xml("override-input"))
         device = gremlin.joystick_handling.getDevice(self.device_id)
         if device is None:
             syslog.error(f"MERGE DATA: Unable to get device for id {self.device_id}")
@@ -8016,6 +8215,8 @@ class MergeData:
             self.operation = MergeOperationType.Center  # default
 
         self.invert = safe_read(node, "invert", bool, False)
+        self.blend_weight = max(0, min(100, safe_read(node, "blend-weight", int, 50)))
+        self.override_binding = MomentaryBinding.from_xml(node.find("override-input"))
 
         for child in node:
             if child.tag == "curve-data":
@@ -8238,6 +8439,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         self.stepped_input_type = None
         self.stepped_hat_direction: tuple = (0, 0)  # hat position of the down step action to latch when mapping to a hat input
         self.stepped_input_id: int = None  # input of the down step action to latch
+        self.stepped_momentary = None
 
         self.override_input_type = None  # manual input type override
 
@@ -8254,6 +8456,8 @@ Supports axis merging, curved output, command, hat and button mappings.
     def isInputLatched(self, event) -> bool:
         """true if the event received is the latched input trigger for the action"""
         if self._stepped_latched:
+            if binding := getattr(self, "stepped_momentary", None):
+                return binding.matches(event)
             match self.stepped_input_type:
                 case InputType.JoystickButton:
                     return event.device_guid == self._stepped_device_guid and event.identifier == self.stepped_input_id
@@ -8623,6 +8827,8 @@ Supports axis merging, curved output, command, hat and button mappings.
 
             # compute the merged value for all referenced axes
             for data in self._merge_data:
+                if data.operation == MergeOperationType.SwitchOverride and not data.override_is_pressed(event):
+                    continue
                 merge_device_id = data.device_id
                 merge_input_id = data.input_id
                 merge_device_guid = data.device_guid
@@ -8683,6 +8889,8 @@ Supports axis merging, curved output, command, hat and button mappings.
                             v2 = input_item.axis_value
 
                 if v1 is None or v2 is None:
+                    if data.operation == MergeOperationType.SwitchOverride:
+                        continue
                     # something wasn't found
                     syslog.error(
                         f"VjoyRemap: merge: unable to get an axis value, one of the inputs was not found.: id: [{merge_device_guid!s}] axis: [{merge_input_id}] "
@@ -8734,6 +8942,27 @@ Supports axis merging, curved output, command, hat and button mappings.
                     case MergeOperationType.Max:
                         value = scale_to_range(
                             max(v1, v2),
+                            target_min=self.output_range_min,
+                            target_max=self.output_range_max,
+                            invert=self.merge_invert,
+                        )
+
+                    case MergeOperationType.MaximumDeflection | MergeOperationType.ClosestToCenter:
+                        if data.operation == MergeOperationType.MaximumDeflection:
+                            selected = v1 if abs(v1) > abs(v2) else v2
+                        else:
+                            selected = v1 if abs(v1) < abs(v2) else v2
+                        value = scale_to_range(
+                            selected,
+                            target_min=self.output_range_min,
+                            target_max=self.output_range_max,
+                            invert=self.merge_invert,
+                        )
+
+                    case MergeOperationType.WeightedBlend | MergeOperationType.SwitchOverride:
+                        weight = data.blend_weight / 100 if data.operation == MergeOperationType.WeightedBlend else 1
+                        value = scale_to_range(
+                            (1 - weight) * v1 + weight * v2,
                             target_min=self.output_range_min,
                             target_max=self.output_range_max,
                             invert=self.merge_invert,
@@ -8835,7 +9064,10 @@ Supports axis merging, curved output, command, hat and button mappings.
 
             key = (device_guid, input_id)
             return any(md.key == key for md in self._merge_data)
-        return False
+        return self.isMergeOverrideEvent(event)
+
+    def isMergeOverrideEvent(self, event) -> bool:
+        return any(data.matches_override_event(event) for data in self._merge_data)
 
     @property
     def stepped_device_id(self) -> str:
@@ -9371,6 +9603,7 @@ Supports axis merging, curved output, command, hat and button mappings.
                 self.latched_input_type = InputType.JoystickButton
 
             self._stepped_latched = safe_read(node, "latched", bool, True)
+            self.stepped_momentary = MomentaryBinding.from_xml(node.find("momentary-input"))
             if "stepped-device-id" in node.attrib:
                 self.stepped_device_id = node.get("stepped-device-id")
             if "stepped-input-id" in node.attrib:
@@ -9869,6 +10102,8 @@ Supports axis merging, curved output, command, hat and button mappings.
 
         # latched input type
         node.set("latched-input-type", safe_format(InputType.to_string(self.latched_input_type), str))
+        if self.action_mode == VjoyAction.VJoySetAxisStepped and self.stepped_momentary is not None:
+            node.append(self.stepped_momentary.to_xml())
 
         if self.latched_input_type in (InputType.Keyboard, InputType.KeyboardLatched):
             if self._latched_keys:

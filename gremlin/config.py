@@ -1868,6 +1868,23 @@ class Configuration(QtCore.QObject):
         self.save()
 
     @property
+    def template_catalog_filters(self):
+        return self._get_data("template_catalog_filters", {})
+
+    @template_catalog_filters.setter
+    def template_catalog_filters(self, value):
+        self._set_data("template_catalog_filters", value)
+
+    @property
+    def last_template_target_application(self):
+        return self._get_data("last_template_target_application", "")
+
+    @last_template_target_application.setter
+    def last_template_target_application(self, value):
+        self._data["last_template_target_application"] = value
+        self.save()
+
+    @property
     def macro_axis_polling_rate(self):
         """Returns the polling rate to use when recording axis macro actions.
 

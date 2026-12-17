@@ -31,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 
 from lxml import etree
+from gremlin.template_catalog import iter_live_xml
 
 syslog = logging.getLogger("system")
 
@@ -114,7 +115,7 @@ def remap_profile_devices(root, replacements):
                     f'Target device "{node.get("name")}" already has mappings in the profile. Select another target.'
                 )
             node.getparent().remove(node)
-    for node in result.iter():
+    for node in iter_live_xml(result):
         if not isinstance(node.tag, str):
             continue
         original_key = guid_key(node.get("device-guid"))
@@ -165,7 +166,7 @@ def maestro_profile_slots(root, slot_count):
 
     from gremlin.types import VjoyAction
 
-    for node in root.iter("vjoyremap", "vjoy", "remap", "split-axis", "condition", "variable"):
+    for node in iter_live_xml(root, "vjoyremap", "vjoy", "remap", "split-axis", "condition", "variable"):
         if node.tag == "vjoyremap" and node.get("device-type", "").casefold() == "maestro":
             try:
                 mode = VjoyAction.from_string(node.get("mode", ""))
@@ -234,7 +235,7 @@ def vjoy_references(root, *, include_filter_guids=False):
             if match and key is not None:
                 sources.setdefault(key, int(match.group(1)))
 
-    for node in root.iter():
+    for node in iter_live_xml(root):
         if node.tag == "vjoyremap" and node.get("device-type", "vjoy").casefold() in ("", "vjoy"):
             value = node.get("virtual-id", "-1")
             add(node.get("vjoy", "1") if value == "-1" else value)
@@ -367,7 +368,7 @@ def remap_vjoy_outputs(root, devices, replacements=None, *, source_guids=None):
             node.set("guid", str(target.device_guid))
             node.attrib.pop("id", None)
 
-    for node in result.iter():
+    for node in iter_live_xml(result):
         if not isinstance(node.tag, str):
             continue
         for attribute, value in list(node.attrib.items()):
@@ -400,7 +401,7 @@ def remap_vjoy_outputs(root, devices, replacements=None, *, source_guids=None):
                 startup.append(deepcopy(axis))
         node.getparent().remove(node)
 
-    for node in result.iter():
+    for node in iter_live_xml(result):
         if not isinstance(node.tag, str):
             continue
         if node.tag == "vjoyremap":
@@ -548,7 +549,7 @@ def output_device_sources(root, devices, *, saved_root=None):
             if slot not in slots or (key not in live_guids and slots[slot]["key"] in live_guids):
                 slots[slot] = source
 
-    for node in root.iter():
+    for node in iter_live_xml(root):
         if not isinstance(node.tag, str):
             continue
         if node.tag == "vjoyremap" and node.get("device-type", "").casefold() == "maestro":
@@ -628,7 +629,7 @@ def remap_output_devices(root, devices, replacements, *, saved_root=None):
             slot_changes[source["virtual-id"]] = target
         descriptions.append(f'{source["name"]} -> {target.name}')
     if guid_changes or slot_changes:
-        for node in result.iter():
+        for node in iter_live_xml(result):
             if not isinstance(node.tag, str):
                 continue
             original = guid_key(node.get("device-guid") or node.get("device"))

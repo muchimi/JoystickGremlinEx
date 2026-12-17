@@ -246,6 +246,7 @@ class SteppedLatchSelectorTests(unittest.TestCase):
         self.ui.stepped_selector_input_widget = QtWidgets.QComboBox(self.ui)
         self.ui.stepped_hat_container = QtWidgets.QWidget(self.ui)
         self.ui.stepped_direction_widget = NS(setValue=Mock())
+        self.ui._refresh_step_binding = Mock()
         for device_id in self.ui.stepped_input_map:
             self.ui.stepped_selector_device_widget.addItem(device_id, device_id)
         for widget, callback in (
@@ -264,6 +265,7 @@ class SteppedLatchSelectorTests(unittest.TestCase):
         self.assertEqual(self.ui.stepped_selector_input_type_widget.currentData(), self.button)
         self.assertEqual(self.ui.stepped_selector_input_widget.currentText(), "Button 5")
         self.assertTrue(self.ui.stepped_hat_container.isHidden())
+        self.ui._refresh_step_binding.assert_called_once()
 
     def test_listen_captures_hat_direction_and_ignores_unavailable_inputs(self):
         for event in (
@@ -275,6 +277,7 @@ class SteppedLatchSelectorTests(unittest.TestCase):
             self.ui._update_button_ui(event)
         self.assertEqual(self.ui.action_data.stepped_device_id, "first")
         self.assertEqual(self.ui.action_data.stepped_input_type, self.hat)
+        self.ui._refresh_step_binding.assert_not_called()
 
         self.ui._update_button_ui(NS(device_id="second", event_type=self.hat, identifier=2, value=(1, -1)))
         self.assertEqual(self.ui.action_data.stepped_hat_direction, (1, -1))

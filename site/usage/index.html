@@ -855,10 +855,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#spacemouse-and-tobii-inputs" class="md-nav__link">
+  <a href="#spacemouse-and-head-tracking" class="md-nav__link">
     <span class="md-ellipsis">
       
-        SpaceMouse and Tobii inputs
+        SpaceMouse and head tracking
       
     </span>
   </a>
@@ -1980,6 +1980,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -2496,10 +2524,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#spacemouse-and-tobii-inputs" class="md-nav__link">
+  <a href="#spacemouse-and-head-tracking" class="md-nav__link">
     <span class="md-ellipsis">
       
-        SpaceMouse and Tobii inputs
+        SpaceMouse and head tracking
       
     </span>
   </a>
@@ -2678,17 +2706,22 @@
 <p>Use <strong>Manage Profile Modes</strong> to create contexts such as flight, landing, or ground operation. Put shared mappings in a parent mode and add context-specific mappings to its child modes. Select the mode you want to edit before adding a mapping. To change the active mode at runtime, map a control to <strong>Switch Mode</strong> or <strong>Temporary Mode Switch</strong>. The <strong>Mode/Profile</strong> device can also run actions when a profile starts or stops, or when a mode changes.</p>
 <h3 id="profile-settings">Profile settings<a class="headerlink" href="#profile-settings" title="Permanent link">¶</a></h3>
 <p>To select a startup mode, initialize states, or run startup actions, see <a href="../profile_startup_user_guide/">Profile Startup and States</a>.</p>
-<p>Use the <strong>Profile Settings</strong> tab to select the startup mode and configure profile-specific device settings. Under <strong>Virtual as Input → Configure…</strong>, select a local Maestro or vJoy joystick if its controls should appear as an input tab. A Maestro joystick must be visible locally through DirectInput for this purpose.</p>
+<p>Use the <strong>Profile Settings</strong> tab to select the startup mode and configure profile-specific device settings. Under <strong>Virtual as Input → Configure…</strong>, select a local Maestro or vJoy joystick if its controls should appear as an input tab. GEX Rail can also be selected here. Its controls update when GEX writes to the cab, and you can use them in joystick mappings and conditions.</p>
 <p>Set <strong>Keyboard and mouse target</strong> in <strong>Profile Settings</strong> or <strong>Profile Options</strong> if keyboard and mouse outputs should reach a named process. Enter an executable name such as <code>StarCitizen.exe</code> or click <strong>Select…</strong> to pick a running process or browse to an <code>.exe</code>. Save the profile. Leave the field blank to send output to the foreground window. A keyboard action or Web page with its own keyboard target uses that selection for keystrokes.</p>
+<p>With <strong>Maestro</strong> enabled, a GremlinEx installation registered by Setup can use the local Bridge's <strong>gex-kbd</strong> and <strong>gex-mouse</strong> for actions without a process target. Protected installations in Program Files can use the pipe without elevation. GEX falls back to Windows input when the pipe is unavailable or access is denied. Process-targeted mappings use Windows input. See the <a href="https://github.com/muchimi/GEXMaestroBridgeService#local-keyboard-and-mouse">Maestro Bridge local HID setup</a>.</p>
 <p>The named process needs an available window. GremlinEx briefly focuses that window to send keystrokes. It sends targeted mouse actions using Windows messages, which games that require raw input may ignore.</p>
 <p>Use <strong>Profile Options</strong> to choose the profile’s Num Lock behavior on activation. <a href="../actions/#numlock-behavior">Num Lock settings and precedence</a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/gex-profile-settings.png" data-desc-position="bottom"><img alt="Profile Settings with Profile Start Mode, Keyboard and mouse target, and the Virtual as Input Configure button." src="../assets/gex-profile-settings.png"></a></p>
 <h3 id="profile-mapping">Profile mapping<a class="headerlink" href="#profile-mapping" title="Permanent link">¶</a></h3>
 <p>Use process-based profile mapping if you want GremlinEx to load a profile when an associated application gains focus. Use <strong>Keep profile active when focus is lost</strong> if mappings should continue when you switch windows. Set <strong>Keyboard and mouse target</strong> separately when the active profile should send output to an application in the background.</p>
 <h3 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">¶</a></h3>
-<p>Save frequently used mappings as templates to reuse their containers and actions on another input. Review device and state references when applying a template in a different profile. For a complete overlay layout with media, use an <a href="#share-an-overlay">overlay package</a>.</p>
+<p>Use <strong>Save template</strong> on a mapped input to name a template, add a description and keywords, and save its containers and actions. After saving, you can replace the input’s regular mappings with a link to the catalog entry. The editor can also save a mapping as legacy XML.</p>
+<p>Use <strong>Load template</strong> to open the catalog. Search by name, description, or keyword, and use the pager to browse the results. The catalog starts by showing templates compatible with the input’s linear or momentary behavior. You can add a link, create or duplicate a template, or mark multiple templates for XML export. When importing XML, select or mark the entries to import.</p>
+<p>Each linked template appears as its own row in the mapping editor. Open <strong>Edit shared template</strong> to edit its contents, or use that row’s <strong>Conditions</strong> tab to gate the whole entry for this input. Conditions inside the shared template apply wherever the template is linked. <strong>Convert to regular mapping</strong> copies the current contents into the input and preserves both levels of conditions.</p>
+<p>The catalog lives in <code>mapping_templates.sqlite3</code> in the GremlinEx user data directory. Profiles store template IDs and per-input conditions. Shared edits take effect the next time a profile is activated. Removing a template from the catalog hides it from the picker while preserving existing links. When moving templates to another machine, import their XML export to restore the template IDs. Review device, mode, and state references in the receiving profile. For a complete overlay layout with media, use an <a href="#share-an-overlay">overlay package</a>.</p>
 <h2 id="virtual-controllers">Virtual controllers<a class="headerlink" href="#virtual-controllers" title="Permanent link">¶</a></h2>
 <p>Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepad. Existing setups can use vJoy for virtual joysticks or ViGEm with <strong>Map to Gamepad</strong>. Create the virtual controller before assigning its controls in the game.</p>
+<p>GEX and Maestro Bridge installers select <strong>gex-rail</strong> train cab support by default. GEX installs or upgrades Maestro Bridge as needed and includes the train cab demo panel. Clearing the installer option preserves existing cabs. To add one later, select the experimental <strong>gex-rail</strong> profile in GEX's Maestro device manager. Its seven axes and 44 buttons are available to GEX output mappings. The cab's display and speaker state are available through the <strong>GEX Rail</strong> telemetry module when the simulator sends those reports.</p>
 <ol>
 <li>For Maestro, enable <strong>Maestro</strong> in Modules, then open <strong>Tools → Maestro Devices…</strong>. Connect to the bridge service, mark the device <strong>Active on host</strong>, check <strong>Include in Gremlin</strong>, and select <strong>Apply to Gremlin</strong>. For an existing vJoy setup, use its configured controller. Run one stack at a time because Maestro and vJoy/ViGEm can conflict.</li>
 <li>On the source input, add <strong>Virtual Remap</strong> for Maestro or vJoy. For an existing ViGEm gamepad, use <strong>Map to Gamepad</strong>. Pick the device and the control to drive. For a joystick, that can be an axis, button, or hat. For a Maestro gamepad, it can be a stick axis, trigger, button, or D-pad direction.</li>
@@ -2734,10 +2767,9 @@
 <p>Enable the <strong>StreamDeck Bridge</strong> module. In <strong>Options → Stream Deck</strong>, enable the bridge and use <strong>Install Stream Deck plugin…</strong>. Keep the Elgato app running and place <strong>JG Ex Button</strong> or <strong>JG Ex Dial</strong> on the physical deck's layout. Use the connected deck's tab in GremlinEx to add virtual pages, assign actions, and configure feedback. <strong>Map to Stream Deck</strong> can change pages at runtime. See the <a href="../streamdeck/">Stream Deck guide</a>.</p>
 <h2 id="voice-recognition-device">Voice recognition device<a class="headerlink" href="#voice-recognition-device" title="Permanent link">¶</a></h2>
 <p>Enable <strong>Voice</strong> in <strong>Options → Modules</strong>, add a phrase in the <strong>Voice</strong> tab, and map it to an action. Use <strong>Recognition Options</strong> to check the microphone and choose when GEX listens. <a href="../devices/voice_commands_user_guide/">Set up push-to-talk and test your first voice command</a></p>
-<h2 id="spacemouse-and-tobii-inputs">SpaceMouse and Tobii inputs<a class="headerlink" href="#spacemouse-and-tobii-inputs" title="Permanent link">¶</a></h2>
+<h2 id="spacemouse-and-head-tracking">SpaceMouse and head tracking<a class="headerlink" href="#spacemouse-and-head-tracking" title="Permanent link">¶</a></h2>
 <p>Enable <strong>Space Mouse</strong> in <strong>Options → Modules</strong> to map axes and buttons from supported 3Dconnexion SpaceMouse hardware. This integration is experimental.</p>
-<p>For Tobii head tracking, enable <strong>Tobii Head Tracking</strong> in Modules and match <strong>Tobii UDP port</strong> to Tobii Game Hub's port (default UDP <code>4242</code>). Restart GremlinEx and start the Game Hub profile that sends head tracking. The <strong>Tobii Head Tracking</strong> tab and Input Viewer show the six head-pose axes as data arrives. <a href="https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub">Tobii Game Hub setup</a></p>
-<p>For eye gaze, calibrate the primary display and run GEX Bridge 0.1.4 or later in your desktop session with <code>--Osc:TobiiGazeEnabled true</code>. Enable <strong>Tobii Eye Gaze</strong> in Modules, configure the local bridge address and receive port, then restart GremlinEx. Check the <strong>Tobii Eye Gaze</strong> tab for status and use Input Viewer to verify the gaze axes.</p>
+<p>Use the <strong>OpenTrack</strong> plugin to map head tracking axes. For Tobii Game Hub, configure the UDP input in OpenTrack and use a separate UDP port for OpenTrack’s output to GEX. <a href="../devices/opentrack_user_guide/">OpenTrack plugin setup</a> · <a href="https://help.tobii.com/hc/en-us/articles/28217654574865-How-to-do-Opentrack-setup-for-Tobii-Game-Hub">Tobii Game Hub setup</a></p>
 <h2 id="afcs-axis-flow-designer">AFCS axis flow designer<a class="headerlink" href="#afcs-axis-flow-designer" title="Permanent link">¶</a></h2>
 <p>Enable <strong>AFCS</strong> and name the inputs in the graph. On each physical axis, add <strong>Map to AFCS</strong> and select the corresponding graph input. Connect the inputs through the processing nodes to an output, such as an axis on a configured virtual controller. Test each source separately and then together in Input Viewer. Check whether any other mapping writes to the same output.</p>
 <h2 id="play-sound">Play Sound<a class="headerlink" href="#play-sound" title="Permanent link">¶</a></h2>

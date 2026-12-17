@@ -104,9 +104,13 @@ class MapToMouseExWidget(gremlin.input_item.AbstractActionWidget):
         input_type = self.action_data.get_input_type()
         if input_type == InputType.JoystickAxis:
             actions = [MouseAction.MouseMotion]
-            self.action_data.action_mode = MouseAction.MouseMotion  # force motion for linear input
+            if self.action_data.parent.tag == "sequence" or self.action_data.action_mode == MouseAction.MouseRelativeMotion:
+                actions.append(MouseAction.MouseRelativeMotion)
         else:
-            actions = [MouseAction.MouseButton, MouseAction.MouseMotion, MouseAction.MousePosition, MouseAction.MouseSetPrecisionPosition]
+            actions = [
+                MouseAction.MouseButton, MouseAction.MouseMotion, MouseAction.MousePosition,
+                MouseAction.MouseSetPrecisionPosition, MouseAction.MouseRelativeMotion,
+            ]
 
         for mode in actions:
             self.mode_widget.addItem(MouseAction.to_name(mode), mode)
@@ -158,6 +162,15 @@ class MapToMouseExWidget(gremlin.input_item.AbstractActionWidget):
 
         self.x_widget = QIntLineEdit(value=self.action_data.mouse_x, max_range=None, min_range=None, callback=self._handle_mouse_x_changed)
         self.y_widget = QIntLineEdit(value=self.action_data.mouse_y, max_range=None, min_range=None, callback=self._handle_mouse_y_changed)
+        self.relative_x_widget = QIntLineEdit(
+            value=self.action_data.relative_x, min_range=None, max_range=None, callback=self._handle_relative_x_changed
+        )
+        self.relative_y_widget = QIntLineEdit(
+            value=self.action_data.relative_y, min_range=None, max_range=None, callback=self._handle_relative_y_changed
+        )
+        self.container_relative_motion = getHContainer(
+            ["X offset", self.relative_x_widget, "Y offset", self.relative_y_widget], widget_only=True
+        )
 
         record_widget = Buttons.getRecordWidget(callback=self._handle_mouse_position_record)
 
@@ -209,6 +222,7 @@ class MapToMouseExWidget(gremlin.input_item.AbstractActionWidget):
         # self.main_layout.addWidget(wheel_factor_container)
         self.main_layout.addWidget(self.click_options_widget)
         self.main_layout.addWidget(self.motion_widget)
+        self.main_layout.addWidget(self.container_relative_motion)
 
         self.main_layout.addWidget(self.container_monitor)
         self.main_layout.addWidget(self.container_position)
@@ -380,6 +394,7 @@ class MapToMouseExWidget(gremlin.input_item.AbstractActionWidget):
         self.action_data.motion_input = show_motion
         # show_motion = self.action_data.motion_input
         self.motion_widget.setVisible(show_motion)
+        self.container_relative_motion.setVisible(action_mode == MouseAction.MouseRelativeMotion)
         self.button_widget.setVisible(show_button)
         self.click_options_widget.setVisible(show_click_mode)
 
@@ -466,6 +481,12 @@ class MapToMouseExWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot(int)
     def _handle_mouse_y_changed(self, value: int):
         self.action_data.mouse_y = value
+
+    def _handle_relative_x_changed(self, value: int):
+        self.action_data.relative_x = value
+
+    def _handle_relative_y_changed(self, value: int):
+        self.action_data.relative_y = value
 
     @QtCore.Slot(int)
     def _handle_monitor_changed(self, value: int):
@@ -883,6 +904,15 @@ class MapToMouseExFunctor(gremlin.base_profile.AbstractFunctor):
                 if trigger:
                     self._perform_mouse_position(self.action_data.mouse_x, self.action_data.mouse_y)
 
+            case MouseAction.MouseRelativeMotion:
+                if trigger:
+                    is_local, is_remote = self.action_data.sendFlags()
+                    dx, dy = self.action_data.relative_x, self.action_data.relative_y
+                    if is_local:
+                        gremlin.sendinput.send_mouse_motion(dx, dy)
+                    if is_remote:
+                        gremlin.remote.remote_client.send_mouse_motion(dx, dy, self.client_list)
+
         return True
 
     def _perform_mouse_button(self, event, value, wheel_factor=1):
@@ -1161,6 +1191,8 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
         self.monitor_index = 1  # monitor index for exact mouse position set
         self.mouse_x = 0
         self.mouse_y = 0
+        self.relative_x = 0
+        self.relative_y = 0
         self.process_path = None  # if specified, the mouse position will be relative to the window of the given process if found
         self.process_args = None  # args for autostart process
         self.process_autostart = False  # true if process should autostart if not running (no window)
@@ -1193,6 +1225,8 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
 
     def display_name(self):
         """returns a display string for the current configuration"""
+        if self.action_mode == MouseAction.MouseRelativeMotion:
+            return f"Map to Mouse Ex: relative movement ({self.relative_x}, {self.relative_y})"
         if self.motion_input:
             return f"Map to Mouse Ex: (motion) angle: [{self.direction}] speed: [{self.min_speed}] [{self.max_speed}] TTMS: [{self.time_to_max_speed:0.3f}] invert: [{self.invert}]"
         else:
@@ -1265,6 +1299,8 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
             self.mouse_x = safe_read(node, "x", int, 0)
         if "y" in node.attrib:
             self.mouse_y = safe_read(node, "y", int, 0)
+        self.relative_x = safe_read(node, "dx", int, 0)
+        self.relative_y = safe_read(node, "dy", int, 0)
 
         if "execute-on-press" in node.attrib:
             self.exec_on_press = safe_read(node, "execute-on-press", bool, True)
@@ -1322,6 +1358,9 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
         node.set("wheel-factor", safe_format(self.wheel_factor, int))
         node.set("x", safe_format(self.mouse_x, int))
         node.set("y", safe_format(self.mouse_y, int))
+        if self.action_mode == MouseAction.MouseRelativeMotion:
+            node.set("dx", safe_format(self.relative_x, int))
+            node.set("dy", safe_format(self.relative_y, int))
         if self.process_path:
             node.set("target-process", self.process_path)
         if self.process_args:
@@ -1371,7 +1410,10 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
 
         table = ReportTable(cellpadding=4)
 
-        if self.action_mode == MouseAction.MousePosition:
+        if self.action_mode == MouseAction.MouseRelativeMotion:
+            table.addField("X offset", str(self.relative_x))
+            table.addField("Y offset", str(self.relative_y))
+        elif self.action_mode == MouseAction.MousePosition:
             table.addField("Set position", f"{self.direction}")
             table.addField("X", f"{self.mouse_x}")
             table.addField("Y", f"{self.mouse_y}")

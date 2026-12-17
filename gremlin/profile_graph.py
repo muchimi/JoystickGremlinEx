@@ -66,6 +66,7 @@ from dinput import DeviceSummary
 from gremlin.input_item import AbstractAction, AbstractContainer, ActionSet, InputItem
 from gremlin.input_types import InputType
 from gremlin.reporting import ReportTable
+from gremlin.template_catalog import iter_live_xml
 
 # from gremlin.util import *
 from gremlin.types import DeviceType
@@ -202,7 +203,7 @@ class ProfileRootNode(ProfileBaseNode):
 
         # Parse each device
         self.devices = {}
-        for child in node.iter("device"):
+        for child in iter_live_xml(node, "device"):
             if "type" not in child.attrib:
                 # not a device node we are looking for
                 continue
@@ -213,12 +214,12 @@ class ProfileRootNode(ProfileBaseNode):
 
         # Parse each vjoy device into separate DeviceConfiguration objects
         self.vjoy_devices = {}
-        for child in node.iter("vjoy-device"):
+        for child in iter_live_xml(node, "vjoy-device"):
             device_node = ProfileDeviceNode(parent=self)
             device_node.from_xml(child, data)
             self.vjoy_devices[device_node.device_guid] = device_node
 
-        for child in node.iter("simconnect"):
+        for child in iter_live_xml(node, "simconnect"):
             key_cp = safe_read(child, "key_cp", str, "")
             key_ap = safe_read(child, "key_ap", str, "")
             mode = safe_read(child, "mode", str, "")
@@ -226,7 +227,7 @@ class ProfileRootNode(ProfileBaseNode):
             self.simconnect_modes[key] = mode
 
         # legacy merge axis
-        for child in node.iter("merge-axis"):
+        for child in iter_live_xml(node, "merge-axis"):
             merged_node = ProfileMergedAxisNode(self)
             merged_node.from_xml(child)
 

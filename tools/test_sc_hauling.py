@@ -300,6 +300,47 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(route["visits"][1]["location"], location)
         self.assertIsNone(self.chart.proxy_for("Unknown stop on Pyro VII"))
 
+    def test_lagrange_deliveries_resolve_to_stations_or_independent_proxies(self):
+        start = "Port Tressler"
+        destinations = {
+            "Red Crossroads Station at microTech's L4 Lagrange point": "MIC-L4 Red Crossroads Station (Stanton)",
+            "Shallow Frontier Station at microTech's L1 Lagrange point": "MIC-L1 Shallow Frontier Station (Stanton)",
+            "Long Forest Station at microTech's L2 Lagrange point": "MIC-L2 Long Forest Station (Stanton)",
+        }
+        jobs = [contract("Scrap", destination, start) for destination in destinations]
+        route = plan_route(self.chart, start, jobs, {})
+        self.assertEqual({visit["location"] for visit in route["visits"] if visit["dropoff"]}, set(destinations.values()))
+        self.assertFalse(route["proxies"])
+
+        uncharted = "Unknown depot at microTech’s L4 Lagrange point"
+        job = contract("Waste", uncharted, start)
+        route = plan_route(self.chart, start, [job], {})
+        self.assertEqual(dict(route["proxies"]), {uncharted: "MIC L4 (Stanton)"})
+        self.assertEqual(route["visits"][-1]["location"], uncharted)
+        manual = plan_route(self.chart, start, [job], {uncharted: "ARC L4 (Stanton)"})
+        self.assertEqual(dict(manual["proxies"]), {uncharted: "ARC L4 (Stanton)"})
+        self.assertEqual(self.chart.resolve("ARC L4 (Stanton)"), "stanton:arc-l4")
+
+    def test_pickup_quantities_split_evenly_and_keep_stated_amounts(self):
+        locations = ["Port Tressler", "Everus Harbor", "Baijini Point"]
+        task = contract("Scrap", "Seraphim Station", *locations)
+        delivery = task["deliveries"][0]
+        delivery["scu"] = 11
+        for capacity in (None, 8):
+            for stated, expected in ((None, [4, 4, 3]), (6, [6, 3, 2])):
+                with self.subTest(capacity=capacity, stated=stated):
+                    delivery["pickups"][0]["scu"] = stated
+                    route = plan_route(self.chart, locations[0], [task], {}, capacity=capacity, box_sizes=BOX_SIZES)
+                    pickups = {self.chart.label(self.chart.resolve(place)): 0 for place in locations}
+                    for visit in route["visits"]:
+                        for action in visit["cargo"]:
+                            if action["direction"] == "Pickup":
+                                pickups[visit["location"]] += action["scu"]
+                                self.assertEqual(action["inferred"], stated is None or visit["location"] != "Port Tressler (Stanton)")
+                    self.assertEqual(list(pickups.values()), expected)
+                    self.assertEqual(sum(action["scu"] for visit in route["visits"] for action in visit["cargo"]
+                                         if action["direction"] == "Drop-off"), 11)
+
     def test_ship_capacity_splits_one_shipment_into_numberable_visits(self):
         source, destination = "Port Tressler", "Covalex Distribution Center S4DC05"
         task = contract("Scrap", destination, source)
@@ -341,7 +382,7 @@ class RouteTests(unittest.TestCase):
                              if action["direction"] == "Drop-off"), 16)
         self.assertTrue(next(action for action in visits[2]["cargo"] if action["commodity"] == "Scrap")["inferred"])
 
-        delivery["pickups"][0].pop("scu")
+        delivery["pickups"][0]["scu"] = 13
         with self.assertRaisesRegex(ValueError, "matching delivery and pickup quantities for Scrap"):
             plan_route(self.chart, source, [task], {}, capacity=8, box_sizes=BOX_SIZES)
 

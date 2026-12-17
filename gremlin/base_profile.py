@@ -4653,7 +4653,7 @@ class Profile:
         self.settings.from_xml(root.find("settings"), data, extra_data)
 
         # state data - read first because states can be referenced by nodes
-        state_nodes = root.xpath("//states")
+        state_nodes = root.xpath("//states[not(ancestor::template-snapshot)]")
         if not state_nodes:
             # not found
             self.state.clear()
@@ -4685,7 +4685,7 @@ class Profile:
         # Parse each device into separate DeviceConfiguration objects
         self.loopback.from_xml(root.find("loopback"))
         self.loopback.resolve_references(root)
-        device_nodes = root.xpath("/profile/devices//device")
+        device_nodes = root.xpath("/profile/devices//device[not(ancestor::template-snapshot)]")
         # verbose = True
         for child in device_nodes:
             if verbose:
@@ -4762,7 +4762,7 @@ class Profile:
 
         # parse simconnect startup entries
         self._simconnect_modes = {}
-        for child in root.iter("simconnect"):
+        for child in root.xpath(".//simconnect[not(ancestor::template-snapshot)]"):
             key_cp = safe_read(child, "key_cp", str, "")
             key_ap = safe_read(child, "key_ap", str, "")
             mode_name = safe_read(child, "mode", str, "")
@@ -4938,7 +4938,7 @@ class Profile:
         graph = gremlin.profile_graph.ProfileGraph.fromProfile(self)
         graph.dump()
 
-    def to_xml(self, fname: str | None = None):
+    def to_xml(self, fname: str | None = None, *, template_conversion=None):
         """Generates XML code corresponding to this profile.
 
         :param fname: name of the file to save the XML to, if None the function returns the XML string of the profile
@@ -5148,7 +5148,14 @@ class Profile:
         root.append(node)
 
         # Serialize XML document
+        if template_conversion is not None:
+            template_conversion.replace_xml(root)
         self.loopback.annotate_references(root)
+        if fname and template_conversion is not None:
+            from gremlin.template_catalog import write_xml
+
+            write_xml(fname, root)
+            return
         tree = etree.ElementTree(root)
         if fname:
             tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
@@ -5310,14 +5317,14 @@ class Profile:
             syslog.info(f"Profile {self.name}: set auto-restore flag {value}")
         self.save(backup=False)
 
-    def save(self, save_as_name=None, backup=True):
+    def save(self, save_as_name=None, backup=True, *, template_conversion=None):
         """saves the profile"""
 
         verbose = gremlin.config.Configuration().verbose
         if save_as_name is None:
             if self._profile_fname is None:
                 MessageBox(prompt="File is not set, please save the profile first")
-                return
+                return False
 
             assert self._profile_fname, "File name is not set"
 
@@ -5392,11 +5399,16 @@ class Profile:
                 except Exception as err:
                     syslog.error(f"BACKUP: save error: Unable to backup profile: [{gremlin.util.toUrl(backup_file)}]")
                     syslog.error(f"{err}\n{traceback.format_exc()}")
-                    return
+                    return False
 
         if use_name:
+            saved = False
             try:
-                self.to_xml(use_name)
+                if template_conversion is None:
+                    self.to_xml(use_name)
+                else:
+                    self.to_xml(use_name, template_conversion=template_conversion)
+                saved = True
                 if use_name == self.profile_file:
                     self._save_plugin_selection()
                 if verbose:
@@ -5432,9 +5444,11 @@ class Profile:
             except Exception as err:
                 syslog.error(f"SAVE: error: [{gremlin.util.toUrl(self._profile_fname)}]")
                 syslog.error(f"{err}\n{traceback.format_exc()}")
+            return saved
         else:
             self._profile_fname = None
             self._dirty = False
+            return False
 
     def getSidecars(self) -> list:
         """returns a list of sidecar files for the current profile"""

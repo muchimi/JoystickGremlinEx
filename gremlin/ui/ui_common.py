@@ -4786,6 +4786,9 @@ class InputListenerWidget(QBoxFrame):
         virtual_only=False,
         any_button=False,
         parent=None,
+        *,
+        manual_selection=False,
+        momentary_selection=False,
     ):
         """Creates a new instance.
 
@@ -4801,6 +4804,7 @@ class InputListenerWidget(QBoxFrame):
         :param callback : callback on selection
         :param parent the parent widget of this widget
         :param any_button whether or not to accept any button press as input
+        :param manual_selection whether to offer a joystick device and input picker
         """
 
         if event_types is None:
@@ -4815,6 +4819,8 @@ class InputListenerWidget(QBoxFrame):
         self.filter_func = filter_func
         self._aborting = False
         self._closing = False
+        self._picking_input = False
+        self._momentary_selection = momentary_selection
         self._abort_timer = threading.Timer(1.0, self._abort_request)
         self._multi_key_storage = set()  # keys must be unique
         self._callback = callback
@@ -4864,6 +4870,11 @@ class InputListenerWidget(QBoxFrame):
             msg = f"""<center>Please press the desired {self._valid_event_types_string()}.<br/><br/>Press ESC{"" if self._close_on_key else " and hold for one second"} to abort.</center>"""
 
         label.setText(msg)
+
+        if manual_selection and not self._multi_keys:
+            pick_button = QDataPushButton("Choose input…", tooltip="Select a joystick device and input from a list.")
+            pick_button.clicked.connect(self._choose_joystick_input)
+            self.main_layout.addWidget(pick_button, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
 
         gremlin.shared_state.push_suspend_highlighting()
         gremlin.shared_state.push_suspend_ui_keyinput()  # prevent UI hotkeys from working
@@ -4969,7 +4980,7 @@ class InputListenerWidget(QBoxFrame):
         :param event the keypress event to be processed
         """
         # Only react to events we're interested in
-        if event.event_type not in self._event_types:
+        if self._picking_input or event.event_type not in self._event_types:
             return
         if self.filter_func is not None and not self.filter_func(event):
             return
@@ -4992,17 +5003,83 @@ class InputListenerWidget(QBoxFrame):
 
     def _selected_ui(self, event):
         """input selected - runs on UI thread"""
+        if self._picking_input or not self._hooked or self._accepted:
+            return
         if self._virtual_only:
             dev = gremlin.joystick_handling.getDevice(event.device_guid)
-            if not dev.is_virtual:
+            if dev is None or not dev.is_virtual:
                 return
 
+        self.selection = event
+        self._accepted = True
         if self._callback:
             self._callback(event)
         self.item_selected.emit(event)
-        self.selection = event
-        self.unhook()
-        self.close()
+        if self._hooked:
+            self.close()
+
+    def _choose_joystick_input(self):
+        input_types = [
+            kind for kind in self._event_types
+            if kind in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat)
+        ]
+        if not input_types or self._picking_input:
+            return
+
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Select Momentary Input" if self._momentary_selection else "Select Joystick Input")
+        layout = QtWidgets.QVBoxLayout(dialog)
+        if self._momentary_selection:
+            from gremlin.ui.momentary_input import MomentaryInputSelector
+
+            selector = MomentaryInputSelector(dialog, allow_hat=InputType.JoystickHat in input_types)
+        else:
+            selector = QJoystickSelectorWidget(input_types=input_types, virtual_only=self._virtual_only, parent=dialog)
+        layout.addWidget(selector)
+        status = QtWidgets.QLabel("Choose an input available for this mapping.")
+        layout.addWidget(status)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        layout.addWidget(buttons)
+        ok = buttons.button(QtWidgets.QDialogButtonBox.Ok)
+
+        def selected_event():
+            if self._momentary_selection:
+                selection = selector.selected_input()
+                if selection is None:
+                    return None
+                guid, kind, index, is_virtual = selection
+            else:
+                device, kind, index = selector.getSelectionData()
+                if device is None or kind is None or index is None:
+                    return None
+                guid, is_virtual = device.device_guid, device.is_virtual
+            event = gremlin.event_handler.Event(
+                kind, index, guid, is_axis=kind == InputType.JoystickAxis,
+                is_pressed=kind != InputType.JoystickAxis, is_virtual=is_virtual,
+            )
+            return event if self.filter_func is None or self.filter_func(event) else None
+
+        def update_selection():
+            valid = selected_event() is not None
+            status.setVisible(not valid)
+            ok.setEnabled(valid)
+
+        selector.selectionChanged.connect(update_selection)
+        if not self._momentary_selection:
+            selector.device_selector_widget.currentIndexChanged.connect(update_selection)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        update_selection()
+        self._picking_input = True
+        try:
+            result = dialog.exec()
+            event = selected_event() if result == QtWidgets.QDialog.Accepted else None
+        finally:
+            self._picking_input = False
+            self._significant.reset()
+            dialog.deleteLater()
+        if event is not None:
+            self._selected_ui(event)
 
     def _kb_event_cb(self, event):
         gremlin.util.InvokeUiMethod(self._kb_event_ui, event)
@@ -5015,6 +5092,8 @@ class InputListenerWidget(QBoxFrame):
         the keypress event to be processed
         """
 
+        if self._picking_input:
+            return
         if self._aborting:
             self.close()
             return
@@ -5088,6 +5167,8 @@ class InputListenerWidget(QBoxFrame):
 
     def _mouse_event_ui(self, event):
         """process mouse events on UI thread"""
+        if self._picking_input:
+            return
         verbose = gremlin.config.Configuration().verbose_mode_mouse_input
         if verbose:
             syslog.info(f"mouse event ui: {event}")
@@ -16401,30 +16482,26 @@ class QJoystickSelectorWidget(QWidget):
                     case InputType.JoystickAxis:
                         # add axes
                         if dev.axis_count:
-                            for am in dev.axismap_list:
-                                input_id = am.axis_index
-                                if not input_id:
-                                    continue  # does not exist
+                            for input_id in dev.getValidAxisInputIds():
                                 axis_name = dev.get_axis_name(input_id)
                                 key = (input_type, input_id)
-                                axis_name = gremlin.joystick_handling.get_axis_name(input_id)
                                 self.input_selector_widget.addItem(f"Axis {input_id} ({axis_name})", key)
                                 self._key_map[key] = index
                                 index += 1
                     case InputType.JoystickButton:
                         # add buttons
                         if dev.button_count:
-                            for input_id in range(1, dev.button_count + 1):
+                            for input_id in dev.get_button_input_ids():
                                 key = (input_type, input_id)
-                                self.input_selector_widget.addItem(f"Button {input_id}", key)
+                                self.input_selector_widget.addItem(dev.get_button_name(input_id), key)
                                 self._key_map[key] = index
                                 index += 1
                     case InputType.JoystickHat:
                         # add hats
                         if dev.hat_count:
-                            for input_id in range(1, dev.hat_count + 1):
+                            for input_id in dev.get_hat_input_ids():
                                 key = (input_type, input_id)
-                                self.input_selector_widget.addItem(f"Hat {input_id}", key)
+                                self.input_selector_widget.addItem(dev.get_hat_input_name(input_id), key)
                                 self._key_map[key] = index
                                 index += 1
 

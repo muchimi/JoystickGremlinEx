@@ -11196,7 +11196,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
             self.notify_changed()
         return containers
 
-    def _add_containers_batched(self, container_list, plugin_manager=None, replace_empty=None):
+    def _add_containers_batched(self, container_list, plugin_manager=None, replace_container=None):
         """Add multiple containers with a single UI rebuild (avoids Qt UAF on paste)."""
         if not container_list:
             return
@@ -11214,11 +11214,11 @@ class InputItemMappingWidget(QtWidgets.QWidget):
                     new_container.action_model = self._container_model
                 plugin_manager.set_container_data(self._input_item, new_container)
                 self._container_model.addContainer(new_container)
-            if replace_empty is not None:
-                old_index = self._container_model.unfilteredIndexOf(replace_empty)
+            if replace_container is not None:
+                old_index = self._container_model.unfilteredIndexOf(replace_container)
                 new_index = self._container_model.unfilteredIndexOf(container_list[0])
                 self._container_model.swap(old_index, new_index, emit=False)
-                self._container_model.removeContainer(replace_empty)
+                self._container_model.removeContainer(replace_container)
         finally:
             self._container_model.popSuspend(emit=False)
             if view is not None and Shiboken.isValid(view):
@@ -11237,6 +11237,16 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         """Insert a container whose actions have already been configured."""
         self._add_containers_batched([container])
         self.notify_changed()
+
+    def replace_configured_container(self, source, replacement):
+        """Replace a mapping in place after its replacement has been validated."""
+        if self._input_item.locked or source not in self._container_model:
+            return False
+        if replacement.input_item is not self._input_item:
+            return False
+        self._add_containers_batched([replacement], replace_container=source)
+        self.notify_changed()
+        return True
 
     @QtCore.Slot(object)
     def _paste_container(self, container, extra_data=None, replace_empty=None):

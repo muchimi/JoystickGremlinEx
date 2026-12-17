@@ -646,6 +646,9 @@ def button_input_devices() -> list[DeviceSummary]:
     global _all_joystick_devices  # noqa: PLW0602
     devices = [dev for dev in _all_joystick_devices if dev.button_count and dev.enabled and not dev.is_virtual]
     devices.extend(dev for dev in virtual_input_devices() if dev.button_count)
+    loopback = active_loopback()
+    if loopback is not None and loopback.device.button_count and not loopback.device.disabled:
+        devices.append(loopback.device)
     return devices
 
 

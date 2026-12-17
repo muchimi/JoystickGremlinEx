@@ -1568,6 +1568,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -1824,6 +1852,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#module-conditions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1976,6 +2015,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#module-conditions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2057,7 +2107,7 @@
 <p>There are two methods.  For compatibility purposes, the legacy mechanism is supported for compatibility with Joystick Gremlin R13 profiles.
 The second method exposes the features of GEX and is more in line with the C++ concept of an interface, that Python unfortunately does not have, but the concept is similar, and the plugin in this case is derived by implementing objects derived from provided base classes.</p>
 <p>A plugin is a single Python file that gets added to a profile at design time.  At runtime, the plugin code can accept any input from GEX, and trigger a mapping, or other custom internal functions as appropriate.</p>
-<p>Add a Python file through the <strong>Plugins</strong> tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.</p>
+<p>Add a Python file through the <strong>Plugins</strong> tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Delivered plugins live in <code>plugins/</code> beside the executable or at the repository root for debug runs. Profiles store portable paths to delivered plugins so they use the version from the current GEX installation. Examples such as TrackIR remain under <code>examples/</code> in the source tree. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.</p>
 <h2 id="plugin-configuration">Plugin configuration<a class="headerlink" href="#plugin-configuration" title="Permanent link">¶</a></h2>
 <p>Declare configuration variables at module scope and import them from <code>gremlin.user_plugin</code>. Each instance has its own saved values. Read a variable's <code>.value</code> in runtime callbacks. Give each variable a unique, stable label because GEX uses it to find the saved setting.</p>
 <table>
@@ -2097,7 +2147,7 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <p>Use <code>is_optional=True</code> if an unset field should still allow activation. The value of an unset optional physical input is <code>None</code>.</p>
 <h2 id="class-based-plugins">Class-based plugins<a class="headerlink" href="#class-based-plugins" title="Permanent link">¶</a></h2>
 <p>Derive from <code>AbstractPluginModule</code> in <code>gremlin.ui.user_plugin_management</code>. Accept <code>profile=None, *, instance_id=None</code> in the constructor and pass both arguments to the base class. Set the class's <code>name</code> and export the class as <code>plugin_class</code>.</p>
-<p>Register panels, triggers, and inputs in <code>__init__</code> so GEX can display them while the profile is stopped. Override <code>start()</code> and <code>stop()</code> if your plugin needs to start or release resources with the profile. A profile can use class-based and decorator-based plugins together.</p>
+<p>Register panels, triggers, and inputs in <code>__init__</code> so GEX can display them while the profile is stopped. Override <code>start()</code> and <code>stop()</code> if your plugin needs to start or release resources with the profile. Override <code>on_added()</code> to initialize profile content when the user first adds the plugin. A profile can use class-based and decorator-based plugins together.</p>
 <table>
 <thead>
 <tr>
@@ -2119,12 +2169,20 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <td>Adds a binding under <strong>Configure Triggers</strong>. The callback receives the registered name and returns whether it handled the request. Users can bind a keyboard key, a joystick or gamepad button, or a configured OSC or MIDI trigger input. They can also scope the binding to a profile mode.</td>
 </tr>
 <tr>
-<td><code>registerInputItem(name, mode="master", description=None, tooltip=None, callback=None)</code></td>
-<td>Creates and returns a <code>pluginInputItem</code>, a button users can map to containers and actions. The instance's <code>pluginInputItemListModel</code> holds the inputs shown under <strong>Map Plugin Inputs</strong>. The default <code>"master"</code> makes an input available in all modes. A named mode applies in that mode and its descendants.</td>
+<td><code>registerInputItem(name, mode="master", description=None, tooltip=None, callback=None, *, input_type=InputType.JoystickButton, input_key=None)</code></td>
+<td>Creates a mappable button or axis under <strong>Map Plugin Inputs</strong>. Pass <code>InputType.JoystickAxis</code> for an axis. The default <code>"master"</code> makes an input available in all modes. A named mode applies in that mode and its descendants. Set an optional stable input key when a display name can change.</td>
+</tr>
+<tr>
+<td><code>setButtonInputState(name, pressed)</code></td>
+<td>Emits a single button edge for inputs that remain pressed until the source reports a release.</td>
 </tr>
 <tr>
 <td><code>triggerInputItem(name)</code></td>
-<td>Emits a press and release while the profile is running in an eligible mode. If the input has an optional callback, GEX passes it the input name and emits the pulse when it returns true.</td>
+<td>Emits a button press and release while the profile is running in an eligible mode. If the button has an optional callback, GEX passes it the input name and emits the pulse when it returns true.</td>
+</tr>
+<tr>
+<td><code>setAxisInputValue(name, value)</code></td>
+<td>Emits a normalized axis sample from −1 to +1 while the profile is running in an eligible mode.</td>
 </tr>
 <tr>
 <td><code>registerWebPanel(name, widget=None, *, prefix=None, handler, post_handler=None)</code></td>
@@ -2132,11 +2190,43 @@ The second method exposes the features of GEX and is more in line with the C++ c
 </tr>
 </tbody>
 </table>
+<p>Each plugin instance with registered inputs gets its own device tab by default. Open that tab or click <strong>Map Plugin Inputs</strong> in the plugin settings to edit the same profile mappings. To hide plugin device tabs, clear <strong>Show plugin inputs as device tabs</strong> under <strong>Options &gt; Modules</strong>. Instances that only register panels or triggers stay in <strong>Plugins</strong>.</p>
+<p>Set the optional class attribute <code>description</code> to customize the device tab tooltip. GEX uses the plugin class docstring when this attribute is empty.</p>
 <p>Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.</p>
+<h3 id="telemetry">Telemetry<a class="headerlink" href="#telemetry" title="Permanent link">¶</a></h3>
+<p>Override <code>register_telemetry()</code> to declare points after GEX restores the plugin instance’s settings. Call <code>registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0)</code> with a single OSC namespace and one or more <code>TelemetryCommand</code> definitions. Each definition declares a relative path, display label, and ordered arguments with types such as <code>number</code>, <code>boolean</code>, or <code>text</code>.</p>
+<p>The returned source publishes read-only telemetry to GEX. Registered points appear in the telemetry picker for mappings, conditions, and overlays while the plugin is loaded.</p>
+<pre><code class="language-python">from gremlin.telemetry import TelemetryArgument, TelemetryCommand
+from gremlin.ui.user_plugin_management import AbstractPluginModule
+
+
+class FlightMonitor(AbstractPluginModule):
+    name = "Flight Monitor"
+
+    def register_telemetry(self):
+        self.telemetry = self.registerTelemetrySource(
+            "flight-monitor",
+            module_name=self.name,
+            commands=(
+                TelemetryCommand(
+                    "airspeed",
+                    "Airspeed",
+                    (TelemetryArgument("Speed", "number", "kt"),),
+                ),
+            ),
+        )
+
+    def report_airspeed(self, knots):
+        self.telemetry.publish_frame({"airspeed": (knots,)})
+
+
+plugin_class = FlightMonitor
+</code></pre>
+<p>Use <code>send_message("/flight-monitor/airspeed", knots)</code> for an individual update, or <code>publish_frame(..., complete=False)</code> to update several points while retaining earlier readings. A complete frame clears absent points. Call <code>clear()</code> when the data source goes offline. Readings expire after <code>max_age</code> seconds without an update. GEX removes the catalog and cached readings when the final instance using that namespace unloads.</p>
 <h3 id="module-conditions">Module conditions<a class="headerlink" href="#module-conditions" title="Permanent link">¶</a></h3>
 <p>The plugin can define optional module conditions that allow a profile to test for a plugin specific feature.  The condition will show when the module is loaded in the list of available module conditions.  The callback has no parameters and returns True if the condition succeeds, or False if it fails (which will terminate the mapping).</p>
 <p>Note that should the module not be loaded by the user, and the condition persist in the profile, that condition when evaluated by GEX will fail automatically.  GEX will always fail module conditions that cannot be located.</p>
-<p>Override <code>register_conditions()</code> to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings.</p>
+<p>Override <code>register_conditions()</code> to expose one or more conditions to the profile. GEX calls this hook after it restores the plugin instance's settings. Use a presence condition to detect whether the profile contains the plugin. Select the plugin instance and click <strong>Module Conditions</strong> to see the names and descriptions it registered.</p>
 <table>
 <thead>
 <tr>
@@ -2148,6 +2238,10 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <tr>
 <td><code>registerCondition(condition_id, name, callback, description="")</code></td>
 <td>Registers a condition using a unique GUID string, a display name, a callback, and an optional description shown in the picker.</td>
+</tr>
+<tr>
+<td><code>registerPresenceCondition(condition_id, name, description="")</code></td>
+<td>Registers a condition that stays true while any instance of the plugin is present in the profile. Use a stable GUID shared by all instances.</td>
 </tr>
 <tr>
 <td><code>unregisterCondition(condition_id)</code></td>

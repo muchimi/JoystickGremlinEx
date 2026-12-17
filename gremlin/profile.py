@@ -35,6 +35,7 @@ from PySide6 import QtCore, QtWidgets
 
 import dinput
 import gremlin.config
+from gremlin.template_catalog import iter_live_xml
 from gremlin.types import PlayMode
 from gremlin.ui.ui_common import (
     Buttons,
@@ -229,7 +230,7 @@ class ProfileConverter:
             return  # The profile loader reports unreadable files.
 
         legacy_mode = PlayMode.to_string(PlayMode.PyTTS)
-        nodes = tree.xpath("//text-to-speech | //play-sound[@mode=$mode]", mode=legacy_mode)
+        nodes = tree.xpath("(//text-to-speech | //play-sound[@mode=$mode])[not(ancestor::template-snapshot)]", mode=legacy_mode)
         if not nodes:
             return
 
@@ -1338,7 +1339,7 @@ class ProfileConverter:
         changed = False
 
         # build a map of map to state entries by key and ID
-        map_to_state_nodes = root.xpath("//map_to_state")
+        map_to_state_nodes = iter_live_xml(root, "map_to_state")
         for node in map_to_state_nodes:
             id = safe_read(node, "state-id", str, "")
             key = safe_read(node, "key", str, "")

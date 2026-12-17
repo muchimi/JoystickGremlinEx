@@ -1,11 +1,14 @@
 """Hardware-free checks for the SQLite mapping catalog and linked mappings."""
 
+from contextlib import ExitStack, closing
 from dataclasses import replace
 from pathlib import Path
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from lxml import etree
 from PySide6 import QtCore, QtTest, QtWidgets
@@ -20,9 +23,10 @@ from container_plugins.basic import BasicContainer
 from container_plugins.switch import SwitchContainer, SwitchModeType
 from gremlin.execution_graph import ExecutionContext
 from gremlin.input_item import BaseModeCondition, ModeConditionWidget
+from gremlin.plugin_manager import clone_xml_for_paste
 from gremlin.template_catalog import MappingTemplate, TemplateCatalog, mapping_xml, read_export, write_export
 from gremlin.template_inputs import InputBinding, apply_bindings, template_inputs
-from gremlin.device_remap import guid_key
+from gremlin.device_remap import guid_key, vjoy_references
 from gremlin.types import ActivationRule, VjoyAction
 from gremlin.ui import mode_device, template_catalog, template_inputs as template_input_ui
 from gremlin.ui.ui_common import Color, QStepTile
@@ -35,7 +39,8 @@ class CatalogTests(unittest.TestCase):
         self.catalog = TemplateCatalog(self.directory / "templates.sqlite3")
 
     def test_identity_filter_export_and_archive(self):
-        first = self.catalog.save(replace(MappingTemplate.new("linear"), name="Same", keywords="trim"))
+        first = self.catalog.save(replace(MappingTemplate.new("linear"), name="Same", keywords="trim",
+                                          target_application=" Flight Simulator "))
         second = self.catalog.save(replace(MappingTemplate.new("momentary"), name="Same"))
         self.assertNotEqual(first.id, second.id)
         path = self.directory / "export.xml"
@@ -43,6 +48,13 @@ class CatalogTests(unittest.TestCase):
         imported = read_export(path)
         self.assertEqual([entry.id for entry in imported], [first.id, second.id])
         self.assertEqual(imported[0].keywords, "trim")
+        self.assertEqual(imported[0].target_application, "Flight Simulator")
+        self.assertEqual(imported[1].target_application, "")
+        legacy_export = etree.parse(path)
+        for node in legacy_export.findall("template/target-application"):
+            node.getparent().remove(node)
+        legacy_export.write(path)
+        self.assertEqual([entry.target_application for entry in read_export(path)], ["", ""])
         fresh_catalog = TemplateCatalog(self.directory / "portable.sqlite3")
         fresh_catalog.save(imported[1])
         self.assertIsNone(fresh_catalog.get(first.id))
@@ -57,6 +69,25 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.catalog.entries("linear"), [])
         self.assertEqual(self.catalog.get(first.id).description, "Edited")
         self.assertTrue(self.catalog.get(first.id).archived)
+
+    def test_existing_catalog_migrates_with_blank_target_application(self):
+        path = self.directory / "legacy.sqlite3"
+        entry = replace(MappingTemplate.new("linear"), name="Legacy", keywords="flight")
+        with closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute("""
+                CREATE TABLE mapping_templates (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
+                    keywords TEXT NOT NULL, input_kind TEXT NOT NULL, xml BLOB NOT NULL,
+                    revision INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            connection.execute("INSERT INTO mapping_templates VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
+                               (entry.id, entry.name, entry.description, entry.keywords, entry.input_kind, entry.xml))
+        catalog = TemplateCatalog(path)
+        self.assertEqual(catalog.get(entry.id), replace(entry, revision=1))
+        saved = catalog.save(replace(catalog.get(entry.id), target_application="Elite Dangerous"))
+        self.assertEqual(TemplateCatalog(path).get(entry.id), saved)
+        self.assertEqual(catalog.target_applications(), ["Elite Dangerous"])
 
     def test_nested_templates_are_rejected_on_save_import_and_export(self):
         original = self.catalog.save(replace(MappingTemplate.new("linear"), name="Original"))
@@ -156,6 +187,160 @@ class LinkedMappingTests(unittest.TestCase):
         self._condition(container, "equal")
         self.entry = self.catalog.save(replace(MappingTemplate.new("momentary", mapping_xml([container])), name="Linked"))
 
+    def test_macro_conversion_button_replaces_the_mapping_in_place(self):
+        from action_plugins import macro as macro_plugin
+        from container_plugins.sequence import SequenceMode
+        from gremlin import macro, remote, sendinput
+        from gremlin.input_item import InputItemMappingWidget
+        from gremlin.types import MouseAction
+
+        original = BasicContainer(self.item)
+        following = BasicContainer(self.item)
+        action = macro_plugin.Macro(original)
+        original.add_action(action)
+        original.comment = "Original mapping"
+        action.comment = "Macro note"
+        self._condition(original, "equal")
+        self._condition(action, "equal")
+        action.execute_on_press = False
+        action.execute_on_release = True
+        action.execution_mode = macro.MacroExecutionMode.Preemptive
+        action.auto_restart = True
+        action.repeat = macro.CountRepeat(2, 0.05)
+        key = keyboard.key_from_name("F13")
+        action.sequence.extend([
+            macro.KeyAction(key, True),
+            macro.PauseAction(0.01, 0.02, True),
+            macro.KeyAction(key, False),
+            macro.VJoyMacroAction(0, BUTTON, self.output, "press", device_guid=self.guid),
+            macro.MouseMotionAction(15, -25),
+        ])
+        self.item.containers.addContainer(original)
+        self.item.containers.addContainer(following)
+        widget = InputItemMappingWidget(self.item)
+        try:
+            widget.redraw(force=True)
+            editor = widget.findChild(macro_plugin.MacroWidget)
+            self.assertIsNotNone(editor)
+            with patch.object(macro_plugin, "ConfirmBox", return_value=True) as confirm:
+                editor.convert_to_sequence_button.click()
+            self.app.processEvents()
+
+            sequence, adjacent = list(self.item.containers)
+            self.assertIs(adjacent, following)
+            self.assertEqual(sequence.tag, "sequence")
+            self.assertEqual(sequence.mode, SequenceMode.Normal)
+            self.assertEqual(sequence.execution_mode, macro.MacroExecutionMode.Preemptive)
+            self.assertTrue(sequence.auto_restart)
+            self.assertIn("apply to other Sequences", confirm.call_args.args[1])
+            self.assertFalse(sequence.exec_on_press)
+            self.assertTrue(sequence.exec_on_release)
+            self.assertEqual(sequence.comment, "Original mapping\nMacro note")
+            self.assertEqual(len(sequence.activation_condition.conditions), 1)
+            self.assertEqual(len(sequence.mapping_conditions[0].conditions), 1)
+            self.assertEqual([step[0].tag for step in sequence.action_sets], [
+                "map-to-keyboard-ex", "description", "map-to-keyboard-ex", "vjoyremap", "map_to_mouse_ex", "description",
+            ] * 2)
+            self.assertEqual(sequence.action_sets[0][0].to_xml().find("key").get("scan-code"), str(key.scan_code))
+            self.assertEqual(sequence.action_sets[3][0].vjoy_button_id, self.output)
+            self.assertEqual(sequence.getOptions(0).getCount(), 1)
+            self.assertEqual(sequence.getOptions(0).getAutoreleaseDelay(sequence.normal_autorelease_delay), 0)
+            self.assertEqual(sequence.step_options[1].autorelease_min_delay, 10)
+            self.assertEqual(sequence.step_options[1].autorelease_max_delay, 20)
+            self.assertEqual(sequence.step_options[11].autorelease_min_delay, 50)
+            move = sequence.action_sets[4][0]
+            self.assertEqual(move.action_mode, MouseAction.MouseRelativeMotion)
+            self.assertEqual((move.relative_x, move.relative_y), (15, -25))
+            self.assertEqual(move.to_xml().get("dy"), "-25")
+            functor = move.functor(move)
+            with (
+                patch.object(move, "sendFlags", return_value=(True, True)),
+                patch.object(sendinput, "send_mouse_motion") as local_motion,
+                patch.object(remote.remote_client, "send_mouse_motion") as remote_motion,
+            ):
+                functor.process_event(SimpleNamespace(is_pressed=True), None)
+                functor.process_event(SimpleNamespace(is_pressed=False), None)
+            local_motion.assert_called_once_with(15, -25)
+            remote_motion.assert_called_once_with(15, -25, functor.client_list)
+        finally:
+            widget.deleteLater()
+
+    def test_macro_conversion_refuses_an_unrepresentable_step(self):
+        from action_plugins.macro import Macro
+        from action_plugins.macro.sequence_conversion import build_sequence
+        from gremlin import macro
+
+        source = BasicContainer(self.item)
+        action = Macro(source)
+        source.add_action(action)
+        action.sequence.append(macro.ProcessEventsAction())
+        with self.assertRaisesRegex(ValueError, "Step 1.*ProcessEventsAction"):
+            build_sequence(source, action)
+        self.assertIs(source.getActions()[0], action)
+
+    def test_macro_conversion_preserves_each_execution_mode_on_load(self):
+        from io import BytesIO
+
+        from action_plugins.macro import Macro
+        from action_plugins.macro.sequence_conversion import build_sequence
+        from container_plugins.sequence import SequenceMode
+        from gremlin import macro
+        from gremlin.plugin_manager import ContainerPlugins
+
+        source = BasicContainer(self.item)
+        action = Macro(source)
+        source.add_action(action)
+        action.sequence.append(macro.PauseAction(0.01))
+        action.execute_on_press = True
+        action.execute_on_release = False
+
+        for execution_mode in macro.MacroExecutionMode:
+            for repeat, run_pattern in (
+                (None, SequenceMode.Normal),
+                (macro.ToggleRepeat(), SequenceMode.Toggle),
+                (macro.HoldRepeat(), SequenceMode.Loop),
+            ):
+                with self.subTest(execution_mode=execution_mode, run_pattern=run_pattern):
+                    action.execution_mode = execution_mode
+                    action.repeat = repeat
+                    action.auto_stop = run_pattern is SequenceMode.Loop
+                    action.auto_restart = True
+                    document, warnings = build_sequence(source, action)
+                    root = etree.Element("container_template")
+                    root.append(document)
+                    restored, = ContainerPlugins().load_template(BytesIO(etree.tostring(root)), self.item)
+                    try:
+                        self.assertIs(restored.execution_mode, execution_mode)
+                        self.assertIs(restored.mode, run_pattern)
+                        self.assertEqual(restored.auto_restart, run_pattern is not SequenceMode.Toggle)
+                        if run_pattern is SequenceMode.Toggle:
+                            self.assertTrue(any("Auto-restart will be turned off" in message for message in warnings))
+                    finally:
+                        restored.deleteLater()
+
+    def test_macro_conversion_uses_toggle_and_loop_repeat_modes(self):
+        from action_plugins.macro import Macro
+        from action_plugins.macro.sequence_conversion import build_sequence
+        from gremlin import macro
+
+        source = BasicContainer(self.item)
+        action = Macro(source)
+        source.add_action(action)
+        action.sequence.append(macro.PauseAction(0.01))
+        action.execute_on_press = True
+        action.execute_on_release = False
+        action.auto_stop = False
+        action.repeat = macro.ToggleRepeat(0.05)
+        document, _ = build_sequence(source, action)
+        self.assertEqual(document.get("mode"), "toggle")
+
+        action.auto_stop = True
+        action.repeat = macro.HoldRepeat(0.05)
+        document, _ = build_sequence(source, action)
+        self.assertEqual(document.get("mode"), "loop")
+        self.assertEqual(document.get("ignore-release"), "False")
+        self.assertEqual(document.findall("step-option")[-1].get("autorelease-min"), "50")
+
     def _condition(self, container, comparison):
         condition = BaseModeCondition(target=container)
         condition.mode = "Default"
@@ -200,6 +385,51 @@ class LinkedMappingTests(unittest.TestCase):
             template_catalog.save_input_mapping(None, self.item)
             saved_root = etree.fromstring(editor.call_args.args[2].xml)
             self.assertEqual(len(saved_root.findall("container")), 2)
+
+    def test_save_instantiated_profile_and_update_the_live_mappings(self):
+        first = self.item.templateModel.add(self.entry)
+        regular, = template_reference.materialize(self.entry, self.item)
+        self.item.containerModel.addContainer(regular)
+        self.item.templateModel.add(self.entry)
+        self.other_item.templateModel.add(self.entry)
+        self._condition(first, "equal")
+        original = self.directory / "original.xml"
+        target = self.directory / "instantiated.xml"
+        self.profile.to_xml(str(original))
+
+        with template_reference.ProfileTemplateConversion(template_reference.profile_template_references(self.profile)) as conversion:
+            self.assertTrue(self.profile.save(str(target), template_conversion=conversion))
+            self.assertEqual(len(list(template_reference.profile_template_references(self.profile))), 3)
+            conversion.apply()
+
+        self.assertFalse(list(template_reference.profile_template_references(self.profile)))
+        self.assertIs(list(self.item.containers)[1], regular)
+        self.assertEqual(len(list(self.item.containers)), 3)
+        self.assertEqual(len(list(self.other_item.containers)), 1)
+        self.assertEqual(len(etree.parse(original).findall(".//container[@type='template-reference']")), 3)
+        saved = etree.parse(target)
+        self.assertFalse(saved.findall(".//container[@type='template-reference']"))
+        self.assertEqual(len(saved.findall(".//container/mapping-condition/condition")), 1)
+        self.assertEqual(saved.xpath("//container/@container_id"), etree.fromstring(self.profile.to_xml()).xpath("//container/@container_id"))
+        self.assertEqual(self.catalog.get(self.entry.id), self.entry)
+
+    def test_catalog_converts_all_links_and_reports_missing_templates(self):
+        self.other_item.templateModel.add(self.entry).template_id = "missing"
+        self.item.templateModel.add(self.entry)
+        dialog = template_catalog.TemplateCatalogDialog(None)
+        self.addCleanup(dialog.deleteLater)
+        self.assertTrue(dialog.convert_button.isEnabled())
+        with patch.object(template_catalog, "show_error") as error:
+            dialog.convert_button.click()
+            error.assert_called_once()
+        self.assertEqual(len(list(template_reference.profile_template_references(self.profile))), 2)
+
+        next(iter(self.other_item.templateModel)).template_id = self.entry.id
+        dialog.convert_button.click()
+        self.assertFalse(dialog.convert_button.isEnabled())
+        self.assertFalse(list(template_reference.profile_template_references(self.profile)))
+        self.assertEqual(len(list(self.item.containers)), 1)
+        self.assertEqual(len(list(self.other_item.containers)), 1)
 
     def test_runtime_gates_each_reference_and_refreshes_shared_contents(self):
         first = self.item.templateModel.add(self.entry)
@@ -365,6 +595,7 @@ class LinkedMappingTests(unittest.TestCase):
             editor.name_edit.setText("Renamed from Tools")
             editor._save()
             self.assertEqual(self.catalog.get(self.entry.id).name, "Renamed from Tools")
+            self.assertEqual(self.catalog.get(self.entry.id).xml, self.entry.xml)
             self.assertEqual(self.profile.to_xml(), profile_before)
         finally:
             editor.deleteLater()
@@ -378,16 +609,13 @@ class LinkedMappingTests(unittest.TestCase):
             table = dialog.templates.table
             table.setCurrentCell(0, 1)
             self.assertEqual(dialog.templates.selected().id, self.entry.id)
-            controls = table.cellWidget(1, 5).layout()
-            details, mapping, delete = (controls.itemAt(index).widget() for index in range(3))
-            self.assertEqual([details.text(), mapping.text(), delete.accessibleName()],
-                             ["Edit template…", "Edit mapping…", "Delete Zebra"])
+            controls = table.cellWidget(1, table.columnCount() - 1).layout()
+            self.assertEqual(controls.count(), 2)
+            edit, delete = (controls.itemAt(index).widget() for index in range(2))
+            self.assertEqual([edit.text(), delete.accessibleName()], ["Edit template…", "Delete Zebra"])
             with patch.object(template_catalog, "edit_template") as open_editor:
-                details.click()
-                open_editor.assert_called_once_with(dialog, None, second, section="details")
-                open_editor.reset_mock()
-                mapping.click()
-                open_editor.assert_called_once_with(dialog, None, second, section="mapping")
+                edit.click()
+                open_editor.assert_called_once_with(dialog, None, second)
             with patch.object(template_catalog, "ConfirmBox", return_value=False):
                 QtTest.QTest.mouseClick(delete, QtCore.Qt.MouseButton.LeftButton)
             self.assertFalse(self.catalog.get(second.id).archived)
@@ -397,47 +625,188 @@ class LinkedMappingTests(unittest.TestCase):
             self.assertFalse(self.catalog.get(self.entry.id).archived)
             self.assertEqual(table.rowCount(), 1)
             dialog.include_removed.setChecked(True)
-            self.assertFalse(table.cellWidget(1, 5).layout().itemAt(2).widget().isEnabled())
+            self.assertFalse(table.cellWidget(1, table.columnCount() - 1).layout().itemAt(1).widget().isEnabled())
         finally:
             dialog.deleteLater()
 
-    def test_catalog_details_and_mapping_edit_separate_parts_of_a_template(self):
-        details = template_catalog.TemplateEditor(None, None, self.entry, section="details")
+    def test_catalog_editor_saves_details_and_mapping_together(self):
+        editor = template_catalog.TemplateEditor(None, None, self.entry)
         try:
-            self.assertIsNone(details.input_item)
-            details.name_edit.setText("Edited details")
-            details.description_edit.setPlainText("Toe brakes")
-            details._save()
+            details = editor.layout().itemAt(0).widget()
+            mappings = editor.layout().itemAt(1).widget()
+            self.assertIsInstance(details, template_catalog.QRoundedGroupBox)
+            self.assertIsInstance(mappings, template_catalog.QRoundedGroupBox)
+            self.assertTrue(details.isAncestorOf(editor.name_edit))
+            self.assertTrue(mappings.isAncestorOf(editor.mapping))
+            editor.name_edit.setText("Edited details")
+            editor.description_edit.setPlainText("Toe brakes")
+            editor.input_item.containers[0].getActions()[0].vjoy_button_id = self.output + 1
+            editor._save()
             saved = self.catalog.get(self.entry.id)
-            self.assertEqual(saved.name, "Edited details")
-            self.assertEqual(saved.xml, self.entry.xml)
+            self.assertEqual((saved.name, saved.description), ("Edited details", "Toe brakes"))
+            self.assertEqual(next(etree.fromstring(saved.xml).iter("vjoyremap")).get("button"), str(self.output + 1))
         finally:
-            details.deleteLater()
+            editor.deleteLater()
 
-        mapping = template_catalog.TemplateEditor(None, None, saved, section="mapping")
-        try:
-            self.assertIsNone(mapping.name_edit)
-            mapping.input_item.containers[0].getActions()[0].vjoy_button_id = self.output + 1
-            mapping._save()
-            mapped = self.catalog.get(self.entry.id)
-            self.assertEqual((mapped.name, mapped.description), (saved.name, saved.description))
-            self.assertEqual(next(etree.fromstring(mapped.xml).iter("vjoyremap")).get("button"), str(self.output + 1))
-        finally:
-            mapping.deleteLater()
+    def test_catalog_filters_persist_and_export_filtered_or_all(self):
+        flight = self.catalog.save(replace(self.entry, name="Flaps control", keywords="trim, flaps", target_application="Flight Simulator"))
+        self.catalog.save(replace(flight.duplicate(), name="Flaps spare", keywords="trimmed", target_application="Flight Simulator"))
+        self.catalog.save(replace(flight.duplicate(), name="Radio control", target_application="Flight Simulator"))
+        self.catalog.save(replace(flight.duplicate(), name="Flaps elsewhere", target_application="Other simulator"))
+        config = SimpleNamespace(template_catalog_filters={})
+        with patch.object(template_catalog, "Configuration", return_value=config):
+            first = template_catalog.TemplateCatalogDialog(None)
+            self.addCleanup(first.deleteLater)
+            for key, value in (("name", "FLAP"), ("keywords", "Trim"), ("application", "flight sim")):
+                first.templates.filters[key].setText(value)
+            self.assertEqual(first.templates.filtered, [flight])
+            first.reject()
+            second = template_catalog.TemplateCatalogDialog(None)
+            self.addCleanup(second.deleteLater)
+            self.assertEqual(second.templates.filtered, [flight])
+            self.assertEqual(second.templates.filters["application"].text(), "flight sim")
+            for scope, count in (("Filtered entries", 1), ("All entries", 4)):
+                path = self.directory / f"{scope}.xml"
+                with (patch.object(QtWidgets.QInputDialog, "getItem", return_value=(scope, True)),
+                      patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=(str(path), ""))):
+                    second._export()
+                self.assertEqual(len(read_export(path)), count)
 
-    def test_linked_template_places_mapping_edit_next_to_template_details(self):
+    def test_output_table_sorts_opens_and_confirms_delete_for_the_selected_template(self):
+        osc, keys = [
+            self.catalog.save(replace(MappingTemplate.new("momentary", b"<container_template><container type='basic'><action-set>"
+                                                          + action + b"</action-set></container></container_template>"), name=name))
+            for name, action in (
+                ("OSC template", b"<map-to-osc command='/radio' server_ip='127.0.0.1' server_port='8000'/>"),
+                ("Keyboard template", b"<map-to-keyboard><key scan-code='29' extended='False'/><key scan-code='30' extended='False'/></map-to-keyboard>"),
+            )
+        ]
+        dialog = template_catalog.TemplateCatalogDialog(None)
+        self.addCleanup(dialog.deleteLater)
+        dialog.tabs.setCurrentWidget(dialog.outputs)
+        table = dialog.outputs.table
+        self.assertEqual(table.rowCount(), 3)
+        table.sortItems(1, QtCore.Qt.SortOrder.AscendingOrder)
+        results = [(table.item(row, 1).text(), table.item(row, 2).text(), table.item(row, 3).text()) for row in range(table.rowCount())]
+        self.assertIn(("OSC", "OSC 127.0.0.1:8000", "/radio"), results)
+        self.assertTrue(any(device_type == "Keyboard" and " + " in chord for device_type, _, chord in results))
+        self.assertTrue(any(device_type == "Loopback" and control.startswith("Button") for device_type, _, control in results))
+        osc_row = next(row for row in range(table.rowCount()) if table.item(row, 3).text() == "/radio")
+        table.setCurrentCell(osc_row, 3)
+        with patch.object(template_catalog, "edit_template") as edit:
+            dialog.outputs.edit_button.click()
+            edit.assert_called_once_with(dialog, None, osc)
+        with patch.object(template_catalog, "ConfirmBox", return_value=False):
+            dialog.outputs.delete_button.click()
+        self.assertFalse(self.catalog.get(osc.id).archived)
+        with patch.object(template_catalog, "ConfirmBox", return_value=True):
+            dialog.outputs.delete_button.click()
+        self.assertTrue(self.catalog.get(osc.id).archived)
+        self.assertFalse(self.catalog.get(keys.id).archived)
+        dialog.include_removed.setChecked(True)
+        osc_row = next(row for row in range(table.rowCount()) if table.item(row, 3).text() == "/radio")
+        table.setCurrentCell(osc_row, 3)
+        self.assertEqual(dialog.outputs.delete_button.text(), "Delete permanently…")
+        with patch.object(template_catalog, "ConfirmBox", return_value=False):
+            dialog.outputs.delete_button.click()
+        self.assertIsNotNone(self.catalog.get(osc.id))
+        with patch.object(template_catalog, "ConfirmBox", return_value=True):
+            dialog.outputs.delete_button.click()
+        self.assertIsNone(self.catalog.get(osc.id))
+
+    def test_target_application_dropdown_clear_recall_and_search(self):
+        self.catalog.save(replace(self.entry, target_application="Flight Simulator"))
+        config = SimpleNamespace(last_template_target_application="")
+        with patch.object(template_catalog, "Configuration", return_value=config):
+            editor = template_catalog.TemplateEditor(None, None, MappingTemplate.new("momentary"))
+            self.addCleanup(editor.deleteLater)
+            combo = editor.application_edit
+            self.assertEqual(combo.currentText(), "")
+            self.assertEqual(combo.itemText(0), "Flight Simulator")
+            combo.completer().setCompletionPrefix("SIMUL")
+            self.assertEqual(combo.completer().currentCompletion(), "Flight Simulator")
+            recall = next(button for button in editor.findChildren(QtWidgets.QPushButton) if button.text() == "Recall last")
+            self.assertFalse(recall.isEnabled())
+            editor.name_edit.setText("New mapping")
+            combo.setCurrentIndex(0)
+            self.assertEqual(combo.currentText(), "Flight Simulator")
+            combo.setEditText("Elite Dangerous")
+            editor._save()
+            saved = editor.saved
+            self.assertEqual(saved.target_application, "Elite Dangerous")
+
+            next_editor = template_catalog.TemplateEditor(None, None, MappingTemplate.new("momentary"))
+            self.addCleanup(next_editor.deleteLater)
+            self.assertEqual(next_editor.application_edit.currentText(), "")
+            buttons = next_editor.findChildren(QtWidgets.QPushButton)
+            next(button for button in buttons if button.text() == "Recall last").click()
+            self.assertEqual(next_editor.application_edit.currentText(), saved.target_application)
+            clear = next(button for button in buttons if button.accessibleName() == "Clear target application")
+            self.assertFalse(clear.icon.isNull())
+            clear.click()
+            self.assertEqual(next_editor.application_edit.currentText(), "")
+            next_editor.application_edit.setCurrentIndex(0)
+            clear.click()
+            self.assertEqual(next_editor.application_edit.currentIndex(), -1)
+            self.assertEqual(next_editor.application_edit.currentText(), "")
+            next_editor.name_edit.setText("No target")
+            next_editor._save()
+            self.assertEqual(next_editor.saved.target_application, "")
+            self.assertEqual(config.last_template_target_application, saved.target_application)
+
+        listing = template_catalog.TemplateList()
+        self.addCleanup(listing.deleteLater)
+        listing.set_entries(self.catalog.entries())
+        listing.search.setText("danger")
+        self.assertEqual(listing.filtered, [saved])
+
+    def test_linked_template_opens_the_combined_editor(self):
         link = self.item.templateModel.add(self.entry)
         view = link.widget(self.item, link)
         try:
             controls = view.action_layout.itemAt(1).widget().layout()
-            details, mapping = (controls.itemAt(index).widget() for index in range(2))
-            self.assertEqual([details.text(), mapping.text()], ["Edit template…", "Edit mapping…"])
+            edit, convert = (controls.itemAt(index).widget() for index in range(2))
+            self.assertEqual([edit.text(), convert.text()], ["Edit template…", "Convert to regular mapping"])
             with patch.object(template_catalog, "edit_template") as open_editor:
-                mapping.click()
-                open_editor.assert_called_once_with(view, self.item, self.entry, section="mapping")
+                edit.click()
+                open_editor.assert_called_once_with(view, self.item, self.entry)
         finally:
             view._cleanup_ui()
             view.deleteLater()
+
+    def test_missing_template_warns_in_header_and_body_and_guides_conversion(self):
+        link = self.item.templateModel.add(self.entry)
+        view = link.widget(self.item, link)
+        legacy = None
+        try:
+            self.assertTrue(view.warning_icon.isHidden())
+            self.assertNotIn("Warning", view.collapsible_widget.title())
+
+            self.catalog.delete(self.entry)
+            self.catalog.delete_permanently(self.catalog.get(self.entry.id))
+            template_catalog.catalog_events.changed.emit()
+            self.assertIn("Warning: Template missing from catalog", view.collapsible_widget.title())
+            self.assertIn(self.entry.name, view.collapsible_widget.title())
+            self.assertFalse(view.warning_icon.isHidden())
+            self.assertGreaterEqual(view.warning_icon.pixmap().width(), 48)
+            self.assertIn("Convert to regular mapping", view.description.text())
+            self.assertTrue(view.detach_button.isEnabled())
+
+            old_link = template_reference.TemplateReferenceContainer(self.other_item, template_id=self.entry.id)
+            legacy = old_link.widget(self.other_item, old_link)
+            self.assertFalse(legacy.warning_icon.isHidden())
+            self.assertIn("Import it before converting", legacy.description.text())
+            self.assertFalse(legacy.detach_button.isEnabled())
+
+            self.catalog.save(replace(self.entry, revision=0))
+            template_catalog.catalog_events.changed.emit()
+            self.assertTrue(view.warning_icon.isHidden())
+            self.assertNotIn("Warning", view.collapsible_widget.title())
+        finally:
+            for widget in (view, legacy):
+                if widget is not None:
+                    widget._cleanup_ui()
+                    widget.deleteLater()
 
     def test_new_template_from_mapping_prefers_description_then_action_summaries(self):
         container, = template_reference.materialize(self.entry, self.item)
@@ -498,6 +867,162 @@ class LinkedMappingTests(unittest.TestCase):
         entry = self.catalog.save(replace(MappingTemplate.new("linear", mapping_xml([container])), name="Merge"))
         return entry, item, first, second
 
+    def test_virtual_remap_deflection_modes_select_signed_values_and_save(self):
+        from action_plugins.map_to_vjoy import MergeOperationType, MergeWidget
+
+        template, item, first, second = self._merge_template()
+        reference = item.templateModel.add(template)
+        action = reference.refresh_children()[0].action_sets[0][0]
+        first_step, second_step = action.merge_data
+        action._merge_data = [first_step]
+        widget = MergeWidget(first_step, action_data=action)
+        for operation, button in widget._merge_widgets_map.items():
+            self.assertIn(MergeOperationType.to_description(operation), button.toolTip())
+        values = {}
+        try:
+            with patch.object(joystick_handling, "get_curved_axis", side_effect=lambda guid, index: values[index]):
+                for operation, token, cases in (
+                    (MergeOperationType.MaximumDeflection, "maximum-deflection",
+                     [(-0.8, 0.4, -0.8), (0.4, -0.8, -0.8), (-0.5, 0.5, 0.5), (0.5, -0.5, -0.5)]),
+                    (MergeOperationType.ClosestToCenter, "closest-to-center",
+                     [(-0.8, 0.4, 0.4), (0.8, -0.4, -0.4), (-0.5, 0.5, 0.5), (0.5, -0.5, -0.5), (-0.8, 0, 0)]),
+                ):
+                    widget._merge_widgets_map[operation].click()
+                    self.assertEqual(first_step.operation, operation)
+                    node = first_step.to_xml()
+                    self.assertEqual(node.get("operation"), token)
+                    restored = MergeData()
+                    restored.from_xml(node)
+                    self.assertEqual(restored.operation, operation)
+                    for primary, added, expected in cases:
+                        with self.subTest(operation=operation, primary=primary, added=added):
+                            values.update({self.axis: primary, first: added})
+                            self.assertAlmostEqual(action.get_merged_axis_value(), expected)
+
+                first_step.operation = MergeOperationType.MaximumDeflection
+                second_step.operation = MergeOperationType.ClosestToCenter
+                action.addMergeData(second_step)
+                values.update({self.axis: 0.2, first: -0.9, second: 0.5})
+                self.assertAlmostEqual(action.get_merged_axis_value(), 0.5)
+        finally:
+            widget.deleteLater()
+
+    def test_virtual_remap_weighted_blend_and_switch_override(self):
+        from action_plugins.map_to_vjoy import MergeOperationType, MergeWidget
+        from gremlin.momentary_input import MomentaryBinding
+
+        template, item, first, _ = self._merge_template()
+        reference = item.templateModel.add(template)
+        action = reference.refresh_children()[0].action_sets[0][0]
+        step = action.merge_data[0]
+        action._merge_data = [step]
+        widget = MergeWidget(step, action_data=action)
+        event = event_handler.Event(BUTTON, self.source, self.guid, is_pressed=True)
+        values = {self.axis: 0.2, first: 0.8}
+        try:
+            with patch.object(joystick_handling, "get_curved_axis", side_effect=lambda guid, index: values[index]):
+                widget._merge_widgets_map[MergeOperationType.WeightedBlend].click()
+                self.assertEqual(step.blend_weight, 50)
+                for weight, expected in ((0, 0.2), (25, 0.35), (100, 0.8)):
+                    widget.blend_weight_widget.setValue(weight)
+                    self.assertAlmostEqual(action.get_merged_axis_value(), expected)
+                widget.blend_weight_widget.setValue(25)
+                restored = MergeData()
+                restored.from_xml(step.to_xml())
+                self.assertEqual((restored.operation, restored.blend_weight), (MergeOperationType.WeightedBlend, 25))
+
+                widget._merge_widgets_map[MergeOperationType.SwitchOverride].click()
+                self.assertAlmostEqual(action.get_merged_axis_value(event), 0.2)
+                widget._set_override_binding(MomentaryBinding.from_event(event))
+                self.assertTrue(action.isMergeEvent(event))
+                self.assertAlmostEqual(action.get_merged_axis_value(event), 0.8)
+                self.assertAlmostEqual(action.get_merged_axis_value(event.release_event()), 0.2)
+                with patch.object(joystick_handling, "get_button", return_value=True):
+                    self.assertAlmostEqual(action.get_merged_axis_value(), 0.8)
+                with patch.object(joystick_handling, "get_button", return_value=False):
+                    self.assertAlmostEqual(action.get_merged_axis_value(), 0.2)
+
+                restored.from_xml(step.to_xml())
+                self.assertEqual(restored.override_input, (self.guid, BUTTON, self.source))
+                self.assertEqual(restored.blend_weight, 25)
+                button_binding, = (entry for entry in template_inputs(action.to_xml()) if entry.kind == "button")
+                self.assertEqual(button_binding.original.input_id, self.source)
+
+                functor = action.functor(action)
+                self.assertIn((self.guid, BUTTON, self.source, functor), functor.latch_extra_inputs())
+                with patch.object(functor, "_process_event") as output:
+                    functor.process_event(event)
+                    functor.process_event(event.release_event())
+                self.assertEqual(len(output.call_args_list), 2)
+                for call, expected in zip(output.call_args_list, (0.8, 0.2)):
+                    axis_event, value, _ = call.args
+                    self.assertTrue(axis_event.is_axis)
+                    self.assertAlmostEqual(value.current, expected)
+
+                widget._set_override_binding(None)
+                self.assertFalse(action.isMergeEvent(event))
+                self.assertAlmostEqual(action.get_merged_axis_value(event), 0.2)
+        finally:
+            widget.deleteLater()
+
+    def test_virtual_remap_override_accepts_keyboard_mouse_and_named_inputs(self):
+        from action_plugins.map_to_vjoy import MergeOperationType
+        from gremlin.input_types import InputType
+        from gremlin.momentary_input import MomentaryBinding
+        from gremlin.types import MouseButton
+
+        template, item, first, _ = self._merge_template()
+        with patch.object(joystick_handling, "active_loopback", return_value=self.loopback):
+            self.assertIn(self.loopback.device, joystick_handling.button_input_devices())
+        action = item.templateModel.add(template).refresh_children()[0].action_sets[0][0]
+        step = action.merge_data[0]
+        action._merge_data = [step]
+        step.operation = MergeOperationType.SwitchOverride
+        state = SimpleNamespace(id="state-id", input_id="state-key", value=False)
+        osc = SimpleNamespace(id="osc-id", input_id="osc-message", button_value=False)
+        midi = SimpleNamespace(id="midi-id", input_id="midi-message", getState=lambda: False)
+        deck = SimpleNamespace(id="deck-id", input_id="deck-button")
+        overlay = SimpleNamespace(id="overlay-id", input_id="overlay-button")
+        functor = action.functor(action)
+        handler = event_handler.EventHandler()
+        left_mouse = keyboard.key_from_mousebutton(MouseButton.Left)
+        key = keyboard.key_from_name("F13")
+        cases = (
+            (shared_state.keyboard_tab_guid, InputType.KeyboardLatched, key, InputType.Keyboard, key.key_tuple),
+            (shared_state.keyboard_tab_guid, InputType.KeyboardLatched, left_mouse, InputType.Mouse, MouseButton.Left),
+            (shared_state.osc_tab_guid, InputType.OpenSoundControl, osc.id, InputType.OpenSoundControl, osc.input_id),
+            (shared_state.midi_tab_guid, InputType.Midi, midi.id, InputType.Midi, midi.input_id),
+            (shared_state.state_tab_guid, InputType.State, state.id, InputType.State, state.input_id),
+            (shared_state.streamdeck_tab_guid, InputType.StreamDeck, deck.id, InputType.StreamDeck, deck.input_id),
+            (shared_state.overlay_tab_guid, InputType.OverlayButton, overlay.id, InputType.OverlayButton, overlay.input_id),
+        )
+        values = {self.axis: 0.2, first: 0.8}
+        with (
+            patch.object(handler, "latched_functors", {}),
+            patch.object(handler, "process_callbacks", True),
+            patch.object(joystick_handling, "get_curved_axis", side_effect=lambda guid, index: values[index]),
+            patch("gremlin.momentary_input.profile_inputs", side_effect=lambda kind: {
+                InputType.OpenSoundControl: [osc], InputType.Midi: [midi], InputType.State: [state],
+                InputType.StreamDeck: [deck], InputType.OverlayButton: [overlay],
+            }[kind]),
+        ):
+            for guid, kind, identifier, event_type, event_id in cases:
+                with self.subTest(event_type=event_type):
+                    step.override_binding = MomentaryBinding(guid, kind, identifier)
+                    restored = MergeData()
+                    restored.from_xml(step.to_xml())
+                    self.assertEqual(restored.override_input, step.override_input)
+                    action._merge_data = [restored]
+                    handler.add_latched_functor(guid, "Default", event_handler.Event(kind, restored.override_input[2], guid), functor)
+                    with patch.object(functor, "_process_event") as output:
+                        for pressed in (True, False):
+                            event = event_handler.Event(event_type, event_id, guid, is_pressed=pressed, mode="Default")
+                            handler.execute_direct_momentary_event(event)
+                    self.assertEqual(len(output.call_args_list), 2)
+                    self.assertAlmostEqual(output.call_args_list[0].args[1].current, 0.8)
+                    self.assertAlmostEqual(output.call_args_list[1].args[1].current, 0.2)
+                    action._merge_data = [step]
+
     def test_remaps_persist_per_link_across_editor_and_detach(self):
         template, item, first, second = self._merge_template()
         root = etree.fromstring(template.xml)
@@ -534,6 +1059,116 @@ class LinkedMappingTests(unittest.TestCase):
             self.assertEqual([row.input_id for row in detached.action_sets[0][0]._merge_data], [second, second])
             self.assertFalse(detached.to_xml().findall("template-input-binding"))
             self.assertEqual([row.input_id for row in original.refresh_children()[0].action_sets[0][0]._merge_data], [second, first])
+
+    def test_profile_snapshot_is_used_only_when_the_catalog_entry_is_missing(self):
+        template, item, _, second = self._merge_template()
+        source = next(template_inputs(etree.fromstring(template.xml)))
+        link = item.templateModel.add(template, bindings={source.key: InputBinding(guid_key(self.guid), second)})
+        self._condition(link, "equal")
+        path = self.directory / "template-backup.xml"
+        self.profile.to_xml(str(path))
+        xml = path.read_bytes()
+        document = etree.fromstring(xml)
+        saved_node = document.find(".//container[@type='template-reference']/template-snapshot")
+        payload = saved_node.find("container_template")
+        self.assertIsNotNone(payload.find("container/action-set/vjoyremap"))
+        self.assertFalse((saved_node.text or "").strip())
+        saved_node.text = etree.tostring(payload, encoding="unicode", with_tail=False)
+        saved_node.remove(payload)
+        legacy_xml = etree.tostring(document)
+
+        root = etree.fromstring(template.xml)
+        root.find("container").set("comment", "Updated catalog mapping")
+        current = self.catalog.save(replace(template, xml=etree.tostring(root)))
+        revised_profile = base_profile.Profile()
+        with patch.object(shared_state, "current_profile", revised_profile):
+            revised_profile.from_xml(xml, fname_is_xml=True)
+            item = revised_profile.getInputItem(self.guid, "Default", AXIS, self.axis)
+            revised_link, = item.templateModel
+            self.assertEqual(revised_link.refresh_children()[0].comment, "Updated catalog mapping")
+            updated_xml = revised_profile.to_xml()
+
+        empty_catalog = TemplateCatalog(self.directory / "missing_catalog.sqlite3")
+        with patch.object(template_reference, "user_catalog", return_value=empty_catalog):
+            for profile_xml, comment in ((xml, None), (legacy_xml, None), (updated_xml, "Updated catalog mapping")):
+                restored = base_profile.Profile()
+                with patch.object(shared_state, "current_profile", restored):
+                    restored.from_xml(profile_xml, fname_is_xml=True)
+                    item = restored.getInputItem(self.guid, "Default", AXIS, self.axis)
+                    saved_link, = item.templateModel
+                    self.assertIsNone(saved_link.catalog_entry())
+                    self.assertEqual(saved_link.saved_entry.id, current.id)
+                    self.assertEqual(saved_link.refresh_children()[0].comment, comment)
+                    self.assertIn("(saved mapping)", saved_link.report_details()[0])
+                    detached, = item.templateModel.detach(saved_link)
+                    self.assertEqual([row.input_id for row in detached.getActions()[0].merge_data], [second, second])
+                    self.assertEqual(detached.to_xml().find("mapping-condition/condition").get("mode"), "Default")
+                    self.assertFalse(list(item.templateModel))
+
+    def test_saved_mapping_ids_stay_unchanged_when_pasting_a_link(self):
+        link = self.item.templateModel.add(self.entry)
+        self._condition(link, "equal")
+        original = link.to_xml()
+        pasted = clone_xml_for_paste(original)
+        self.assertNotEqual(pasted.get("container_id"), original.get("container_id"))
+        self.assertNotEqual(pasted.find("activation-condition/condition").get("condition_id"),
+                            original.find("activation-condition/condition").get("condition_id"))
+        self.assertEqual(etree.tostring(pasted.find("template-snapshot")), etree.tostring(original.find("template-snapshot")))
+
+    def test_saved_mappings_do_not_add_vjoy_requirements_to_the_profile(self):
+        root = etree.fromstring(b"""
+            <profile><devices><device type="joystick"><mode><button>
+                <container type="template-reference"><template-snapshot><container_template>
+                    <container type="basic"><action-set><vjoyremap vjoy="16"/></action-set></container>
+                </container_template></template-snapshot></container>
+                <container type="basic"><action-set><vjoyremap vjoy="1"/></action-set></container>
+            </button></mode></device></devices></profile>
+        """)
+        self.assertEqual(vjoy_references(root), {1: None})
+
+    def test_reports_expand_template_mappings_and_show_resolved_bindings(self):
+        from gremlin import reporting
+        from gremlin.profile_statistics import collect_profile_statistics
+
+        entry, item, _, second = self._merge_template()
+        entry = self.catalog.save(replace(entry, name="Merge <flight> & trim"))
+        source = next(template_inputs(etree.fromstring(entry.xml)))
+        link = item.templateModel.add(entry, bindings={source.key: InputBinding(guid_key(self.guid), second)})
+        self._condition(link, "equal")
+        runtime_container, = link.refresh_children()
+        missing = self.other_item.templateModel.add(self.entry)
+        missing.template_id = "missing"
+        before = self.profile.to_xml()
+
+        stats = collect_profile_statistics(self.profile, shared_state.master_mode)
+        template_rows = next(rows for section, _, rows in stats.sections() if section == "Template References")
+        active = next(row for row in template_rows if row[3] == entry.name)
+        self.assertIn("Merge second", active[4])
+        self.assertNotIn("Merge first", active[4])
+        self.assertIn("Missing template (missing)", stats.to_markdown())
+        self.assertEqual(stats.actions["Virtual Remap"], 1)
+        self.assertTrue(any("Template: Merge <flight> & trim [if " in row[4] for row in stats.output_bindings))
+
+        with patch.object(reporting.ReportEngine.klass, "_locate_graphviz", return_value=True):
+            engine = reporting.ReportEngine.klass()
+        root = reporting.ReportNode(reporting.ReportNodeType.Root)
+        with ExitStack() as resources:
+            engine.generate_input_item(item, root, resources)
+            engine.generate_input_item(self.other_item, root, resources)
+            link_node, = root.children[0].children
+            child, = link_node.children
+            action, = child.children
+            self.assertEqual(child.data.tag, "basic")
+            self.assertEqual(action.data.name, "Virtual Remap")
+            self.assertEqual([data.input_id for data in action.data.merge_data], [second, second])
+            self.assertIn("Merge &lt;flight&gt; &amp; trim", engine._get_shape_label(link_node)[1])
+            self.assertIn("Merge second", link.to_html())
+            missing_node, = root.children[1].children
+            self.assertFalse(missing_node.children)
+            self.assertIn("Missing template (missing)", engine._get_shape_label(missing_node)[1])
+
+        self.assertIs(link.refresh_children()[0], runtime_container)
+        self.assertEqual(self.profile.to_xml(), before)
 
     def test_remap_dialog_requires_input_and_cancel_preserves_mapping(self):
         entry, item, first, second = self._merge_template()
@@ -817,6 +1452,63 @@ class LinkedMappingTests(unittest.TestCase):
                 switch_functor.profile_started()
                 handler._trigger_functor_callbacks([switch_functor], signal)
                 self.assertTrue(self.loopback.read(BUTTON, self.output))
+            finally:
+                switch_functor.profile_stop()
+
+    def test_encoder_and_switch_share_momentary_picker_and_keyboard_routing(self):
+        from gremlin.input_types import InputType
+        from gremlin.ui.momentary_input import MomentaryBindingWidget
+
+        key = keyboard.key_from_name("F13")
+        selected = event_handler.Event(InputType.KeyboardLatched, key, shared_state.keyboard_tab_guid, is_pressed=True)
+        container = BasicContainer(self.other_item)
+        encoder = VjoyRemap(container)
+        encoder.virtual_device = self.loopback.device
+        encoder.action_mode = VjoyAction.VJoySetAxisStepped
+        encoder.step_mode = StepMode.Encoder
+        encoder.vjoy_input_id = self.axis
+        container.add_action(encoder)
+        editor = encoder.widget(encoder)
+        self.addCleanup(editor.deleteLater)
+        self.assertIsInstance(editor.step_binding_widget, MomentaryBindingWidget)
+        editor.step_binding_widget._selected(selected)
+        self.assertEqual(encoder.stepped_momentary.input_id.key_tuple, key.key_tuple)
+
+        switch = SwitchContainer(self.item)
+        switch_editor = switch.widget(self.item, switch)
+        self.addCleanup(switch_editor.deleteLater)
+        positions = switch_editor.findChildren(MomentaryBindingWidget)
+        self.assertEqual(len(positions), 2)
+        positions[0]._selected(selected)
+        restored_switch = SwitchContainer(self.item)
+        restored_switch._parse_xml(switch.to_xml())
+        self.assertEqual(restored_switch.position_data[0].momentary_binding.input_id.key_tuple, key.key_tuple)
+
+        template = self.catalog.save(replace(MappingTemplate.new("momentary", mapping_xml([container])), name="Encoder key"))
+        reference = self.other_item.templateModel.add(template)
+        restored_encoder = reference.refresh_children()[0].action_sets[0][0]
+        self.assertEqual(restored_encoder.stepped_momentary.input_id.key_tuple, key.key_tuple)
+        press = event_handler.Event(
+            InputType.Keyboard, key.key_tuple, shared_state.keyboard_tab_guid, is_pressed=True, mode="Default",
+        )
+        handler = event_handler.EventHandler()
+        with patch.object(handler, "latched_functors", {}), patch.object(handler, "process_callbacks", True):
+            encoder_functor = restored_encoder.functor(restored_encoder)
+            switch_functor = restored_switch.functor(restored_switch)
+            for functor in (encoder_functor, switch_functor):
+                for guid, kind, identifier, _ in functor.latch_extra_inputs():
+                    handler.add_latched_functor(guid, "Default", event_handler.Event(kind, identifier, guid), functor)
+            switch_functor.profile_start()
+            encoder_functor._last_time = 0
+            encoder_functor.encoder = SimpleNamespace(pulse=Mock(return_value=0.3))
+            try:
+                with patch.object(encoder_functor, "_set_axis") as set_axis, patch.object(switch_functor, "_trigger_press") as trigger:
+                    handler.execute_direct_momentary_event(press)
+                    handler.execute_direct_momentary_event(press.release_event())
+                encoder_functor.encoder.pulse.assert_called_once()
+                self.assertEqual(encoder_functor.encoder.pulse.call_args.args[0], -restored_encoder.encoder_direction)
+                set_axis.assert_called_once()
+                trigger.assert_called_once()
             finally:
                 switch_functor.profile_stop()
 

@@ -20,17 +20,9 @@
 import logging
 from typing import ClassVar
 
-from shiboken6 import Shiboken
-
-import gremlin
-import gremlin.config
-import gremlin.types
-import gremlin.ui.ui_common
 from gremlin.base_profile import AbstractFunctor
-from gremlin.input_item import AbstractAction, AbstractContainer, AbstractContainerWidget, ActionSelector, InputItem
-from gremlin.input_types import InputType
-from gremlin.types import ContainerViewTypes, Interactions
-from gremlin.worker import WorkManager, WorkTask
+from gremlin.input_item import AbstractContainer, AbstractContainerWidget, InputItem
+from gremlin.types import Interactions
 
 syslog = logging.getLogger("system")
 

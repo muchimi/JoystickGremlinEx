@@ -27,7 +27,7 @@ import sys
 import threading
 import time
 import unittest
-from enum import IntEnum
+from enum import Enum, IntEnum
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -45,6 +45,11 @@ from gremlin.types import Interactions, SyncMode
 value_node = next(node for node in ast.parse((ROOT / "gremlin/actions.py").read_bytes()).body
                   if getattr(node, "name", None) == "Value")
 exec(compile(ast.Module(body=[value_node], type_ignores=[]), "gremlin/actions.py", "exec"))
+execution_mode_node = next(node for node in ast.parse((ROOT / "gremlin/macro.py").read_bytes()).body
+                           if getattr(node, "name", None) == "MacroExecutionMode")
+execution_mode_namespace = {"enum": NS(Enum=Enum)}
+exec(compile(ast.Module(body=[execution_mode_node], type_ignores=[]), "gremlin/macro.py", "exec"), execution_mode_namespace)
+MacroExecutionMode = execution_mode_namespace["MacroExecutionMode"]
 
 
 class Signal:
@@ -96,7 +101,7 @@ def load_sequence(source=None):
         verbose_mode_sequence=False, verbose_mode_extra=False,
         mode_change_aborts_sequence=True, macro_mode_affinity=True,
     )
-    listener = NS(profile_start=Signal())
+    listener = NS(profile_start=Signal(), profile_stopping=Signal(), shutdown=Signal())
     services = NS(
         config=NS(Configuration=lambda: config),
         actions=NS(Value=Value),
@@ -113,7 +118,12 @@ def load_sequence(source=None):
         SingletonDecorator=SingletonDecorator, InputType=InputType, SyncMode=SyncMode,
         Interactions=Interactions, AbstractContainer=BaseContainer,
         QtCore=NS(Slot=lambda *args: lambda method: method), QtWidgets=NS(QWidget=object),
-        SequenceContainerWidget=object, ElementTree=etree,
+        SequenceContainerWidget=object, ElementTree=etree, MacroExecutionMode=MacroExecutionMode,
+        safe_read=lambda node, key, cast, default: (
+            default if key not in node.attrib else
+            node.get(key).casefold() == "true" if cast is bool else cast(node.get(key))
+        ),
+        safe_format=lambda value, _: str(value),
     )
     util_names = {"safeJoin"}
     util_nodes = [node for node in ast.parse((ROOT / "gremlin/util.py").read_bytes()).body if getattr(node, "name", None) in util_names]
@@ -165,6 +175,22 @@ class SequenceChecks(unittest.TestCase):
         functor._ec = NS(execute_node=execute)
         self.functors.append(functor)
         return functor
+
+    def test_execution_mode_roundtrips_independently_of_run_pattern(self):
+        container = self.make_functor(self.mode.Step).container
+        container.auto_restart = True
+        for execution_mode in MacroExecutionMode:
+            with self.subTest(execution_mode=execution_mode):
+                container.execution_mode = execution_mode
+                node = container._generate_xml()
+                restored = self.ns["SequenceContainer"]()
+                restored._parse_xml(node)
+                self.assertIs(restored.execution_mode, execution_mode)
+                self.assertIs(restored.mode, self.mode.Step)
+                self.assertTrue(restored.auto_restart)
+        restored._parse_xml(etree.fromstring('<container type="sequence" mode="loop"/>'))
+        self.assertIs(restored.execution_mode, MacroExecutionMode.Concurrent)
+        self.assertIs(restored.mode, self.mode.Loop)
 
     def run_direct(self, functor, runner):
         functor.action_data._is_running = True
@@ -274,6 +300,132 @@ class SequenceChecks(unittest.TestCase):
             self.assertTrue(exited.is_set())
             self.join_runner(functor)
             self.assertEqual(self.global_sequence.sequence_count, 0)
+
+    def test_lifecycle_signals_abort_all_active_sequences(self):
+        for stop in (self.listener.profile_stopping, self.listener.shutdown):
+            with self.subTest(signal=stop):
+                self.listener.profile_start.emit()
+                runners = []
+                for _ in range(2):
+                    functor = self.make_functor(self.mode.Loop)
+                    entered = threading.Event()
+                    exited = threading.Event()
+
+                    def runner(functor=functor, entered=entered, exited=exited):
+                        entered.set()
+                        functor._wait(30)
+                        exited.set()
+
+                    functor._start_runner(runner, "sequence lifecycle abort")
+                    self.assertTrue(entered.wait(2))
+                    runners.append((functor, exited))
+
+                queued = self.make_functor()
+                queued.container.execution_mode = MacroExecutionMode.Sequential
+                pending = Mock()
+                queued._start_runner(pending, "queued at shutdown")
+                stop.emit()
+                for functor, exited in runners:
+                    self.assertTrue(exited.wait(2))
+                    self.join_runner(functor)
+                    self.assertFalse(functor._can_dispatch_step())
+                self.assertEqual(self.global_sequence.sequence_count, 0)
+                self.assertFalse(queued._has_runner())
+                pending.assert_not_called()
+                blocked = Mock()
+                self.make_functor()._start_runner(blocked, "stopping profile")
+                blocked.assert_not_called()
+
+    def test_sequential_requests_wait_then_run_alone_in_submission_order(self):
+        concurrent = self.make_functor()
+        sequential = self.make_functor()
+        following = self.make_functor()
+        sequential.container.execution_mode = MacroExecutionMode.Sequential
+        entered, alone, completed = (threading.Event() for _ in range(3))
+
+        def running():
+            entered.set()
+            concurrent._stop_event.wait(2)
+
+        def exclusive():
+            alone.set()
+            sequential._stop_event.wait(2)
+
+        concurrent._start_runner(running, "concurrent")
+        self.assertTrue(entered.wait(2))
+        sequential._start_runner(exclusive, "sequential")
+        following._start_runner(completed.set, "following concurrent")
+        self.assertFalse(alone.is_set())
+        self.assertFalse(completed.is_set())
+        concurrent._stop_runner()
+        self.assertTrue(alone.wait(2))
+        self.assertEqual(self.global_sequence.sequence_count, 1)
+        self.assertFalse(completed.is_set())
+        sequential._stop_runner()
+        self.assertTrue(completed.wait(2))
+
+    def test_preemptive_requests_interrupt_in_submission_order_after_cleanup(self):
+        concurrent, first, last = (self.make_functor() for _ in range(3))
+        first.container.execution_mode = last.container.execution_mode = MacroExecutionMode.Preemptive
+        running, cleanup_allowed, first_entered, last_entered = (threading.Event() for _ in range(4))
+        order = []
+
+        def running_with_cleanup():
+            running.set()
+            concurrent._stop_event.wait(2)
+            cleanup_allowed.wait(2)
+            order.append("concurrent cleaned up")
+
+        def first_runner():
+            order.append("first started")
+            first_entered.set()
+            first._stop_event.wait(2)
+            order.append("first cleaned up")
+
+        def last_runner():
+            order.append("last started")
+            last_entered.set()
+
+        launch = first._launch_runner
+
+        def wait_until_first_is_running(request):
+            launch(request)
+            first_entered.wait(2)
+
+        concurrent._start_runner(running_with_cleanup, "concurrent")
+        self.assertTrue(running.wait(2))
+        with patch.object(first, "_launch_runner", side_effect=wait_until_first_is_running):
+            first._start_runner(first_runner, "first preemptive")
+            self.assertTrue(concurrent._stop_event.is_set())
+            last._start_runner(last_runner, "last preemptive")
+            self.assertFalse(first_entered.is_set())
+            cleanup_allowed.set()
+            self.assertTrue(last_entered.wait(2))
+        self.assertEqual(order, ["concurrent cleaned up", "first started", "first cleaned up", "last started"])
+
+    def test_auto_restart_retriggers_normal_sequence_after_cleanup(self):
+        functor = self.make_functor()
+        functor.container.auto_restart = True
+        entered, restarted = threading.Event(), threading.Event()
+        order = []
+
+        def runner():
+            if entered.is_set():
+                order.append("restarted")
+                restarted.set()
+            else:
+                order.append("started")
+                entered.set()
+                functor._stop_event.wait(2)
+                order.append("cleaned up")
+
+        trigger = NS(is_pressed=True)
+        with patch.object(functor, "_normal_runner", side_effect=runner):
+            functor.process_event(trigger, True)
+            self.assertTrue(entered.wait(2))
+            functor.process_event(trigger, True)
+            self.assertTrue(restarted.wait(2))
+        self.assertEqual(order, ["started", "cleaned up", "restarted"])
 
     def test_duplicate_start_does_not_allocate_another_thread(self):
         functor = self.make_functor()

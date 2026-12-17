@@ -9,6 +9,7 @@ from lxml import etree
 import gremlin.shared_state
 from gremlin.input_types import InputType
 from gremlin.reporting import ReportTable
+from gremlin.template_catalog import iter_live_xml
 from gremlin.types import DeviceType
 
 from . import OverlayManager
@@ -168,7 +169,7 @@ def _saved_containers(xml, page_names):
     except (etree.XMLSyntaxError, ValueError, TypeError):
         yield "Saved mapping unavailable"
         return
-    for container in root.iter("container"):
+    for container in iter_live_xml(root, "container"):
         name = container.get("type", "Container").replace("_", " ").replace("-", " ").title()
         actions = []
         for action in container.findall("action-set/*"):

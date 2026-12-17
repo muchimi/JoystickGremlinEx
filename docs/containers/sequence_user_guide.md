@@ -11,6 +11,8 @@ The container controls when steps receive press and release events. The actions 
 - [Add and arrange steps](#add-and-arrange-steps)
 - [Import and export sequence text](#import-and-export-sequence-text)
 - [Choose an execution mode](#choose-an-execution-mode)
+- [Restart on a new trigger](#restart-on-a-new-trigger)
+- [Choose a run pattern](#choose-a-run-pattern)
   - [Normal: run once](#normal-run-once)
   - [Toggle: start and stop a loop](#toggle-start-and-stop-a-loop)
   - [Loop: run while pressed](#loop-run-while-pressed)
@@ -44,7 +46,7 @@ For the first test, use a button, two simple actions, execution on press only, a
 2. Choose **Sequence** in the **Container** selector and add it.
 3. Select an action in the container's action selector and click **Add Step**. Configure its output.
 4. Add a second step with another easy-to-observe output.
-5. Select **Normal (run once)** under **Execution mode**.
+5. Select **Normal (run once)** under **Run pattern** and **Concurrent** under **Execution mode**.
 6. Enable **Execute on press**, disable **Execute on release**, and leave **Continue on trigger reset** enabled.
 7. Set **Step Autorelease delay (ms)** to `125` and **Step Interval Delay (ms)** to `300` for the initial test.
 8. Save and start the profile. Press the source once and observe the two outputs in order.
@@ -86,17 +88,26 @@ release gex-1 b1
 set gex-1 a1 0.25
 ```
 
-### Choose a sequence mode
+### Choose a run pattern in text
 
-The first command sets the container's execution mode. Each definition contains one sequence. Blank lines and `#` comments are allowed, and `#` inside a quoted string is part of the text.
+The first command sets the container's run pattern. Each definition contains one sequence. Blank lines and `#` comments are allowed, and `#` inside a quoted string is part of the text.
 
-| Header | Execution mode |
+| Header | Run pattern |
 | --- | --- |
 | `sequence once` | Normal. Run through the steps once. |
 | `sequence repeat while pressed` | Loop. Repeat until the source is released. |
 | `sequence toggle` | Toggle. Start on one trigger and stop on the next. |
 | `sequence step` | Step. Advance one step per trigger. |
 | `sequence wiggle` | Wiggle. Use the container's Wiggle settings to vary timing or step selection. |
+
+Use the header's optional settings to choose an execution mode or enable Auto-restart. This example waits for other Sequences and restarts if triggered again while running.
+
+```text
+sequence once with {"attrs": {"execution-mode": "sequential", "auto-restart": "True"}}
+pulse gex-1 b1 125ms
+pause 250ms
+pulse gex-1 b2 125ms
+```
 
 ### Action commands
 
@@ -154,7 +165,27 @@ The export dialog lists skipped actions and flags settings that use import defau
 
 ## Choose an execution mode
 
-| Execution mode | What starts it | What it runs | What stops it |
+**Execution mode** controls how this Sequence runs alongside other Sequences. **Run pattern** controls what the Sequence does after it starts.
+
+| Execution mode | What happens | Example |
+| --- | --- | --- |
+| **Concurrent** (default) | Runs alongside other Concurrent Sequences, subject to the concurrent sequence limit. | A status-light sequence can run while another sequence sends commands. |
+| **Sequential** | Waits for active Sequences to finish, then runs alone. | A second command sequence waits until the first finishes sending its commands. |
+| **Preemptive** | Interrupts active Sequences and waits for them to stop before starting. Preemptive requests are handled in submission order, so a later Preemptive trigger can interrupt an earlier one. | A reset sequence interrupts a loop. A second Preemptive reset can then interrupt the first reset. |
+
+Macro actions use their own scheduler. A Sequence can dispatch a Macro action as a step, and the Macro's execution mode governs playback. [Schedule macros](../use_cases_and_solutions.md#schedule-macros)
+
+Stopping the profile or shutting down GEX aborts active Sequences and clears queued runs. Profile mode changes can also affect execution. [Runtime settings](#runtime-settings)
+
+## Restart on a new trigger
+
+Enable **Auto-restart on retrigger** to interrupt the current run and start again after it stops. Normal, Loop, and Wiggle start a fresh run, and Step restarts the step that was interrupted. For example, if a Normal Sequence is waiting between Steps 1 and 2, press its trigger again to start at Step 1.
+
+Toggle uses the next trigger to stop the loop, so Auto-restart is unavailable for Toggle. With Auto-restart off, a running Sequence generally ignores additional start triggers.
+
+## Choose a run pattern
+
+| Run pattern | What starts it | What it runs | What stops it |
 | --- | --- | --- | --- |
 | Normal (run once) | A selected press or release event. | All steps once, in order. | End of the sequence, or trigger reset if continuation is disabled. |
 | Toggle | A selected trigger event. | All steps repeatedly, in order. | The next selected trigger event. |
@@ -162,11 +193,9 @@ The export dialog lists skipped actions and flags settings that use import defau
 | Wiggle (random) | A selected trigger event. | Ordered or randomly selected steps, with optional random timing and a step-count limit. | The count limit, or trigger reset if continuation is disabled. |
 | Step | Each selected trigger event. | One step, including that step's repeats. | Completion of that step, or trigger reset. The next trigger advances to the following step. |
 
-Stopping the profile stops any active sequence. Mode changes can also affect execution; see [Runtime settings](#runtime-settings).
-
 ### Normal: run once
 
-Normal starts at Step 1 and runs through the list once. Triggers received while the sequence is already running are ignored rather than queued.
+Normal starts at Step 1 and runs through the list once. Enable **Auto-restart on retrigger** if another qualifying trigger should send Step 1 again.
 
 **Continue on trigger reset** is enabled for new containers. With press-only execution, this allows a quick tap to start the sequence and releasing the source does not interrupt it. Disable continuation when releasing the source should cancel the remaining steps.
 
@@ -212,7 +241,7 @@ Step mode runs one step on each qualifying trigger. After the final step, the ne
 
 **Reset step execution on profile start** resets the current position to Step 1. It is enabled for new containers. When disabled, the current runtime position can be retained across profile stop/start; it is not a saved progress marker for reopening the profile or application.
 
-A new trigger does not queue another step while the current step is still running. With press-only execution, releasing the source can interrupt the active step's remaining repeats. Test complete press/release cycles at the speed you intend to use.
+With **Auto-restart on retrigger** enabled, another qualifying trigger restarts the active step. With press-only execution, releasing the source can interrupt the active step's remaining repeats. Test complete press/release cycles at the speed you intend to use.
 
 ## Choose the triggering event
 
@@ -225,7 +254,7 @@ A new trigger does not queue another step while the current step is still runnin
 | Both | Both edges qualify. Step can advance twice per physical cycle; Toggle can start on press and stop on release. Loop does not get its usual release reset. |
 | Neither | Source events do not start the sequence. |
 
-**Continue on trigger reset** is shown in Normal and Wiggle modes. It suppresses further source state changes while that run is active. It does not enable simultaneous runs of the same container, override profile stop, or change mode-affinity settings.
+**Continue on trigger reset** is shown in Normal and Wiggle. It lets the current run continue when the source changes to an edge that does not qualify as a trigger.
 
 The trigger settings on an action inside a step are separate from the container's trigger settings. The container can start on source release while still sending a synthetic press followed by a release to each step.
 
@@ -291,7 +320,7 @@ With Input and press-only execution, a switch already on can start the sequence 
 
 **Resume at last step** is available in Toggle, Loop, and Wiggle. It resumes from a stored step position, rather than from the middle of a press or repeat delay. It is not progress saved into the profile file, and a profile mode change clears the stored resume position. Random step selection can choose a different step regardless of that position.
 
-In Step mode, use **Reset step execution on profile start** to control the step cursor. After switching execution modes or changing the step list, restart and test the first step to confirm the desired startup behavior.
+In Step mode, use **Reset step execution on profile start** to control the step cursor. After changing the run pattern or the step list, restart and test the first step to confirm the desired startup behavior.
 
 ## Conditions and action behavior
 
@@ -303,7 +332,7 @@ The events sent to steps are synthetic **button press and release** events. Acti
 
 Sequence controls step dispatch and timing. An action that starts its own background work, such as a macro or sound, may continue after its step has been dispatched. Allow enough time for the intended output and check that action's stop behavior; step order alone does not guarantee that every background effect has finished before the next step begins.
 
-When stopped during an autorelease wait, the container still sends the active step its release event. Normal, Toggle, and Loop also send end-of-sequence release notifications to the steps. Outputs deliberately latched by Press or Toggle actions still need the matching action behavior to clear them.
+When a trigger reset or preemption interrupts an autorelease wait, the active step can still receive its release event. Normal, Toggle, and Loop also send end-of-sequence release notifications during ordinary operation. Outputs deliberately latched by Press or Toggle actions need a matching action to clear them.
 
 ## Runtime settings
 
@@ -311,7 +340,7 @@ The application's **Runtime Options** affect all Sequence containers:
 
 | Setting | Effect |
 | --- | --- |
-| Concurrent sequence limit | Maximum number of Sequence runners active at once. `0` means no global limit. A start rejected by the limit is not queued. |
+| Concurrent sequence limit | Maximum number of Sequence runners active at once. `0` means no global limit. If all slots are occupied by Concurrent Sequences and there is no queue, another Concurrent trigger is dropped. |
 | Mode change aborts running macros/sequences | Allows a mode change immediately rather than waiting for active sequences to finish. |
 | Sequence/Macro mode affinity | Stops a running sequence when the runtime profile mode changes. |
 
@@ -331,7 +360,7 @@ Each individual Sequence container can have only one active runner regardless of
 | Wiggle continues after release | Disable Continue on trigger reset for held operation, or use Random Step Count for a bounded run. |
 | Toggle starts and stops during one press/release cycle | Select only one trigger edge. |
 | Step advances twice | Both Execute on press and Execute on release may be enabled. |
-| Rapid triggers are missed | The same container is still running its current step or sequence; triggers are not queued. Review autorelease, repeats, and intervals. |
+| Rapid triggers are missed | Check whether the same container is still running. Enable Auto-restart on retrigger if a new trigger should restart that run. |
 | Repeated step is skipped occasionally | Repeat (random) can choose zero. Use No Repeat or Repeat (roundrobin) when it must execute. |
 | A random command occurs twice in succession | Expected: Randomize Steps selects independently each time. |
 | Wiggle never uses the displayed maximum count | Unequal Wiggle count bounds exclude Max. Use equal bounds for an exact count. |
@@ -339,7 +368,7 @@ Each individual Sequence container can have only one active runner regardless of
 | Timing controls disappear | Normal timing controls are hidden in Toggle, Loop, and Step. Switch to Normal to edit the stored values. |
 | A command activates unexpectedly at startup | Set State on profile start to Ignore, or review Input synchronization and the trigger edge. |
 | A mode change waits indefinitely | Stop the active loop and review Mode change aborts running macros/sequences and mode affinity. |
-| A sequence does not start while others run | Review Concurrent sequence limit. The log reports `SEQUENCE: exceeded concurrent sequence limit` when a start is rejected. |
+| A sequence does not start while others run | Check its Execution mode and the concurrent sequence limit. Sequential waits for active Sequences to finish. |
 | Output stays pressed or background work overlaps | Review the action's Hold/Press/Toggle/Pulse behavior, its release handling, and any independent macro or sound timing. |
 | Timing changes after rearranging steps | Review repeat and delay options at each step position and remove empty action sets. |
 

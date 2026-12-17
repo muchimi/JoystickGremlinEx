@@ -43,7 +43,7 @@ Each container in GremlinEx is a Python plugin.
 
 The Sequence container runs groups of full GremlinEx actions as steps. Each step can contain multiple actions, including macros, with configurable press/release timing and repetition.
 
-It offers five execution modes:
+It offers five run patterns:
 
 - **Normal (run once)** runs the steps once in order.
 - **Toggle** starts a loop on one trigger and stops it on the next.
@@ -51,6 +51,8 @@ It offers five execution modes:
 - **Wiggle (random)** supports random step selection, intervals, and a step-count limit.
 - **Step** runs one step per trigger and wraps after the final step.
 
-**Continue on trigger reset** determines whether Normal and Wiggle continue after the source changes state. It is enabled for new containers; disable it when releasing the source should stop the run. Other settings control startup synchronization, resuming a loop, and resetting the Step cursor.
+**Execution mode** sets scheduling to Concurrent, Sequential, or Preemptive. Use **Auto-restart on retrigger** to restart an active run when the source triggers again. Toggle uses the next trigger to stop its loop. [Sequence execution modes](containers/sequence_user_guide.md#choose-an-execution-mode)
+
+**Continue on trigger reset** lets Normal and Wiggle continue after the source resets. It is enabled for new containers. Turn it off when releasing the source should stop the run.
 
 See the [Sequence Container User Guide](containers/sequence_user_guide.md) for setup instructions, timing and repeat options, runtime settings, worked examples, and troubleshooting.

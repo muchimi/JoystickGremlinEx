@@ -48,8 +48,10 @@ from gremlin.input_item import (
     ActionSetView,
 )
 from gremlin.input_types import InputType
+from gremlin.macro import MacroExecutionMode
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ContainerViewTypes, Interactions, SyncMode
+from gremlin.ui.macro_execution import MacroExecutionModeWidget
 from gremlin.ui.ui_common import (
     QDataCheckbox,
     QDataRadioButton,
@@ -119,17 +121,41 @@ _SEQUENCE_REPEAT_MODE_LOOKUP = {mode.name.casefold(): mode for mode in SequenceR
 
 @SingletonDecorator
 class GlobalSequence:
-    """holds global sequence stats"""
+    """Schedule Sequence runners without calling a functor under the scheduler lock."""
+
+    class Request:
+        def __init__(self, owner, mode, runner, thread_name, restart):
+            self.owner = owner
+            self.mode = mode
+            self.runner = runner
+            self.thread_name = thread_name
+            self.restart = restart
+            self.preempted = False
 
     def __init__(self):
         self._lock = threading.Lock()
         self._sequence_count = 0  # number of active sequences
         self._generation = object()
+        self._active = {}
+        self._pending = []
+        self._dispatching = False
+        self.stopping = threading.Event()
         el = gremlin.event_handler.EventListener()
         el.profile_start.connect(self.profile_start)
+        el.profile_stopping.connect(self.profile_stopping)
+        el.shutdown.connect(self.profile_stopping)
 
     def profile_start(self):
+        self.profile_stopping()
         self.resetSequenceCount()
+
+    def profile_stopping(self):
+        with self._lock:
+            self.stopping.set()
+            requests = (*self._active.values(), *self._pending)
+            self._pending.clear()
+        for request in requests:
+            request.owner._abort_registered_runner(request)
 
     @property
     def sequence_count(self):
@@ -138,8 +164,11 @@ class GlobalSequence:
 
     def resetSequenceCount(self):
         with self._lock:
+            self._active.clear()
+            self._pending.clear()
             self._sequence_count = 0
             self._generation = object()
+            self.stopping.clear()
 
     def canExecute(self):
         max_concurrent = gremlin.config.Configuration().max_concurrent_sequence
@@ -154,10 +183,10 @@ class GlobalSequence:
         return self.reserveSequence() is not None
 
     def reserveSequence(self):
-        """Atomically checks the concurrency limit and reserves a sequence slot."""
+        """Atomically reserve an unmanaged slot."""
         max_concurrent = gremlin.config.Configuration().max_concurrent_sequence
         with self._lock:
-            if max_concurrent and self._sequence_count >= max_concurrent:
+            if self.stopping.is_set() or (max_concurrent and self._sequence_count >= max_concurrent):
                 return None
             self._sequence_count += 1
             return self._generation
@@ -170,6 +199,88 @@ class GlobalSequence:
         with self._lock:
             if self._sequence_count and (generation is None or generation is self._generation):
                 self._sequence_count -= 1
+
+    def submit(self, owner, mode, runner, thread_name, restart):
+        limit = gremlin.config.Configuration().max_concurrent_sequence
+        with self._lock:
+            if self.stopping.is_set():
+                return None
+            if mode is MacroExecutionMode.Concurrent and not restart and not self._pending and (
+                limit and self._sequence_count >= limit
+                and all(active.mode is MacroExecutionMode.Concurrent for active in self._active.values())
+            ):
+                return None
+            request = self.Request(owner, mode, runner, thread_name, restart)
+            self._pending.append(request)
+            return request
+
+    def cancel(self, request):
+        with self._lock:
+            if request in self._pending:
+                self._pending.remove(request)
+
+    def complete(self, request):
+        with self._lock:
+            if self._active.get(request.owner) is request:
+                del self._active[request.owner]
+                self._sequence_count -= 1
+
+    def can_start(self, request):
+        with self._lock:
+            return not self.stopping.is_set() and self._active.get(request.owner) is request
+
+    def _next_locked(self, limit):
+        if self.stopping.is_set() or not self._pending:
+            return None, ()
+
+        first = self._pending[0]
+        request = next((item for item in self._pending if item.mode is MacroExecutionMode.Preemptive), first)
+        if request.mode is MacroExecutionMode.Preemptive and self._sequence_count:
+            abort = tuple(active for active in self._active.values() if not active.preempted)
+            for active in abort:
+                active.preempted = True
+            return None, abort
+
+        if request.owner in self._active:
+            return None, ()
+        if request.mode is MacroExecutionMode.Sequential and self._sequence_count:
+            return None, ()
+        if request.mode is MacroExecutionMode.Concurrent and (
+            (limit and self._sequence_count >= limit)
+            or any(active.mode is not MacroExecutionMode.Concurrent for active in self._active.values())
+        ):
+            return None, ()
+
+        self._pending.remove(request)
+        self._active[request.owner] = request
+        self._sequence_count += 1
+        return request, ()
+
+    def dispatch(self, submitted=None):
+        """Start eligible requests or interrupt active runners and wait for their cleanup."""
+        with self._lock:
+            if self._dispatching:
+                return
+            self._dispatching = True
+        error = None
+        while True:
+            limit = gremlin.config.Configuration().max_concurrent_sequence
+            with self._lock:
+                request, abort = self._next_locked(limit)
+                if request is None and not abort:
+                    self._dispatching = False
+                    break
+            for active in abort:
+                active.owner._abort_registered_runner(active)
+            if request is not None:
+                try:
+                    request.owner._launch_runner(request)
+                except Exception as exc:
+                    syslog.exception("SEQUENCE: unable to start a runner")
+                    if request is submitted:
+                        error = exc
+        if error is not None:
+            raise error
 
 
 # instance
@@ -511,8 +622,19 @@ class SequenceContainerWidget(AbstractContainerWidget):
             tooltip="Enable the wiggle count mode to randomize how many steps execute per sequence trigger.",
         )
 
-        widget = getHContainer(widgets, "Execution mode:", widget_only=True)
+        widget = getHContainer(widgets, "Run pattern", widget_only=True)
         self.action_layout.addWidget(widget)
+
+        scheduling = MacroExecutionModeWidget(self.container.execution_mode, kind="sequence")
+        scheduling.mode_changed.connect(self._handle_execution_mode_changed)
+        self.action_layout.addWidget(scheduling)
+        self.auto_restart_widget = QDataCheckbox(
+            "Auto-restart on retrigger",
+            callback=self._handle_auto_restart_changed,
+            value=self.container.auto_restart,
+            tooltip="Stop an active Sequence and start it again on a new trigger. In Toggle mode the next trigger stops the Sequence.",
+        )
+        self.action_layout.addWidget(self.auto_restart_widget)
 
         # normal mode delay options
 
@@ -785,6 +907,14 @@ class SequenceContainerWidget(AbstractContainerWidget):
     def _handle_sync_changed(self, mode):
         self.container.sync_mode = mode
 
+    def _handle_execution_mode_changed(self, mode):
+        self.container.execution_mode = mode
+        self.container_modified.emit()
+
+    def _handle_auto_restart_changed(self, checked):
+        self.container.auto_restart = checked
+        self.container_modified.emit()
+
     @QtCore.Slot(bool)
     def _execute_on_press_changed(self, checked: bool):
         self.container.exec_on_press = checked
@@ -938,6 +1068,7 @@ class SequenceContainerWidget(AbstractContainerWidget):
 
         ignore_enabled = mode in (SequenceMode.Normal, SequenceMode.Wiggle)
         self.ignore_release_widget.setVisible(ignore_enabled)
+        self.auto_restart_widget.setEnabled(mode != SequenceMode.Toggle)
 
         self._wiggle_min_delay_widget.setVisible(wiggle_enabled)
 
@@ -1136,55 +1267,106 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         self._runner_lock = threading.RLock()
         self._stop_event = threading.Event()
         self._runner_activation = self._activation
+        self._runner_request = None
+        self._pending_request = None
+        self._runner_start_step = (None, None)
 
     def _can_dispatch_step(self):
-        return not self._profile_stopped and self._runner_activation is self._activation
+        return not (_global_sequence.stopping.is_set() or self._profile_stopped) and self._runner_activation is self._activation
 
     def _start_runner(self, runner, thread_name: str):
         gs = _global_sequence
         with self._runner_lock:
-            thread = self.action_data._thread
-            if self._profile_stopped or self.action_data._is_running or (thread is not None and thread.is_alive()):
+            if self._profile_stopped or self._pending_request is not None:
                 return
-            generation = gs.reserveSequence()
-            if generation is None:
-                syslog.error("SEQUENCE: exceeded concurrent sequence limit")
+            restart = self._runner_request is not None
+            if restart and not self.container.auto_restart:
                 return
+            request = gs.submit(self, self.container.execution_mode, runner, thread_name, restart)
+            if request is None:
+                return
+            self._pending_request = request
+            if restart:
+                self.action_data._is_running = False
+                self._stop_event.set()
+        gs.dispatch(request)
 
+    def _launch_runner(self, request):
+        gs = _global_sequence
+        with self._runner_lock:
+            if self._pending_request is not request:
+                gs.complete(request)
+                return
+            self._pending_request = None
+            if self._profile_stopped or not gs.can_start(request):
+                gs.complete(request)
+                return
+            if request.restart:
+                if self.container.mode == SequenceMode.Step:
+                    self._current_step, self.action_data.last_step = self._runner_start_step
+                else:
+                    self.action_data.last_step = None
+            self._runner_start_step = self._current_step, self.action_data.last_step
             self._stop_event.clear()
             self._runner_activation = self._activation
+            self._runner_request = request
             self.action_data._is_running = True
             try:
-                thread = threading.Thread(target=self._run_runner, args=(runner, generation), name=thread_name)
+                thread = threading.Thread(target=self._run_runner, args=(request.runner, request), name=request.thread_name)
                 self.action_data._thread = thread
                 thread.start()
             except BaseException:
                 self.action_data._thread = None
                 self.action_data._is_running = False
                 self._stop_event.set()
-                gs.popSequence(generation)
+                self._runner_request = None
+                gs.complete(request)
                 raise
 
             if self._verbose:
                 syslog.info(f"SEQUENCE: start sequence runner: concurrency: [{gs.sequence_count}]")
 
-    def _run_runner(self, runner, generation=None):
+    def _run_runner(self, runner, request=None):
         try:
-            runner()
+            if request is None or (
+                self.action_data._is_running and self._can_dispatch_step() and _global_sequence.can_start(request)
+            ):
+                runner()
         finally:
             with self._runner_lock:
-                _global_sequence.popSequence(generation)
                 if self.action_data._thread is threading.current_thread():
                     self.action_data._thread = None
                     self.action_data._is_running = False
+                    self._runner_request = None
+                    self._stop_event.set()
+                if request is None:
+                    _global_sequence.popSequence()
+                else:
+                    _global_sequence.complete(request)
+            _global_sequence.dispatch()
+
+    def _abort_registered_runner(self, request):
+        with self._runner_lock:
+            if self._pending_request is request:
+                self._pending_request = None
+            if self._runner_request is request:
+                self.action_data._is_running = False
                 self._stop_event.set()
+
+    def _has_runner(self):
+        with self._runner_lock:
+            return self._pending_request is not None or self._runner_request is not None or self.action_data._is_running
 
     def _stop_runner(self, *, wait=True):
         with self._runner_lock:
+            if self._pending_request is not None:
+                _global_sequence.cancel(self._pending_request)
+                self._pending_request = None
             thread = self.action_data._thread
             self.action_data._is_running = False
             self._stop_event.set()
 
+        _global_sequence.dispatch()
         if not wait or thread is None or thread is threading.current_thread():
             return
 
@@ -1259,7 +1441,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         with self._runner_lock:
             self._profile_stopped = True
             self._valid = False
-            self._stop_runner(wait=False)
+        self._stop_runner(wait=False)
 
     def profile_stop(self):
         self.profile_stopping()
@@ -1276,7 +1458,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
 
         # kill any executing timers on mode change
         if gremlin.config.Configuration().macro_mode_affinity:
-            if self.action_data._is_running or self.action_data._thread is not None:
+            if self._has_runner():
                 if self._verbose:
                     syslog.info("SEQUENCE: affinity: stop sequence runner due to mode change")
                 self._stop_runner()
@@ -1331,8 +1513,9 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         trigger = (is_pressed and self.container.exec_on_press) or (not is_pressed and self.container.exec_on_release)
 
         is_pressed = trigger
-        is_running = self.action_data._is_running
-        if is_running and self.action_data.ignore_release and mode in (SequenceMode.Normal, SequenceMode.Wiggle):
+        is_running = self._has_runner()
+        restart = is_pressed and self.container.auto_restart
+        if is_running and not restart and self.action_data.ignore_release and mode in (SequenceMode.Normal, SequenceMode.Wiggle):
             if verbose:
                 syslog.info("SEQUENCE EVENT: ignoring trigger state change while sequence is running")
             return True
@@ -1340,7 +1523,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
         match mode:
             case SequenceMode.Wiggle:
                 # wiggle mode runner
-                if is_pressed and not is_running:
+                if is_pressed and (not is_running or restart):
                     # run sequence in wiggle mode
                     if verbose:
                         syslog.info(f"SEQUENCE EVENT: wiggle mode: start - profile mode: {profile_mode}")
@@ -1366,7 +1549,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
                         self.start_normal()
             case SequenceMode.Loop:
                 # loop mode is on while the input is pressed, off when released
-                if is_pressed and not is_running:
+                if is_pressed and (not is_running or restart):
                     # run sequence in wiggle mode
                     if verbose:
                         syslog.info(f"SEQUENCE EVENT: loop mode: start - profile mode: {profile_mode}")
@@ -1381,7 +1564,7 @@ class SequenceContainerFunctor(gremlin.base_profile.AbstractSelfTriggerFunctor):
             case SequenceMode.Normal:
                 # regular mode - run while pressed
                 if is_pressed:
-                    if not is_running:
+                    if not is_running or restart:
                         # start sequence
                         if verbose:
                             syslog.info(f"SEQUENCE EVENT: normal mode: start - profile mode: {profile_mode}")
@@ -1819,16 +2002,17 @@ Unlike a macro, any action suitable for the input can be used."""
         self.sync_mode = SyncMode.Ignore  # default sync mode on profile start
 
         self.mode = SequenceMode.Normal  # run mode
+        self.execution_mode = MacroExecutionMode.Concurrent
+        self.auto_restart = False
 
     def getOptions(self, index):
-        """gets the option object for the particular step index"""
-        try:
-            return self.step_options[index]
-        except KeyError:
+        """Return the step's saved options or create defaults for a new step."""
+        options = self.step_options.get(index)
+        if options is None:
             options = StepOptions()
             options.index = index
             self.step_options[index] = options
-            return options
+        return options
 
     def _parse_xml(self, node, data=None, extra_data=None):
         """Populates the container with the XML node's contents.
@@ -1875,6 +2059,12 @@ Unlike a macro, any action suitable for the input can be used."""
                     self.mode = SequenceMode.Toggle
         else:
             self.mode = SequenceMode.fromString(safe_read(node, "mode", str, "normal"))
+
+        try:
+            self.execution_mode = MacroExecutionMode(node.get("execution-mode", MacroExecutionMode.Concurrent.value))
+        except ValueError:
+            self.execution_mode = MacroExecutionMode.Concurrent
+        self.auto_restart = safe_read(node, "auto-restart", bool, False)
 
         self.stepped_exec_reset = safe_read(node, "stepped-exec-reset", bool, False)
 
@@ -1931,6 +2121,8 @@ Unlike a macro, any action suitable for the input can be used."""
         node.set("autorelease-exec", safe_format(self.normal_autorelease_delay, int))
         node.set("sync-mode", safe_format(self.sync_mode, int))
         node.set("mode", SequenceMode.toString(self.mode))
+        node.set("execution-mode", self.execution_mode.value)
+        node.set("auto-restart", safe_format(self.auto_restart, bool))
         node.set("stepped-exec-reset", safe_format(self.stepped_exec_reset, bool))
         node.set("ignore-release", safe_format(self.ignore_release, bool))
 
@@ -1971,7 +2163,10 @@ Unlike a macro, any action suitable for the input can be used."""
             case _:
                 mode_name = f"unknown: {self.mode}"
 
-        table.addField("Mode:", f"{mode_name}")
+        table.addField("Run pattern", mode_name)
+        table.addField("Execution mode", self.execution_mode.name)
+        if self.auto_restart:
+            table.addField("Auto-restart on retrigger", "Yes")
         if self.mode == SequenceMode.Wiggle:
             table.addField("Wiggle Mode", "Enabled")
             if self.wiggle_random:

@@ -476,6 +476,10 @@ class StarCitizenHauling(AbstractPluginModule):
         if match:
             contract = catalog.contract(int(match[1]))
             if contract:
+                for delivery in contract.get("deliveries", ()):
+                    for pickup, quantity in zip(delivery["pickups"], _routing.pickup_quantities(delivery)):
+                        if pickup.get("scu") is None and quantity is not None:
+                            pickup["estimated_scu"] = quantity
                 return _json(contract)
         match = re.fullmatch(r"capture/([1-9][0-9]{0,17})\.png", path)
         if match:

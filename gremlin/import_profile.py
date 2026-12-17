@@ -911,7 +911,7 @@ class ImportProfileDialog(QRememberDialog):
         # syslog = logging.getLogger("system")
 
         item_list = []
-        node_devices = self.root.xpath("//device")
+        node_devices = self.root.xpath("//device[not(ancestor::template-snapshot)]")
         for node in node_devices:
             node_name = node.get("name")
             node_guid = gremlin.util.parse_guid(node.get("device-guid"))
@@ -922,7 +922,7 @@ class ImportProfileDialog(QRememberDialog):
             item_list.append(item)
 
         # map input profile modes and hiearchy
-        mode_nodes = self.root.xpath("//device/mode")
+        mode_nodes = self.root.xpath("//device/mode[not(ancestor::template-snapshot)]")
         discovered_modes = set()
         self.parent_mode_map = {}
         for node_mode in mode_nodes:

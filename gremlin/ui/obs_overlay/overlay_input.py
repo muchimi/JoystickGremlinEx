@@ -621,6 +621,7 @@ def emit_overlay_event(input_item, value, *, extra_data=None, mode=None):
         input_item.setAxisValue(value)
     elif input_type == InputType.JoystickButton:
         value = float(is_pressed)
+        input_item.setButtonValue(is_pressed)
     event = gremlin.event_handler.Event(
         InputType.OverlayButton,
         input_item,

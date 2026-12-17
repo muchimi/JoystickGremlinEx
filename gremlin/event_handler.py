@@ -2883,7 +2883,7 @@ class EventHandler(QtCore.QObject):
 
         if input_type == InputType.Keyboard:
             input_type = InputType.KeyboardLatched
-        if input_type == InputType.KeyboardLatched:
+        if input_type == InputType.KeyboardLatched and not getattr(functor, "direct_momentary_latch", False):
             is_keyboard = True
             key: gremlin.keyboard.Key = event.identifier
             assert isinstance(key, gremlin.keyboard.Key), "invalid identifier for keyboard event"
@@ -3950,6 +3950,14 @@ class EventHandler(QtCore.QObject):
         if self._plugin_triggers and self.process_callbacks and not skip_execute and event.is_pressed:
             self._execute_plugin_triggers(event, self._plugin_triggers.get(self._plugin_trigger_key(event), ()))
 
+        direct = []
+        if self.process_callbacks and event.event_type in (
+            InputType.Keyboard, InputType.KeyboardLatched, InputType.Mouse,
+            InputType.OpenSoundControl, InputType.Midi,
+            InputType.StreamDeck, InputType.OverlayButton,
+        ) and not (event.event_type == InputType.Midi and getattr(event, "override_input_type", None) is not None):
+            direct = self.execute_direct_momentary_event(event, skip_execute)
+
         input_item: gremlin.input_item.InputItem = None
         callback: Callable = None
 
@@ -3963,7 +3971,7 @@ class EventHandler(QtCore.QObject):
 
         if items:
             matching_callbacks = []
-            matching_functors = []
+            matching_functors = direct
             for data in items:
                 callback = None
                 latched_key = None
@@ -3989,7 +3997,23 @@ class EventHandler(QtCore.QObject):
 
             return matching_callbacks, matching_functors
         else:
-            return self._execute_event(event, None, skip_execute=skip_execute)
+            if not direct:
+                return self._execute_event(event, None, skip_execute=skip_execute)
+            callbacks, functors = self._execute_event(event, None, skip_execute=skip_execute)
+            return callbacks or [], direct + (functors or [])
+
+    @execution_guard.boundary(aborted_result=())
+    def execute_direct_momentary_event(self, event, skip_execute=False):
+        """Dispatch a held-input latch without routing it through the primary axis container."""
+        if not self.process_callbacks or event.is_axis:
+            return []
+        functors = [
+            functor for functor in self._matching_functors(event)
+            if getattr(functor, "direct_momentary_latch", False)
+        ]
+        if functors and not skip_execute:
+            self._execute_callbacks(event, [], functors)
+        return functors
 
     def _execute_event(self, event: Event, input_item=None, skip_execute=False, callback: Callable | None = None, latched_key=None):
         """main execution (runtime) event handler - queues trigger callbacks on event input
@@ -4250,7 +4274,7 @@ class EventHandler(QtCore.QObject):
                     syslog.info(f"EVENT: [OSC] no matching inputs for {event.identifier.message_key} mode: {self.runtime_mode}")
             elif event.event_type == InputType.StreamDeck:
                 m_list = self._matching_streamdeck_callbacks(event)
-                f_list = self._matching_functors(event)
+                f_list = [functor for functor in self._matching_functors(event) if not getattr(functor, "direct_momentary_latch", False)]
                 if verbose_detailed and not (m_list or f_list):
                     key = event.identifier.message_key if hasattr(event.identifier, "message_key") else str(event.identifier)
                     syslog.info(f"EVENT: [StreamDeck] no matching inputs for {key} mode: {self.runtime_mode}")
@@ -4259,7 +4283,7 @@ class EventHandler(QtCore.QObject):
                     syslog.info(f"EVENT: [StreamDeck] found callbacks for {key} mode: {self.runtime_mode} m: {len(m_list)} f: {len(f_list)}")
             elif event.event_type == InputType.OverlayButton:
                 m_list = self._matching_overlay_callbacks(event)
-                f_list = self._matching_functors(event)
+                f_list = [functor for functor in self._matching_functors(event) if not getattr(functor, "direct_momentary_latch", False)]
                 if verbose_detailed and not (m_list or f_list):
                     key = event.identifier.message_key if hasattr(event.identifier, "message_key") else str(event.identifier)
                     syslog.info(f"EVENT: [Overlay] no matching inputs for {key} mode: {self.runtime_mode}")
@@ -4360,7 +4384,7 @@ class EventHandler(QtCore.QObject):
         for functor in functors:
             execution_guard.checkpoint(event=event, functor=functor)
             try:
-                value = gremlin.actions.Value(event.value)
+                value = gremlin.actions.Value(event.value, is_pressed=getattr(event, "is_pressed", None))
                 if all(node.execute(event, value) for node in getattr(functor, "latched_condition_nodes", ())):
                     functor.process_event(event, value)
             except execution_guard.ExecutionAborted:

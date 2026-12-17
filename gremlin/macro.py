@@ -74,6 +74,12 @@ class MacroState(enum.Enum):
     Abort = auto()  # macro abort
 
 
+class MacroExecutionMode(enum.Enum):
+    Sequential = "sequential"
+    Concurrent = "concurrent"
+    Preemptive = "preemptive"
+
+
 def _create_function(lib_name, fn_name, param_types, return_type):
     """Creates a handle to a windows dll library function.
 
@@ -327,6 +333,7 @@ class MacroManager(QtCore.QObject):
         self.pool = concurrent.futures.ThreadPoolExecutor()  # supports mutliple concurrent macro threads
         self._macro_flags = {}  # map of active macro abort flags by [macro id]->threading.Event
         self._macro_map = {}  # map of macro ID to macro
+        self._pending_v2 = collections.deque()
         self._use_v2_mode = gremlin.config.Configuration().use_v2_macro_mode
 
         self.el = gremlin.event_handler.EventListener()
@@ -341,6 +348,7 @@ class MacroManager(QtCore.QObject):
 
         self._run_scheduler_thread = None
         self.el.profile_stop.connect(self._profile_stop)
+        self.el.shutdown.connect(self._profile_stop)
         self.el.profile_start.connect(self._profile_start)
         self.el.runtime_mode_changed.connect(self._handle_mode_changed)
 
@@ -363,6 +371,9 @@ class MacroManager(QtCore.QObject):
     def _clear_queue(self):
         """clears the macro queue"""
         with self._queue_lock:
+            for entry in self._queue:
+                if entry.macro.state == MacroState.Scheduled:
+                    entry.macro.state = MacroState.Idle
             self._queue.clear()
 
     def _handle_mode_changed(self, mode: str):
@@ -376,7 +387,9 @@ class MacroManager(QtCore.QObject):
                 self._queue = collections.deque(run_list)
 
                 for macro in remove_list:
-                    if macro.id in self._active:
+                    if macro.state == MacroState.Scheduled:
+                        macro.state = MacroState.Idle
+                    elif macro.id in self._active:
                         if verbose:
                             syslog.info(f"MACRO: terminating macro: {macro.id}")
                         self.terminate_macro(macro)
@@ -436,6 +449,7 @@ class MacroManager(QtCore.QObject):
             for key in self._flags:
                 self._flags[key] = False
         with self._tasks_lock:
+            self._clear_pending_v2()
             for flag in self._macro_flags.values():
                 flag.set()
         thread = self._run_scheduler_thread
@@ -491,7 +505,7 @@ class MacroManager(QtCore.QObject):
 
         mode = gremlin.shared_state.current_mode  # current profile mode
 
-        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
+        if isinstance(macro.repeat, ToggleRepeat) and macro.state in (MacroState.Scheduled, MacroState.Running):
             self.terminate_macro(macro)
             return
 
@@ -511,7 +525,7 @@ class MacroManager(QtCore.QObject):
             self.terminate_macro(macro)
         else:
             # ensure we are not executing too many macros
-            if self._max_concurrent:
+            if self._max_concurrent and macro.execution_mode is not MacroExecutionMode.Preemptive:
                 count = len(self._queue)
                 if count > self._max_concurrent:
                     if self.verbose:
@@ -550,9 +564,8 @@ class MacroManager(QtCore.QObject):
         """clears the current macro queue"""
         if self.verbose:
             syslog.info("MACRO: clear queue")
-        with self._queue_lock:
-            self._queue.clear()
-            self._schedule_event.set()
+        self._clear_queue()
+        self._schedule_event.set()
 
     def terminate_macro(self, macro: Macro, client_list: list | None = None):
         # return self.terminate_macro_v1(macro, client_list=client_list)
@@ -571,6 +584,11 @@ class MacroManager(QtCore.QObject):
             syslog.info(f"MACRO: macro [{macro.id}] owner [{macro.ownerId}] terminate requested.")
 
         with self._queue_lock:
+            if macro.state == MacroState.Scheduled and macro.id not in self._active:
+                self._queue = collections.deque(entry for entry in self._queue if entry.macro is not macro)
+                macro.state = MacroState.Idle
+                self._schedule_event.set()
+                return
             mode = gremlin.shared_state.current_mode
 
             entry = MacroEntry(
@@ -622,6 +640,28 @@ class MacroManager(QtCore.QObject):
                         for macro_id in cancelled:
                             if macro_id in self._flags:
                                 self._flags[macro_id] = False
+
+                preemptive = next((entry for entry in self._queue
+                                   if entry.macro.id not in cancelled
+                                   and entry.macro.execution_mode is MacroExecutionMode.Preemptive), None)
+                if preemptive is not None:
+                    if self._mode_affinity and preemptive.macro.mode and preemptive.macro.mode != gremlin.shared_state.runtime_mode:
+                        self._queue.remove(preemptive)
+                        preemptive.macro.state = MacroState.Idle
+                        self._schedule_event.set()
+                        continue
+                    if self._active:
+                        # Signal cancellation and let worker completion wake the scheduler.
+                        for flag in self._legacy_abort_flags.values():
+                            flag.set()
+                        continue
+                    self._queue.remove(preemptive)
+                    self._is_executing_exclusive = self._dispatch_macro(
+                        preemptive.macro, preemptive.is_local, preemptive.is_remote, client_list=preemptive.client_list,
+                    )
+                    self._schedule_event.set()
+                    continue
+
                 pending = collections.deque()
                 has_exclusive = False
                 for entry in self._queue:
@@ -652,7 +692,7 @@ class MacroManager(QtCore.QObject):
                             entry.is_remote,
                             client_list=entry.client_list,
                         )
-                    if not dispatched:
+                    if not dispatched and macro.state != MacroState.Idle:
                         pending.append(entry)
                 self._queue = pending
 
@@ -792,7 +832,7 @@ class MacroManager(QtCore.QObject):
                     with self._active_condition:
                         self._active.pop(macro.id, None)
                         self._legacy_abort_flags.pop(macro.id, None)
-                        if macro.exclusive:
+                        if macro.execution_mode is not MacroExecutionMode.Concurrent:
                             self._is_executing_exclusive = False
                         with self._flags_lock:
                             self._flags.pop(macro.id, None)
@@ -822,7 +862,7 @@ class MacroManager(QtCore.QObject):
 
         mode = gremlin.shared_state.current_mode  # current profile mode
 
-        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
+        if isinstance(macro.repeat, ToggleRepeat) and macro.state in (MacroState.Scheduled, MacroState.Running):
             self.terminate_macro_v2(macro)
             return
 
@@ -838,12 +878,13 @@ class MacroManager(QtCore.QObject):
                 if self.verbose:
                     syslog.info(f"\t{action!s}")
 
-        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._active:
+        if isinstance(macro.repeat, ToggleRepeat) and macro.id in self._macro_map:
             self.terminate_macro_v2(macro)
         else:
             # ensure we are not executing too many macros
-            if self._max_concurrent:
-                count = len(self._queue)
+            if self._max_concurrent and macro.execution_mode is not MacroExecutionMode.Preemptive:
+                with self._tasks_lock:
+                    count = len(self._pending_v2)
                 if count > self._max_concurrent:
                     if self.verbose:
                         syslog.error(f"MACRO: exceeded concurrent macro: {self._max_concurrent}")
@@ -857,26 +898,59 @@ class MacroManager(QtCore.QObject):
 
             self._preprocess_macro(macro)
             entry = MacroEntry(macro, True, is_local, is_remote, mode, client_list=client_list)
-            abort_flag = threading.Event()  # event unique to the worker
             with self._tasks_lock:
                 if not self._is_running or self._abort_event is not activation or activation.is_set():
                     return None
                 if macro.id in self._macro_flags or macro.state != MacroState.Idle:
                     return None
                 macro.state = MacroState.Scheduled
-                self._macro_flags[macro.id] = abort_flag
-                self._macro_map[macro.id] = macro
-                # submit a work task
-                try:
-                    task = self.pool.submit(
-                        self._execute_macro_v2, entry.macro, entry.is_local, entry.is_remote, client_list, abort_flag, self._handle_macro_completed, activation
-                    )
-                except Exception:
-                    macro.state = MacroState.Idle
-                    self._handle_macro_completed(macro)
-                    raise
+                self._pending_v2.append(entry)
+                self._dispatch_pending_v2(activation)
 
         return macro.id
+
+    def _dispatch_pending_v2(self, activation):
+        """Admit V2 work to its existing pool in mode order under the tasks lock."""
+        if not self._is_running or self._abort_event is not activation or activation.is_set():
+            return
+        preemptive = next((entry for entry in self._pending_v2
+                           if entry.macro.execution_mode is MacroExecutionMode.Preemptive), None)
+        if preemptive is not None:
+            if self._macro_flags:
+                for flag in self._macro_flags.values():
+                    flag.set()
+            else:
+                self._pending_v2.remove(preemptive)
+                self._submit_v2(preemptive, activation)
+            return
+        if any(macro.execution_mode is not MacroExecutionMode.Concurrent for macro in self._macro_map.values()):
+            return
+        while self._pending_v2:
+            entry = self._pending_v2[0]
+            sequential = entry.macro.execution_mode is MacroExecutionMode.Sequential
+            if sequential and self._macro_flags:
+                return
+            self._pending_v2.popleft()
+            self._submit_v2(entry, activation)
+            if sequential:
+                return
+
+    def _submit_v2(self, entry, activation):
+        macro = entry.macro
+        abort_flag = threading.Event()
+        self._macro_flags[macro.id] = abort_flag
+        self._macro_map[macro.id] = macro
+        try:
+            self.pool.submit(
+                self._execute_macro_v2, macro, entry.is_local, entry.is_remote, entry.client_list,
+                abort_flag, self._handle_macro_completed, activation,
+            )
+        except Exception:
+            macro.state = MacroState.Idle
+            self._macro_flags.pop(macro.id, None)
+            self._macro_map.pop(macro.id, None)
+            self._tasks_condition.notify_all()
+            syslog.exception("MACRO: unable to dispatch V2 macro %s", macro.id)
 
     def _handle_macro_completed(self, macro: Macro):
         """Remove completed work and wake cancellation waiters."""
@@ -886,6 +960,7 @@ class MacroManager(QtCore.QObject):
         with self._tasks_condition:
             self._macro_flags.pop(macro_id, None)
             self._macro_map.pop(macro_id, None)
+            self._dispatch_pending_v2(self._abort_event)
             self._tasks_condition.notify_all()
 
     def _terminate_macro_v2(self, macro: Macro):
@@ -903,9 +978,15 @@ class MacroManager(QtCore.QObject):
         if self.verbose:
             syslog.info("MACRO: clear queue")
         with self._tasks_condition:
+            self._clear_pending_v2()
             for flag in self._macro_flags.values():
                 flag.set()
             self._tasks_condition.wait_for(lambda: not self._macro_flags)
+
+    def _clear_pending_v2(self):
+        for entry in self._pending_v2:
+            entry.macro.state = MacroState.Idle
+        self._pending_v2.clear()
 
     def terminate_macro_v2(self, macro: Macro, client_list: list | None = None):
         """Abort one macro without holding the completion lock while waiting."""
@@ -914,7 +995,11 @@ class MacroManager(QtCore.QObject):
             flag = self._macro_flags.get(macro_id)
             if flag is not None:
                 flag.set()
-                self._tasks_condition.wait_for(lambda: macro_id not in self._macro_flags)
+                self._tasks_condition.wait_for(lambda: self._macro_flags.get(macro_id) is not flag)
+            elif macro.state == MacroState.Scheduled:
+                self._pending_v2 = collections.deque(entry for entry in self._pending_v2 if entry.macro is not macro)
+                macro.state = MacroState.Idle
+                self._dispatch_pending_v2(self._abort_event)
 
     def _execute_macro_v2(
         self,
@@ -939,6 +1024,10 @@ class MacroManager(QtCore.QObject):
         """
         if abort_flag is None:
             abort_flag = threading.Event()
+        with self._tasks_lock:
+            macro.state = MacroState.Running
+            if activation is not None:
+                self._dispatch_pending_v2(activation)
         verbose = gremlin.config.Configuration().verbose_mode_macro
         if verbose:
             syslog.info(f"MACRO: execute [{macro.id}]")
@@ -1064,7 +1153,7 @@ class Macro:
         self._id = Macro._next_macro_id
         Macro._next_macro_id += 1
         self.repeat = None
-        self.exclusive = False
+        self.execution_mode = MacroExecutionMode.Concurrent
         self.completed_callback = None  # callback called when macro completes
         self._state = MacroState.Idle
         self.mode = mode
@@ -1086,6 +1175,15 @@ class Macro:
             self._is_remote = False
         else:
             self._is_remote = is_remote
+
+    @property
+    def exclusive(self):
+        """Compatibility with scripts that set the old exclusive flag."""
+        return self.execution_mode is MacroExecutionMode.Sequential
+
+    @exclusive.setter
+    def exclusive(self, value):
+        self.execution_mode = MacroExecutionMode.Sequential if value else MacroExecutionMode.Concurrent
 
     @property
     def id(self) -> int:

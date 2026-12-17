@@ -3047,6 +3047,7 @@ class StreamDeckBridge(QtCore.QObject):
         When the profile is running, code_runner connects streamdeck_event → execute_event.
         Always emit UI joystick feedback so repeaters update while editing.
         """
+        event.identifier.setButtonValue(event.is_pressed)
         el = gremlin.event_handler.EventListener()
         el.streamdeck_event.emit(event)
         try:
