@@ -1702,6 +1702,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Merge axes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#set-a-blend-weight-or-override-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set a blend weight or override input
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2062,6 +2079,34 @@
     
   
     Star Citizen Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
   
 
     
@@ -2717,6 +2762,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Merge axes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#set-a-blend-weight-or-override-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set a blend weight or override input
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2814,7 +2876,7 @@ The virtual remap action takes either linear or momentary type inputs, and via i
 <p>The input into the action is called a trigger.  The trigger can be moving an input axis, pressing a keyboard sequence, pressing a button on a panel/joystick/gamepad, rotating an encoder, receiving an OSC message, or a recognized voice command.  The trigger can be a physical device, a virtual or software devices.</p>
 <p>The action will then convert the input into an output to a virtual devices based on the options you select.  The functionality of the action depends on the trigger type and the options you select.</p>
 <p>Older versions of this action were called this action <strong>Map to vJoy</strong> or <strong>Vjoy Remap</strong> as GEX evolved, and older profiles using these names will automatically convert to the new version.</p>
-<p>This guide applies to GEX m77 and later. For a single-axis example, follow <a href="../../use_cases_and_solutions/#map-a-joystick-or-hotas">Map a joystick to a GEX device</a>. For an existing profile, see <a href="../../use_cases_and_solutions/#migrate-vjoy-to-maestro">Convert a vJoy profile to GEX devices</a>.</p>
+<p>This guide applies to GEX m77 and later. See the walkthroughs for single-axis mapping and existing profiles. <a href="../../use_cases_and_solutions/#map-a-joystick-or-hotas-axis">Map a joystick to a GEX device</a> · <a href="../../use_cases_and_solutions/#migrate-vjoy-to-maestro">Convert a vJoy profile to GEX devices</a></p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
 <li><a href="#virtual-remap-user-guide">Virtual Remap User Guide</a></li>
@@ -2861,7 +2923,10 @@ The virtual remap action takes either linear or momentary type inputs, and via i
 <li><a href="#pid-move-a-target-and-follow-it-smoothly">PID: move a target and follow it smoothly</a></li>
 </ul>
 </li>
-<li><a href="#merge-axes">Merge axes</a></li>
+<li><a href="#merge-axes">Merge axes</a><ul>
+<li><a href="#set-a-blend-weight-or-override-input">Set a blend weight or override input</a></li>
+</ul>
+</li>
 <li><a href="#startup-and-output-options">Startup and output options</a><ul>
 <li><a href="#startup-state">Startup state</a></li>
 <li><a href="#local-and-remote-output">Local and remote output</a></li>
@@ -3500,52 +3565,109 @@ The virtual remap action takes either linear or momentary type inputs, and via i
 <ol>
 <li>Select the primary axis and choose the merge-axis mode.</li>
 <li>Choose the destination device and axis.</li>
-<li>In <strong>Merge Information</strong>, select a <strong>Merge Device</strong> and <strong>Merge Axis</strong>, or use the listen control.</li>
+<li>In <strong>Merge Information</strong>, select a <strong>Merge Device</strong> and <strong>Merge Axis</strong>. You can also click <strong>Listen</strong> and move the axis, or click <strong>Choose input…</strong> in the listener to pick it from a list.</li>
 <li>Choose the merge operation.</li>
 <li>Configure a curve for the additional axis if needed.</li>
 <li>Test each source separately, then move them together.</li>
 <li>Add further merge entries only after the first combination behaves correctly.</li>
 </ol>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/virtual-remap-merge-axes.png" data-desc-position="bottom"><img alt="Merge Axis mode targeting the gex-1 X axis and averaging the primary axis with an additional pedal axis" src="../../assets/virtual-remap-merge-axes.png"></a></p>
-<p>Each merge entry uses the running result as <strong>A</strong> and its selected axis as <strong>B</strong>. Entries are processed in order, so changing the sequence can change the result.</p>
+<p>Each merge entry uses the running result as <strong>A</strong> and its selected axis as <strong>B</strong>. On the first step, A is the primary axis. Each step's result becomes A for the next step. The examples below use normalized values, the default output range, and no curves or inversion.</p>
 <table>
 <thead>
 <tr>
-<th>Operation family</th>
-<th>Use</th>
+<th>Merge mode</th>
+<th>How it works</th>
+<th>Example</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Add</td>
-<td>Combines A and B by addition.</td>
+<td><strong>Add</strong></td>
+<td>Adds A and B.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.20</code> → <code>+0.40</code>.</td>
 </tr>
 <tr>
-<td>Average</td>
-<td>Uses <code>(A + B) / 2</code>.</td>
+<td><strong>Average</strong></td>
+<td>Gives both axes equal weight.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.20</code> → <code>+0.20</code>.</td>
 </tr>
 <tr>
-<td>Center</td>
-<td>Uses <code>(A - B) / 2</code>, useful for opposing controls.</td>
+<td><strong>Center</strong></td>
+<td>Subtracts B from A and halves the difference.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.20</code> → <code>+0.40</code>. Useful for opposing pedals.</td>
 </tr>
 <tr>
-<td>Minimum / Maximum</td>
-<td>Chooses the lower or higher value.</td>
+<td><strong>Minimum</strong></td>
+<td>Uses the numerically lower value.</td>
+<td>A = <code>−0.80</code>, B = <code>+0.30</code> → <code>−0.80</code>.</td>
 </tr>
 <tr>
-<td>Scale variants</td>
-<td>Uses B as a scaling control; centered and half variants interpret B differently.</td>
+<td><strong>Maximum</strong></td>
+<td>Uses the numerically higher value.</td>
+<td>A = <code>−0.80</code>, B = <code>+0.30</code> → <code>+0.30</code>.</td>
 </tr>
 <tr>
-<td>Trim / Trim (centered)</td>
-<td>Uses B to adjust the primary axis's response.</td>
+<td><strong>Maximum Deflection</strong></td>
+<td>Uses A or B farthest from center (0) and keeps its sign.</td>
+<td>A = <code>−0.80</code>, B = <code>+0.30</code> → <code>−0.80</code>.</td>
+</tr>
+<tr>
+<td><strong>Closest to Center</strong></td>
+<td>Uses A or B closest to center (0).</td>
+<td>A = <code>−0.80</code>, B = <code>+0.30</code> → <code>+0.30</code>.</td>
+</tr>
+<tr>
+<td><strong>Weighted Blend</strong></td>
+<td>Uses the selected percentage from B and the remaining percentage from A.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.40</code>, B weight = <code>20%</code> → <code>+0.40</code>.</td>
+</tr>
+<tr>
+<td><strong>Switch Override</strong></td>
+<td>Uses B while the override input is active. It uses A when the input is inactive.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.40</code> → <code>−0.40</code> while held and <code>+0.60</code> after release.</td>
+</tr>
+<tr>
+<td><strong>Scale</strong></td>
+<td>Multiplies A by the signed value of B.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.50</code> → <code>−0.30</code>.</td>
+</tr>
+<tr>
+<td><strong>Scale half</strong></td>
+<td>Uses B's distance from center as the multiplier and reverses the result when B is negative.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.50</code> → <code>−0.30</code>.</td>
+</tr>
+<tr>
+<td><strong>Scale (centered)</strong></td>
+<td>Maps B's full travel to a 0–100% multiplier.</td>
+<td>A = <code>+0.60</code>, B = <code>0</code> → <code>+0.30</code>.</td>
+</tr>
+<tr>
+<td><strong>Scale half (centered)</strong></td>
+<td>Uses B's distance from center as a positive multiplier.</td>
+<td>A = <code>+0.60</code>, B = <code>−0.50</code> → <code>+0.30</code>.</td>
+</tr>
+<tr>
+<td><strong>Trim</strong></td>
+<td>Uses B's full travel to offset A.</td>
+<td>A = <code>0</code>, B = <code>−0.50</code> → <code>+0.25</code>.</td>
+</tr>
+<tr>
+<td><strong>Trim (centered)</strong></td>
+<td>Uses B as a centered trim control for A.</td>
+<td>A = <code>0</code>, B = <code>−0.50</code> → <code>−0.50</code>.</td>
 </tr>
 </tbody>
 </table>
-<p>Scaling and range processing also affect the final output. For scale and trim variants, watch the live values while moving B through both ends and center rather than assuming the variant matches your device's rest position.</p>
-<p>For opposing axes such as rudder toe brakes, start with <strong>Center</strong> and move each pedal independently. Use <strong>Invert</strong> on the merge row to reverse that added input, <strong>Reverse Axis</strong> for the primary input, or <strong>Invert Merged Output</strong> for the result.</p>
+<p><strong>Maximum Deflection</strong> and <strong>Closest to Center</strong> both select <strong>B</strong> on a tie. With A = <code>−0.50</code> and B = <code>+0.50</code>, both return <code>+0.50</code>.</p>
+<h3 id="set-a-blend-weight-or-override-input">Set a blend weight or override input<a class="headerlink" href="#set-a-blend-weight-or-override-input" title="Permanent link">¶</a></h3>
+<ul>
+<li>For <strong>Weighted Blend</strong>, set <strong>Axis B weight</strong>. At <code>0%</code> the step uses only A, at <code>50%</code> it averages the axes, and at <code>100%</code> it uses only B.</li>
+<li>For <strong>Switch Override</strong>, use <strong>Listen</strong> beside <strong>Override input</strong> and press a joystick button, or click <strong>Choose input…</strong> in the listener. The picker also supports Loopback, keyboard and mouse buttons via the virtual keyboard, configured OSC and MIDI button inputs, States, Stream Deck, and Overlay buttons. Pressing or releasing the input updates the output even when both axes are stationary. A State selects B while it is on.</li>
+</ul>
+<p>Output range and inversion can affect the final value. For opposing axes such as toe brakes, start with <strong>Center</strong> and move each pedal separately. Use <strong>Reverse Axis</strong> to reverse the primary input or <strong>Invert Merged Output</strong> to reverse the final result.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/virtual-remap-merge-step-curve.png" data-desc-position="bottom"><img alt="Merge Axis with Center selected and the per-input Output Curve and Clear Curve controls under Merge Curve" src="../../assets/virtual-remap-merge-step-curve.png"></a></p>
-<p>Use the row’s <strong>Merge Curve → Output Curve</strong> to shape the added input before that step. Use the top <strong>Output Curve</strong> when the combined response should be shaped as a whole. <a href="../../curve_editor_user_guide/#choose-which-axis-to-curve">Choose which axis to curve</a></p>
+<p>Use the row’s <strong>Merge Curve → Output Curve</strong> to shape the added input before that step. The main <strong>Output Curve</strong> shapes the primary input before the first merge step. <a href="../../curve_editor_user_guide/#choose-which-axis-to-curve">Choose which axis to curve</a></p>
 <p>When axis repeaters are enabled, each merge entry shows a <strong>Step Output</strong> value for its selected source axis. The main <strong>Output</strong> preview reflects the combined result and updates when either the primary axis or an additional merge axis moves. Use both displays to check which input changes the result before testing in the target application.</p>
 <h2 id="startup-and-output-options">Startup and output options<a class="headerlink" href="#startup-and-output-options" title="Permanent link">¶</a></h2>
 <h3 id="startup-state">Startup state<a class="headerlink" href="#startup-state" title="Permanent link">¶</a></h3>

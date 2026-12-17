@@ -1753,6 +1753,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -2258,7 +2286,7 @@
 </tr>
 <tr>
 <td>Specialty devices</td>
-<td>GremlinEx supports the Octavi IFR1, SpaceMouse, Tobii Head Tracking, and Tobii Eye Gaze. <a href="../usage/#spacemouse-and-tobii-inputs">SpaceMouse and Tobii setup</a> · <a href="../actions/#map-to-octavi-ifr1">Octavi IFR1 output</a></td>
+<td>GremlinEx supports the Octavi IFR1, SpaceMouse, and head tracking through the delivered OpenTrack plugin. <a href="../usage/#spacemouse-and-head-tracking">SpaceMouse and head tracking</a> · <a href="../actions/#map-to-octavi-ifr1">Octavi IFR1 output</a></td>
 </tr>
 </tbody>
 </table>
@@ -2306,7 +2334,7 @@
 <h3 id="two-way-game-integration-and-telemetry">Two-way game integration and telemetry<a class="headerlink" href="#two-way-game-integration-and-telemetry" title="Permanent link">¶</a></h3>
 <p>A cockpit control sends a command to the game. Telemetry brings the result back. The same setup works when the command comes from a physical switch, a tablet, or another mapped input.</p>
 <ol>
-<li><strong>Send a command.</strong> Map a tablet's landing gear button to Star Citizen's gear shortcut, or use <strong>Map to Star Citizen</strong> if the game exposes the command.</li>
+<li><strong>Send a command.</strong> Map a tablet's landing gear button to Star Citizen's gear shortcut, or configure a game-command trigger in the Star Citizen plugin if the game exposes the command.</li>
 <li><strong>Read what the game reports.</strong> Bind an overlay indicator to the gear telemetry. With Star Citizen, three lamps can show gear up, in transit, and down. The indicator follows the ship even if you move the gear from the game's own cockpit controls.</li>
 <li><strong>Use the reading elsewhere.</strong> Play a cue when the gear is down, show the state on a Stream Deck key, or send a change to an OSC panel. Numeric readings such as MSFS airspeed or altitude can drive a HUD tape or trigger a mapping when a value crosses a threshold.</li>
 </ol>

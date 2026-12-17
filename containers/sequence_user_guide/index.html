@@ -1046,10 +1046,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#choose-a-sequence-mode" class="md-nav__link">
+  <a href="#choose-a-run-pattern-in-text" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Choose a sequence mode
+        Choose a run pattern in text
       
     </span>
   </a>
@@ -1103,7 +1103,29 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Choose an execution mode">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#restart-on-a-new-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restart on a new trigger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-a-run-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a run pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Choose a run pattern">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1915,6 +1937,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -2232,10 +2282,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#choose-a-sequence-mode" class="md-nav__link">
+  <a href="#choose-a-run-pattern-in-text" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Choose a sequence mode
+        Choose a run pattern in text
       
     </span>
   </a>
@@ -2289,7 +2339,29 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Choose an execution mode">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#restart-on-a-new-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restart on a new trigger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-a-run-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a run pattern
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Choose a run pattern">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2484,6 +2556,8 @@
 <li><a href="#add-and-arrange-steps">Add and arrange steps</a></li>
 <li><a href="#import-and-export-sequence-text">Import and export sequence text</a></li>
 <li><a href="#choose-an-execution-mode">Choose an execution mode</a></li>
+<li><a href="#restart-on-a-new-trigger">Restart on a new trigger</a></li>
+<li><a href="#choose-a-run-pattern">Choose a run pattern</a></li>
 <li><a href="#normal-run-once">Normal: run once</a></li>
 <li><a href="#toggle-start-and-stop-a-loop">Toggle: start and stop a loop</a></li>
 <li><a href="#loop-run-while-pressed">Loop: run while pressed</a></li>
@@ -2513,7 +2587,7 @@
 <li>Choose <strong>Sequence</strong> in the <strong>Container</strong> selector and add it.</li>
 <li>Select an action in the container's action selector and click <strong>Add Step</strong>. Configure its output.</li>
 <li>Add a second step with another easy-to-observe output.</li>
-<li>Select <strong>Normal (run once)</strong> under <strong>Execution mode</strong>.</li>
+<li>Select <strong>Normal (run once)</strong> under <strong>Run pattern</strong> and <strong>Concurrent</strong> under <strong>Execution mode</strong>.</li>
 <li>Enable <strong>Execute on press</strong>, disable <strong>Execute on release</strong>, and leave <strong>Continue on trigger reset</strong> enabled.</li>
 <li>Set <strong>Step Autorelease delay (ms)</strong> to <code>125</code> and <strong>Step Interval Delay (ms)</strong> to <code>300</code> for the initial test.</li>
 <li>Save and start the profile. Press the source once and observe the two outputs in order.</li>
@@ -2546,13 +2620,13 @@ pause 125ms
 release gex-1 b1
 set gex-1 a1 0.25
 </code></pre>
-<h3 id="choose-a-sequence-mode">Choose a sequence mode<a class="headerlink" href="#choose-a-sequence-mode" title="Permanent link">¶</a></h3>
-<p>The first command sets the container's execution mode. Each definition contains one sequence. Blank lines and <code>#</code> comments are allowed, and <code>#</code> inside a quoted string is part of the text.</p>
+<h3 id="choose-a-run-pattern-in-text">Choose a run pattern in text<a class="headerlink" href="#choose-a-run-pattern-in-text" title="Permanent link">¶</a></h3>
+<p>The first command sets the container's run pattern. Each definition contains one sequence. Blank lines and <code>#</code> comments are allowed, and <code>#</code> inside a quoted string is part of the text.</p>
 <table>
 <thead>
 <tr>
 <th>Header</th>
-<th>Execution mode</th>
+<th>Run pattern</th>
 </tr>
 </thead>
 <tbody>
@@ -2578,6 +2652,12 @@ set gex-1 a1 0.25
 </tr>
 </tbody>
 </table>
+<p>Use the header's optional settings to choose an execution mode or enable Auto-restart. This example waits for other Sequences and restarts if triggered again while running.</p>
+<pre><code class="language-text">sequence once with {"attrs": {"execution-mode": "sequential", "auto-restart": "True"}}
+pulse gex-1 b1 125ms
+pause 250ms
+pulse gex-1 b2 125ms
+</code></pre>
 <h3 id="action-commands">Action commands<a class="headerlink" href="#action-commands" title="Permanent link">¶</a></h3>
 <p>A command on its own creates one step with one native action. Use <code>b1</code> for button 1 and <code>a1</code> for axis 1.</p>
 <table>
@@ -2689,10 +2769,43 @@ set gex-1 a1 0.25
 <p>Open the Sequence editor and click <strong>Export Text…</strong>, then <strong>Copy Text</strong>. The export uses the same commands and step options as the examples above. Paste the text into <strong>Import Text…</strong> in a Sequence container to create an editable sequence.</p>
 <p>The export dialog lists skipped actions and flags settings that use import defaults. Review custom timing, conditions, and action settings in the editor after importing.</p>
 <h2 id="choose-an-execution-mode">Choose an execution mode<a class="headerlink" href="#choose-an-execution-mode" title="Permanent link">¶</a></h2>
+<p><strong>Execution mode</strong> controls how this Sequence runs alongside other Sequences. <strong>Run pattern</strong> controls what the Sequence does after it starts.</p>
 <table>
 <thead>
 <tr>
 <th>Execution mode</th>
+<th>What happens</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Concurrent</strong> (default)</td>
+<td>Runs alongside other Concurrent Sequences, subject to the concurrent sequence limit.</td>
+<td>A status-light sequence can run while another sequence sends commands.</td>
+</tr>
+<tr>
+<td><strong>Sequential</strong></td>
+<td>Waits for active Sequences to finish, then runs alone.</td>
+<td>A second command sequence waits until the first finishes sending its commands.</td>
+</tr>
+<tr>
+<td><strong>Preemptive</strong></td>
+<td>Interrupts active Sequences and waits for them to stop before starting. Preemptive requests are handled in submission order, so a later Preemptive trigger can interrupt an earlier one.</td>
+<td>A reset sequence interrupts a loop. A second Preemptive reset can then interrupt the first reset.</td>
+</tr>
+</tbody>
+</table>
+<p>Macro actions use their own scheduler. A Sequence can dispatch a Macro action as a step, and the Macro's execution mode governs playback. <a href="../../use_cases_and_solutions/#schedule-macros">Schedule macros</a></p>
+<p>Stopping the profile or shutting down GEX aborts active Sequences and clears queued runs. Profile mode changes can also affect execution. <a href="#runtime-settings">Runtime settings</a></p>
+<h2 id="restart-on-a-new-trigger">Restart on a new trigger<a class="headerlink" href="#restart-on-a-new-trigger" title="Permanent link">¶</a></h2>
+<p>Enable <strong>Auto-restart on retrigger</strong> to interrupt the current run and start again after it stops. Normal, Loop, and Wiggle start a fresh run, and Step restarts the step that was interrupted. For example, if a Normal Sequence is waiting between Steps 1 and 2, press its trigger again to start at Step 1.</p>
+<p>Toggle uses the next trigger to stop the loop, so Auto-restart is unavailable for Toggle. With Auto-restart off, a running Sequence generally ignores additional start triggers.</p>
+<h2 id="choose-a-run-pattern">Choose a run pattern<a class="headerlink" href="#choose-a-run-pattern" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Run pattern</th>
 <th>What starts it</th>
 <th>What it runs</th>
 <th>What stops it</th>
@@ -2731,9 +2844,8 @@ set gex-1 a1 0.25
 </tr>
 </tbody>
 </table>
-<p>Stopping the profile stops any active sequence. Mode changes can also affect execution; see <a href="#runtime-settings">Runtime settings</a>.</p>
 <h3 id="normal-run-once">Normal: run once<a class="headerlink" href="#normal-run-once" title="Permanent link">¶</a></h3>
-<p>Normal starts at Step 1 and runs through the list once. Triggers received while the sequence is already running are ignored rather than queued.</p>
+<p>Normal starts at Step 1 and runs through the list once. Enable <strong>Auto-restart on retrigger</strong> if another qualifying trigger should send Step 1 again.</p>
 <p><strong>Continue on trigger reset</strong> is enabled for new containers. With press-only execution, this allows a quick tap to start the sequence and releasing the source does not interrupt it. Disable continuation when releasing the source should cancel the remaining steps.</p>
 <h3 id="toggle-start-and-stop-a-loop">Toggle: start and stop a loop<a class="headerlink" href="#toggle-start-and-stop-a-loop" title="Permanent link">¶</a></h3>
 <p>The first qualifying trigger starts the loop. The next qualifying trigger stops it. With execution on press only, press once to start and press again to stop; releases do not toggle the loop.</p>
@@ -2796,7 +2908,7 @@ set gex-1 a1 0.25
 <h3 id="step-advance-once-per-trigger">Step: advance once per trigger<a class="headerlink" href="#step-advance-once-per-trigger" title="Permanent link">¶</a></h3>
 <p>Step mode runs one step on each qualifying trigger. After the final step, the next trigger wraps to Step 1. Any repeats configured on that step run before it finishes.</p>
 <p><strong>Reset step execution on profile start</strong> resets the current position to Step 1. It is enabled for new containers. When disabled, the current runtime position can be retained across profile stop/start; it is not a saved progress marker for reopening the profile or application.</p>
-<p>A new trigger does not queue another step while the current step is still running. With press-only execution, releasing the source can interrupt the active step's remaining repeats. Test complete press/release cycles at the speed you intend to use.</p>
+<p>With <strong>Auto-restart on retrigger</strong> enabled, another qualifying trigger restarts the active step. With press-only execution, releasing the source can interrupt the active step's remaining repeats. Test complete press/release cycles at the speed you intend to use.</p>
 <h2 id="choose-the-triggering-event">Choose the triggering event<a class="headerlink" href="#choose-the-triggering-event" title="Permanent link">¶</a></h2>
 <p><strong>Execute on press</strong> and <strong>Execute on release</strong> choose which source events count as active triggers. New containers use press only.</p>
 <table>
@@ -2825,7 +2937,7 @@ set gex-1 a1 0.25
 </tr>
 </tbody>
 </table>
-<p><strong>Continue on trigger reset</strong> is shown in Normal and Wiggle modes. It suppresses further source state changes while that run is active. It does not enable simultaneous runs of the same container, override profile stop, or change mode-affinity settings.</p>
+<p><strong>Continue on trigger reset</strong> is shown in Normal and Wiggle. It lets the current run continue when the source changes to an edge that does not qualify as a trigger.</p>
 <p>The trigger settings on an action inside a step are separate from the container's trigger settings. The container can start on source release while still sending a synthetic press followed by a release to each step.</p>
 <h2 id="set-step-timing-and-repetition">Set step timing and repetition<a class="headerlink" href="#set-step-timing-and-repetition" title="Permanent link">¶</a></h2>
 <p>All delay fields use <strong>milliseconds</strong>: <code>1000 ms</code> is one second.</p>
@@ -2932,13 +3044,13 @@ set gex-1 a1 0.25
 </table>
 <p>With Input and press-only execution, a switch already on can start the sequence immediately. With release-only execution, a button already released can trigger startup execution. Hat startup synchronization is not implemented in this container; do not rely on Input to start from a held hat direction.</p>
 <p><strong>Resume at last step</strong> is available in Toggle, Loop, and Wiggle. It resumes from a stored step position, rather than from the middle of a press or repeat delay. It is not progress saved into the profile file, and a profile mode change clears the stored resume position. Random step selection can choose a different step regardless of that position.</p>
-<p>In Step mode, use <strong>Reset step execution on profile start</strong> to control the step cursor. After switching execution modes or changing the step list, restart and test the first step to confirm the desired startup behavior.</p>
+<p>In Step mode, use <strong>Reset step execution on profile start</strong> to control the step cursor. After changing the run pattern or the step list, restart and test the first step to confirm the desired startup behavior.</p>
 <h2 id="conditions-and-action-behavior">Conditions and action behavior<a class="headerlink" href="#conditions-and-action-behavior" title="Permanent link">¶</a></h2>
 <p>Container conditions determine whether a source event reaches the Sequence container. Step/action conditions and each action's own execution settings also affect the output when a step is visited. A step that produces no output can still consume timing and a step-count visit.</p>
 <p>Keep trigger-reset events able to reach a running Loop or cancellable sequence. A condition that allows the initiating press but blocks its release can prevent the expected stop event from reaching the container.</p>
 <p>The events sent to steps are synthetic <strong>button press and release</strong> events. Actions should be configured for that behavior. For example, a normal Hold mapping can use the synthetic release, while an explicit Press, Toggle, or timed Pulse action manages its output differently. See the <a href="../../actions/map_to_virtual_user_guide/#map-buttons">Virtual Remap button modes</a> and <a href="../../actions/keyboard_ex_user_guide/">Keyboard Ex guide</a> for their output modes.</p>
 <p>Sequence controls step dispatch and timing. An action that starts its own background work, such as a macro or sound, may continue after its step has been dispatched. Allow enough time for the intended output and check that action's stop behavior; step order alone does not guarantee that every background effect has finished before the next step begins.</p>
-<p>When stopped during an autorelease wait, the container still sends the active step its release event. Normal, Toggle, and Loop also send end-of-sequence release notifications to the steps. Outputs deliberately latched by Press or Toggle actions still need the matching action behavior to clear them.</p>
+<p>When a trigger reset or preemption interrupts an autorelease wait, the active step can still receive its release event. Normal, Toggle, and Loop also send end-of-sequence release notifications during ordinary operation. Outputs deliberately latched by Press or Toggle actions need a matching action to clear them.</p>
 <h2 id="runtime-settings">Runtime settings<a class="headerlink" href="#runtime-settings" title="Permanent link">¶</a></h2>
 <p>The application's <strong>Runtime Options</strong> affect all Sequence containers:</p>
 <table>
@@ -2951,7 +3063,7 @@ set gex-1 a1 0.25
 <tbody>
 <tr>
 <td>Concurrent sequence limit</td>
-<td>Maximum number of Sequence runners active at once. <code>0</code> means no global limit. A start rejected by the limit is not queued.</td>
+<td>Maximum number of Sequence runners active at once. <code>0</code> means no global limit. If all slots are occupied by Concurrent Sequences and there is no queue, another Concurrent trigger is dropped.</td>
 </tr>
 <tr>
 <td>Mode change aborts running macros/sequences</td>
@@ -3001,7 +3113,7 @@ set gex-1 a1 0.25
 </tr>
 <tr>
 <td>Rapid triggers are missed</td>
-<td>The same container is still running its current step or sequence; triggers are not queued. Review autorelease, repeats, and intervals.</td>
+<td>Check whether the same container is still running. Enable Auto-restart on retrigger if a new trigger should restart that run.</td>
 </tr>
 <tr>
 <td>Repeated step is skipped occasionally</td>
@@ -3033,7 +3145,7 @@ set gex-1 a1 0.25
 </tr>
 <tr>
 <td>A sequence does not start while others run</td>
-<td>Review Concurrent sequence limit. The log reports <code>SEQUENCE: exceeded concurrent sequence limit</code> when a start is rejected.</td>
+<td>Check its Execution mode and the concurrent sequence limit. Sequential waits for active Sequences to finish.</td>
 </tr>
 <tr>
 <td>Output stays pressed or background work overlaps</td>

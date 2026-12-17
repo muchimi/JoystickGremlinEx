@@ -1573,6 +1573,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -2019,15 +2047,15 @@
 
 
 <h1 id="screensnapshot-user-guide">ScreenSnapShot User Guide<a class="headerlink" href="#screensnapshot-user-guide" title="Permanent link">¶</a></h1>
-<p>ScreenSnapShot is an optional GEX plugin module that saves the visible client area of the focused window (such as a game and its overlays) as a PNG image when a GEX input trigger occurs.  This adds the abilty for a profile to take screenshots of the process in focus, usually the game or simulator, including any overlays.  The plugin also has the ability to trigger mappings when a capture is completed.</p>
+<p>ScreenSnapShot is an optional GEX plugin module that saves the visible client area of the focused window (such as a game and its overlays) as a PNG image when a GEX input trigger occurs.  This adds the abilty for a profile to take screenshots of the process in focus, usually the game or simulator, including any overlays.  The plugin exposes two mappable inputs, <strong>Screenshot started</strong> and <strong>Screenshot saved</strong>. Both are available from the <strong>ScreenSnapShot</strong> device tab and from <strong>Map Plugin Inputs</strong> in the plugin settings.</p>
 <h2 id="install-the-plugin-in-a-profile">Install the plugin in a profile<a class="headerlink" href="#install-the-plugin-in-a-profile" title="Permanent link">¶</a></h2>
 <ol>
-<li>GEX provides in its distribution the module installed by default in <code>%USERPROFILE%\Joystick Gremlin Ex\plugins\screen snapshot</code>.</li>
+<li>Find the delivered plugin in <code>plugins/screenshot</code> beside <code>gremlinEx.exe</code>.</li>
 <li>Open the profile you want to use or create a new profile and keep GEX in design mode. If using a new profile, save it before looking for the <strong>Plugins</strong> tab as this creates the necessary data files used by the plugins to store its configuration.</li>
-<li>Open the <strong>Plugins</strong> tab in the device bar, and click <strong>Add Plugin</strong>. The file picker opens in the GEX plugins folder. Open <code>screen snapshot</code>, select <code>ScreenSnapShot.py</code>, and click <strong>Open</strong>.</li>
+<li>Open the <strong>Plugins</strong> tab in the device bar, and click <strong>Add Plugin</strong>. The file picker opens in the GEX plugins folder. Open <code>screenshot</code>, select <code>ScreenSnapShot.py</code>, and click <strong>Open</strong>.</li>
 <li>Select the plugin's <strong>Default</strong> instance to see <strong>Settings</strong>, <strong>Configure Triggers</strong>, and <strong>Map Plugin Inputs</strong>.</li>
 </ol>
-<p>An alternative is to open the distribution demo profile <code>screenshot_demo_profile.xml</code> from the same <code>screen snapshot</code> folder.  This will include the screenshot plugin pre-configured with the binding key <strong>Print Screen (PrtScr)</strong> as the trigger. It saves a PNG to the default screenshot folder and says “screenshot saved” through local text-to-speech.</p>
+<p>An alternative is to open the distribution demo profile <code>screenshot_demo_profile.xml</code> from the same <code>plugins/screenshot</code> folder.  This will include the screenshot plugin pre-configured with the binding key <strong>Print Screen (PrtScr)</strong> as the trigger. It saves a PNG to the default screenshot folder and says “screenshot saved” through local text-to-speech.</p>
 <h2 id="choose-where-screenshots-go">Choose where screenshots go<a class="headerlink" href="#choose-where-screenshots-go" title="Permanent link">¶</a></h2>
 <p>Under <strong>Settings</strong>, click <strong>Browse</strong> beside <strong>Save folder</strong> to select a folder, or type its full path. Leave <strong>Save folder</strong> blank to use the <code>screenshots</code> subfolder of the GEX data directory (normally <code>%USERPROFILE%\Joystick Gremlin Ex\screenshots</code>). Click <strong>Reveal</strong> to open the destination in File Explorer. GEX creates the folder if needed.</p>
 <h2 id="bind-the-capture-trigger">Bind the capture trigger<a class="headerlink" href="#bind-the-capture-trigger" title="Permanent link">¶</a></h2>
@@ -2063,9 +2091,9 @@
 </ol>
 <h2 id="add-a-start-confirmation">Add a start confirmation<a class="headerlink" href="#add-a-start-confirmation" title="Permanent link">¶</a></h2>
 <ol>
-<li>Click <strong>Map Plugin Inputs</strong> and select <strong>Screenshot start</strong>. This input pulses when the module has received an input trigger from GEX and before the screenshot is taken.</li>
+<li>Click <strong>Map Plugin Inputs</strong> and select <strong>Screenshot started</strong>. This input pulses when a queued capture starts.</li>
 <li>Add a <strong>Basic</strong> container and a <strong>Play Sound/TTS</strong> action.</li>
-<li>Choose <strong>AI (Edge-TTS)</strong> as the mode, and enter <code>Screenshot in progress</code> in <strong>Text</strong>. Enable <strong>Execute on press</strong> and disable <strong>Execute on release</strong> to hear it once per saved image.</li>
+<li>Choose <strong>AI (Edge-TTS)</strong> as the mode, and enter <code>Screenshot in progress</code> in <strong>Text</strong>. Enable <strong>Execute on press</strong> and disable <strong>Execute on release</strong> to hear it once per capture attempt.</li>
 <li>Close the mapping dialog and save the profile. For voice and playback settings, see the <a href="../../actions/play_sound_user_guide/#tts-local">Play Sound/TTS User Guide</a>.</li>
 </ol>
 <h2 id="add-a-spoken-confirmation">Add a spoken confirmation<a class="headerlink" href="#add-a-spoken-confirmation" title="Permanent link">¶</a></h2>
@@ -2095,7 +2123,7 @@
 </tr>
 <tr>
 <td><code>ScreenSnapShot.py</code> is missing</td>
-<td>Start a GEX build that bundles ScreenSnapShot, then open <strong>Add Plugin</strong> and look inside <code>screen snapshot</code>.</td>
+<td>Start a GEX build that bundles ScreenSnapShot, then open <strong>Add Plugin</strong> and look inside <code>screenshot</code>.</td>
 </tr>
 <tr>
 <td>No PNG appears</td>
