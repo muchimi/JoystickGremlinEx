@@ -2256,6 +2256,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#star-citizen-cockpit-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen Cockpit examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#star-citizen-flight-operations-demo" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3500,6 +3511,7 @@ Let's call the vjoy buttons A, B and C.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/play-sound-edge-tts.png" data-desc-position="bottom"><img alt="Play Sound/TTS showing the Edge-TTS text, voice, generation, and preview controls" src="../assets/play-sound-edge-tts.png"></a></p>
 <p><a href="../actions/play_sound_user_guide/#ai-edge-tts">Generate speech with Edge-TTS</a> · <a href="../actions/play_sound_user_guide/#tts-local">Use local TTS</a> · <a href="../actions/play_sound_user_guide/#choose-the-playback-device">Choose the playback device</a></p>
 <h3 id="set-up-the-star-citizen-demo-panel">Set up the Star Citizen demo panel<a class="headerlink" href="#set-up-the-star-citizen-demo-panel" title="Permanent link">¶</a></h3>
+<p>For the new web cockpit, see the <a href="#star-citizen-cockpit-examples">Star Citizen Cockpit examples</a>. The walkthrough below covers the standalone demo profile.</p>
 <h4 id="assumptions">Assumptions<a class="headerlink" href="#assumptions" title="Permanent link">¶</a></h4>
 <p>You have Star Citizen installed on the same machine you have GEX installed.  You can login Star Citizen and run it.</p>
 <p>This guide is valid for Star Citizen 4.10.3 and CIG may change the options for release 5.x and later.  The documentation will be updated as needed.</p>
@@ -4191,6 +4203,17 @@ Let's call the vjoy buttons A, B and C.</p>
 <li>Connect the phone or tablet to that LAN and open the copied <code>http://</code> address in its browser. The <code>?page=</code> portion opens the demo directly. If you see the chooser, select <strong>Star Citizen Telemetry</strong>.</li>
 <li>With the profile running and your character seated in a ship, try a control such as <strong>Toggle lights</strong>. Check the game response and the corresponding LED. If the LEDs update but the button does nothing, check <strong>Interactive</strong>, the keyboard target, and that button's shortcut or virtual mapping. If the page opens on the master but the phone cannot reach it, check the Private firewall rule and that the Wi-Fi allows devices to reach each other.</li>
 </ol>
+<h3 id="star-citizen-cockpit-examples">Star Citizen Cockpit examples<a class="headerlink" href="#star-citizen-cockpit-examples" title="Permanent link">¶</a></h3>
+<p>With the Star Citizen plugin in your profile, enable <strong>Web Services</strong> under <strong>Options → Overlay/Web</strong> and activate the profile. Open <strong>Star Citizen Cockpit</strong> from the Web Services index. Use the tabs across the top to switch panels.</p>
+<p>These screenshots use sample telemetry and profile mappings. Select an image to enlarge it. <a href="../devices/star_citizen_user_guide/#open-the-cockpit-panels">Set up telemetry and cockpit controls</a></p>
+<p><strong>Main</strong> — Check flight readiness, landing gear, door locks, and hull health before takeoff. The four buttons on the left control power to the ship, engines, shields, and weapons.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_main.png" data-desc-position="bottom"><img alt="Main panel showing the component switches and vehicle status for an Anvil Carrack" src="../assets/sc_cockpit_main.png"></a></p>
+<p><strong>Flight</strong> — Use the landing gear, VTOL, and ATC controls alongside the speed, altitude, heading, and fuel gauges.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_flight.png" data-desc-position="bottom"><img alt="Flight panel with gear up, flight controls, shield allocation, and digital instruments" src="../assets/sc_cockpit_flight.png"></a></p>
+<p><strong>Combat</strong> — Select a target and check the range and locked subsystem. The shield and power controls stay within reach while you monitor hull and shield levels.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_combat.png" data-desc-position="bottom"><img alt="Combat panel with a Drake Cutlass Black targeted, its engines selected, and shield and weapon controls" src="../assets/sc_cockpit_combat.png"></a></p>
+<p><strong>Ship</strong> — Adjust power distribution and check which components are online. In this example, the green lamps show that the coolers and life support are running.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_ship.png" data-desc-position="bottom"><img alt="Ship panel with power distribution controls, component status lamps, and a hull health bar" src="../assets/sc_cockpit_ship.png"></a></p>
 <h3 id="star-citizen-flight-operations-demo">Star Citizen Flight Operations demo<a class="headerlink" href="#star-citizen-flight-operations-demo" title="Permanent link">¶</a></h3>
 <p>The Star Citizen plugin adds <strong>Star Citizen Flight Operations</strong> when you add it to the profile. Open the page from the plugin settings or the Web Services index. The bundled controls target <code>StarCitizen.exe</code>.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Flight Operations panel showing example Star Citizen telemetry" src="../assets/sc_flight_operations.png"></a></p>
