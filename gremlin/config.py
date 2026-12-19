@@ -123,6 +123,8 @@ class Configuration(QtCore.QObject):
 
     _save_requested = QtCore.Signal()
     _SAVE_DELAY_MS = 200
+    _RELOAD_RETRY_MS = 250
+    _RELOAD_MAX_RETRIES = 4
 
     def get_config(self) -> str:
         """local config file (version based)"""
@@ -130,7 +132,10 @@ class Configuration(QtCore.QObject):
         if __debug__:
             dev_config_file = os.path.join(self.data_path(), "dev_config.json")
             if os.path.isfile(config_file) and not os.path.isfile(dev_config_file):
-                shutil.copy(config_file, dev_config_file)
+                try:
+                    shutil.copy(config_file, dev_config_file)
+                except OSError as err:
+                    syslog.warning("CONFIG: unable to copy debug configuration: %s", err)
 
         return config_file
 
@@ -157,9 +162,11 @@ class Configuration(QtCore.QObject):
         self._save_request_lock = threading.Lock()
         self._pending_save = False
         self._save_timer = None
+        self._reload_retry_timer = None
+        self._reload_attempts = 0
         self._started = False
         self._save_requested.connect(self._schedule_save_ui)
-        self._data = {}  # gremlin items - version specific
+        self._data = self._init_data()  # gremlin items - version specific
         self._profile_data = {}  # profile specific options
         self._profile_loaded = False
         self._profile_fname = None  # current profile to use for the conig
@@ -223,11 +230,18 @@ class Configuration(QtCore.QObject):
             self._save_timer.setInterval(self._SAVE_DELAY_MS)
             self._save_timer.timeout.connect(self._flush_pending_save_ui)
 
+            self._reload_retry_timer = QtCore.QTimer(self)
+            self._reload_retry_timer.setSingleShot(True)
+            self._reload_retry_timer.setInterval(self._RELOAD_RETRY_MS)
+            self._reload_retry_timer.timeout.connect(self._retry_reload)
+
             fname = self.get_config()
             self.watcher = QtCore.QFileSystemWatcher([fname])
-            self.watcher.fileChanged.connect(self.reload)
+            self.watcher.fileChanged.connect(self._config_changed)
             with self._save_request_lock:
                 self._started = True
+            if self._reload_attempts:
+                self._reload_retry_timer.start()
 
     def stop(self):
         """Stop watching and write any pending config before shutting down."""
@@ -237,8 +251,12 @@ class Configuration(QtCore.QObject):
             self._save_timer.stop()
             self._save_timer.deleteLater()
             self._save_timer = None
+        if self._reload_retry_timer is not None:
+            self._reload_retry_timer.stop()
+            self._reload_retry_timer.deleteLater()
+            self._reload_retry_timer = None
         if hasattr(self, "watcher"):
-            self.watcher.fileChanged.disconnect(self.reload)
+            self.watcher.fileChanged.disconnect(self._config_changed)
             del self.watcher
 
         self._flush_pending_save_ui()
@@ -318,7 +336,8 @@ class Configuration(QtCore.QObject):
                     os.unlink(fname)
                 shutil.copy(backup_fname, fname)
                 syslog.info("CONFIG: backup restored")
-                self._reload()
+                if not self._reload():
+                    raise OSError("Restored configuration could not be read.")
                 gremlin.ui.ui_common.MessageBoxInfo(title="Restore Configuration", prompt="Backup restored")
             except Exception:
                 gremlin.ui.ui_common.MessageBoxWarning(
@@ -449,6 +468,17 @@ class Configuration(QtCore.QObject):
 
         return self._app_path
 
+    @QtCore.Slot(str)
+    def _config_changed(self, fname):
+        if fname not in self.watcher.files() and os.path.isfile(fname):
+            self.watcher.addPath(fname)
+        self._reload_attempts = 0
+        self.reload(force=True)
+
+    @QtCore.Slot()
+    def _retry_reload(self):
+        self.reload(force=True)
+
     def reload(self, force=False):
         with self._save_request_lock:
             if self._pending_save:
@@ -458,49 +488,47 @@ class Configuration(QtCore.QObject):
         if not force and self._last_reload is not None and time.time() - self._last_reload < 1:
             return
 
-        self._reload()  #  load that first because it cascades values into local if not in local yet
-        self._last_reload = time.time()
+        timer = self._reload_retry_timer
+        if self._reload():
+            self._last_reload = time.time()
+            self._reload_attempts = 0
+            if timer is not None:
+                timer.stop()
+            if hasattr(self, "watcher"):
+                fname = self.get_config()
+                if fname not in self.watcher.files() and os.path.isfile(fname):
+                    self.watcher.addPath(fname)
+        elif self._reload_attempts < self._RELOAD_MAX_RETRIES:
+            self._reload_attempts += 1
+            if timer is not None:
+                timer.start()
 
     def _init_data(self):
         """new data set"""
         return {"calibration": {}, "profiles": {}, "last_mode": {}}
 
-    def _is_blank(self, fname):
-        """true if the file is blank, does not exist or contains whitespaces"""
-        if os.path.isfile(fname):
-            file_size = os.path.getsize(fname)
-            if file_size == 0:
-                return True
-            with open(fname, "r", encoding="utf-8") as f:
-                for line in f:
-                    if not line.isspace():
-                        return False
-
-        return True
-
     def _reload(self):
-        """Loads the configuration file's content.  flag = global or local (version specific) config"""
+        """Reload the config, returning False when the file could not be read."""
 
         fname = self.get_config()
 
-        # Attempt to load the configuration file if this fails set
-        # default empty values while preserving a backup of the broken file.
-        load_successful = False
         data = self._data if isinstance(self._data, dict) else self._init_data()
-        if os.path.isfile(fname) and not self._is_blank(fname):
-            with open(fname, "r", encoding="utf-8") as hdl:
-                try:
-                    data = json.load(hdl)
-                    load_successful = True
-                except ValueError:
-                    self._archive_broken_config(fname, "invalid JSON while reloading config")
-                    data = self._data if isinstance(self._data, dict) else self._init_data()
-                except Exception as err:
-                    syslog.warning(f"CONFIG: issue loading {fname}: {err}")
-                    self._archive_broken_config(fname, "read error while reloading config")
-                    data = self._data if isinstance(self._data, dict) else self._init_data()
-        if not load_successful:
-            data = self._data if isinstance(self._data, dict) else self._init_data()
+        try:
+            with open(fname, "r", encoding="utf-8") as hdl:  # @IgnoreException
+                contents = hdl.read()
+            if contents.strip():
+                loaded = json.loads(contents)
+                if not isinstance(loaded, dict):
+                    raise ValueError("configuration JSON must contain an object")
+                data = loaded
+        except FileNotFoundError:
+            # An external writer may be replacing the file.
+            return False
+        except OSError as err:
+            syslog.warning("CONFIG: unable to read %s: %s", fname, err)
+            return False
+        except ValueError:
+            self._archive_broken_config(fname, "invalid JSON while reloading config")
 
         # Ensure required fields are present and if they are missing
         # add empty ones.
@@ -520,6 +548,7 @@ class Configuration(QtCore.QObject):
             data.pop(key, None)
 
         self._data = data
+        return True
 
     def _get_data(self, field, default_value=None):
         """gets a value field either from local or global depending where it's defined"""
@@ -2512,6 +2541,17 @@ class Configuration(QtCore.QObject):
         if current != value:
             self._set_data("input_viewer_disables_repeaters", value)
             self.changed.emit("input_viewer_disables_repeaters", value)
+
+    DEVICE_TAB_ROWS_LIMIT = 10
+
+    @property
+    def device_tab_max_rows(self) -> int:
+        rows = self._get_data("device_tab_max_rows", 1)
+        return max(1, min(rows, self.DEVICE_TAB_ROWS_LIMIT)) if type(rows) is int else 1
+
+    @device_tab_max_rows.setter
+    def device_tab_max_rows(self, rows: int):
+        self._set_data("device_tab_max_rows", max(1, min(rows, self.DEVICE_TAB_ROWS_LIMIT)))
 
     @property
     def tab_list(self):  # -> dict[Any, TabData] | None:# -> dict[Any, TabData] | None:
@@ -4753,6 +4793,14 @@ class Configuration(QtCore.QObject):
     @star_citizen_telemetry_schema.setter
     def star_citizen_telemetry_schema(self, value):
         self._set_data("star_citizen_telemetry_schema", value)
+
+    @property
+    def star_citizen_cockpit_sounds(self) -> bool:
+        return self._get_data("star_citizen_cockpit_sounds", True)
+
+    @star_citizen_cockpit_sounds.setter
+    def star_citizen_cockpit_sounds(self, value: bool):
+        self._set_data("star_citizen_cockpit_sounds", bool(value))
 
     @property
     def loopback_enabled(self) -> bool:

@@ -1,5 +1,6 @@
 """Regression tests for the Star Citizen telemetry input transitions."""
 
+import json
 import os
 import sys
 import tempfile
@@ -33,7 +34,7 @@ read_executable = schema_module.read_executable
 StarCitizenClient = telemetry.StarCitizenClient
 
 
-def make_game_schema(*, lights=True, boost=False, idle=False):
+def make_game_schema(*, lights=True, boost=False, idle=False, actions=False):
     package = "sc.game.telemetry.v1"
     types = descriptor_pb2.FileDescriptorProto(
         name="sc/game/telemetry/v1/types.proto", package=package, syntax="proto3",
@@ -64,7 +65,472 @@ def make_game_schema(*, lights=True, boost=False, idle=False):
         name="TelemetryStream", input_type=f".{package}.TelemetryStreamRequest",
         output_type=f".{package}.TelemetryStreamResponse", server_streaming=True,
     )
+    if actions:
+        for name in ("ListTriggerableActions", "TriggerGameAction"):
+            service.method.add(
+                name=name, input_type=f".{package}.TelemetryStreamRequest",
+                output_type=f".{package}.TelemetryStreamResponse",
+            )
     return descriptor_pb2.FileDescriptorSet(file=[api, types])
+
+
+class StarCitizenCockpitTests(unittest.TestCase):
+    def setUp(self):
+        from PySide6 import QtWidgets
+        from gremlin import shared_state
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-cockpit", "-platform", "offscreen"])
+        self.cockpit_module = import_module(f"{plugin_package}.cockpit")
+        config = patch.object(self.cockpit_module, "Configuration", return_value=SimpleNamespace(star_citizen_cockpit_sounds=False))
+        config.start()
+        self.addCleanup(config.stop)
+        self.catalog = build_catalog(make_game_schema(actions=True).SerializeToString())
+        self.live = telemetry.CockpitFrame(
+            "session", "5.0", self.catalog, self.catalog.frame_class(), {"lights": ("on",)}, 0,
+        )
+        actions = {"emote_wave": telemetry.GameAction("player_emotes", False)}
+        self.client = SimpleNamespace(
+            cockpit_frame=lambda: self.live,
+            build=SimpleNamespace(revision="5.0"),
+            build_status="Star Citizen PTU",
+            status="Connected",
+            actions_known=True,
+            action_names=lambda: sorted(actions),
+            action_details=actions.get,
+            trigger=Mock(return_value=True),
+        )
+        profile = Mock()
+        profile.get_parent_mode.return_value = None
+        profile.getDeviceNode.return_value = None
+        self.cockpit = self.cockpit_module.StarCitizenCockpit(
+            SimpleNamespace(service=self.client, profile=profile, mapping_schema="4.10"),
+        )
+        for target, name, value in (
+            (shared_state, "current_profile", profile),
+            (shared_state, "is_running", True),
+            (telemetry, "schema_revisions", lambda: ["4.10", "5.0"]),
+            (telemetry, "mapping_catalog", lambda revision: self.catalog if revision == "5.0" else None),
+            (telemetry, "mapping_actions", lambda revision: actions if revision == "5.0" else {}),
+        ):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def state(self, page, schema="auto"):
+        status, body, _ = self.cockpit.get(f"state/{page}/{schema}")
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def test_navigation_and_schema_selection_show_shared_and_missing_readings(self):
+        expected = ["main", "flight", "combat", "ship", "mining", "scanning",
+                    "salvage", "ifcs", "emotes", "environment", "contract", "debug"]
+        main = self.state("main", "4.10")
+        self.assertEqual(main["revision"], "4.10")
+        self.assertEqual(main["runningRevision"], "5.0")
+        html_status, html_body, _ = self.cockpit.get("")
+        self.assertEqual(html_status, 200)
+        for markup in (b'src="/made-with-gex.png"', b'href="/?index=1"',
+                       b'id="fit-panel"', b'id="panel-fullscreen"'):
+            self.assertIn(markup, html_body)
+        self.assertEqual([page["id"] for page in main["navigation"]], expected)
+        self.assertEqual(main["navigation"][5]["label"], "Scan")
+        readings = {reading["label"]: reading for reading in main["groups"][0]["readings"]}
+        self.assertEqual(readings["Exterior lights"]["value"], "on")
+        self.assertEqual(readings["Exterior lights"]["state"], "live")
+        self.assertEqual(readings["Exterior lights"]["lamp"], "on")
+        self.assertEqual(readings["Doors"]["state"], "not-in-schema")
+        self.assertEqual(self.state("main")["revision"], "5.0")
+        for page in expected:
+            with self.subTest(page=page):
+                data = self.state(page)
+                self.assertTrue(data["title"])
+                self.assertEqual(data["gexVersion"], self.cockpit_module.APPLICATION_VERSION)
+                self.assertEqual(data["panelVersion"], self.cockpit_module.COCKPIT_VERSION)
+        self.assertEqual([chart["label"] for chart in self.state("debug")["charts"]], ["Game FPS", "Server FPS"])
+        self.assertEqual(self.cockpit.get("state/main/9.9")[0], 404)
+
+    def test_cockpit_serves_native_widget_artwork(self):
+        from PySide6.QtGui import QImage
+
+        for name in (
+            "screw", "ship-schematic", "key-lit", "lamp-transit", "nav-flight-active", "icon-gear",
+            "annunciator-on", "annunciator-off", "switch-metal_toggle_2way-middle",
+        ):
+            with self.subTest(name=name):
+                status, png, content_type = self.cockpit.get(f"art/{name}.png")
+                self.assertEqual((status, content_type), (200, "image/png"))
+                image = QImage.fromData(png, "PNG")
+                self.assertFalse(image.isNull())
+                if name == "screw":
+                    self.assertEqual(image.width(), image.height())
+        self.assertEqual(self.cockpit.get("art/unknown.png")[0], 404)
+        status, logo, mime = self.cockpit.get("star-citizen.svg")
+        self.assertEqual((status, mime), (200, "image/svg+xml"))
+        self.assertIn(b"<svg", logo)
+
+    def test_annunciators_distinguish_transit_off_and_unavailable(self):
+        self.assertEqual(self.cockpit_module._lamp("deploying"), "transit")
+        self.assertEqual(self.cockpit_module._lamp("retracting"), "transit")
+        self.assertEqual(self.cockpit_module._lamp("retracted"), "off")
+        self.assertEqual(self.cockpit_module._lamp("deployed"), "on")
+        self.assertEqual(self.cockpit_module._lamp("opened"), "on")
+        self.assertEqual(self.cockpit_module._lamp("major-flashing"), "fault")
+        main = self.state("main")
+        gear = next(reading for reading in main["groups"][0]["readings"] if reading["label"] == "Landing gear")
+        self.assertEqual(gear["lamp"], "unknown")
+
+    def test_ifcs_uses_native_annunciator_and_schema_feedback(self):
+        key = "vehicle/flight/settings/ifcs-coupled/active"
+        self.live.values[key] = ("on",)
+        supports = self.cockpit_module._supports
+        with (
+            patch.object(self.cockpit, "_mapped_item", return_value=Mock(hasContainers=True)),
+            patch.object(
+                self.cockpit_module, "_supports",
+                side_effect=lambda catalog, revision, path: (path == key and revision == "5.0") or supports(catalog, revision, path),
+            ),
+        ):
+            for page, schema, expected in (
+                ("ifcs", "auto", "on"), ("flight", "auto", "on"), ("combat", "auto", "on"),
+                ("ifcs", "4.10", "unknown"),
+            ):
+                with self.subTest(page=page, schema=schema):
+                    state = self.state(page, schema)
+                    matches = [control for group in state["actions"] for control in group["controls"]
+                               if control["id"] == "v_ifcs_vector_decoupling_toggle"]
+                    self.assertEqual(len(matches), 1)
+                    coupled = matches[0]
+                    self.assertEqual(coupled["source"], "profile")
+                    self.assertTrue(coupled["annunciator"])
+                    self.assertEqual(coupled["lamp"], expected)
+                    self.assertFalse(any(reading["path"] == key
+                                         for group in state["groups"] for reading in group["readings"]))
+
+    def test_ifcs_hides_unavailable_commands_and_empty_action_groups(self):
+        self.assertEqual(self.state("ifcs")["actions"], [])
+        actions = {"v_ifcs_reset_gmeter_max": telemetry.GameAction("spaceship_movement", False)}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        state = self.state("ifcs")
+        self.assertTrue(state["groups"], "IFCS telemetry remains visible")
+        self.assertEqual(state["actions"], [])
+        for page in self.cockpit_module.PAGES:
+            groups = [group for group in self.state(page)["actions"] if group["title"] == "Other game actions"]
+            self.assertEqual(len(groups), int(page == "ship"))
+            if groups:
+                self.assertEqual([control["id"] for control in groups[0]["controls"]], ["v_ifcs_reset_gmeter_max"])
+
+    def test_ifcs_annunciator_uses_game_toggle_or_live_directional_fallback(self):
+        toggle = "v_ifcs_vector_decoupling_toggle"
+        decouple = "v_ifcs_vector_decoupling_on"
+        couple = "v_ifcs_vector_decoupling_off"
+        key = "vehicle/flight/settings/ifcs-coupled/enabled"
+        cruise = "vehicle/flight/settings/ifcs-cruise-mode/active"
+        actions = {name: telemetry.GameAction("spaceship_movement", False) for name in (toggle, decouple, couple)}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        supports = self.cockpit_module._supports
+        with patch.object(
+            self.cockpit_module, "_supports",
+            side_effect=lambda catalog, revision, path: (
+                (path in (key, cruise) and revision == "5.0") or supports(catalog, revision, path)
+            ),
+        ):
+            for page in ("ifcs", "flight", "combat"):
+                with self.subTest(page=page):
+                    self.live.values[key] = ("on",)
+                    groups = self.state(page)["actions"]
+                    ids = [control["id"] for group in groups for control in group["controls"]]
+                    self.assertEqual(ids.count(toggle), 1)
+                    self.assertNotIn(decouple, ids)
+                    self.assertNotIn(couple, ids)
+                    payload = {"page": page, "schema": "auto", "action": toggle, "session": "session"}
+                    self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+                    self.client.trigger.assert_called_with(toggle, 0, expected_session="session")
+
+            del actions[toggle]
+            self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+            self.client.trigger.assert_called_with(decouple, 0, expected_session="session")
+            self.live.values[key] = ("off",)
+            self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+            self.client.trigger.assert_called_with(couple, 0, expected_session="session")
+            del self.live.values[key]
+            self.assertEqual(self.cockpit.post("action", payload)[0], 409)
+            group = self.state("ifcs")["actions"][0]
+            self.assertEqual(group["title"], "IFCS modes")
+            by_id = {control["id"]: control for control in group["controls"]}
+            self.assertIsNone(by_id[toggle]["source"])
+            self.assertIsNone(by_id["ifcs-cruise-mode"]["source"])
+
+    def test_flight_lights_use_one_lit_button_with_directional_fallback(self):
+        actions = {name: telemetry.GameAction("lights_controller", False) for name in ("v_lights_on", "v_lights_off", "v_lights")}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        flight = self.state("flight")
+        lights = next(button for group in flight["actions"] for button in group["controls"] if button["id"] == "v_lights")
+        self.assertEqual(lights["lamp"], "on")
+        self.assertFalse(flight["switches"])
+        del actions["v_lights"]
+        self.live.values["lights"] = ("off",)
+        flight = self.state("flight")
+        lights = next(switch for group in flight["switches"] for switch in group["switches"] if switch["name"] == "Exterior lights")
+        self.assertEqual(lights["position"], "first")
+        action = {"page": "flight", "schema": "auto", "action": "v_lights_off", "session": "session"}
+        self.assertEqual(self.cockpit.post("action", {**action, "page": "ifcs"})[0], 404)
+        self.assertEqual(self.cockpit.post("action", action)[0], 202)
+        self.client.trigger.assert_called_once_with("v_lights_off", 0, expected_session="session")
+        legacy = self.state("flight", "4.10")
+        self.assertTrue(any(button["id"] == "v_lights" for group in legacy["actions"] for button in group["controls"]))
+
+    def test_cockpit_binds_press_sounds_to_accepted_widget_actions(self):
+        presses = (
+            ("flight", "v_toggle_landing_system", "spaceship_movement", "push"),
+            ("flight", "v_atc_request", "seat_general", "push"),
+            ("flight", "v_atc_loading_area_request", "seat_general", "push"),
+            ("flight", "v_toggle_all_doors", "seat_general", "push"),
+            ("ship", "v_ifcs_speed_limiter_up", "spaceship_movement", "momentary"),
+            ("flight", "v_ifcs_toggle_esp", "spaceship_movement", "push"),
+            ("combat", "v_ifcs_toggle_esp", "spaceship_movement", "push"),
+            ("ship", "v_power_set_on", "spaceship_power", "relay"),
+            ("ship", "v_power_toggle_thrusters", "spaceship_power", "relay"),
+        )
+        actions = {name: telemetry.GameAction(category, False) for _, name, category, _ in presses}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        audio = Mock()
+        self.cockpit._widget_audio.connect(audio)
+        for page, action, _, expected_audio in presses:
+            payload = {"page": page, "schema": "auto", "action": action, "session": "session"}
+            self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+            audio.assert_called_once_with(expected_audio)
+            audio.reset_mock()
+        self.client.trigger.return_value = False
+        self.assertEqual(self.cockpit.post("action", payload)[0], 409)
+        audio.assert_not_called()
+
+    def test_cockpit_sound_option_uses_gex_play_sound_queue(self):
+        from gremlin import sound, util
+
+        config = SimpleNamespace(star_citizen_cockpit_sounds=False)
+        with (
+            patch.object(self.cockpit_module, "Configuration", return_value=config),
+            patch.object(util, "find_sound", side_effect=lambda sample: "sounds/" + sample),
+            patch.object(sound, "Sound") as engine,
+        ):
+            self.cockpit._play_widget_audio("push")
+            engine.assert_not_called()
+            config.star_citizen_cockpit_sounds = True
+            for binding in ("momentary", "push", "relay"):
+                self.cockpit._play_widget_audio(binding)
+        samples = [call.args[0].data.sound_file for call in engine.return_value.queueAction.call_args_list]
+        self.assertEqual(samples, ["sounds/switch6.wav", "sounds/switch20.wav", "sounds/switch22.wav"])
+        self.assertTrue(all(call.args[0].data.volume == 60 for call in engine.return_value.queueAction.call_args_list))
+
+    def test_legacy_ifcs_widget_plays_its_sound_on_mapped_press(self):
+        with (
+            patch.object(self.cockpit, "_mapped_item", return_value=SimpleNamespace(hasContainers=True)),
+            patch.object(self.cockpit_module, "emit_overlay_button_event", return_value=True) as emit,
+            patch.object(self.cockpit, "_play_widget_audio") as play,
+        ):
+            payload = {"page": "ifcs", "schema": "4.10", "action": "v_ifcs_toggle_esp", "session": "session"}
+            self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+            self.app.processEvents()
+            play.assert_called_once_with("push")
+            self.cockpit.release()
+            play.assert_called_once_with("push")
+            self.assertEqual([call.args[1] for call in emit.call_args_list], [True, False])
+
+    def test_main_component_buttons_have_live_lamps_and_only_power_commands(self):
+        actions = {name: telemetry.GameAction("spaceship_power", False) for name in (
+            "v_power_toggle", "v_power_set_thrusters_on", "v_power_toggle_shields", "v_power_toggle_weapons",
+        )}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        self.live.values.update({"main-power": ("on",), "engines": ("off",), "shields": ("on",),
+                                 "weapons-power": ("off",), "coolers": ("on",)})
+        with patch.object(self.cockpit_module, "_supports", return_value=True):
+            components, = self.state("main")["actions"]
+        self.assertEqual(components["title"], "Components")
+        self.assertEqual([button["lamp"] for button in components["controls"]], ["on", "off", "on", "off"])
+        self.assertFalse(any(button["annunciator"] for button in components["controls"]))
+        self.assertEqual({button.get("command", button["id"]) for button in components["controls"]}, set(actions))
+        self.assertEqual(next(r["lamp"] for r in components["indicators"] if r["path"] == "coolers"), "on")
+        request = {"page": "main", "schema": "auto", "session": "session"}
+        for action in actions:
+            self.assertEqual(self.cockpit.post("action", {**request, "action": action})[0], 202)
+            self.client.trigger.assert_called_with(action, 0, expected_session="session")
+        self.assertEqual(self.cockpit.post("action", {**request, "action": "v_toggle_qdrive_engagement"})[0], 404)
+
+    def test_percentage_meters_keep_raw_values_and_distinguish_zero_from_missing(self):
+        for path, value, fraction, kind in (
+            ("vehicle/health", 0, 0, "resource"),
+            ("vehicle/shields/level", 1, 1, "resource"),
+            ("vehicle/flight/instruments/hydrogen-fuel", .22, .22, "resource"),
+            ("actor/vitals/hunger/current", 15, .15, "resource"),
+            ("vehicle/quantum-travel/spool-ratio", 0, 0, "progress"),
+            ("game/debug/network/packet-loss-percent", 2, .02, "loss"),
+            ("vehicle/health", None, None, None),
+            ("vehicle/health", 200, None, None),
+        ):
+            with self.subTest(path=path, value=value):
+                reading = {"path": path, "value": value}
+                self.cockpit_module._reading_graphics(reading, {"actor/vitals/hunger/max": 100})
+                self.assertEqual(reading.get("fraction"), fraction)
+                self.assertEqual(reading.get("meter"), kind)
+                self.assertEqual(reading["value"], value)
+                self.assertFalse(reading["instrument"])
+
+    def test_cockpit_annunciators_push_buttons_and_combat_order(self):
+        icons = {
+            "v_power_toggle": "power", "v_power_toggle_thrusters": "engine",
+            "v_power_toggle_shields": "shield", "v_power_toggle_weapons": "weapons",
+            "v_toggle_landing_system": "gear", "v_vtol_toggle": "vertical",
+        }
+        push = ("v_atc_request", "v_atc_loading_area_request", "v_toggle_all_doors", "v_light_amplification_toggle")
+        actions = {name: telemetry.GameAction("seat_general", False) for name in (*icons, *push)}
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        flight = self.state("flight")
+        buttons = {item["id"]: item for group in flight["actions"] for item in group["controls"]}
+        self.assertEqual({key: item["icon"] for key, item in buttons.items() if item.get("annunciator")}, icons)
+        for name in push:
+            self.assertEqual(buttons[name]["source"], "game")
+            self.assertFalse(buttons[name].get("annunciator"))
+        self.assertEqual(buttons["v_light_amplification_toggle"]["lamp"], "unknown")
+        self.assertNotIn("v_open_all_doors", buttons)
+        self.assertFalse(flight["switches"])
+        combat = self.state("combat")
+        self.assertEqual(combat["actions"][0]["title"], "Shield allocation")
+        self.assertFalse(combat["switches"])
+
+    def test_flight_deployment_annunciators_follow_current_and_legacy_telemetry(self):
+        actions = {
+            action: telemetry.GameAction("spaceship_movement", False) for action in
+            ("v_retract_landing_system", "v_deploy_landing_system", "v_toggle_landing_system",
+             "v_vtol_off", "v_vtol_on", "v_transform_cycle")
+        }
+        self.client.action_names = lambda: list(actions)
+        self.client.action_details = actions.get
+        self.live.values.update(gear=("deployed",), vtol=("retracting",), wings=("retracted",))
+        supports = self.cockpit_module._supports
+        with patch.object(
+            self.cockpit_module, "_supports",
+            side_effect=lambda cat, rev, path: path in ("gear", "vtol", "wings") or supports(cat, rev, path),
+        ):
+            modern = self.state("flight")
+            buttons = {item["id"]: item for group in modern["actions"] for item in group["controls"]}
+            toggle = "v_toggle_landing_system"
+            self.assertTrue(buttons[toggle]["gear"])
+            self.assertNotIn("v_deploy_landing_system", buttons)
+            self.assertNotIn("v_retract_landing_system", buttons)
+            self.assertEqual(self.cockpit.post("action", {
+                "page": "flight", "schema": "auto", "session": "session", "action": toggle,
+            })[0], 202)
+            self.client.trigger.assert_called_once_with(toggle, 0, expected_session="session")
+            self.assertTrue(buttons["v_transform_cycle"]["deployment"])
+            self.live.values["vtol"] = ("retracted",)
+            vtol = next(item for group in self.state("flight")["actions"] for item in group["controls"]
+                        if item["id"] == "v_vtol_toggle")
+            self.assertEqual(vtol["command"], "v_vtol_on")
+            self.live.values["vtol"] = ("retracting",)
+            for schema in ("auto", "4.10"):
+                buttons = {
+                    item["id"]: item["lamp"] for group in self.state("flight", schema)["actions"]
+                    for item in group["controls"] if item.get("annunciator") and item["icon"] in ("gear", "vertical")
+                }
+                self.assertEqual(buttons, {toggle: "on", "v_vtol_toggle": "transit"})
+            self.live.values.pop("gear")
+            original = next(item for group in self.state("flight", "4.10")["actions"] for item in group["controls"]
+                            if item["id"] == "v_toggle_landing_system")
+            self.assertEqual(original["lamp"], "unknown")
+
+    def test_actions_are_scoped_to_page_schema_and_current_connection(self):
+        action = {"page": "emotes", "schema": "auto", "action": "emote_wave", "session": "session"}
+        self.assertEqual(self.cockpit.post("action", {**action, "page": "main"})[0], 404)
+        self.assertEqual(self.cockpit.post("action", {**action, "schema": "4.10"})[0], 404)
+        self.assertEqual(self.cockpit.post("action", {**action, "session": "old"})[0], 409)
+        self.assertEqual(self.cockpit.post("action", {**action, "holdMs": 500})[0], 400)
+        self.client.trigger.assert_not_called()
+        self.assertEqual(self.cockpit.post("action", action)[0], 202)
+        self.client.trigger.assert_called_once_with("emote_wave", 0, expected_session="session")
+
+    def test_profile_control_uses_existing_overlay_mapping_and_releases(self):
+        item = SimpleNamespace(hasContainers=True)
+        with (
+            patch.object(self.cockpit_module, "find_overlay_input_in_mode", return_value=item),
+            patch.object(self.cockpit_module, "emit_overlay_button_event") as emit,
+        ):
+            action = {
+                "page": "flight", "schema": "4.10", "action": "v_toggle_landing_system", "session": "session",
+            }
+            status, body, _ = self.cockpit.post("action", action)
+            self.assertEqual((status, json.loads(body)["source"]), (202, "profile"))
+            self.app.processEvents()
+            emit.assert_called_once_with(item, True)
+            self.cockpit.release()
+            emit.assert_called_with(item, False)
+        self.client.trigger.assert_not_called()
+
+    def test_countermeasure_counts_use_the_schema_and_preserve_zero(self):
+        schema = make_game_schema(actions=True)
+        api, types = schema.file
+        field = descriptor_pb2.FieldDescriptorProto
+        weapons = types.message_type.add(name="WeaponsFrame")
+        countermeasure = types.message_type.add(name="Countermeasure")
+        countermeasure.field.add(name="name", number=1, type=field.TYPE_STRING)
+        countermeasure.field.add(name="amount", number=2, type=field.TYPE_UINT32)
+        weapons.field.add(
+            name="countermeasures", number=1, type=field.TYPE_MESSAGE, label=field.LABEL_REPEATED,
+            type_name=f".{types.package}.Countermeasure",
+        )
+        frame_message = next(message for message in api.message_type if message.name == "TelemetryStreamResponse")
+        frame_message.field.add(name="weapons", number=5, type=field.TYPE_MESSAGE, type_name=f".{types.package}.WeaponsFrame")
+        self.catalog = build_catalog(schema.SerializeToString())
+        frame = self.catalog.frame_class()
+        frame.weapons.countermeasures.add(name="Flare", amount=0)
+        frame.weapons.countermeasures.add(name="Chaff", amount=8)
+        self.live = telemetry.CockpitFrame("session", "5.0", self.catalog, frame, {}, 0)
+        combat = self.state("combat")
+        counters = combat["countermeasures"]
+        self.assertNotIn("Countermeasures", [item["title"] for item in combat["collections"]])
+        ship = self.state("ship")
+        self.assertIn(counters, ship["collections"])
+        self.assertIn("Weapons", [item["title"] for item in ship["collections"]])
+        flight = self.state("flight")
+        self.assertEqual([item["title"] for item in flight["collections"]], ["Shield faces"])
+        self.assertNotIn("Weapons", [group["title"] for group in flight["actions"]])
+        self.assertIn("Weapons", [group["title"] for group in combat["actions"]])
+        self.assertEqual(counters["columns"], ["Type", "Ammo"])
+        self.assertEqual(counters["rows"], [["Flare", 0], ["Chaff", 8]])
+        self.assertEqual(counters["state"], "live")
+
+    def test_limiter_axes_validate_page_session_mapping_and_range(self):
+        mapped = {widget: Mock(getOverrideInputType=lambda: InputType.JoystickAxis, getAxisValue=lambda: -.25)
+                  for controls in self.cockpit_module.LIMITERS.values() for _, widget in controls.values()}
+        with (
+            patch.object(self.cockpit, "_mapped_item", side_effect=mapped.get),
+            patch.object(self.cockpit_module, "emit_overlay_event") as emit,
+        ):
+            for page, keys in (("flight", ["acceleration", "speed"]), ("combat", ["turret"])):
+                axes = self.state(page)["axes"]
+                self.assertEqual([axis["id"] for axis in axes], keys)
+                for axis in axes:
+                    self.assertEqual(axis["value"], -.25)
+                    payload = {"page": page, "action": axis["id"], "session": "session", "schema": "auto", "value": .75}
+                    self.assertEqual(self.cockpit.post("axis", payload)[0], 202)
+                    self.app.processEvents()
+                    widget = self.cockpit_module.LIMITERS[page][axis["id"]][1]
+                    emit.assert_called_once_with(mapped[widget], .75)
+                    emit.reset_mock()
+            self.assertEqual(self.cockpit.post("axis", {**payload, "page": "flight"})[0], 404)
+            self.assertEqual(self.cockpit.post("axis", {**payload, "session": "old"})[0], 409)
+            for invalid in (-1.1, 1.1, True, None, float("nan")):
+                self.assertEqual(self.cockpit.post("axis", {**payload, "value": invalid})[0], 400)
+            self.assertEqual(self.cockpit.post("axis", payload)[0], 202)
+            mapped.clear()
+            self.app.processEvents()
+            emit.assert_not_called()
+            self.assertEqual(self.cockpit.post("axis", payload)[0], 409)
 
 
 class StarCitizenPluginMigrationTests(unittest.TestCase):
@@ -103,15 +569,41 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             client._publish_vehicle_telemetry((("My ship", "Gladius"), {"gear": "deployed"}))
             self.assertEqual(hub.latest("/star-citizen/gear"), ("deployed",))
             self.assertEqual(hub.latest("/star-citizen/vehicle/class"), ("Gladius",))
+            game_schema = make_game_schema(boost=True)
+            types = next(file for file in game_schema.file if file.name.endswith('/types.proto'))
+            api = next(file for file in game_schema.file if file.service)
+            game = types.message_type.add(name="GameFrame")
+            game.field.add(name="ready", number=1, type=descriptor_pb2.FieldDescriptorProto.TYPE_BOOL)
+            game.field.add(name="fps", number=2, type=descriptor_pb2.FieldDescriptorProto.TYPE_FLOAT)
+            response = next(message for message in api.message_type if message.name == "TelemetryStreamResponse")
+            response.field.add(name="game", number=9, type=descriptor_pb2.FieldDescriptorProto.TYPE_MESSAGE,
+                               type_name=".sc.game.telemetry.v1.GameFrame")
+            catalog = build_catalog(game_schema.SerializeToString())
+            panel = instance.plugin_module.panels["Settings"]
+            with (
+                patch.object(telemetry, "save_telemetry_schema"),
+                patch.object(profile, "plugin_input_modules", return_value=(instance.plugin_module,)),
+            ):
+                panel._apply_schema("StarCitizen.exe", game_schema.SerializeToString(), catalog, "")
+            self.assertIn(catalog.held["game/ready"].button, instance.plugin_module.service.buttons)
+            self.assertEqual(hub.command("/star-citizen/game/fps").arguments[0].kind, "number")
+            frame = catalog.frame_class()
+            frame.game.ready = True
+            frame.game.fps = 59.5
+            client._publish_vehicle_telemetry(catalog.snapshot(frame), catalog, frame)
+            self.assertEqual(hub.latest("/star-citizen/game/ready"), ("on",))
+            self.assertEqual(hub.latest("/star-citizen/game/fps"), (59.5,))
+            self.assertIsNone(hub.latest("/star-citizen/gear"))
+            client._publish_vehicle_telemetry(None, catalog, catalog.frame_class())
+            self.assertIsNone(hub.latest("/star-citizen/game/fps"))
             instance.unload_plugin_module()
+            self.assertIsNone(hub.command("/star-citizen/game/fps"))
             self.assertFalse(evaluate_module_condition(condition_id, profile))
             self.assertIsNone(hub.latest("/star-citizen/gear"))
 
     def test_adding_plugin_installs_web_pages_and_preserves_command_bindings(self):
         from PySide6 import QtWidgets
-        from action_plugins.map_to_star_citizen import MapToStarCitizen
         from gremlin import base_profile, config, delivered_plugins, joystick_handling, shared_state, user_plugin
-        from gremlin.plugin_manager import ActionPlugins
         from gremlin.ui.obs_overlay.model import OverlayScene
         from gremlin.ui.obs_overlay.overlay_input import find_overlay_input
         from gremlin.ui.ui_common import QDataPushButton
@@ -143,6 +635,10 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             plugin = instance.plugin_module
             self.addCleanup(instance.unload_plugin_module)
             self.assertTrue(plugin._panels_installed)
+            action_schema = build_catalog(make_game_schema(actions=True).SerializeToString())
+            plugin.mapping_schema = "5.0"
+            with patch.object(telemetry, "mapping_catalog", return_value=action_schema):
+                self.assertTrue(plugin.mapping_supports_actions())
             self.assertEqual(set(panel_assets["PAGES"]), {page["id"] for page in scene.pages} - {original["id"]})
             self.assertEqual(scene.page_by_id(original["id"])["name"], "My panel")
             self.assertGreater(len(list(plugin.model)), 0)
@@ -157,7 +653,7 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertEqual(len({(button.width(), button.height()) for button in settings_buttons}), 1)
             self.assertLess(settings_buttons[0].width(), settings_panel.width())
             dropdowns = settings_panel.findChildren(QtWidgets.QComboBox)
-            self.assertEqual(len(dropdowns), 2)
+            self.assertEqual(len(dropdowns), 3)
             wide_widths = [dropdown.width() for dropdown in dropdowns]
             long_label = "Long telemetry or profile mode name " * 10
             for dropdown in dropdowns:
@@ -174,11 +670,16 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             # The stock landing gear control has a native keyboard mapping.
             gear = find_overlay_input("cd79ea2e-6f39-49c5-a9d7-a2dc94329700", profile=profile)
             self.assertTrue(gear.hasContainers)
-            self.assertEqual(len(plugin.web_panels), 7)
-            self.assertTrue(all(not page.list_in_index for page in plugin.web_panels))
-            status, body, mime = plugin.web_panels[0].handler("")
+            cockpit_gear = find_overlay_input("60df6ccf-a32f-4e6c-af87-5cb948cd6f4e", profile=profile)
+            self.assertTrue(cockpit_gear.hasContainers)
+            self.assertEqual(len(plugin.web_panels), 8)
+            cockpit, = (page for page in plugin.web_panels if page.list_in_index)
+            self.assertEqual(cockpit.name, "Star Citizen Cockpit")
+            cockpit.mounted_prefix = "/test-cockpit/"
+            status, body, mime = cockpit.handler("")
             self.assertEqual((status, mime), (200, "text/html; charset=utf-8"))
-            self.assertIn(b"/?page=a266a5da-49d4-4d87-90c1-be37d539ec75", body)
+            self.assertIn(b"Telemetry schema", body)
+            self.assertIn(b"/test-cockpit/#main", plugin.web_panels[0].handler("")[1])
 
             first = scene.pages[1]
             scene.rename_page("My custom Star Citizen panel", first["id"])
@@ -195,12 +696,12 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.addCleanup(restored.detach)
             restored.from_xml(xml)
             self.assertTrue(restored._panels_installed)
+            self.assertEqual(restored.mapping_schema, "5.0")
             self.assertEqual(restored.triggers[name].mode, "Default")
             restored.service = Mock()
             restored.service.trigger.return_value = True
             self.assertTrue(restored.triggers[name].execute())
             restored.service.trigger.assert_called_once_with("landing", 250)
-            self.assertFalse(ActionPlugins().is_action_available(MapToStarCitizen))
 
     def test_receiver_stops_after_last_plugin_instance_releases_it(self):
         from PySide6 import QtWidgets
@@ -379,7 +880,220 @@ class StarCitizenSchemaTests(unittest.TestCase):
                 self.assertEqual(select.call_args.args[4], 1)
 
 
+class StarCitizenVersionTests(unittest.TestCase):
+    def test_listener_owner_selects_build_and_revision(self):
+        from PySide6 import QtCore
+
+        self.app = QtCore.QCoreApplication.instance() or QtCore.QCoreApplication([])
+        with tempfile.TemporaryDirectory() as folder:
+            live = Path(folder) / "LIVE" / "Bin64" / "StarCitizen.exe"
+            ptu = Path(folder) / "PTU" / "Bin64" / "StarCitizen.exe"
+            for path in (live, ptu):
+                path.parent.mkdir(parents=True)
+                path.touch()
+            listeners = [
+                SimpleNamespace(pid=101, status=installation.psutil.CONN_LISTEN,
+                                laddr=SimpleNamespace(ip="127.0.0.1", port=2942)),
+                SimpleNamespace(pid=102, status=installation.psutil.CONN_LISTEN,
+                                laddr=SimpleNamespace(ip="127.0.0.1", port=3942)),
+            ]
+            paths = {101: live, 102: ptu}
+            def version_info(path, _):
+                return {
+                    "FileVersionMS": (4 << 16) | 10 if Path(path) == live else 5 << 16,
+                    "FileVersionLS": (205 << 16) | 26720,
+                }
+
+            with (
+                patch.object(installation.psutil, "net_connections", return_value=listeners),
+                patch.object(installation.psutil, "Process", side_effect=lambda pid: SimpleNamespace(exe=lambda: str(paths[pid]))),
+                patch.object(installation.win32api, "GetFileVersionInfo", side_effect=version_info),
+            ):
+                live_build = installation.running_build("127.0.0.1:2942")
+                ptu_build = installation.running_build("localhost:3942")
+                self.assertEqual((live_build.channel, live_build.revision), ("LIVE", "4.10"))
+                self.assertEqual((ptu_build.channel, ptu_build.revision, ptu_build.version), ("PTU", "5.0", "5.0.205.26720"))
+                self.assertIsNone(installation.running_build("127.0.0.1:1111"))
+
+    def test_schema_cache_reuses_exact_builds_and_deduplicates_patches_in_revision(self):
+        from dataclasses import replace
+        from gremlin.config import Configuration
+
+        config = Configuration()
+        old_schema = make_game_schema().SerializeToString()
+        new_schema = make_game_schema(boost=True, idle=True).SerializeToString()
+        tech_schema = make_game_schema(boost=True, idle=True).SerializeToString()
+        live = installation.GameBuild(Path("C:/SC/LIVE/Bin64/StarCitizen.exe"), "LIVE", "4.10.201.48085", 121, 100)
+        ptu = installation.GameBuild(Path("C:/SC/PTU/Bin64/StarCitizen.exe"), "PTU", "5.0.205.26720", 122, 101)
+        ptu_patch = replace(ptu, version="5.0.206.128", modified_ns=102)
+        tech = installation.GameBuild(Path("C:/SC/TECH-PREVIEW/Bin64/StarCitizen.exe"), "TECH_PREVIEW", "5.0.210.57", 125, 103)
+        with (
+            patch.dict(config._data, {"star_citizen_telemetry_schema": {}}),
+            patch.object(config, "save"),
+        ):
+            for build, descriptor in ((live, old_schema), (ptu, new_schema), (tech, tech_schema)):
+                telemetry._remember_build_schema(build, descriptor)
+            revisions = config.star_citizen_telemetry_schema["schema_revisions"]
+            self.assertEqual({revision: len(schemas) for revision, schemas in revisions.items()}, {"4.10": 1, "5.0": 1})
+            self.assertIs(telemetry._cached_build_catalog(ptu), telemetry._cached_build_catalog(tech))
+            self.assertIsNone(telemetry._cached_build_catalog(ptu_patch))
+            old_catalog = telemetry._cached_build_catalog(live)
+            new_catalog = telemetry._cached_build_catalog(ptu)
+            self.assertEqual(old_catalog.held["lights"].button, new_catalog.held["lights"].button)
+            self.assertNotIn(("vehicle/boost", "engaged"), old_catalog.inputs)
+            self.assertIn(new_catalog.inputs["vehicle/boost", "engaged"].button, telemetry.known_buttons())
+            self.assertIn("vehicle/boost", {command.path for command in telemetry.known_commands()})
+
+    def test_patch_import_keeps_compatible_ids_and_deprecated_entries(self):
+        from dataclasses import replace
+        from gremlin.config import Configuration
+
+        config = Configuration()
+        original = installation.GameBuild(Path("C:/SC/PTU/Bin64/StarCitizen.exe"), "PTU", "5.0.205.1", 12, 1)
+        updated = replace(original, version="5.0.206.1", modified_ns=2)
+        before = make_game_schema(boost=True, idle=True, actions=True).SerializeToString()
+        after = make_game_schema(boost=True, idle=False, actions=True).SerializeToString()
+        with patch.dict(config._data, {"star_citizen_telemetry_schema": {}}), patch.object(config, "save"):
+            telemetry._remember_build_schema(original, before, preferred=True)
+            old = telemetry.mapping_catalog("5.0")
+            retired = old.inputs["vehicle/boost", "idle"]
+            unchanged = old.inputs["vehicle/boost", "engaged"]
+            telemetry._remember_build_schema(updated, after, preferred=True)
+            new = telemetry.mapping_catalog("5.0")
+            self.assertEqual(new.inputs["vehicle/boost", "engaged"], unchanged)
+            self.assertNotIn(retired.button, telemetry.mapping_buttons("5.0"))
+            self.assertEqual(telemetry.known_buttons()[retired.button], retired)
+            self.assertTrue(telemetry.schema_supports_actions("5.0", new))
+            self.assertFalse(telemetry.schema_supports_actions("4.10", new))
+
+    def test_replacing_an_unversioned_descriptor_retains_its_previous_capabilities(self):
+        from gremlin.config import Configuration
+
+        config = Configuration()
+        old_schema = make_game_schema(boost=True, idle=True).SerializeToString()
+        new_schema = make_game_schema(boost=True, idle=False).SerializeToString()
+        old_catalog = build_catalog(old_schema)
+        new_catalog = build_catalog(new_schema)
+        build = installation.GameBuild(Path("C:/SC/PTU/Bin64/StarCitizen.exe"), "PTU", "5.0.205.1", 10, 1)
+        with (
+            patch.dict(config._data, {"star_citizen_telemetry_schema": {"descriptor": old_schema.hex()}}),
+            patch.object(config, "save"),
+            patch.object(telemetry, "read_build", return_value=build),
+        ):
+            self.assertEqual(telemetry.save_telemetry_schema(build.executable, new_schema, new_catalog), "5.0")
+            retired = old_catalog.inputs["vehicle/boost", "idle"]
+            self.assertIn(retired.button, telemetry.known_buttons())
+            self.assertNotIn(retired.button, telemetry.mapping_buttons("5.0"))
+            self.assertNotIn("unknown", telemetry.schema_revisions())
+
+    def test_unknown_revision_waits_for_import_without_calling_the_game_rpc(self):
+        from gremlin.config import Configuration
+
+        build = installation.GameBuild(Path("C:/SC/PTU/Bin64/StarCitizen.exe"), "PTU", "5.0.205.1", 10, 1)
+        channel = Mock()
+        config = Configuration()
+        descriptor = make_game_schema(actions=True).SerializeToString()
+        with (
+            patch.dict(config._data, {"star_citizen_telemetry_schema": {}}),
+            patch.object(config, "save"),
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+            patch.object(telemetry, "running_build", return_value=build),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
+            patch("grpc.insecure_channel", return_value=channel),
+        ):
+            client = StarCitizenClient.klass()
+            self.addCleanup(client.close)
+            with patch.object(client._closed, "wait", side_effect=lambda _: client._closed.set()):
+                client._read_telemetry()
+            self.assertIn("compatible", client.status)
+            channel.unary_stream.assert_not_called()
+            channel.unary_unary.assert_not_called()
+            telemetry._remember_build_schema(build, descriptor, preferred=True)
+            catalog, extracted, error = client._select_running_catalog(build)
+            self.assertFalse(error)
+            self.assertIsNone(extracted)
+            self.assertTrue(catalog.supports_actions)
+
+    def test_builtin_410_stream_uses_no_passphrase_and_never_discovers_actions(self):
+        build = installation.GameBuild(Path("C:/SC/LIVE/Bin64/StarCitizen.exe"), "LIVE", "4.10.201.48085", 10, 1)
+        frame = protocol.TelemetryFrame()
+        frame.vehicle.state.class_name = "test-ship"
+        channel = Mock()
+        channel.unary_stream.return_value.return_value = iter((frame,))
+        with (
+            patch.object(telemetry, "telemetry_enabled", return_value=False),
+            patch.object(telemetry, "running_build", return_value=build),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
+            patch.object(telemetry, "read_telemetry_schema", side_effect=OSError("Unavailable")),
+            patch.object(telemetry, "_cached_build_catalog", return_value=None),
+            patch.object(telemetry, "_telemetry_metadata") as auth,
+            patch("grpc.insecure_channel", return_value=channel),
+        ):
+            client = StarCitizenClient.klass()
+            self.addCleanup(client.close)
+            with patch.object(client._closed, "wait", side_effect=lambda _: client._closed.set()):
+                client._read_telemetry()
+            auth.assert_not_called()
+            channel.unary_unary.assert_not_called()
+            channel.unary_stream.return_value.assert_called_once_with(b"", metadata=())
+
+    def test_releasing_a_held_input_after_a_switch_uses_its_original_definition(self):
+        from gremlin import shared_state
+
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            client = StarCitizenClient.klass()
+        self.addCleanup(client.close)
+        active = build_catalog(make_game_schema().SerializeToString())
+        replacement = build_catalog(make_game_schema(lights=False).SerializeToString())
+        client._catalog = active
+        client._profile_started()
+        button = active.held["lights"].button
+        with (
+            patch.object(shared_state, "is_running", True),
+            patch.object(client, "_emit_button") as emit,
+        ):
+            client._emit_inputs(client._activation, (), frozenset({button}))
+            client._catalog = replacement
+            client._emit_inputs(client._activation, (), frozenset())
+        self.assertEqual([call.args[1] for call in emit.call_args_list], [active.held["lights"]] * 2)
+        self.assertEqual([call.args[4] for call in emit.call_args_list], [True, False])
+        self.assertFalse(client.is_pressed(button))
+
+    def test_channel_credentials_override_the_shared_fallback(self):
+        def saved(channel=None):
+            return {"PTU": "ptu-test", None: "common-test"}.get(channel, "")
+        with (
+            patch.object(telemetry, "saved_telemetry_passphrase", side_effect=saved),
+            patch.dict(os.environ, {f"{telemetry.PASSPHRASE_ENVIRONMENT}_TECH_PREVIEW": "tech-test"}),
+        ):
+            self.assertEqual(telemetry._telemetry_metadata("LIVE"), (("authorization", "Bearer common-test"),))
+            self.assertEqual(telemetry._telemetry_metadata("PTU"), (("authorization", "Bearer ptu-test"),))
+            self.assertEqual(telemetry._telemetry_metadata("TECH_PREVIEW"), (("authorization", "Bearer tech-test"),))
+
+
 class StarCitizenTelemetryTests(unittest.TestCase):
+    def test_saved_passphrase_overrides_environment_and_can_be_cleared(self):
+        telemetry.saved_telemetry_passphrase.cache_clear()
+        self.addCleanup(telemetry.saved_telemetry_passphrase.cache_clear)
+        with (
+            patch.object(telemetry.win32cred, "CredWrite") as write,
+            patch.object(telemetry.win32cred, "CredRead") as read,
+            patch.object(telemetry.win32cred, "CredDelete") as delete,
+            patch.dict(os.environ, {telemetry.PASSPHRASE_ENVIRONMENT: "test-env", telemetry.ENVIRONMENT_FLAG: "false"}),
+        ):
+            telemetry.save_telemetry_passphrase(" test-ui\n")
+            self.assertEqual(write.call_args.args[0]["CredentialBlob"], "test-ui")
+            read.return_value = {"CredentialBlob": "test-ui".encode("utf-16-le")}
+            self.assertEqual(telemetry._telemetry_metadata(), (("authorization", "Bearer test-ui"),))
+            telemetry.save_telemetry_passphrase(" ")
+            delete.assert_called_once_with(telemetry._PASSPHRASE_TARGET, telemetry.win32cred.CRED_TYPE_GENERIC)
+            read.side_effect = telemetry.WindowsError(telemetry.winerror.ERROR_NOT_FOUND, "CredRead", "")
+            self.assertEqual(telemetry._telemetry_metadata(), (("authorization", "Bearer test-env"),))
+            self.assertTrue(telemetry.telemetry_enabled())
+            with patch.dict(os.environ, {telemetry.PASSPHRASE_ENVIRONMENT: ""}):
+                self.assertEqual(telemetry._telemetry_metadata(), ())
+                self.assertFalse(telemetry.telemetry_enabled())
+
     def test_custom_port_takes_precedence_over_loopback_address(self):
         settings = {telemetry.PORT_ENVIRONMENT: " 12942 ", telemetry.ADDRESS_ENVIRONMENT: "[::1]:2943"}
         with patch.object(telemetry, "_game_environment", side_effect=settings.get) as lookup:
@@ -596,7 +1310,9 @@ class StarCitizenInputTests(unittest.TestCase):
             patch.object(shared_state, "ui", main_window),
             patch.object(configuration, "choose_build_file", return_value=source),
         ):
-            panel = plugin_module.StarCitizenPanel(SimpleNamespace(profile=self.profile, service=None))
+            panel = plugin_module.StarCitizenPanel(SimpleNamespace(
+            profile=self.profile, service=None, mapping_schema=telemetry.BUILTIN_REVISION,
+        ))
             panel.setParent(main_window)
             configure, = [
                 button for button in panel.findChildren(QtWidgets.QPushButton)
@@ -635,6 +1351,24 @@ class StarCitizenInputTests(unittest.TestCase):
                 util.delete_widget(panel)
                 main_window.deleteLater()
 
+    def test_options_masks_and_applies_telemetry_passphrase(self):
+        from PySide6 import QtWidgets
+
+        parent = QtWidgets.QWidget()
+        parent._schema_status_message = ""
+        parent._schema_refresh_pending = False
+        parent._reconnect_telemetry = Mock()
+        self.addCleanup(parent.deleteLater)
+        with patch.object(configuration, "saved_telemetry_passphrase", return_value="test-saved"):
+            dialog = configuration.StarCitizenConfigurationDialog(parent)
+        self.assertEqual(dialog._passphrase.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
+        self.assertEqual(dialog._passphrase.text(), "test-saved")
+        with patch.object(configuration, "save_telemetry_passphrase") as save:
+            dialog._passphrase.setText("test-new")
+            dialog._passphrase.returnPressed.emit()
+            save.assert_called_once_with("test-new")
+            parent._reconnect_telemetry.assert_called_once()
+
     def test_default_mapping_generates_keyboard_mouse_and_virtual_actions(self):
         from dinput import DeviceSummary
         from gremlin.input_item import InputItem
@@ -667,6 +1401,36 @@ class StarCitizenInputTests(unittest.TestCase):
             self.assertEqual(axis_action.action_mode, VjoyAction.VJoyAxis)
             self.assertEqual(axis_action.get_input_id(), 6)
 
+    def test_failed_gear_toggle_uses_one_directional_command_only_for_stable_gear(self):
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            client = StarCitizenClient.klass()
+        self.addCleanup(client.close)
+        client._channel = Mock()
+        client._activation = object()
+        toggle = "v_toggle_landing_system"
+        retract, deploy = "v_retract_landing_system", "v_deploy_landing_system"
+        client._actions = {name: telemetry.GameAction("spaceship_movement", False) for name in (toggle, retract, deploy)}
+        send = client._channel.unary_unary.return_value.future
+        for gear, status, session, expected in (
+            ("deployed", 5, "same", [toggle, retract]),
+            ("retracted", 5, "same", [toggle, deploy]),
+            ("deploying", 5, "same", [toggle]),
+            ("retracted", 5, "new", [toggle]),
+            ("deployed", 1, "same", [toggle]),
+            ("retracted", 7, "same", [toggle]),
+        ):
+            with self.subTest(gear=gear, status=status, session=session):
+                send.reset_mock()
+                send.side_effect = [Mock(), Mock()]
+                client.cockpit_frame = Mock(return_value=SimpleNamespace(session="same", values={"gear": (gear,)}))
+                self.assertTrue(client.trigger(toggle))
+                future, = client._commands
+                client.cockpit_frame.return_value = SimpleNamespace(session=session, values={"gear": (gear,)})
+                future.result.return_value = protocol.ActionResponse(status=status)
+                future.add_done_callback.call_args.args[0](future)
+                self.assertEqual([call.args[0].action_name for call in send.call_args_list], expected)
+                client._commands.clear()
+
     def test_refresh_game_actions_emits_dropdown_update_for_same_connection(self):
 
         with patch.object(telemetry, "telemetry_enabled", return_value=False):
@@ -677,10 +1441,11 @@ class StarCitizenInputTests(unittest.TestCase):
         changed = Mock()
         client.actions_changed.connect(changed)
         reply = protocol.ActionList()
-        reply.actions.add(action_name="landing", holdable=True)
+        reply.actions.add(action_name="landing", category="flight", holdable=True)
         channel.unary_unary.return_value.return_value = reply
         client._discover_actions(channel)
         self.assertEqual(client.action_names(), ["landing"])
+        self.assertEqual(client.action_details("landing"), telemetry.GameAction("flight", True))
         reply.actions[0].action_name = "lights"
         client._discover_actions(channel)
         self.assertEqual(client.action_names(), ["lights"])
@@ -689,14 +1454,10 @@ class StarCitizenInputTests(unittest.TestCase):
             protocol.SERVICE + "ListTriggerableActions", response_deserializer=protocol.ActionList.FromString,
         )
 
-    def test_add_default_mapping_button_inserts_a_container_from_the_profile_schema(self):
+    def test_plugin_adds_default_mapping_from_profile_schema(self):
         from PySide6 import QtWidgets
-
-        from action_plugins.map_to_star_citizen import MapToStarCitizen, MapToStarCitizenWidget
-        from container_plugins.basic import BasicContainer
-        from gremlin import shared_state, util
-        from gremlin.input_item import InputItemMappingWidget
-
+        from gremlin import shared_state
+        commands = import_module(f"{plugin_package}.starcitizen_commands")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "EPTU.bindings.json"
             bindings.save_mapping_schema(path, Path(folder) / "Data.p4k", (bindings.DefaultBinding("flight", "landing", "keyboard", "n"),))
@@ -706,62 +1467,30 @@ class StarCitizenInputTests(unittest.TestCase):
             self.profile.settings.from_xml(settings_xml)
             self.assertEqual(self.profile.settings.star_citizen_mapping_schema, path.name)
 
-            container = BasicContainer(self.item)
-            action = MapToStarCitizen(container)
-            container.add_action(action)
-            self.item.containerModel.addContainer(container)
-            mapping = InputItemMappingWidget(self.item)
-
             def pick_default(dialog):
                 self.assertEqual(dialog.selected_binding.control, "n")
                 dialog._add()
                 return dialog.result()
 
+            def choose_source(dialog):
+                combo = dialog.findChild(QtWidgets.QComboBox)
+                combo.setCurrentIndex(combo.findData(source))
+                self.assertIs(combo.currentData(), source)
+                return QtWidgets.QDialog.DialogCode.Accepted
+
+            from gremlin.input_item import InputItem
+            mode = self.profile.getDeviceNode(self.guid).modes[self.mode]
+            source = InputItem(mode, input_type=InputType.JoystickButton, input_id=1)
+            mode.addInputItem(source)
             with (
-                patch("action_plugins.map_to_star_citizen._get_enabled_device", return_value=None),
                 patch.object(shared_state, "is_running", False),
                 patch.object(mapping_ui.DefaultMappingDialog, "exec", pick_default),
+                patch.object(QtWidgets.QDialog, "exec", choose_source),
             ):
-                widget = MapToStarCitizenWidget(action, parent=mapping)
-                try:
-                    button = next(
-                        child for child in widget.findChildren(QtWidgets.QPushButton)
-                        if child.text() == "Add Default Mapping…"
-                    )
-                    button.click()
-                    self.app.processEvents()
-                    self.assertEqual(len(self.item.containers), 2)
-                    mapped, = self.item.containers[1].getActions()
-                    self.assertEqual(mapped.tag, "map-to-keyboard-ex")
-                    self.assertEqual(mapped.keys[0].lookup_name.casefold(), "n")
-                finally:
-                    util.delete_widget(mapping)
-
-    def test_profile_round_trip_preserves_the_action_and_input_type(self):
-        from lxml import etree
-
-        from action_plugins.map_to_star_citizen import MapToStarCitizen
-        from container_plugins.basic import BasicContainer
-        from gremlin import base_profile, shared_state
-
-        self.assertEqual(InputType.from_string(InputType.to_string(InputType.StarCitizen)), InputType.StarCitizen)
-        self.assertEqual(InputType.to_display_name(InputType.StarCitizen), "Star Citizen")
-        self.assertEqual(self.item.getInputType(), InputType.JoystickButton)
-
-        container = BasicContainer(self.item)
-        action = MapToStarCitizen(container)
-        action.action_name = "test_action"
-        container.add_action(action)
-        self.item.containers.append(container)
-        self.assertFalse(self.profile.empty())
-
-        xml = self.profile.to_xml()
-        self.assertIsNotNone(etree.fromstring(xml).find(".//mode/star-citizen[@id='1']"))
-        loaded = base_profile.Profile()
-        with patch.object(shared_state, "current_profile", loaded):
-            loaded.from_xml(xml, fname_is_xml=True)
-        item = loaded.devices[self.guid].modes[self.mode].getInputItem(InputType.StarCitizen, 1)
-        self.assertEqual(item.containers[0].action_sets[0][0].action_name, "test_action")
+                commands.add_default_mapping(self.profile, None)
+            mapped, = source.containers[0].getActions()
+            self.assertEqual(mapped.tag, "map-to-keyboard-ex")
+            self.assertEqual(mapped.keys[0].lookup_name.casefold(), "n")
 
     def test_last_input_selection_uses_the_numbered_telemetry_input(self):
         from gremlin import shared_state
@@ -901,6 +1630,7 @@ class StarCitizenInputTests(unittest.TestCase):
                 with (
                     patch.dict(config._data, {"verbose": True, "verbose_mode": verbose_mode}),
                     patch("grpc.insecure_channel", return_value=channel),
+                    patch.object(telemetry, "running_build", return_value=None),
                     patch.object(telemetry, "_wait_for_channel", return_value=True),
                     patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
                     patch.object(telemetry.syslog, "info") as log,
@@ -957,6 +1687,7 @@ class StarCitizenInputTests(unittest.TestCase):
         self.addCleanup(client.frame_changed.disconnect, record)
         with (
             patch("grpc.insecure_channel", return_value=channel),
+            patch.object(telemetry, "running_build", return_value=None),
             patch.object(telemetry, "_wait_for_channel", return_value=True),
             patch.object(client._closed, "wait", side_effect=lambda delay: client._closed.set()),
             ThreadPoolExecutor(max_workers=1) as worker,
@@ -1019,6 +1750,7 @@ class StarCitizenInputTests(unittest.TestCase):
                 telemetry.ADDRESS_ENVIRONMENT: f"localhost:{port}",
             }))
             cleanup.enter_context(patch.object(telemetry.StarCitizenClient, "instance", None))
+            cleanup.enter_context(patch.object(telemetry, "saved_telemetry_passphrase", return_value=""))
             client = telemetry.get_client()
             cleanup.callback(client.close)
             snapshots = []
@@ -1050,6 +1782,96 @@ class StarCitizenInputTests(unittest.TestCase):
                 ],
             )
 
+    def test_passphrase_authenticates_all_rpcs_and_reconnects_after_rotation(self):
+        import threading
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import ExitStack
+
+        import grpc
+        from PySide6.QtTest import QTest
+
+        expected = "test-first"
+        command_received = threading.Event()
+        frame = protocol.TelemetryFrame()
+        frame.vehicle.state.class_name = "test-ship"
+        actions = protocol.ActionList()
+        actions.actions.add(action_name="lights")
+
+        def authenticate(context):
+            if dict(context.invocation_metadata()).get("authorization") != f"Bearer {expected}":
+                context.abort(grpc.StatusCode.UNAUTHENTICATED, "Passphrase rejected")
+
+        def stream(_request, context):
+            authenticate(context)
+            finished = threading.Event()
+            if context.add_callback(finished.set):
+                yield frame
+                finished.wait(8)
+
+        def discover(_request, context):
+            authenticate(context)
+            return actions
+
+        def command(request, context):
+            authenticate(context)
+            if request.action_name == "lights":
+                command_received.set()
+            return protocol.ActionResponse(status=1)
+
+        def wait_for(predicate):
+            deadline = time.monotonic() + 8
+            while not predicate():
+                if time.monotonic() >= deadline:
+                    self.fail(f"Timed out waiting for telemetry. Client status: {client.status}")
+                QTest.qWait(10)
+
+        with ExitStack() as cleanup:
+            executor = cleanup.enter_context(ThreadPoolExecutor(max_workers=3))
+            server = grpc.server(executor)
+            server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler(
+                protocol.SERVICE.strip("/"), {
+                    "TelemetryStream": grpc.unary_stream_rpc_method_handler(
+                        stream, response_serializer=protocol.TelemetryFrame.SerializeToString,
+                    ),
+                    "ListTriggerableActions": grpc.unary_unary_rpc_method_handler(
+                        discover, response_serializer=protocol.ActionList.SerializeToString,
+                    ),
+                    "TriggerGameAction": grpc.unary_unary_rpc_method_handler(
+                        command, request_deserializer=protocol.ActionRequest.FromString,
+                        response_serializer=protocol.ActionResponse.SerializeToString,
+                    ),
+                },
+            ),))
+            port = server.add_insecure_port("127.0.0.1:0")
+            server.start()
+            cleanup.callback(lambda: server.stop(0).wait(5))
+            cleanup.enter_context(patch.dict(os.environ, {
+                telemetry.ENVIRONMENT_FLAG: "false",
+                telemetry.PORT_ENVIRONMENT: str(port),
+                telemetry.PASSPHRASE_ENVIRONMENT: "test-wrong",
+            }))
+            saved = cleanup.enter_context(patch.object(telemetry, "saved_telemetry_passphrase", return_value=""))
+            client = StarCitizenClient.klass()
+            cleanup.callback(client.close)
+            wait_for(lambda: "rejected the telemetry passphrase" in client.status)
+            self.assertIsNone(client.snapshot)
+
+            saved.return_value = expected
+            client.reconnect()
+            wait_for(lambda: client.snapshot is not None)
+            self.assertEqual(client.action_names(), ["lights"])
+            client._profile_started()
+            self.assertTrue(client.trigger("lights"))
+            wait_for(command_received.is_set)
+            wait_for(lambda: not client._commands)
+
+            expected = saved.return_value = "test-rotated"
+            frame.vehicle.state.class_name = "rotated-ship"
+            client.reconnect()
+            wait_for(lambda: client.snapshot is not None and client.snapshot[0][1] == "rotated-ship")
+            self.assertEqual(client.action_names(), ["lights"])
+
     def test_telemetry_stream_releases_held_inputs_on_disconnect(self):
         from gremlin import shared_state
 
@@ -1078,6 +1900,7 @@ class StarCitizenInputTests(unittest.TestCase):
         with (
             patch.object(shared_state, "is_running", True),
             patch("grpc.insecure_channel", return_value=channel),
+            patch.object(telemetry, "running_build", return_value=None),
             patch.object(telemetry, "_wait_for_channel", return_value=True),
             patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
         ):

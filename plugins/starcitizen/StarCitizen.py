@@ -29,6 +29,7 @@ from PySide6 import QtCore, QtWidgets
 from gremlin import shared_state
 from gremlin.config import Configuration
 from gremlin.event_handler import EventHandler, EventListener
+from gremlin.telemetry import TelemetryHub
 from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton
 from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
 from gremlin.util import read_bool, safe_read
@@ -37,23 +38,25 @@ from . import starcitizen_telemetry
 from .configuration import SchemaRefresh, StarCitizenConfigurationDialog
 from .mapping import choose_default_mapping
 from .starcitizen_commands import CommandDialog, add_default_mapping
+from .cockpit import StarCitizenCockpit
 from .starcitizen_panels import PAGES, install_panels, open_page
 from .starcitizen_telemetry import (
-    BUTTONS,
-    TELEMETRY_COMMANDS,
     acquire_client,
-    available_buttons,
     release_client,
 )
 
 
 class StarCitizenPanel(pluginPanelWidget):
-    """configuration panel for the plugin"""
+    """Configuration panel for the plugin."""
+
+    _profile_stopped = QtCore.Signal()
+    mapping_schema_changed = QtCore.Signal()
 
     def __init__(self, plugin):
         super().__init__("Star Citizen")
         self._plugin = plugin
         self._configuration_dialog = None
+        self._prompted_revisions = set()
         self._schema_status_message = ""
         self._schema_refresh_pending = False
         self._schema_refresh = SchemaRefresh(self)
@@ -61,6 +64,9 @@ class StarCitizenPanel(pluginPanelWidget):
         self._status = QtWidgets.QLabel("Waiting for Star Citizen telemetry.")
         self._status.setWordWrap(True)
         self.main_layout.addWidget(self._status)
+        self._build_status = QtWidgets.QLabel()
+        self._build_status.setWordWrap(True)
+        self.main_layout.addWidget(self._build_status)
         settings_buttons = [
             QDataPushButton("Configure Star Citizen…", clicked=self._open_configuration),
             QDataPushButton("Configure game commands…", clicked=self._open_commands),
@@ -71,6 +77,10 @@ class StarCitizenPanel(pluginPanelWidget):
         if plugin.service is not None:
             self._status.setText(plugin.service.status)
             plugin.service.status_changed.connect(self._status.setText)
+            self._update_build_status()
+            plugin.service.build_status_changed.connect(self._update_build_status)
+            plugin.service.actions_changed.connect(self._update_build_status)
+            plugin.service.catalog_changed.connect(self._sync_catalog)
             self._vehicle = QtWidgets.QLabel()
             self.main_layout.addWidget(self._vehicle)
             plugin.service.snapshot_changed.connect(self._show_vehicle)
@@ -79,30 +89,87 @@ class StarCitizenPanel(pluginPanelWidget):
         form = QtWidgets.QFormLayout()
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.main_layout.addLayout(form)
+        self._mapping_schema = QDataComboBox(auto_adjust=False)
+        self._mapping_schema.setToolTip("Schema for editing this profile. Runtime uses the connected game revision.")
+        self._mapping_schema.currentIndexChanged.connect(self._choose_mapping_schema)
         self._input = QDataComboBox(auto_adjust=False)
         self._mode = QDataComboBox(auto_adjust=False)
-        for dropdown in (self._input, self._mode):
+        for dropdown in (self._mapping_schema, self._input, self._mode):
             dropdown.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             dropdown.setMinimumContentsLength(12)
             dropdown.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
             dropdown.currentTextChanged.connect(dropdown.setToolTip)
         self._add_mapping = QDataPushButton("Add input for this mode", clicked=self._add_mode_input)
-        form.addRow("Telemetry input", self._input)
+        form.addRow("Mapping schema", self._mapping_schema)
+        form.addRow("Telemetry event", self._input)
         form.addRow("Profile mode", self._mode)
         self.main_layout.addWidget(self._add_mapping, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
         AutoSize([*settings_buttons, self._add_mapping])
         self._update_mapping_choices()
-        EventListener().profile_modes_changed.connect(self._update_mapping_choices)
+        listener = EventListener()
+        listener.profile_modes_changed.connect(self._update_mapping_choices)
+        self._profile_stopped.connect(self._sync_catalog, QtCore.Qt.ConnectionType.QueuedConnection)
+        listener.profile_stopped.connect(self._profile_stopped.emit)
+
+    def _update_build_status(self, *_):
+        plugin = self._plugin
+        service = plugin.service
+        if service is None:
+            return
+        message = service.build_status
+        if service.build is not None:
+            missing_inputs = [
+                str(button) for button, items in plugin._telemetry_inputs.items()
+                if not service.supports_input(button) and any(item.hasContainers for item in items.values())
+            ]
+            missing_actions = []
+            if service.actions_known:
+                offered = set(service.action_names())
+                missing_actions = sorted({name for name, _ in plugin.game_commands.values()} - offered)
+            if missing_inputs:
+                message += f" Ignoring {len(missing_inputs)} mapped telemetry inputs on this build."
+            if missing_actions:
+                message += f" Saved game actions unavailable: {', '.join(missing_actions)}."
+        self._build_status.setText(message)
 
     @QtCore.Slot(object)
     def _show_vehicle(self, snapshot):
         label = next((value for value in snapshot[0] if value), None) if snapshot else None
         self._vehicle.setText(label or "Waiting for vehicle telemetry.")
 
+    @QtCore.Slot()
+    def _choose_mapping_schema(self):
+        revision = self._mapping_schema.currentData()
+        if revision and revision != self._plugin.mapping_schema:
+            self._plugin.mapping_schema = revision
+            self._update_mapping_choices()
+            self.mapping_schema_changed.emit()
+            TelemetryHub.events().commands_changed.emit()
+
     def _update_mapping_choices(self, *_):
+        revision = self._plugin.mapping_schema
+        with QtCore.QSignalBlocker(self._mapping_schema):
+            self._mapping_schema.clear()
+            for item in starcitizen_telemetry.schema_revisions():
+                label = "4.10 (includes 4.10.3 Live)" if item == starcitizen_telemetry.BUILTIN_REVISION else item
+                self._mapping_schema.addItem(label, item)
+            index = self._mapping_schema.findData(revision)
+            if index < 0:
+                self._mapping_schema.addItem(f"{revision} (import required)", revision)
+                index = self._mapping_schema.count() - 1
+            self._mapping_schema.setCurrentIndex(index)
+
+        previous = self._input.currentData()
         self._input.clear()
-        for button, definition in available_buttons().items():
+        supported = starcitizen_telemetry.mapping_buttons(revision)
+        known = starcitizen_telemetry.known_buttons()
+        for button, definition in supported.items():
             self._input.addItem(definition.label, button)
+        for button in sorted(known.keys() - supported.keys(), key=lambda button: known[button].label.casefold()):
+            self._input.addItem(f"{known[button].label} (unavailable in {revision})", button)
+        index = self._input.findData(previous)
+        if index >= 0:
+            self._input.setCurrentIndex(index)
         self._mode.clear()
         self._mode.addItems([mode for mode in self._plugin.profile.get_modes() if mode != shared_state.master_mode])
 
@@ -123,6 +190,41 @@ class StarCitizenPanel(pluginPanelWidget):
             self._configuration_dialog = None
             dialog.deleteLater()
 
+    def _maybe_prompt_for_schema(self):
+        plugin = self._plugin
+        service = plugin.service
+        if service is None or not service.schema_import_needed or service.build is None:
+            return
+        if shared_state.profile_loading or shared_state.current_profile is not plugin.profile:
+            return
+        if next((module for module in plugin.profile.plugin_input_modules()
+                 if isinstance(module, StarCitizenPlugin)), None) is not plugin:
+            return
+        build = service.build
+        if build.revision in self._prompted_revisions or build.revision in starcitizen_telemetry.schema_revisions():
+            return
+        self._prompted_revisions.add(build.revision)
+        dialog = QtWidgets.QMessageBox(self.window())
+        dialog.setWindowTitle("Import Star Citizen Telemetry Schema")
+        dialog.setText(f"No telemetry schema is installed for {build.label}.")
+        dialog.setInformativeText("Import the schema from the running game to use its telemetry. Saved mappings are kept.")
+        dialog.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
+        dialog.button(QtWidgets.QMessageBox.StandardButton.Yes).setText("Import Schema")
+        dialog.button(QtWidgets.QMessageBox.StandardButton.No).setText("Later")
+        dialog.setDefaultButton(QtWidgets.QMessageBox.StandardButton.No)
+
+        def finished(result):
+            if dialog.clickedButton() is dialog.button(QtWidgets.QMessageBox.StandardButton.Yes) and plugin.service is not None:
+                self._refresh_telemetry(build.executable, select_for_mapping=False)
+            dialog.deleteLater()
+
+        dialog.finished.connect(finished)
+        dialog.open()
+
+    def _reconnect_telemetry(self):
+        if self._plugin.service is not None:
+            self._plugin.service.reconnect()
+
     def _open_commands(self):
         if not shared_state.is_running:
             dialog = CommandDialog(self._plugin, self)
@@ -137,12 +239,10 @@ class StarCitizenPanel(pluginPanelWidget):
         if self._configuration_dialog is not None:
             self._configuration_dialog.set_refresh_state(message, pending)
 
-    def _refresh_telemetry(self, path):
+    def _refresh_telemetry(self, path, *, select_for_mapping=True):
         if self._schema_refresh_pending:
             return
-        if shared_state.is_running:
-            self._set_refresh_status("Stop the profile before refreshing telemetry inputs.")
-            return
+        self._select_imported_schema = select_for_mapping
         self._set_refresh_status("Reading the game's telemetry schema…", pending=True)
         Thread(target=self._schema_refresh.run, args=(str(path),), name="Star Citizen schema", daemon=True).start()
 
@@ -151,31 +251,56 @@ class StarCitizenPanel(pluginPanelWidget):
         if catalog is None:
             self._set_refresh_status(f"Telemetry refresh failed. {error}")
             return
-        if shared_state.is_running:
-            self._set_refresh_status("Stop the profile before refreshing telemetry inputs.")
-            return
         plugin = self._plugin
-        config = Configuration()
-        settings = config.star_citizen_telemetry_schema
-        labels = dict(settings.get("retired_labels", {}))
-        labels.update(
-            (str(button), definition.label) for button, definition in available_buttons().items() if button not in catalog.buttons and button not in BUTTONS
-        )
-        config.star_citizen_telemetry_schema = {
-            **settings,
-            "executable": path,
-            "descriptor": schema.hex(),
-            "retired_labels": labels,
-        }
+        try:
+            revision = starcitizen_telemetry.save_telemetry_schema(path, schema, catalog)
+        except (OSError, ValueError) as error:
+            self._set_refresh_status(f"Schema import failed. {error}")
+            return
+        if isinstance(revision, str) and getattr(self, "_select_imported_schema", True):
+            plugin.mapping_schema = revision
+            self.mapping_schema_changed.emit()
+            TelemetryHub.events().commands_changed.emit()
         if plugin.service is not None:
             plugin.service.set_input_catalog(catalog)
-            plugin.service.refresh_actions()
-        for module in plugin.profile.plugin_input_modules():
-            if isinstance(module, StarCitizenPlugin):
-                module.register_telemetry_inputs(catalog.buttons)
-                module.panels["Settings"]._update_mapping_choices()
-        self._set_refresh_status(f"{len(catalog.buttons)} telemetry inputs available.")
-        EventListener().refresh_devices.emit()
+            active = plugin.service.build
+            if active is not None and active.revision == revision and plugin.service.schema_import_needed:
+                plugin.service.reconnect()
+            else:
+                plugin.service.refresh_actions()
+        self._sync_catalog(catalog)
+        self._set_refresh_status(f"Imported schema {revision}." if isinstance(revision, str) else "Imported the selected telemetry descriptor.")
+
+    @QtCore.Slot()
+    def _sync_catalog(self, catalog=None):
+        plugin = self._plugin
+        modules = [module for module in plugin.profile.plugin_input_modules() if isinstance(module, StarCitizenPlugin)]
+        if plugin not in modules or (modules[0] is not plugin and catalog is None):
+            return
+        service = plugin.service
+        if service is not None and (catalog is None or service.build is not None):
+            catalog = service.input_catalog
+        commands = starcitizen_telemetry.known_commands(catalog)
+        definitions = {f"/star-citizen/{command.path}": command for command in commands}
+        if TelemetryHub().commands("star-citizen") != definitions:
+            # Release every owner before registering new definitions for the shared namespace.
+            for module in modules:
+                module._close_telemetry_sources()
+            for module in modules:
+                module.register_telemetry(catalog)
+        changed = False
+        buttons = starcitizen_telemetry.known_buttons(catalog)
+        for module in modules:
+            if not shared_state.is_running:
+                before = len(module._inputs)
+                module.register_telemetry_inputs(buttons)
+                changed |= len(module._inputs) != before
+            panel = module.panels["Settings"]
+            panel._update_mapping_choices()
+            panel._update_build_status()
+        if changed:
+            EventListener().refresh_devices.emit()
+        self._maybe_prompt_for_schema()
 
 
 class StarCitizenPlugin(AbstractPluginModule):
@@ -192,19 +317,26 @@ class StarCitizenPlugin(AbstractPluginModule):
         self._telemetry_inputs = {}
         self._pressed = {}
         self.game_commands = {}
+        self.mapping_schema = starcitizen_telemetry.BUILTIN_REVISION
         self._listening = False
         self._panels_installed = False
         self._waiting_for_profile = False
 
         # register the telemetry inputs
-        self.register_telemetry_inputs(available_buttons())
+        self.register_telemetry_inputs(starcitizen_telemetry.known_buttons())
 
         # register the settings panel
         self._settings_panel = self.registerPanelWidget("Settings", StarCitizenPanel(self))
 
-        # register the web panels for telemetry
-        for page_id, name in PAGES.items():
-            self.registerWebPanel(name, handler=partial(open_page, page_id), list_in_index=False)
+        self._cockpit = StarCitizenCockpit(self)
+        # Keep the old web mount order so saved links open the matching cockpit page.
+        for name, page in PAGES.values():
+            handler = partial(open_page, lambda: self._cockpit_panel.mounted_prefix, page)
+            self.registerWebPanel(name, handler=handler, list_in_index=False)
+        self._cockpit_panel = self.registerWebPanel(
+            "Star Citizen Cockpit", prefix="/star-citizen/", handler=self._cockpit.get,
+            post_handler=self._cockpit.post,
+        )
 
     def on_added(self):
         self._install_web_panels()
@@ -217,6 +349,7 @@ class StarCitizenPlugin(AbstractPluginModule):
         )
         # Let profile loading restore the active Overlay/Web scene first.
         QtCore.QTimer.singleShot(0, self._settings_panel, self._install_web_panels)
+        QtCore.QTimer.singleShot(0, self._settings_panel, self._settings_panel._maybe_prompt_for_schema)
 
     def _install_web_panels(self):
         if self.profile is not shared_state.current_profile:
@@ -228,12 +361,12 @@ class StarCitizenPlugin(AbstractPluginModule):
             return
         if not self._panels_installed:
             self._panels_installed = install_panels(self.profile)
-        if self._panels_installed:
-            self._mount_web_panels()
+        self._mount_web_panels()
 
     def _on_tabs_loaded(self, *_):
         self._disconnect_tabs_loaded()
         QtCore.QTimer.singleShot(0, self._settings_panel, self._install_web_panels)
+        QtCore.QTimer.singleShot(0, self._settings_panel, self._settings_panel._maybe_prompt_for_schema)
 
     def _disconnect_tabs_loaded(self):
         if self._waiting_for_profile:
@@ -261,6 +394,22 @@ class StarCitizenPlugin(AbstractPluginModule):
             del self.game_commands[name]
             del self.triggers[name]
 
+    def mapping_supports_actions(self):
+        return starcitizen_telemetry.schema_supports_actions(
+            self.mapping_schema, starcitizen_telemetry.mapping_catalog(self.mapping_schema),
+        )
+
+    def mapping_actions(self):
+        return starcitizen_telemetry.mapping_actions(self.mapping_schema)
+
+    def mapping_telemetry_commands(self):
+        catalog = starcitizen_telemetry.mapping_catalog(self.mapping_schema)
+        if catalog is None:
+            commands = starcitizen_telemetry.TELEMETRY_COMMANDS if self.mapping_schema == starcitizen_telemetry.BUILTIN_REVISION else ()
+        else:
+            commands = (command for command in catalog.commands if catalog.supports_reading(command.path))
+        return {f"/star-citizen/{command.path}": command for command in commands}
+
     def send_game_command(self, action, hold_ms=0):
         return bool(self.service is not None and self.service.trigger(action, hold_ms))
 
@@ -269,6 +418,7 @@ class StarCitizenPlugin(AbstractPluginModule):
 
     def to_xml(self, parent_node=None):
         node = super().to_xml(parent_node)
+        node.set("mapping-schema", self.mapping_schema)
         if self._panels_installed:
             node.set("panels-installed", "True")
         if self.game_commands:
@@ -277,8 +427,10 @@ class StarCitizenPlugin(AbstractPluginModule):
                 etree.SubElement(commands, "command", name=name, action=action, hold=str(hold))
         return node
 
-    def register_telemetry(self):
-        source = self.registerTelemetrySource("star-citizen", commands=TELEMETRY_COMMANDS, module_name=self.name)
+    def register_telemetry(self, catalog=None):
+        registered = TelemetryHub().commands("star-citizen")
+        commands = tuple(registered.values()) if registered else starcitizen_telemetry.known_commands(catalog)
+        source = self.registerTelemetrySource("star-citizen", commands=commands, module_name=self.name)
         if self.service is not None:
             self.service.add_telemetry_source(source)
 
@@ -290,7 +442,7 @@ class StarCitizenPlugin(AbstractPluginModule):
 
     def _register_telemetry_input(self, button, key, mode, definition=None):
         if definition is None:
-            definition = available_buttons().get(button) or BUTTONS.get(button)
+            definition = starcitizen_telemetry.known_buttons().get(button)
         if definition is None:
             retired = Configuration().star_citizen_telemetry_schema.get("retired_labels", {})
             label = retired.get(str(button)) or f"Telemetry input {button}"
@@ -316,6 +468,10 @@ class StarCitizenPlugin(AbstractPluginModule):
         EventListener().refresh_devices.emit()
 
     def from_xml(self, node, data=None, extra_data=None):
+        revision = node.get("mapping-schema", "")
+        if len(revision.split(".")) == 2 and all(part.isascii() and part.isdecimal() for part in revision.split(".")):
+            self.mapping_schema = revision
+        self._settings_panel._update_mapping_choices()
         self._panels_installed = read_bool(node, "panels-installed")
         for entry in node.findall("game-commands/command"):
             name, action = entry.get("name"), entry.get("action", "").strip()
@@ -338,6 +494,7 @@ class StarCitizenPlugin(AbstractPluginModule):
         QtCore.QTimer.singleShot(0, self._settings_panel, self._install_web_panels)
 
     def stop(self):
+        self._cockpit.release()
         if self._listening:
             self.service.input_event.disconnect(self._handle_input)
             self._listening = False

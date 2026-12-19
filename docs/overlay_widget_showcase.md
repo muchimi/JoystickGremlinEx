@@ -87,6 +87,20 @@ Use **Polling → Interval** on gauges, History, counters, segment displays, tap
 
 ## Cockpit controls
 
+### Annunciators and backplates
+
+Open **Overlay/Web → Widgets → Cockpit** and choose **Annunciator Grid**. The default is five columns by three rows. Choose your own rows and columns, add the matching brushed metal backplate, or place a single **Annunciator Button**. Each cell is a separate widget you can move, resize, relabel, or layer. Use the existing grouping command to move a whole assembly together.
+
+Select a cell and set **Off lens color**, **Light color**, and **Transition color** in **Appearance**. Use **Input Bindings → Status light** to choose what illuminates the cell. For example, bind landing gear telemetry and enter `deploying, retracting` in **Transition values** for amber while the gear is moving. Set its action separately in **Output mappings** and enable **Interactive** on the page to use it as a touch button.
+
+Add a **Brushed Metal Panel** as a standalone background for annunciators, switches, gauges, and other widgets. Adjust the panel color and toggle flush screws, mounting holes, and metal rivets in **Appearance**. Both widgets work on desktop overlays and Web pages.
+
+### Metal and capped toggles
+
+The **Cockpit** palette also includes two- and three-position **Metal Toggle** and **Capped Toggle** presets. Select a switch and open **Edit Button…** to choose a slim or wide metal handle, a colored plastic cap, and a plain or colored base ring. The switch can be vertical or horizontal.
+
+On the **Button** tab, choose the **Default position**. On the **Positions** tab, enable **Return to default when released** for each momentary detent. For example, on a three-position switch, set Center as the default and enable return for Last only. First then stays latched and Last returns to Center when released. Set the individual output mappings and feedback bindings as you would for a custom button.
+
 ### Aircraft
 
 The **Aircraft** palette group has presets for common cockpit controls. Click a preset to add it to the page, then assign the simulator commands in the inspector. The preset detents are editable so you can match the aircraft you fly.
@@ -158,7 +172,13 @@ These widgets appear under **Other**. Live-source widgets use icons in the galle
 
 ### Standalone Loopback demo profile
 
-Open **Overlay Demo.xml** to explore all the bundled demo pages and three dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. [Open the profile](use_cases_and_solutions.md#loopback-demo-profile)
+Open **Overlay Demo.xml** to explore all the bundled demo pages and four dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. [Open the profile](use_cases_and_solutions.md#loopback-demo-profile)
+
+On **Demo Home**, choose **Cockpit Hardware Gallery**. Hold **Lamp Test** to light all 15 annunciators on the brushed metal panel. Release it, then move **Gear** and **ATC** to compare a latched switch with a spring-return switch. The bottom row of lenses follows the switches.
+
+![Cockpit Hardware Gallery with all 15 annunciators lit and seven metal and capped toggles on brushed metal backplates](assets/loopback-demo-cockpit-hardware-gallery.png)
+
+If the gallery is missing, [check the Bundled examples folder](use_cases_and_solutions.md#find-the-examples-folder) for a newer copy of **Overlay Demo.xml**.
 
 ![Switch Gallery showing push buttons, rockers, momentary switches, and a landing gear lever](assets/loopback-demo-switch-gallery.png)
 
@@ -217,8 +237,16 @@ Segment Displays show the selected speed, heading, altitude, vertical speed, and
 
 ![Fenix A320 demo with cockpit readouts, Airbus knobs, and an autopilot button row](assets/fenix_a320_fcu_overlay.png)
 
+### Star Citizen Cockpit
+
+The **Flight** panel combines landing gear and VTOL buttons with digital instruments and power controls. This example uses sample telemetry. [View Main, Flight, Combat, and Ship in the cockpit gallery](use_cases_and_solutions.md#star-citizen-cockpit-examples)
+
+![Star Citizen Flight panel with illuminated power buttons and speed, altitude, and heading displays](assets/sc_cockpit_flight.png)
+
 ### Star Citizen Flight Operations
 
-GPS Push Buttons and status lights put common flight functions on a tablet. The other pages show flight control, power allocation, targeting, scanning, and mining. [Star Citizen Flight Operations demo and setup](use_cases_and_solutions.md#star-citizen-flight-operations-demo)
+Annunciators and brushed backplates put common flight functions on a tablet. The Flight Control page includes IFCS annunciators and a switch bank for master mode, doors, locks, and ATC. The other pages cover power allocation, targeting, scanning, and mining. [Star Citizen Flight Operations demo and setup](use_cases_and_solutions.md#star-citizen-flight-operations-demo)
 
 ![Star Citizen Flight Operations demo with backlit keys, a dual-shaft knob, and page navigation](assets/sc_flight_operations.png)
+
+![Flight Control with illuminated flight assist annunciators and four metal toggles for master mode, doors, locks, and ATC](assets/sc_flight_control.png)

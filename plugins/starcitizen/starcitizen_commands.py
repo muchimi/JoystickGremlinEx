@@ -33,7 +33,7 @@ class CommandDialog(QtWidgets.QDialog):
     def __init__(self, plugin, parent=None):
         super().__init__(parent)
         self._plugin = plugin
-        self.setWindowTitle("Star Citizen game commands")
+        self.setWindowTitle(f"Star Citizen game commands ({plugin.mapping_schema})")
         self.resize(500, 230)
 
         layout = QtWidgets.QVBoxLayout(self)
@@ -50,10 +50,15 @@ class CommandDialog(QtWidgets.QDialog):
         form.addRow("Hold duration", self.hold)
         layout.addLayout(form)
 
-        refresh = QDataPushButton("Refresh Game Actions", enabled=plugin.service is not None, clicked=self._refresh_actions)
+        self.refresh = QDataPushButton(
+            "Refresh Game Actions", enabled=self._can_refresh_actions(), clicked=self._refresh_actions,
+        )
         self.save = QDataPushButton("Save Command", clicked=self._save_command)
         self.remove = QDataPushButton("Remove Command", clicked=self._remove_command)
-        layout.addWidget(getHContainer([refresh, self.save, self.remove], auto_size=True, widget_only=True))
+        layout.addWidget(getHContainer([self.refresh, self.save, self.remove], auto_size=True, widget_only=True))
+        self.status = QtWidgets.QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
 
         close = QDataDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
@@ -62,6 +67,7 @@ class CommandDialog(QtWidgets.QDialog):
         self.action.editTextChanged.connect(self._update_controls)
         if plugin.service is not None:
             plugin.service.actions_changed.connect(self._update_actions)
+            plugin.service.catalog_changed.connect(self._update_actions)
         self._update_actions()
         self._reload_commands()
 
@@ -85,18 +91,50 @@ class CommandDialog(QtWidgets.QDialog):
         action = self.action.currentText()
         with QtCore.QSignalBlocker(self.action):
             self.action.clear()
-            if self._plugin.service is not None:
-                self.action.addItems(self._plugin.service.action_names())
+            for name, details in sorted(self._plugin.mapping_actions().items()):
+                self.action.addItem(name)
+                tooltip = details.category.replace("_", " ").capitalize()
+                if details.holdable:
+                    tooltip = f"{tooltip}. Supports hold." if tooltip else "Supports hold."
+                self.action.setItemData(self.action.count() - 1, tooltip, QtCore.Qt.ItemDataRole.ToolTipRole)
             self.action.setEditText(action)
         self._update_controls()
 
+    def _can_refresh_actions(self):
+        service = self._plugin.service
+        return bool(
+            service is not None and service.build is not None
+            and service.build.revision == self._plugin.mapping_schema
+            and self._plugin.mapping_supports_actions()
+        )
+
     def _refresh_actions(self):
-        if self._plugin.service is not None:
+        if self._can_refresh_actions():
             self._plugin.service.refresh_actions()
 
     def _update_controls(self):
-        self.save.setEnabled(bool(self.action.currentText().strip()))
+        supported = self._plugin.mapping_supports_actions()
+        current = self.action.currentText().strip()
+        known = self._plugin.mapping_actions()
+        self.refresh.setEnabled(self._can_refresh_actions())
+        if not supported:
+            self.status.setText("The selected schema provides no game actions.")
+        elif not known:
+            self.status.setText("Connect to this game revision and refresh to retrieve its action list.")
+        elif current and current not in known:
+            self.status.setText("This saved action is unavailable in the selected schema.")
+        else:
+            self.status.clear()
+        self.action.setEnabled(supported)
+        self.hold.setEnabled(supported)
+        self.save.setEnabled(supported and bool(current))
         self.remove.setEnabled(self.saved.currentIndex() > 0)
+        if not supported:
+            self.action.setToolTip("The selected schema has no game actions.")
+        elif current and known and current not in known:
+            self.action.setToolTip("This saved action is unavailable in the selected schema.")
+        else:
+            self.action.setToolTip("Game action ID for the selected schema.")
 
     def _save_command(self):
         action = self.action.currentText().strip()

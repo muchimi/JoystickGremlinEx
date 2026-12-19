@@ -127,6 +127,7 @@ from .bindings import (
     widget_needs_xyz,
 )
 from .model import (
+    ANNUNCIATOR_BUTTON_MODES,
     AXIS_CONDITION_KINDS,
     AXIS_CONDITION_OPERATORS,
     BUTTON_WIDGET_TYPES,
@@ -155,6 +156,7 @@ from .model import (
     WIDGET_STATE_BINDINGS,
     WS_DEVICE_PRESETS,
     OverlayScene,
+    annunciator_button_mode,
     canonical_widget_type,
     default_graph_series,
     default_ocr_rule,
@@ -2101,11 +2103,24 @@ class OverlayInspector(QtWidgets.QWidget):
             )
             look.addRow("Status light", combo)
             if indicator:
+                if indicator == "annunciator":
+                    mode = QDataComboBox(parent=self._host)
+                    for value, title in ANNUNCIATOR_BUTTON_MODES.items():
+                        mode.addItem(title, value)
+                    mode.setCurrentIndex(mode.findData(annunciator_button_mode(item) or "momentary"))
+                    mode.currentIndexChanged.connect(
+                        lambda _index, wid=item["id"]: self._style(wid, annunciator_button_mode=mode.currentData())
+                    )
+                    look.addRow("Button mode", mode)
+                    self._style_image_file(look, item, "image_path", "Icon above label")
+                    self._preset_color_field(look, item, "annunciator_lens", "Off lens color", {
+                        "Frosted gray": "#babfba", "Warm ivory": "#d4ccaf", "Smoke": "#7c858b",
+                    })
                 self._preset_color_field(look, item, "gps_indicator_color", "Light color", {
                     "Gray": PUSH_BUTTON_COLOR_PRESETS["Gray plastic"], **LED_COLOR_PRESETS,
                 })
                 status = item.get("binding_y") or {}
-                if status.get("source") in MESSAGE_INPUT_SOURCES:
+                if indicator == "annunciator" or status.get("source") in MESSAGE_INPUT_SOURCES:
                     self._preset_color_field(look, item, "gps_transition_color", "Transition color", LED_COLOR_PRESETS)
             return
         elif widget_type == "display_button":
@@ -2165,12 +2180,15 @@ class OverlayInspector(QtWidgets.QWidget):
             self._style_color(look, item, "fill", "Panel color")
             fasteners = QDataComboBox(
                 parent=self._host,
-                source=[("Raised screws", "raised"), ("A320 recessed screws", "recessed")],
+                source=[("Raised screws", "raised"), ("A320 recessed screws", "recessed"), ("Flush screws", "flush")],
                 value=item["style"].get("panel_screw_style"),
-                callback=lambda value, wid=item["id"]: self._style(wid, panel_screw_style=value),
+                callback=lambda value, wid=item["id"]: self._style(wid, panel_screw_style=value, rebuild=True),
             )
             look.addRow("Corner style", fasteners)
             self._style_bool(look, item, "panel_screws", "Corner screws")
+            if item["style"].get("panel_screw_style") == "flush":
+                self._style_bool(look, item, "panel_mount_holes", "Mounting holes")
+                self._style_bool(look, item, "panel_mount_caps", "Metal rivets")
             return
         elif widget_type == "led":
             self._build_led_appearance(look, item)

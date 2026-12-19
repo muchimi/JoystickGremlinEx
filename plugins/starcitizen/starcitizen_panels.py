@@ -20,8 +20,8 @@
 """Native Overlay/Web pages delivered with the Star Citizen plugin."""
 
 import logging
+from html import escape
 from pathlib import Path
-from urllib.parse import urlencode
 
 from gremlin import shared_state
 from gremlin.ui.obs_overlay import OverlayManager
@@ -32,20 +32,23 @@ ASSET_DIR = Path(__file__).resolve().parent / "panels"
 PACKAGES = ("SC Ex Example.gexoverlay", "SC Flight Operations.gexoverlay")
 
 PAGES = {
-    "a266a5da-49d4-4d87-90c1-be37d539ec75": "Star Citizen Telemetry",
-    "dacbab3d-13c9-49e0-ba3c-4a9f8a5e9623": "Star Citizen Flight Operations",
-    "d123359b-f030-45da-aa61-3fae742eb309": "Flight Control",
-    "4dcc2b47-8f32-46cb-bca7-d8fe0ed0c0fd": "Power Allocation",
-    "5cae8321-4a37-4175-915f-598d6983975d": "Targeting",
-    "80d99dfd-2d5f-4e41-bb0e-132a476e3443": "Scanning",
-    "12f96828-25d4-402e-ab6f-188b32630b0f": "Mining",
+    "a266a5da-49d4-4d87-90c1-be37d539ec75": ("Star Citizen Telemetry", "main"),
+    "dacbab3d-13c9-49e0-ba3c-4a9f8a5e9623": ("Star Citizen Flight Operations", "main"),
+    "d123359b-f030-45da-aa61-3fae742eb309": ("Flight Control", "flight"),
+    "4dcc2b47-8f32-46cb-bca7-d8fe0ed0c0fd": ("Power Allocation", "ship"),
+    "5cae8321-4a37-4175-915f-598d6983975d": ("Targeting", "combat"),
+    "80d99dfd-2d5f-4e41-bb0e-132a476e3443": ("Scanning", "scanning"),
+    "12f96828-25d4-402e-ab6f-188b32630b0f": ("Mining", "mining"),
 }
 
 
-def open_page(page_id, path):
+def open_page(prefix, page, path):
     if path:
         return 404, b"Not found", "text/plain; charset=utf-8"
-    target = "/?" + urlencode({"page": page_id})
+    mounted_prefix = prefix()
+    if mounted_prefix is None:
+        return 503, b"Cockpit is unavailable", "text/plain; charset=utf-8"
+    target = escape(f"{mounted_prefix}#{page}", quote=True)
     body = f'<meta http-equiv="refresh" content="0; url={target}"><a href="{target}">Open panel</a>'
     return 200, body.encode("utf-8"), "text/html; charset=utf-8"
 

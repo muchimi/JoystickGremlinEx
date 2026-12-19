@@ -207,6 +207,91 @@ class OverlayHardwareControlTests(unittest.TestCase):
         item["style"]["gps_indicator"] = "none"
         self.assertEqual(self.render(item, (False, True)), self.render(item, (False, False)))
 
+    def test_annunciator_grid_cells_are_separate_saved_widgets(self):
+        self.scene.add_widgets(model.annunciator_grid_items(3, 5, 10, 15, sample=True))
+        plate, *lamps = self.scene.widgets
+        self.assertEqual(len(lamps), 15)
+        self.assertEqual(plate["type"], "cockpit_panel")
+        self.assertEqual(plate["style"]["panel_screw_style"], "flush")
+        self.assertEqual(lamps[0]["label"], "OVER\nTEMP")
+        self.assertNotEqual(lamps[0]["style"]["gps_indicator_color"], lamps[2]["style"]["gps_indicator_color"])
+        self.assertEqual(len({lamp["id"] for lamp in lamps}), 15)
+        self.assertLess(plate["z"], lamps[0]["z"])
+        self.scene.apply_widget_update(lamps[0]["id"], binding_y={"source": "osc", "osc_address": "/demo/warning"})
+        self.scene.apply_widget_update(lamps[0]["id"], style={"annunciator_button_mode": "toggle"})
+        self.assertNotEqual(lamps[1]["binding_y"].get("osc_address"), "/demo/warning")
+        restored = model.OverlayScene()
+        restored.from_dict(self.scene.to_dict())
+        self.assertEqual(restored.widget_by_id(lamps[0]["id"])["binding_y"]["osc_address"], "/demo/warning")
+        self.assertEqual(model.annunciator_button_mode(restored.widget_by_id(lamps[0]["id"])), "toggle")
+        self.assertEqual(model.annunciator_button_mode(restored.widget_by_id(lamps[1]["id"])), "indicator")
+        self.assertEqual(restored.widget_by_id(plate["id"])["style"]["panel_aperture"], plate["style"]["panel_aperture"])
+        bare = model.annunciator_grid_items(2, 7, 0, 0, backplate=False)
+        self.assertEqual(len(bare), 14)
+        self.assertEqual(len({lamp["x"] for lamp in bare}), 7)
+        self.assertEqual(len({lamp["y"] for lamp in bare}), 2)
+
+    def test_annunciator_has_separate_press_feedback_and_transition_color(self):
+        item = self.scene.add_widget("annunciator_button", 0, 0)
+        item["style"]["annunciator_button_mode"] = "momentary"
+        item["binding_y"].update(source="osc", osc_address="/demo/gear", transition_values="deploying")
+        with patch.object(bindings, "_message_argument", return_value="deploying"):
+            self.assertEqual(bindings.read_widget_value(item), (False, model.PUSH_BUTTON_TRANSITION))
+            self.assertTrue(self.handler.press(1, QtCore.QPointF(42, 21)))
+            self.view.bus.poke.assert_called_with(item["id"], (True, model.PUSH_BUTTON_TRANSITION), lock=True)
+            self.assertTrue(self.handler.release(1))
+            self.view.bus.poke.assert_called_with(item["id"], (False, model.PUSH_BUTTON_TRANSITION), lock=True)
+
+        off = self.render(item, (False, False)).pixelColor(18, 20)
+        on = self.render(item, (False, True)).pixelColor(18, 20)
+        amber = self.render(item, (False, model.PUSH_BUTTON_TRANSITION)).pixelColor(18, 20)
+        self.assertGreater(on.red(), off.red())
+        self.assertGreater(amber.green(), on.green())
+
+    def test_annunciator_image_sits_above_the_label(self):
+        item = self.scene.add_widget("annunciator_button", 0, 0)
+        item.update(label="GEAR", w=100, h=70)
+        with tempfile.TemporaryDirectory() as folder:
+            icon = QtGui.QImage(20, 20, QtGui.QImage.Format.Format_RGB32)
+            icon.fill(QtGui.QColor("#ff00ff"))
+            path = str(Path(folder) / "gear.png")
+            self.assertTrue(icon.save(path))
+            item["style"]["image_path"] = path
+            image = self.render(item, (False, False))
+            self.assertEqual(image.pixelColor(50, 23).name(), "#ff00ff")
+            self.assertTrue(any(image.pixelColor(x, y).lightness() < 60
+                                for x in range(30, 70) for y in range(41, 60)))
+
+    def test_annunciator_button_modes_emit_their_own_output_edges(self):
+        item = self.scene.add_widget("annunciator_button", 0, 0)
+        item["containers"] = {touch.PRIMARY: [Mock()]}
+        point = QtCore.QPointF(42, 21)
+        with patch.object(touch, "dispatch_widget_output", return_value=True) as dispatch:
+            self.addCleanup(self.handler.release_all)
+            self.assertFalse(self.handler.press(1, point))
+            dispatch.assert_not_called()
+
+            item["style"]["annunciator_button_mode"] = "momentary"
+            self.assertTrue(self.handler.press(2, point))
+            self.assertTrue(self.handler.release(2, point))
+            self.assertEqual([call.args[2] for call in dispatch.call_args_list], [True, False])
+            dispatch.reset_mock()
+
+            item["style"]["annunciator_button_mode"] = "toggle"
+            self.assertTrue(self.handler.press(("browser", 3), point))
+            self.handler.release_gesture_source("browser")
+            self.assertEqual(bindings.read_widget_value(item), (True, True))
+            self.assertEqual([call.args[2] for call in dispatch.call_args_list], [True])
+            self.assertTrue(self.handler.press(4, point))
+            self.assertTrue(self.handler.release(4, point))
+            self.assertEqual(bindings.read_widget_value(item), (False, False))
+            self.assertEqual([call.args[2] for call in dispatch.call_args_list], [True, False])
+
+            self.assertTrue(self.handler.press(5, point))
+            self.handler.release_all()
+            self.assertEqual(bindings.read_widget_value(item), (False, False))
+            self.assertEqual([call.args[2] for call in dispatch.call_args_list], [True, False, True, False])
+
     def test_push_button_has_a_backlit_rectangle_and_stacked_dots(self):
         item = self.scene.add_widget("push_button", 0, 0)
         item["label"] = "AP"

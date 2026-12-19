@@ -18944,6 +18944,274 @@ class QTabHeader(FixedTabBar):
         return super().eventFilter(widget, event)
 
 
+class QMultiTabBar(QTabHeader):
+    """A horizontal tab header that wraps up to a configurable row limit."""
+
+    def __init__(self, parent=None):
+        self._maximum_rows = 1
+        self._tab_rects = {}
+        self._overflow_rect = QRect()
+        self._scroll_offset = 0
+        self._scroll_limit = 0
+        self._hover_index = -1
+        self._pressed_tab = -1
+        self._press_position = QPoint()
+        self._drop_tab = -1
+        self._scroll_buttons = []
+        super().__init__(parent)
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+        for arrow, step in ((Qt.ArrowType.LeftArrow, -1), (Qt.ArrowType.RightArrow, 1)):
+            button = QtWidgets.QToolButton(self)
+            button.setArrowType(arrow)
+            button.setAccessibleName("Scroll tabs left" if step < 0 else "Scroll tabs right")
+            button.setAutoRepeat(True)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda checked=False, direction=step: self._scroll_tabs(direction))
+            button.hide()
+            self._scroll_buttons.append(button)
+        self.currentChanged.connect(self._ensure_current_visible)
+
+    def setMaximumRows(self, rows: int):
+        rows = max(1, rows)
+        if rows != self._maximum_rows:
+            self._maximum_rows = rows
+            self._sync_header_height()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        if self._tab_rects:
+            hint.setHeight(max(rect.bottom() for rect in self._tab_rects.values()) + 1)
+        return hint
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        if self._maximum_rows > 1:
+            return QSize(72, self.sizeHint().height())
+        return hint
+
+    def _sync_header_height(self):
+        if self._scroll_buttons:
+            self._layout_rows()
+            self._ensure_current_visible(self.currentIndex())
+        super()._sync_header_height()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_header_height()
+
+    def setTabText(self, index, text):
+        super().setTabText(index, text)
+        self._sync_header_height()
+
+    def setTabVisible(self, index, visible):
+        super().setTabVisible(index, visible)
+        self._sync_header_height()
+
+    def setCurrentIndex(self, index):
+        super().setCurrentIndex(index)
+        # Device selection sometimes blocks signals while setting the index.
+        self._ensure_current_visible(self.currentIndex())
+
+    def _layout_rows(self):
+        self._tab_rects.clear()
+        self._overflow_rect = QRect()
+        self._scroll_limit = 0
+        for button in self._scroll_buttons:
+            button.hide()
+
+        width = max(1, self.width())
+        if self._maximum_rows > 1:
+            sizes = [(index, self.tabSizeHint(index)) for index in range(self.count()) if self.isTabVisible(index)]
+            if len(sizes) > 1 and sum(size.width() for _, size in sizes) > width:
+                self._position_rows(sizes, width)
+
+        # In one row, Qt handles its own painting, interaction and overflow.
+        super().setUsesScrollButtons(not self._tab_rects)
+        self._set_scroll_offset(self._scroll_offset)
+
+    def _position_rows(self, sizes, width):
+        row_height = max(size.height() for _, size in sizes)
+        rows = [[]]
+        row_width = 0
+        for index, size in sizes:
+            tab_width = min(width, size.width())
+            if row_width and row_width + tab_width > width and len(rows) < self._maximum_rows:
+                rows.append([])
+                row_width = 0
+            rows[-1].append((index, tab_width))
+            row_width += tab_width
+
+        if row_width > width:
+            button_width = min(
+                self.style().pixelMetric(QStyle.PixelMetric.PM_TabBarScrollButtonWidth, None, self),
+                width // 3,
+            )
+            available = width - 2 * button_width
+            top = (len(rows) - 1) * row_height
+            self._overflow_rect = QRect(0, top, available, row_height)
+            rows[-1] = [(index, min(available, tab_width)) for index, tab_width in rows[-1]]
+            self._scroll_limit = sum(tab_width for _, tab_width in rows[-1]) - available
+            for position, button in enumerate(self._scroll_buttons):
+                button.setGeometry(available + position * button_width, top, button_width, row_height)
+                button.show()
+                button.raise_()
+
+        for row, tabs in enumerate(rows):
+            left = 0
+            for index, tab_width in tabs:
+                self._tab_rects[index] = QRect(left, row * row_height, tab_width, row_height)
+                left += tab_width
+
+    def _set_scroll_offset(self, offset):
+        self._scroll_offset = max(0, min(offset, self._scroll_limit))
+        self._scroll_buttons[0].setEnabled(self._scroll_offset > 0)
+        self._scroll_buttons[1].setEnabled(self._scroll_offset < self._scroll_limit)
+        self.update()
+
+    def _scroll_tabs(self, direction):
+        distance = max(1, self._overflow_rect.width() // 2)
+        self._set_scroll_offset(self._scroll_offset + direction * distance)
+
+    def _ensure_current_visible(self, index):
+        rect = self._tab_rects.get(index)
+        if rect is not None and self._scroll_limit and rect.top() == self._overflow_rect.top():
+            left = rect.left()
+            right = rect.right() - self._overflow_rect.width() + 1
+            self._set_scroll_offset(min(left, max(right, self._scroll_offset)))
+
+    def _tab_clip(self, rect):
+        if self._scroll_limit and rect.top() == self._overflow_rect.top():
+            return self._overflow_rect
+        return self.rect()
+
+    def tabRect(self, index):
+        if not self._tab_rects:
+            return super().tabRect(index)
+        rect = self._tab_rects.get(index, QRect())
+        if self._scroll_limit and rect.top() == self._overflow_rect.top():
+            return rect.translated(-self._scroll_offset, 0)
+        return QRect(rect)
+
+    def tabAt(self, position):
+        if not self._tab_rects:
+            return super().tabAt(position)
+        for index in self._tab_rects:
+            rect = self.tabRect(index)
+            if rect.contains(position) and self._tab_clip(rect).contains(position):
+                return index
+        return -1
+
+    def paintEvent(self, event):
+        if not self._tab_rects:
+            super().paintEvent(event)
+            return
+
+        painter = QtWidgets.QStylePainter(self)
+        indexes = list(self._tab_rects)
+        current = self.currentIndex()
+        if current in self._tab_rects:
+            indexes.remove(current)
+            indexes.append(current)
+        for index in indexes:
+            option = QtWidgets.QStyleOptionTab()
+            self.initStyleOption(option, index)
+            option.rect = self.tabRect(index)
+            option.state &= ~QStyle.StateFlag.State_MouseOver
+            if index == self._hover_index:
+                option.state |= QStyle.StateFlag.State_MouseOver
+            option.position = QtWidgets.QStyleOptionTab.TabPosition.OnlyOneTab
+            option.selectedPosition = QtWidgets.QStyleOptionTab.SelectedPosition.NotAdjacent
+            option.text = self.tabText(index)
+            text_rect = self.style().subElementRect(QStyle.SubElement.SE_TabBarTabText, option, self)
+            option.text = option.fontMetrics.elidedText(option.text, Qt.TextElideMode.ElideRight, text_rect.width())
+            painter.save()
+            painter.setClipRect(self._tab_clip(option.rect))
+            painter.drawControl(QStyle.ControlElement.CE_TabBarTab, option)
+            if index == self._drop_tab:
+                x = option.rect.left() if index < self._pressed_tab else option.rect.right()
+                painter.fillRect(QRect(x, option.rect.top(), 2, option.rect.height()), self.palette().highlight())
+            painter.restore()
+        painter.end()
+
+    def eventFilter(self, widget, event):
+        if self._tab_rects and event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease):
+            return False  # Wrapped tabs manage their own selection and drag coordinates.
+        return super().eventFilter(widget, event)
+
+    def mousePressEvent(self, event):
+        if not self._tab_rects:
+            super().mousePressEvent(event)
+            return
+        index = self.tabAt(event.position().toPoint())
+        self.tabBarClicked.emit(index)
+        if event.button() == Qt.MouseButton.LeftButton and index >= 0 and self.isTabEnabled(index):
+            self._mouse_down = True
+            self._pressed_tab = index
+            self._press_position = event.position().toPoint()
+            self._mouse_down_index = self.currentIndex()
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def mouseDoubleClickEvent(self, event):
+        if not self._tab_rects:
+            super().mouseDoubleClickEvent(event)
+            return
+        self.tabBarDoubleClicked.emit(self.tabAt(event.position().toPoint()))
+        self.mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if not self._tab_rects:
+            super().mouseMoveEvent(event)
+            return
+        position = event.position().toPoint()
+        self._hover_index = self.tabAt(position)
+        distance = (position - self._press_position).manhattanLength()
+        dragging = self._mouse_down and self.isMovable() and distance >= QtWidgets.QApplication.startDragDistance()
+        self._drop_tab = self._hover_index if dragging and self._hover_index != self._pressed_tab else -1
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._pressed_tab < 0:
+            if not self._tab_rects:
+                super().mouseReleaseEvent(event)
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+
+        source, target = self._pressed_tab, self._drop_tab
+        released_tab = self.tabAt(event.position().toPoint())
+        self._pressed_tab = self._drop_tab = -1
+        moved = target >= 0 and released_tab == target
+        if moved or released_tab == source:
+            self.setCurrentIndex(source)
+        if moved:
+            self.moveTab(source, target)
+            self._sync_header_height()
+        self._mouse_down = self._move_in_progress = False
+        if moved:
+            self.tabMoveCompleted.emit(source, target)
+        elif self.currentIndex() != self._mouse_down_index:
+            self.tabChanged.emit(self.currentIndex())
+        self.update()
+
+    def leaveEvent(self, event):
+        self._hover_index = self._drop_tab = -1
+        self.update()
+        super().leaveEvent(event)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and self._tab_rects:
+            index = self.tabAt(event.pos())
+            text = (self.tabToolTip(index) or self.tabText(index)) if index >= 0 else ""
+            if text:
+                QtWidgets.QToolTip.showText(event.globalPos(), text, self)
+            else:
+                QtWidgets.QToolTip.hideText()
+            return True
+        return super().event(event)
+
+
 def AutoSize(widgets):
     """Match widget widths, with a style-aware Cancel minimum for push button rows."""
     if not isinstance(widgets, (list, tuple)):

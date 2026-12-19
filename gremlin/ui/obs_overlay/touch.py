@@ -69,6 +69,7 @@ from .model import (
     ROTARY_WIDGET_TYPES,
     SELECTOR_KNOB_TYPES,
     THUMBWHEEL_TYPES,
+    annunciator_button_mode,
     is_interactive_overlay,
     is_websocket_mode,
     push_button_indicator,
@@ -83,6 +84,11 @@ from .widgets import knob_hot_zone, knob_pointer, value_from_point
 syslog = logging.getLogger("system")
 SPRING_TYPES = ("axis_stick_square", "axis_stick_circle", "axis_crosshair", "hat")
 _GUARD_DOUBLE_TAP_SECONDS = 0.5
+_latched_annunciators = {}
+
+
+def annunciator_is_latched(widget_id):
+    return widget_id in _latched_annunciators
 
 
 from .widget_outputs import (
@@ -162,6 +168,9 @@ class OverlayTouchHandler:
         page_link = item and is_websocket_mode(self.view.page_canvas) and web_button_target(item)
         if not widget_is_enabled(item):
             return False
+        annunciator_mode = annunciator_button_mode(item)
+        if annunciator_mode == "indicator":
+            return False
         if not page_link and not widget_accepts_touch(item):
             self._ignore(f"{item.get('type')} is not bound to a writable input (virtual devices, state, mode, or keyboard)")
             return False
@@ -171,6 +180,12 @@ class OverlayTouchHandler:
                 return False
         widget_type = item.get("type")
         grab = {"item_id": item["id"], "type": widget_type, "held": False}
+        if annunciator_mode and not item.get("_module_clickable"):
+            self._grabs[pointer_id] = grab
+            if self._press_annunciator(item, grab, annunciator_mode, page_link):
+                return True
+            self._grabs.pop(pointer_id, None)
+            return False
         if widget_type == "custom_button":
             design = item["style"]["button_design"]
             current, opened = custom_button_value(item)
@@ -401,6 +416,52 @@ class OverlayTouchHandler:
             rotate_knob(item, center=True)
         return True
 
+    def _press_annunciator(self, item, grab, mode, page_link):
+        widget_id = item["id"]
+        if mode == "toggle" and widget_id in _latched_annunciators:
+            if not self._release_annunciator_latch(widget_id, cancel_navigation=False):
+                return False
+            self._poke(item, False, lock=False)
+            return True
+
+        binding = dict(item.get("binding") or {})
+        if has_widget_output(item, PRIMARY):
+            target = self._keyboard_target()
+
+            def write(active, *, cancel_navigation=False):
+                return dispatch_widget_output(item, PRIMARY, active, target_hwnd=target,
+                                              cancel_navigation=cancel_navigation)
+        elif not page_link and not owns_widget_output(item, PRIMARY) and binding_is_writable(binding):
+            target = self._keyboard_target() if binding_source(binding) == "keyboard" else None
+
+            def write(active, *, cancel_navigation=False):
+                return write_button(binding, active != bool(binding.get("invert")), target_hwnd=target)
+        else:
+            def write(active, *, cancel_navigation=False):
+                return True
+
+        if mode == "toggle":
+            _latched_annunciators[widget_id] = (self, write)
+        else:
+            grab["annunciator_output"] = write
+        if not write(True):
+            if mode == "toggle":
+                _latched_annunciators.pop(widget_id, None)
+            return False
+        if mode == "toggle" and annunciator_is_latched(widget_id):
+            self._poke(item, True, lock=False)
+        elif grab.get("annunciator_output"):
+            self._poke(item, True)
+        return True
+
+    def _release_annunciator_latch(self, widget_id, *, cancel_navigation=True):
+        if entry := _latched_annunciators.pop(widget_id, None):
+            _, write = entry
+            if not write(False, cancel_navigation=cancel_navigation) and not cancel_navigation:
+                _latched_annunciators[widget_id] = entry
+                return False
+        return True
+
     def release(self, pointer_id, scene_pos=None) -> bool:
         grab = self._grabs.pop(pointer_id, None)
         if not grab:
@@ -410,6 +471,12 @@ class OverlayTouchHandler:
         if not widget_is_enabled(item) or not widget_is_live_visible(item):
             scene_pos = None
         try:
+            if write := grab.pop("annunciator_output", None):
+                hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True) if scene_pos is not None else None
+                write(False, cancel_navigation=hit is None or hit["id"] != grab["item_id"])
+                if item:
+                    self._poke(item, False)
+                return True
             if mapped := grab.get("mapped_output"):
                 owner, key, target = mapped
                 hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True) if scene_pos is not None else None
@@ -502,13 +569,23 @@ class OverlayTouchHandler:
         scene = self.view.scene
         for pointer_id, grab in list(self._grabs.items()):
             item = scene.live_widget(scene.widget_by_id(grab["item_id"], self.view.page_id), self.view.page_id)
-            if not widget_is_enabled(item) or not widget_is_live_visible(item):
+            if (not widget_is_enabled(item) or not widget_is_live_visible(item)
+                    or (grab.get("annunciator_output") and annunciator_button_mode(item) != "momentary")):
                 self.release(pointer_id)
+        for widget_id, (owner, _) in list(_latched_annunciators.items()):
+            if owner is self:
+                item = scene.live_widget(scene.widget_by_id(widget_id, self.view.page_id), self.view.page_id)
+                if (not widget_is_enabled(item) or not widget_is_live_visible(item)
+                        or annunciator_button_mode(item) != "toggle"):
+                    self._release_annunciator_latch(widget_id)
 
     def release_all(self):
         self._guard_tap = None
         for pointer_id in list(self._grabs):
             self.release(pointer_id)
+        for widget_id, (owner, _) in list(_latched_annunciators.items()):
+            if owner is self:
+                self._release_annunciator_latch(widget_id)
         self._button_pulse_queue.clear()
         held = self._held_button_pulses
         self._held_button_pulses = {}

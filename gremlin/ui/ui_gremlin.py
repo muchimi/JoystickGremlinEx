@@ -24,8 +24,8 @@ from gremlin.ui.ui_common import (
     Buttons,
     Icons,
     QEmptyWidget,
+    QMultiTabBar,
     QRememberMainWindow,
-    QTabHeader,
     load_icon,
 )
 
@@ -53,7 +53,7 @@ class Ui_Gremlin:
         )
 
         # tab header for the device selection
-        self.devices_tab_header_widget = QTabHeader()
+        self.devices_tab_header_widget = QMultiTabBar()
         self.devices_tab_header_widget.setContentsMargins(0, 0, 0, 0)
         self.devices_tab_header_widget.setMovable(True)
         self.devices_tab_header_widget.setUsesScrollButtons(True)
@@ -61,7 +61,7 @@ class Ui_Gremlin:
 
         tab_header_layout = QtWidgets.QHBoxLayout()
         tab_header_layout.setContentsMargins(0, 0, 0, 0)
-        tab_header_layout.addWidget(self.tab_filter_widget)
+        tab_header_layout.addWidget(self.tab_filter_widget, alignment=QtCore.Qt.AlignmentFlag.AlignTop)
         tab_header_layout.addWidget(self.devices_tab_header_widget)
 
         self.tab_content_layout.addLayout(tab_header_layout)

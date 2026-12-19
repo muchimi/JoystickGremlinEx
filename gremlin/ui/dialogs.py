@@ -1425,6 +1425,17 @@ class OptionsDialog(BaseDialogUi):
 
         col1_layout.addWidget(box)
 
+        max_rows = QtWidgets.QSpinBox()
+        max_rows.setRange(1, self.config.DEVICE_TAB_ROWS_LIMIT)
+        max_rows.setValue(self.config.device_tab_max_rows)
+        max_rows.setToolTip("Maximum number of rows for device tabs. Extra tabs scroll in the last row.")
+        max_rows.valueChanged.connect(self._device_tab_max_rows_changed)
+        label = QtWidgets.QLabel("Maximum rows")
+        label.setBuddy(max_rows)
+        box = QBoxFrameLayout(title="Device Tabs", transparent=True)
+        box.addWidget(getHContainer([label, max_rows, "||"], widget_only=True))
+        col1_layout.addWidget(box)
+
         # Switch to highlighted device (master switch)
         self.highlight_enabled = QDataCheckbox("Enable Input Highlighting", checked=self.config.highlight_enabled, callback=self._highlight_enabled_cb)
         self.highlight_enabled.clicked.connect(self._highlight_enabled_cb)
@@ -3333,6 +3344,10 @@ Enabled modules may not show until the device filter is updated.
 
     def save(self):
         self.config.save()
+
+    @QtCore.Slot(int)
+    def _device_tab_max_rows_changed(self, rows: int):
+        self.config.device_tab_max_rows = rows
 
     def _update_highlight_options(self):
         """enables/disables device highlight options based on state"""

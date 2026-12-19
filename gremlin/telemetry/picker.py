@@ -24,6 +24,7 @@ Each telemetry module specifies a set of commands that can be selected through t
 
 from PySide6 import QtCore, QtWidgets
 
+from gremlin import shared_state
 from gremlin.config import Configuration
 from gremlin.telemetry import TelemetryHub
 from gremlin.ui.ui_common import QDataComboBox, QDataLabel
@@ -44,7 +45,7 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
         form = QtWidgets.QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
         form.addRow("Module", self.module_combo)
-        form.addRow("Command", self.command_combo)
+        form.addRow("Reading", self.command_combo)
         form.addRow(self._details)
 
         module = Configuration().telemetry_last_module
@@ -80,10 +81,14 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
     def _populate_commands(self, address):
         with QtCore.QSignalBlocker(self.command_combo):
             self.command_combo.clear()
-            self.command_combo.addItem("Select a telemetry command…", None)
+            self.command_combo.addItem("Select a telemetry reading…", None)
             hub = TelemetryHub()
+            definitions = self._mapping_telemetry()
             for path, definition in hub.commands(self.module_combo.currentData()).items():
+                definition = definitions.get(path, definition) if definitions is not None else definition
                 suffix = " — disabled in this profile" if not hub.is_enabled(path) else ""
+                if definitions is not None and path.startswith("/star-citizen/") and path not in definitions:
+                    suffix += " (unavailable in mapping schema)"
                 self.command_combo.addItem(f"{definition.label} ({path}){suffix}", path)
             index = self.command_combo.findData(address)
             if address and index < 0:
@@ -105,8 +110,20 @@ class TelemetryCommandPicker(QtWidgets.QWidget):
         self._update_details()
         self.selection_changed.emit(self.address)
 
+    @staticmethod
+    def _mapping_telemetry():
+        profile = shared_state.current_profile
+        if profile is not None:
+            for module in profile.plugin_input_modules():
+                if (get_definitions := getattr(module, "mapping_telemetry_commands", None)) is not None:
+                    return get_definitions()
+        return None
+
     def _update_details(self):
-        command = TelemetryHub().command(self.address)
+        definitions = self._mapping_telemetry()
+        command = definitions.get(self.address) if definitions is not None else None
+        if command is None:
+            command = TelemetryHub().command(self.address)
         lines = []
         if command is not None:
             if command.description:

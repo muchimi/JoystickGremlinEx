@@ -37,7 +37,7 @@ from .custom_button import (
     paint_custom_button,
 )
 from .images import image_intrinsic_size, overlay_images_dir
-from .model import default_page, new_widget
+from .model import COCKPIT_PRESETS, default_page, new_widget
 from .overlay_package import PackageImport, read_package, review_import
 from .package_media import collect_media, install_media
 from gremlin.ui.ui_common import QDataDialogButtonBox
@@ -82,7 +82,10 @@ class ButtonDesigner(QtWidgets.QDialog):
 
         root = QtWidgets.QVBoxLayout(self)
         tools = QtWidgets.QHBoxLayout()
-        self.examples = _combo(DEMO_BUTTONS, DEMO_BUTTONS[0][1])
+        cockpit_examples = tuple(
+            (title, key) for key, (title, kind, _, _) in COCKPIT_PRESETS.items() if kind == "custom_button"
+        )
+        self.examples = _combo((*DEMO_BUTTONS, *cockpit_examples), DEMO_BUTTONS[0][1])
         self.examples.setAccessibleName("Demo buttons")
         load = QtWidgets.QPushButton("Load example")
         load.clicked.connect(self._load_example)
@@ -146,6 +149,8 @@ class ButtonDesigner(QtWidgets.QDialog):
         self._default_picker.setEnabled(self.design["count"] > 1)
         self._default_picker.currentIndexChanged.connect(self._change_default)
         self.general.addRow("Default position", self._default_picker)
+        if self.design["template_style"].get("cockpit_toggle"):
+            self._cockpit_finish_fields()
         guard = QtWidgets.QCheckBox("Enable protective cover")
         guard.setChecked(self.design["guard"])
         guard.toggled.connect(lambda value: self._set_guard("guard", value))
@@ -170,8 +175,65 @@ class ButtonDesigner(QtWidgets.QDialog):
         return [(POSITION_LABELS[key], key) for key in POSITION_KEYS[self.design["count"]]]
 
     def _change_count(self, count):
-        self.design = normalize_custom_button({**self.design, "count": count, "default": None, "template_style": {}})
+        style = self.design["template_style"]
+        options = {"template_style": {}}
+        if style.get("cockpit_toggle") and count in (2, 3):
+            options = {"template_style": style, "template": f"rocker_{count}way"}
+        self.design = normalize_custom_button({**self.design, "count": count, "default": None, **options})
         self._load_fields()
+
+    def _cockpit_finish_fields(self):
+        style = self.design["template_style"]
+        finish = _combo(
+            (("Slim metal", "slim"), ("Wide metal", "wide"), ("Plastic cap", "plastic")),
+            style["cockpit_toggle"],
+        )
+        ring = QtWidgets.QWidget(self)
+        ring_layout = QtWidgets.QHBoxLayout(ring)
+        ring_layout.setContentsMargins(0, 0, 0, 0)
+        ring_color = self._cockpit_color_button("toggle_ring_color", "#bd352d", "Metal")
+        plain_ring = QtWidgets.QPushButton("Plain metal")
+        plain_ring.clicked.connect(lambda: self._set_cockpit_color("toggle_ring_color", "", ring_color, "Metal"))
+        ring_layout.addWidget(ring_color)
+        ring_layout.addWidget(plain_ring)
+        cap_color = self._cockpit_color_button("toggle_cap_color", "#e8e1cb")
+
+        def change_finish():
+            style["cockpit_toggle"] = finish.currentData()
+            cap_color.setEnabled(finish.currentData() == "plastic")
+            self.preview.update()
+
+        cap_color.setEnabled(finish.currentData() == "plastic")
+        finish.currentIndexChanged.connect(change_finish)
+        self.general.addRow("Handle finish", finish)
+        self.general.addRow("Base ring color", ring)
+        self.general.addRow("Plastic cap color", cap_color)
+
+    def _cockpit_color_button(self, key, default, empty_label=None):
+        button = QtWidgets.QPushButton(self)
+        color = self.design["template_style"].get(key) or ("" if empty_label else default)
+        self._set_cockpit_color(key, color, button, empty_label)
+
+        def choose():
+            current = self.design["template_style"].get(key) or default
+            color = QtWidgets.QColorDialog.getColor(QtGui.QColor(current), self, "Select switch color")
+            if color.isValid():
+                self._set_cockpit_color(key, color.name(), button, empty_label)
+
+        button.clicked.connect(choose)
+        return button
+
+    def _set_cockpit_color(self, key, color, button, empty_label):
+        parsed = QtGui.QColor(color)
+        self.design["template_style"][key] = parsed.name() if parsed.isValid() else ""
+        button.setText(parsed.name().upper() if parsed.isValid() else empty_label or "Choose color")
+        if parsed.isValid():
+            swatch = QtGui.QPixmap(15, 15)
+            swatch.fill(parsed)
+            button.setIcon(QtGui.QIcon(swatch))
+        else:
+            button.setIcon(QtGui.QIcon())
+        self.preview.update()
 
     def _change_orientation(self, orientation):
         if self.design["orientation"] != orientation and self.design["count"] > 1:

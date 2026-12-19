@@ -17,7 +17,12 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Star Citizen telemetry client, vehicle state transitions, and virtual inputs."""
+"""Star Citizen telemetry client
+
+ updated for 5.0RC1 m77T131
+ adds support for passkey and output actions
+
+"""
 
 import logging
 import os
@@ -25,13 +30,19 @@ import threading
 import time
 import winreg
 from dataclasses import dataclass
+from hashlib import sha256
 from functools import lru_cache
 from itertools import chain
-
-from psygnal import Signal
+from pathlib import Path
+from uuid import uuid4
 from weakref import WeakSet
 
+import win32cred
+import winerror
+from psygnal import Signal
 from PySide6 import QtCore
+from google.protobuf.message import DecodeError
+from pywintypes import error as WindowsError
 
 import gremlin.config
 import gremlin.shared_state
@@ -39,12 +50,18 @@ from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
 
+from ..installation import read_build, running_build
+
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 2942
 ADDRESS = f"{DEFAULT_HOST}:{DEFAULT_PORT}"
 ENVIRONMENT_FLAG = "GRPC_CLIENT_SERVER_ENABLED"
 ADDRESS_ENVIRONMENT = "GRPC_CLIENT_SERVER_ADDRESS"
 PORT_ENVIRONMENT = "GRPC_CLIENT_SERVER_PORT"
+PASSPHRASE_ENVIRONMENT = "STAR_CITIZEN_TELEMETRY_PASSPHRASE"
+PASSPHRASE_CHANNELS = ("LIVE", "PTU", "EPTU", "TECH_PREVIEW")
+BUILTIN_REVISION = "4.10"
+_PASSPHRASE_TARGET = "GremlinEx/StarCitizen/Telemetry"
 
 syslog = logging.getLogger("system")
 
@@ -65,9 +82,70 @@ def _game_environment(name):
     return value
 
 
+@lru_cache(maxsize=8)
+def saved_telemetry_passphrase(channel=None):
+    """Read the passphrase saved for this Windows user."""
+    target = f"{_PASSPHRASE_TARGET}/{channel}" if channel else _PASSPHRASE_TARGET
+    try:
+        credential = win32cred.CredRead(target, win32cred.CRED_TYPE_GENERIC) # @IgnoreException
+        return credential["CredentialBlob"].decode("utf-16-le")
+    except WindowsError as error:
+        if error.winerror != winerror.ERROR_NOT_FOUND:
+            syslog.warning("Could not read the Star Citizen passphrase from Windows Credential Manager (%s)", error.winerror)
+    except UnicodeDecodeError:
+        syslog.warning("The saved Star Citizen passphrase is invalid.")
+    return ""
+
+
+def _normalize_passphrase(value):
+    value = value.strip()
+    if any(not 32 <= ord(character) <= 126 for character in value):
+        raise ValueError("The telemetry passphrase must contain only printable ASCII characters.")
+    return value
+
+
+def save_telemetry_passphrase(value, channel=None):
+    """Store a passphrase locally for this Windows user, or remove it if blank."""
+    value = _normalize_passphrase(value)
+    target = f"{_PASSPHRASE_TARGET}/{channel}" if channel else _PASSPHRASE_TARGET
+    if value:
+        win32cred.CredWrite({
+            "Type": win32cred.CRED_TYPE_GENERIC,
+            "TargetName": target,
+            "CredentialBlob": value,
+            "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
+        }, 0)
+    else:
+        try:
+            win32cred.CredDelete(target, win32cred.CRED_TYPE_GENERIC)
+        except WindowsError as error:
+            if error.winerror != winerror.ERROR_NOT_FOUND:
+                raise
+    saved_telemetry_passphrase.cache_clear()
+
+
+def _channel_passphrase(channel):
+    return saved_telemetry_passphrase(channel) or _game_environment(f"{PASSPHRASE_ENVIRONMENT}_{channel}") or ""
+
+
+def _telemetry_passphrase(channel=None):
+    if channel in PASSPHRASE_CHANNELS and (passphrase := _channel_passphrase(channel).strip()):
+        return passphrase
+    return saved_telemetry_passphrase() or _game_environment(PASSPHRASE_ENVIRONMENT) or ""
+
+
+def _telemetry_metadata(channel=None):
+    passphrase = _normalize_passphrase(_telemetry_passphrase(channel))
+    return (("authorization", f"Bearer {passphrase}"),) if passphrase else ()
+
+
 def telemetry_enabled():
     value = _game_environment(ENVIRONMENT_FLAG)
-    return str(value).strip().casefold() in {"true", "1", "yes", "on"}
+    return (
+        bool(_telemetry_passphrase().strip())
+        or str(value).strip().casefold() in {"true", "1", "yes", "on"}
+        or any(_channel_passphrase(channel).strip() for channel in PASSPHRASE_CHANNELS)
+    )
 
 
 def _parse_port(value):
@@ -201,13 +279,10 @@ _inputs_by_state = {
 INPUTS = {key: item for key, item in _inputs_by_state.items() if key[1] != "state"}
 HELD_INPUTS = {field: item for (field, value), item in _inputs_by_state.items() if value == "state"}
 BUTTONS = {item.button: item for item in _inputs_by_state.values()}
-_BUILTIN_FIELDS = frozenset(item.field for item in BUTTONS.values())
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=16)
 def _load_catalog(encoded_schema):
-    from google.protobuf.message import DecodeError
-
     from .schema import build_catalog
 
     try:
@@ -225,6 +300,105 @@ def _saved_catalog():
 def available_buttons():
     client = StarCitizenClient.instance
     return client.buttons if client is not None else _catalog_buttons(_saved_catalog())
+
+
+@lru_cache(maxsize=2)
+def _load_catalog_set(descriptors):
+    return tuple(catalog for descriptor in descriptors if (catalog := _load_catalog(descriptor)) is not None)
+
+
+def _versioned_catalogs():
+    settings = gremlin.config.Configuration().star_citizen_telemetry_schema
+    descriptors = tuple(
+        descriptor for schemas in settings.get("schema_revisions", {}).values() for descriptor in schemas.values()
+    )
+    return _load_catalog_set(descriptors)
+
+
+def schema_revisions():
+    settings = gremlin.config.Configuration().star_citizen_telemetry_schema
+    revisions = {
+        revision for revision, schemas in settings.get("schema_revisions", {}).items()
+        if schemas and len(revision.split(".")) == 2
+        and all(part.isascii() and part.isdecimal() for part in revision.split("."))
+    }
+    return sorted(revisions | {BUILTIN_REVISION}, key=lambda revision: tuple(map(int, revision.split("."))))
+
+
+def mapping_catalog(revision):
+    settings = gremlin.config.Configuration().star_citizen_telemetry_schema
+    schemas = settings.get("schema_revisions", {}).get(revision, {})
+    preferred = settings.get("preferred_schemas", {}).get(revision)
+    schema = schemas.get(preferred) or next(reversed(schemas.values()), None)
+    return _load_catalog(schema) if schema else None
+
+
+def mapping_buttons(revision):
+    catalog = mapping_catalog(revision)
+    return _catalog_buttons(catalog) if revision == BUILTIN_REVISION or catalog is not None else {}
+
+
+def schema_supports_actions(revision, catalog):
+    return revision != BUILTIN_REVISION and catalog is not None and catalog.supports_actions
+
+
+def mapping_actions(revision):
+    if not schema_supports_actions(revision, mapping_catalog(revision)):
+        return {}
+    settings = gremlin.config.Configuration().star_citizen_telemetry_schema
+    actions = settings.get("schema_actions", {}).get(revision, {})
+    return {name: GameAction(category, holdable) for name, (category, holdable) in actions.items()}
+
+
+def known_buttons(catalog=None):
+    buttons = dict(BUTTONS)
+    for remembered in _versioned_catalogs():
+        buttons.update(remembered.buttons)
+    selected = _saved_catalog()
+    if selected is not None:
+        buttons.update(selected.buttons)
+    buttons.update(available_buttons())
+    if catalog is not None:
+        buttons.update(catalog.buttons)
+    return buttons
+
+
+def known_commands(catalog=None):
+    commands = {command.path: command for command in TELEMETRY_COMMANDS}
+    for version in _versioned_catalogs():
+        commands.update((command.path, command) for command in version.commands)
+    for version in (_saved_catalog(), catalog):
+        if version is not None:
+            commands.update((command.path, command) for command in version.commands)
+    return tuple(commands.values())
+
+
+def _cached_build_catalog(build):
+    settings = gremlin.config.Configuration().star_citizen_telemetry_schema
+    entry = settings.get("schema_builds", {}).get(str(build.executable).casefold(), {})
+    if entry.get("fingerprint") != build.fingerprint:
+        return None
+    descriptor = settings.get("schema_revisions", {}).get(build.revision, {}).get(entry.get("schema"))
+    return _load_catalog(descriptor) if descriptor else None
+
+
+def _remember_build_schema(build, schema, *, preferred=False, settings=None):
+    config = gremlin.config.Configuration()
+    if settings is None:
+        settings = config.star_citizen_telemetry_schema
+    key = sha256(schema).hexdigest()
+    revisions = dict(settings.get("schema_revisions", {}))
+    revision = dict(revisions.get(build.revision, {}))
+    revision[key] = schema.hex()
+    revisions[build.revision] = revision
+    builds = dict(settings.get("schema_builds", {}))
+    builds[str(build.executable).casefold()] = {"fingerprint": build.fingerprint, "schema": key}
+    defaults = dict(settings.get("preferred_schemas", {}))
+    if preferred:
+        defaults[build.revision] = key
+    config.star_citizen_telemetry_schema = {
+        **settings, "schema_revisions": revisions, "schema_builds": builds, "preferred_schemas": defaults,
+    }
 
 
 def _catalog_buttons(catalog):
@@ -295,6 +469,7 @@ class StateChanges:
         self._held_buttons = set()
         self._last_vehicle = None
         self._enabled = None
+        self.current_snapshot = None
 
     def snapshot(self):
         if self._identity is None:
@@ -317,6 +492,7 @@ class StateChanges:
                 snapshot = vehicle_snapshot(frame, enabled)
             else:
                 snapshot = self._catalog.snapshot(frame, enabled)
+        self.current_snapshot = snapshot
         if enabled is not None and not enabled:
             self._identity = None
             self._last_vehicle = None
@@ -349,6 +525,22 @@ class StateChanges:
         return changes
 
 
+@dataclass(frozen=True)
+class GameAction:
+    category: str
+    holdable: bool
+
+
+@dataclass(frozen=True)
+class CockpitFrame:
+    session: str
+    revision: str | None
+    catalog: object
+    frame: object
+    values: dict
+    received_at: float
+
+
 @SingletonDecorator
 class StarCitizenClient(QtCore.QObject):
     """Star Citizen client for handling telemetry and input events."""
@@ -359,6 +551,10 @@ class StarCitizenClient(QtCore.QObject):
     input_preview_changed = QtCore.Signal(object, object)
     input_event = QtCore.Signal(object)
     actions_changed = QtCore.Signal()
+    catalog_changed = QtCore.Signal()
+    build_status_changed = QtCore.Signal(str)
+    _build_ready = QtCore.Signal(object, object, object, str)
+    _actions_discovered = QtCore.Signal(str, object)
     _transition = QtCore.Signal(object, object, object)
     _snapshot_ready = QtCore.Signal(object)
     _frame_ready = QtCore.Signal(object)
@@ -375,17 +571,30 @@ class StarCitizenClient(QtCore.QObject):
         self.device_guid = shared_state.star_citizen_tab_guid
         self.current_button = None
         self._held_buttons = set()
+        self._held_definitions = {}
         self.preview_held_buttons = frozenset()
         self.status = "Waiting for Star Citizen"
         self.snapshot = None
-        self._catalog = _saved_catalog()
+        self._selected_catalog = _saved_catalog()
+        self._catalog = self._selected_catalog
+        self.build = None
+        self._connection_build = None
+        self.schema_import_needed = False
+        self._announced_schema = None
+        self.build_status = ""
+        self._build_verified = False
+        self._build_error = ""
+        self._last_build_catalog = None
         self._telemetry_sources = WeakSet()
         self._listener = EventListener()
         self._activation = None
         self._lock = threading.RLock()
         self._closed = threading.Event()
         self._channel = None
+        self._cockpit_frame = None
+        self._rpc_metadata = ()
         self._actions = {}
+        self._action_discovery_available = None
         self._action_refresh_channel = None
         self._commands = set()
         self._worker = None
@@ -394,17 +603,32 @@ class StarCitizenClient(QtCore.QObject):
         self._transition.connect(self._handle_telemetry_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
         self._snapshot_ready.connect(self._set_snapshot, QtCore.Qt.ConnectionType.QueuedConnection)
         self._frame_ready.connect(self._emit_frame_changed, QtCore.Qt.ConnectionType.QueuedConnection)
+        self._build_ready.connect(self._apply_build, QtCore.Qt.ConnectionType.QueuedConnection)
+        self._actions_discovered.connect(self._save_schema_actions, QtCore.Qt.ConnectionType.QueuedConnection)
         TelemetryHub.events().settings_changed.connect(self._telemetry_settings_changed)
         self._listener.profile_started.connect(self._profile_started)
         self._listener.profile_stopping.connect(self._profile_stopping)
         self._listener.profile_stop.connect(self._profile_stopping)
         self._listener.profile_unloaded.connect(self.close)
         self._listener.shutdown.connect(self.close)
-        if telemetry_enabled():
-            self._worker = threading.Thread(target=self._read_telemetry, name="Star Citizen telemetry", daemon=True)
-            self._worker.start()
-        else:
-            self._set_status("Set GRPC_CLIENT_SERVER_ENABLED=true to enable telemetry")
+        self.reconnect()
+
+    def reconnect(self):
+        """Start the receiver or close its current channel so it picks up new settings."""
+        with self._lock:
+            if self._closed.is_set():
+                return
+            channel = self._channel
+            self._channel = None
+            self._rpc_metadata = ()
+            if self._worker is None:
+                if telemetry_enabled():
+                    self._worker = threading.Thread(target=self._read_telemetry, name="Star Citizen telemetry", daemon=True)
+                    self._worker.start()
+                else:
+                    self._set_status("Set a telemetry passphrase in Configure Star Citizen, or enable legacy telemetry with GRPC_CLIENT_SERVER_ENABLED.")
+        if channel is not None:
+            channel.close()
 
     def _set_status(self, text):
         if text != self.status:
@@ -432,10 +656,94 @@ class StarCitizenClient(QtCore.QObject):
     def buttons(self):
         return _catalog_buttons(self._catalog)
 
+    @property
+    def input_catalog(self):
+        return self._catalog
+
+    def supports_input(self, button):
+        return not self._build_error and button in self.buttons
+
     def set_input_catalog(self, catalog):
-        self._catalog = catalog
-        self._set_snapshot(None)
-        self._handle_telemetry_inputs(None, (), frozenset())
+        """Select the manual fallback without replacing a detected running schema."""
+        self._selected_catalog = catalog
+        if self.build is None:
+            self._catalog = catalog
+            self._set_snapshot(None)
+            self._handle_telemetry_inputs(None, (), frozenset())
+
+    def _select_running_catalog(self, build):
+        if build is None:
+            return self._selected_catalog, None, ""
+        if not build.version:
+            return None, None, "Could not read the running Star Citizen executable version."
+        if build.revision not in schema_revisions():
+            return None, None, f"Import a telemetry schema for Star Citizen {build.revision}."
+        previous = self._last_build_catalog
+        if previous is not None and previous[0] == build:
+            return previous[1], None, ""
+        catalog = _cached_build_catalog(build)
+        schema = None
+        if catalog is None:
+            try:
+                schema, catalog = read_telemetry_schema(build.executable)
+            except (OSError, ValueError, TypeError, KeyError, DecodeError) as error:
+                if build.revision == BUILTIN_REVISION:
+                    return None, None, ""
+                return None, None, str(error)
+        self._last_build_catalog = (build, catalog)
+        return catalog, schema, ""
+
+    @QtCore.Slot(object, object, object, str)
+    def _apply_build(self, build, catalog, schema, error):
+        if self._closed.is_set():
+            return
+        if build is not None and schema is not None:
+            _remember_build_schema(build, schema)
+        import_needed = bool(build is not None and build.version and build.revision not in schema_revisions())
+        changed = (build, catalog, error, import_needed) != self._announced_schema
+        self._announced_schema = (build, catalog, error, import_needed)
+        self.build = build
+        self.schema_import_needed = import_needed
+        self._build_verified = build is not None and not error
+        self._build_error = error
+        self._update_build_status()
+        if changed:
+            self.catalog_changed.emit()
+
+    def _update_build_status(self):
+        if self.build is None:
+            message = "Running build could not be identified. Using the selected or bundled telemetry schema."
+        elif not self._build_verified:
+            message = f"{self.build.label}: telemetry unavailable. {self._build_error}"
+        else:
+            known_inputs = known_buttons()
+            missing = len(known_inputs.keys() - self.buttons.keys())
+            commands = known_commands(self._catalog)
+            unsupported = sum(not self.supports_output(command.path) for command in commands)
+            message = f"{self.build.label} (schema {self.build.revision})."
+            if missing or unsupported:
+                message += f" Unavailable on this build: {missing} inputs and {unsupported} outputs."
+            if self.build.revision == BUILTIN_REVISION or self._action_discovery_available is False:
+                message += " Game actions are unavailable on this build."
+        if message != self.build_status:
+            self.build_status = message
+            self.build_status_changed.emit(message)
+
+    def supports_output(self, path):
+        if self._build_error:
+            return False
+        catalog = self._catalog
+        if catalog is None:
+            return any(command.path == path for command in TELEMETRY_COMMANDS)
+        return catalog.supports_reading(path)
+
+    def cockpit_frame(self):
+        """Return the latest complete frame from the current telemetry connection."""
+        with self._lock:
+            snapshot = self._cockpit_frame
+            if snapshot is not None and time.monotonic() - snapshot.received_at < 3:
+                return snapshot
+        return None
 
     def add_telemetry_source(self, source):
         """Send vehicle snapshots to a source owned by the Star Citizen plugin."""
@@ -447,10 +755,10 @@ class StarCitizenClient(QtCore.QObject):
             return next((source for source in self._telemetry_sources if not source.closed), None)
 
     def _enabled_fields(self, catalog):
-        enabled = _enabled_telemetry_paths(TelemetryHub().disabled_addresses())
-        if catalog is not None:
-            enabled = enabled | (catalog.fields.keys() - _BUILTIN_FIELDS)
-        return enabled
+        disabled = TelemetryHub().disabled_addresses()
+        if catalog is None:
+            return _enabled_telemetry_paths(disabled)
+        return frozenset(path for path in (*catalog.fields, *catalog.derived) if f"/star-citizen/{path}" not in disabled)
 
     def _profile_started(self):
         with self._lock:
@@ -460,6 +768,7 @@ class StarCitizenClient(QtCore.QObject):
         with self._lock:
             self._activation = None
             self._held_buttons.clear()
+            self._held_definitions.clear()
             pending = tuple(self._commands)
         for command in pending:
             command.cancel()
@@ -486,21 +795,25 @@ class StarCitizenClient(QtCore.QObject):
             self._worker.join(timeout=1.25)
         self._publish_vehicle_telemetry(None)
 
-    def _publish_vehicle_telemetry(self, snapshot):
+    def _publish_vehicle_telemetry(self, snapshot, catalog=None, input_frame=None):
         source = self._live_telemetry_source()
         if source is None:
-            return
-        if snapshot is None:
-            source.clear()
-            return
-        (name, class_name), states = snapshot
+            return {}
         enabled = source.enabled_paths()
-        frame = {field: (value,) for field, value in states.items() if field in enabled}
-        if "vehicle/name" in enabled:
-            frame["vehicle/name"] = (name,)
-        if "vehicle/class" in enabled:
-            frame["vehicle/class"] = (class_name,)
+        frame = {}
+        identity = None
+        if snapshot is not None:
+            identity, states = snapshot
+            frame.update((field, (value,)) for field, value in states.items() if field in enabled)
+        if catalog is not None:
+            frame.update(catalog.output_values(input_frame, enabled))
+            identity = catalog.vehicle_identity(input_frame)
+        if identity is not None:
+            for path, value in zip(("vehicle/name", "vehicle/class"), identity, strict=True):
+                if path in enabled:
+                    frame[path] = (value,)
         source.publish_frame(frame)
+        return frame
 
     def _read_telemetry(self):
         try:
@@ -517,12 +830,13 @@ class StarCitizenClient(QtCore.QObject):
         while not self._closed.is_set():
             previous_snapshot = None
             address = telemetry_address()
-            channel = grpc.insecure_channel(address, options=(("grpc.enable_http_proxy", 0),))
             with self._lock:
                 if self._closed.is_set():
-                    channel.close()
                     return
+                channel = grpc.insecure_channel(address, options=(("grpc.enable_http_proxy", 0),))
                 self._channel = channel
+                self._rpc_metadata = ()
+            metadata = ()
             try:
                 if not _wait_for_channel(channel, grpc.ChannelConnectivity.READY):
                     if not self._closed.is_set():
@@ -530,20 +844,49 @@ class StarCitizenClient(QtCore.QObject):
                     continue
                 if self._closed.is_set():
                     return
-                self._discover_actions(channel)
+                build = running_build(address)
+                catalog, schema, schema_error = self._select_running_catalog(build)
+                with self._lock:
+                    if self._closed.is_set() or channel is not self._channel:
+                        continue
+                    self._catalog = catalog
+                    self._connection_build = build
+                    self._action_discovery_available = None
+                if schema_error:
+                    self._set_status("Waiting for a compatible Star Citizen telemetry schema.")
+                    self._build_ready.emit(build, catalog, schema, schema_error)
+                    continue
+                try:
+                    if build is None or build.revision != BUILTIN_REVISION:
+                        metadata = _telemetry_metadata(build.channel if build is not None else None)
+                except ValueError:
+                    self._set_status("The telemetry passphrase must contain only printable ASCII characters.")
+                    continue
+                with self._lock:
+                    if self._closed.is_set() or channel is not self._channel:
+                        continue
+                    self._rpc_metadata = metadata
+                if build is None or schema_supports_actions(build.revision, catalog):
+                    self._discover_actions(channel)
+                else:
+                    self._action_discovery_available = False
+                self._build_ready.emit(build, catalog, schema, schema_error)
                 stream = channel.unary_stream(
                     protocol.SERVICE + "TelemetryStream",
                     response_deserializer=protocol.TelemetryFrame.FromString,
                 )  # @IgnoreException
                 previous_frame = protocol.TelemetryFrame()
+                session = uuid4().hex
                 catalog = self._catalog
                 changes = StateChanges(catalog)
                 previous_activation = None
                 previous_held_buttons = frozenset()
-                self._set_connected_status()
-                for frame_number, frame in enumerate(stream(b""), 1):  # @IgnoreException
-                    if frame_number == 1 and verbose:
-                        syslog.info("STAR CITIZEN: receiving telemetry frames")
+                self._set_status(f"Waiting for Star Citizen telemetry at {address}")
+                for frame_number, frame in enumerate(stream(b"", metadata=metadata), 1):  # @IgnoreException
+                    if frame_number == 1:
+                        self._set_connected_status()
+                        if verbose:
+                            syslog.info("STAR CITIZEN: receiving telemetry frames")
                     with self._lock:
                         activation = self._activation
                     catalog_changed = self._catalog is not catalog
@@ -551,9 +894,16 @@ class StarCitizenClient(QtCore.QObject):
                         catalog = self._catalog
                         changes = StateChanges(catalog)
                     input_frame = frame if catalog is None else catalog.frame_class.FromString(frame.SerializeToString())
-                    transitions = changes.update(input_frame, time.monotonic(), self._enabled_fields(catalog))
+                    received_at = time.monotonic()
+                    transitions = changes.update(input_frame, received_at, self._enabled_fields(catalog))
                     snapshot = changes.snapshot()
-                    self._publish_vehicle_telemetry(snapshot)
+                    output_snapshot = snapshot if catalog is None else changes.current_snapshot
+                    values = self._publish_vehicle_telemetry(output_snapshot, catalog, input_frame)
+                    with self._lock:
+                        self._cockpit_frame = CockpitFrame(
+                            session, build.revision if build is not None else None,
+                            catalog, input_frame, values, received_at,
+                        )
                     if catalog_changed or snapshot != previous_snapshot:
                         if verbose:
                             self._log_snapshot_change(previous_snapshot, snapshot)
@@ -569,12 +919,27 @@ class StarCitizenClient(QtCore.QObject):
                         self._frame_ready.emit(frame)
             except grpc.RpcError as error:
                 if not self._closed.is_set():
-                    self._set_status(f"Star Citizen telemetry: {error.code().name}")
+                    if error.code() == grpc.StatusCode.UNAUTHENTICATED:
+                        if metadata:
+                            self._set_status("Star Citizen rejected the telemetry passphrase. Update it in Configure Star Citizen.")
+                        else:
+                            self._set_status("Star Citizen requires a telemetry passphrase. Open Configure Star Citizen.")
+                    elif error.code() != grpc.StatusCode.CANCELLED:
+                        self._set_status(f"Star Citizen telemetry: {error.code().name}")
+            except ValueError:
+                # Closing a channel can race with starting an RPC on it.
+                with self._lock:
+                    if not self._closed.is_set() and channel is self._channel:
+                        raise
             finally:
                 self._publish_vehicle_telemetry(None)
                 channel.close()
                 with self._lock:
                     self._channel = None
+                    self._cockpit_frame = None
+                    self._rpc_metadata = ()
+                    self._connection_build = None
+                    self._action_discovery_available = None
                     activation = self._activation
                 self._set_actions(None, {})
                 if not self._closed.is_set():
@@ -649,7 +1014,8 @@ class StarCitizenClient(QtCore.QObject):
             candidates = changed if item.address.endswith("/changed") else destinations
             candidates.append((item, previous, value))
 
-        held = [(self.buttons[button], "off", "on") for button in sorted(newly_pressed)]
+        buttons = self.buttons
+        held = [(buttons[button], "off", "on") for button in sorted(newly_pressed) if button in buttons]
         for item, previous, value in (*destinations, *held, *changed):
             if profile.settings.getInputVisible(self.device_guid, InputType.StarCitizen, item.button):
                 self._listener.button_state_change.emit(self._button_event(item, previous, value, True))
@@ -660,9 +1026,13 @@ class StarCitizenClient(QtCore.QObject):
         if not gremlin.shared_state.is_running or self._activation is not activation:
             return
 
+        definitions = self.buttons
+        held_buttons = held_buttons & definitions.keys()
         released = self._held_buttons - held_buttons
         pressed = held_buttons - self._held_buttons
+        previous_definitions = self._held_definitions
         self._held_buttons = set(held_buttons)
+        self._held_definitions = {button: definitions[button] for button in held_buttons}
         osc = None
         if (released or pressed or transitions) and gremlin.config.Configuration().startup_osc_enabled:
             from gremlin.ui.osc_device import OscInterface
@@ -673,7 +1043,9 @@ class StarCitizenClient(QtCore.QObject):
                 return
             is_pressed = button in pressed
             previous, value = ("off", "on") if is_pressed else ("on", "off")
-            self._emit_button(activation, self.buttons[button], previous, value, is_pressed, osc)
+            definition = definitions.get(button) if is_pressed else previous_definitions.get(button)
+            if definition is not None:
+                self._emit_button(activation, definition, previous, value, is_pressed, osc)
 
         for item, previous, value in transitions:
             try:
@@ -715,6 +1087,14 @@ class StarCitizenClient(QtCore.QObject):
         with self._lock:
             return sorted(self._actions)
 
+    @property
+    def actions_known(self):
+        return self._action_discovery_available is not None
+
+    def action_details(self, name):
+        with self._lock:
+            return self._actions.get(name)
+
     def _set_actions(self, channel, actions):
         with self._lock:
             if channel is not self._channel or self._actions == actions:
@@ -725,7 +1105,7 @@ class StarCitizenClient(QtCore.QObject):
             self._set_connected_status()
 
     def _set_connected_status(self):
-        detail = "telemetry and actions" if self._actions else "read-only telemetry"
+        detail = "telemetry and actions" if self._actions else "telemetry"
         self._set_status(f"Connected to Star Citizen ({detail})")
 
     def _discover_actions(self, channel):
@@ -733,19 +1113,49 @@ class StarCitizenClient(QtCore.QObject):
 
         from . import protocol
 
+        with self._lock:
+            if channel is not self._channel:
+                return
+            metadata = self._rpc_metadata
+            build = self._connection_build
+            if build is not None and not schema_supports_actions(build.revision, self._catalog):
+                return
         discover = channel.unary_unary(
             protocol.SERVICE + "ListTriggerableActions",
             response_deserializer=protocol.ActionList.FromString,
         )
         try:
-            reply = discover(b"", timeout=1)  # @IgnoreException
+            reply = discover(b"", timeout=1, metadata=metadata)  # @IgnoreException
         except grpc.RpcError as error:
             if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                self._action_discovery_available = False
                 self._set_actions(channel, {})
             else:
                 syslog.debug("Star Citizen action discovery: %s", error.code().name)
+        except ValueError:
+            with self._lock:
+                if not self._closed.is_set() and channel is self._channel:
+                    raise
         else:
-            self._set_actions(channel, {item.action_name: item.holdable for item in reply.actions if item.action_name})
+            self._action_discovery_available = True
+            actions = {
+                item.action_name: GameAction(item.category, item.holdable)
+                for item in reply.actions if item.action_name
+            }
+            self._set_actions(channel, actions)
+            if build is not None:
+                self._actions_discovered.emit(build.revision, actions)
+
+    @QtCore.Slot(str, object)
+    def _save_schema_actions(self, revision, actions):
+        config = gremlin.config.Configuration()
+        settings = config.star_citizen_telemetry_schema
+        cached = dict(settings.get("schema_actions", {}))
+        entry = {name: [item.category, item.holdable] for name, item in actions.items()}
+        if cached.get(revision) != entry:
+            cached[revision] = entry
+            config.star_citizen_telemetry_schema = {**settings, "schema_actions": cached}
+            self.actions_changed.emit()
 
     def refresh_actions(self):
         """Request a new list of commands from the running game without blocking Qt."""
@@ -765,14 +1175,17 @@ class StarCitizenClient(QtCore.QObject):
 
         threading.Thread(target=refresh, name="Star Citizen actions", daemon=True).start()
 
-    def trigger(self, action_name, hold_ms=0):
+    def trigger(self, action_name, hold_ms=0, *, expected_session=None):
         """Submit an advertised command without waiting on the input thread."""
         with self._lock:
             if (
                 self._activation is None
                 or self._channel is None
+                or (expected_session is not None and (
+                    (snapshot := self.cockpit_frame()) is None or snapshot.session != expected_session
+                ))
                 or action_name not in self._actions
-                or (hold_ms and not self._actions[action_name])
+                or (hold_ms and not self._actions[action_name].holdable)
                 or len(self._commands) >= 16
             ):
                 return False
@@ -786,12 +1199,13 @@ class StarCitizenClient(QtCore.QObject):
             request = protocol.ActionRequest(action_name=action_name)
             if hold_ms:
                 request.hold_ms = hold_ms
-            result = command.future(request, timeout=1)
+            result = command.future(request, timeout=1, metadata=self._rpc_metadata)
             self._commands.add(result)
-            result.add_done_callback(self._command_done)
+            gear_frame = self.cockpit_frame() if action_name == "v_toggle_landing_system" else None
+            result.add_done_callback(lambda future: self._command_done(future, action_name, gear_frame))
             return True
 
-    def _command_done(self, future):
+    def _command_done(self, future, action_name, gear_frame):
         import grpc
 
         with self._lock:
@@ -799,11 +1213,22 @@ class StarCitizenClient(QtCore.QObject):
         try:
             result = future.result()  # @IgnoreException
             if result.status != 1:
-                syslog.warning("Star Citizen action rejected: %s (%s)", result.message, result.status)
+                syslog.warning("Star Citizen action %s rejected: %s (%s)", action_name, result.message, result.status)
+                # Only FAILED permits a directional fallback. Never replay an ambiguous
+                # timeout, a filtered command, or a toggle during gear travel.
+                if result.status == 5 and gear_frame is not None:
+                    gear = gear_frame.values.get("gear")
+                    target = {
+                        ("deployed",): "v_retract_landing_system",
+                        ("retracted",): "v_deploy_landing_system",
+                    }.get(gear)
+                    live = self.cockpit_frame()
+                    if target and live and live.session == gear_frame.session and live.values.get("gear") == gear:
+                        self.trigger(target, expected_session=gear_frame.session)
         except grpc.FutureCancelledError:
             pass
         except grpc.RpcError as error:
-            syslog.warning("Star Citizen action RPC: %s", error.code().name)
+            syslog.warning("Star Citizen action %s RPC: %s", action_name, error.code().name)
 
 
 _client_lock = threading.Lock()
@@ -849,6 +1274,41 @@ def read_telemetry_schema(path):
 
     schema = read_executable(path)
     return schema, build_catalog(schema)
+
+
+def save_telemetry_schema(path, schema, catalog):
+    """Remember the installed game descriptor while preserving labels for old mappings."""
+    build = read_build(path)
+    if not build.version:
+        raise ValueError("The game version could not be read from the selected executable.")
+    config = gremlin.config.Configuration()
+    settings = config.star_citizen_telemetry_schema
+    labels = dict(settings.get("retired_labels", {}))
+    labels.update(
+        (str(button), definition.label) for button, definition in known_buttons().items()
+        if button not in catalog.buttons and button not in BUTTONS
+    )
+    revisions = dict(settings.get("schema_revisions", {}))
+    previous = settings.get("descriptor")
+    if (
+        isinstance(previous, str) and previous != schema.hex()
+        and not any(previous in entries.values() for entries in revisions.values())
+        and _load_catalog(previous) is not None
+    ):
+        # Old profiles had one unversioned descriptor. Keep its capabilities without
+        # using that descriptor to approve or decode an unknown running revision.
+        legacy = dict(revisions.get("unknown", {}))
+        legacy[sha256(bytes.fromhex(previous)).hexdigest()] = previous
+        revisions["unknown"] = legacy
+    _remember_build_schema(build, schema, preferred=True, settings={
+        **settings,
+        "schema_revisions": revisions,
+        "installation_folder": str(build.executable.parent.parent),
+        "executable": str(build.executable),
+        "descriptor": schema.hex(),
+        "retired_labels": labels,
+    })
+    return build.revision
 
 
 def is_button_pressed(button):

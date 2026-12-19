@@ -2352,6 +2352,12 @@ class ContainerCallback:
 
         self.container = container
         self.container_node = None  # node for this container
+        item = container.input_item
+        self._physical_button = (
+            (item.device_guid, item.input_id)
+            if item is not None and item.device_type == DeviceType.Joystick and item.input_type == InputType.JoystickButton
+            else None
+        )
         self.first_run = True
         self.execution_graph = ContainerExecutionGraph(container, parent)
 
@@ -2366,6 +2372,15 @@ class ContainerCallback:
         execution graph until every entry has run or it is aborted.
         """
 
+        # Check the original source before applying overrides. An overlay key
+        # can behave like a button without being the mapped physical button.
+        if self._physical_button is not None and (
+            event.event_type != InputType.JoystickButton
+            or (event.device_guid, event.identifier) != self._physical_button
+        ):
+            syslog.warning("Ignoring mismatched event %s for joystick button %s", event.callbackKey, self._physical_button)
+            return
+
         input_type = event.getInputType()  # includes override types
 
         if event.is_axis:
@@ -2377,7 +2392,7 @@ class ContainerCallback:
                     value = gremlin.actions.Value(axis_value)
                 case InputType.Midi:
                     value = gremlin.actions.Value(event.value)
-                case InputType.OpenSoundControl:
+                case InputType.OpenSoundControl | InputType.OverlayButton:
                     value = gremlin.actions.Value(event.value)
                 case _:
                     # nothing to do

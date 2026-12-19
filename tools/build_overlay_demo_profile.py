@@ -28,6 +28,7 @@ from gremlin.ui.obs_overlay.model import (
     SELECTOR_KNOB_TYPES,
     SWITCH_WIDGET_TYPES,
     OverlayScene,
+    annunciator_grid_items,
     default_binding,
     default_page,
     default_stat_entry,
@@ -393,6 +394,72 @@ def switch_gallery(controls):
     return page
 
 
+def wire_hardware_toggle(page, item, controls):
+    for position, row in item["style"]["button_design"]["positions"].items():
+        binding = controls.bind(f"{page['name']} · {item['name']} / {position}")
+        row.update(touch=binding, feedback=deepcopy(binding))
+
+
+def hardware_gallery(controls):
+    page = new_page("Cockpit Hardware Gallery", height=684)
+    header(page, page["name"], "Hold LAMP TEST, or move the switches and watch their annunciators.")
+    plate, *cells = annunciator_grid_items(3, 5, 34, 145)
+    legends = (
+        "COUPLED", "G-SAFE", "SPEED\nLIMITER", "ESP", "PROXIMITY",
+        "GRAVITY\nCOMP", "WIND\nCOMP", "STABILITY", "IFCS CORE", "CRUISE",
+        "GEAR\nDOWN", "VTOL", "EXT\nLIGHTS", "MAIN\nPOWER", "ATC",
+    )
+    for item, name in [(plate, "Annunciator backplate"), *zip(cells, legends)]:
+        item.update(id=identity(f"{page['name']}:{name}"), name=name.replace("\n", " "), z=len(page["widgets"]))
+        page["widgets"].append(item)
+    test = add(page, "annunciator_button", "Lamp Test", 82, 421, 170, 64, "LAMP TEST")
+    controls.wire(page, test)
+    text(page, "Each lens has its own feedback. Tap a lens to light it while held.", 72, 522, 550, 64)
+
+    mounting = add(page, "brushed_metal_panel", "Switch backplate", 685, 132, 482, 518,
+                   panel_mount_caps=False, panel_mount_holes=False)
+    mounting["locked"] = True
+    samples = (
+        ("metal_toggle_2way", "Gear"), ("metal_toggle_3way", "VTOL"),
+        ("metal_toggle_one_side_return", "One-side return"), ("metal_toggle_center_return", "ATC"),
+        ("capped_toggle_2way", "Exterior lights"), ("capped_toggle_3way", "Main power"),
+        ("capped_toggle_spring_return", "Momentary cap"),
+    )
+    switches = {}
+    for index, (kind, name) in enumerate(samples):
+        col, row = index % 4, index // 4
+        x, y = 699 + col * 113, 181 + row * 236
+        text(page, name, x - 4, y - 35, 108, 34, 13)
+        item = add(page, kind, name, x + 8, y + 15, 82, 112)
+        wire_hardware_toggle(page, item, controls)
+        switches[name] = item
+        design = item["style"]["button_design"]
+        text(page, "SPRING RETURN" if any(row["spring"] for row in design["positions"].values()) else "LATCHED",
+             x - 4, y + 135, 108, 30, 11, MUTED)
+
+    linked = dict(zip(legends[-5:], ("Gear", "VTOL", "Exterior lights", "Main power", "ATC"), strict=True))
+    for index, (cell, legend) in enumerate(zip(cells, legends, strict=True)):
+        cell["label"] = "PROX\nASSIST" if legend == "PROXIMITY" else legend
+        cell["style"].update(gps_indicator_color="#ffb82e" if index % 3 else "#ff5348")
+        controls.wire(page, cell)
+        cell["name"] += " annunciator"
+        inputs = [cell["binding"], test["binding"]]
+        if name := linked.get(legend):
+            positions = switches[name]["style"]["button_design"]["positions"]
+            inputs.append(positions["last"]["touch"])
+            if name == "ATC":
+                inputs.append(positions["first"]["touch"])
+        rules = []
+        for slot, source in enumerate(inputs):
+            rule = default_visibility_condition("vjoy")
+            rule.update(id=identity(f"{cell['id']}:{slot}"), letter=chr(65 + slot),
+                        device_guid=source["device_guid"], device_name=source["device_name"], input_id=source["input_id"])
+            rules.append(rule)
+        cell["binding_y"] = {**default_binding(), "source": "condition", "input_type": "button",
+                             "condition_rule": {"join": "any", "expression": "", "conditions": rules}}
+    return page
+
+
 def knob_gallery(controls):
     page = new_page("Knob Gallery")
     header(page, page["name"], "Tap a selector detent. Drag or scroll the encoder knobs to turn them.")
@@ -477,8 +544,13 @@ def home_page(pages):
     titles = {"Fenix A320 FCU": "Fenix A320 FCU", "Module Demo": "Module Demo · Loopback",
               "Module Details": "Module Details · Loopback", "Thermometer": "Thermometer · Loopback",
               "Star Citizen Telemetry": "Star Citizen Telemetry · Sample"}
-    first_module_demo = sorted(pages, key=lambda page: page["name"] != "Module Demo")
-    slots = {page["id"]: index for index, page in enumerate(first_module_demo)}
+    # Group gallery links without changing the order used to allocate Loopback IDs.
+    def home_order(page):
+        if page["name"] == "Module Demo":
+            return 0
+        return 1 if page["name"].endswith(" Gallery") else 2
+
+    slots = {page["id"]: index for index, page in enumerate(sorted(pages, key=home_order))}
     for page in pages:
         index = slots[page["id"]]
         x, y = 40 + index % 3 * 380, 116 + index // 3 * 91
@@ -653,7 +725,11 @@ def compact_widget(item):
 
 def demo_package_pages(name, controls):
     folder = STAR_CITIZEN_PANELS if name in ("SC Ex Example", "SC Flight Operations") else EXAMPLES
-    layout, assets = read_package(folder / f"{name}.gexoverlay")
+    filename = f"{name}.gexoverlay"
+    matches = list(folder.rglob(filename))
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one {filename} under {folder}, found {len(matches)}.")
+    layout, assets = read_package(matches[0])
     if assets:
         install_media(layout, assets, DESTINATION / "artwork")
     for page in layout["pages"]:
@@ -676,6 +752,12 @@ def main():
                 controls.custom_button(page, item)
     pages.extend(demo_package_pages("Button Panel", controls))
     controls.bind_guard_outputs(pages)
+    for page in pages:
+        for item in page["widgets"]:
+            design = item["style"].get("button_design") or {}
+            if (design.get("template_style") or {}).get("cockpit_toggle"):
+                wire_hardware_toggle(page, item, controls)
+    pages.append(hardware_gallery(controls))
     home = home_page(pages)
     for page in pages:
         footer(page, home)

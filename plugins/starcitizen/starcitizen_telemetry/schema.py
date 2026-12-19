@@ -23,10 +23,13 @@ import mmap
 import re
 from dataclasses import dataclass
 from hashlib import blake2s
+from math import isfinite
 
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import DecodeError
+
+from gremlin.telemetry import TelemetryArgument, TelemetryCommand
 
 from . import (
     _ADDITIONAL_POWER_STATES,
@@ -35,6 +38,7 @@ from . import (
     DEPLOYMENT,
     MASTER_MODE,
     ON_OFF,
+    TELEMETRY_COMMANDS,
     TelemetryInput,
     _inputs_by_state,
     _make_inputs,
@@ -142,7 +146,7 @@ def read_executable(path):
                     files[descriptor.name] = descriptor
     if not files:
         raise ValueError("The selected StarCitizen.exe contains no telemetry schema.")
-    return descriptor_pb2.FileDescriptorSet(file=files.values()).SerializeToString()
+    return descriptor_pb2.FileDescriptorSet(file=[files[name] for name in sorted(files)]).SerializeToString(deterministic=True)
 
 
 def _frame_class(schema):
@@ -173,22 +177,25 @@ def _frame_class(schema):
         loaded.add(name)
 
     add_file(service_file)
-    method = pool.FindServiceByName(_SERVICE_NAME).methods_by_name.get("TelemetryStream")
+    methods = pool.FindServiceByName(_SERVICE_NAME).methods_by_name
+    method = methods.get("TelemetryStream")
     if method is None or not method.server_streaming:
         raise ValueError("The selected build has no compatible telemetry stream.")
-    return message_factory.GetMessageClass(method.output_type)
+    actions = all(name in methods for name in ("ListTriggerableActions", "TriggerGameAction"))
+    return message_factory.GetMessageClass(method.output_type), actions
 
 
-def _vehicle_fields(message, path=(), parents=()):
-    """Enumerate scalar state fields under singular vehicle messages."""
+def _scalar_fields(message, path=(), parents=()):
+    """Enumerate singular scalar fields with stable paths through the frame."""
     for field in message.fields:
         if field.is_repeated:
             continue
         child = (*path, field)
-        if field.type in (FieldDescriptor.TYPE_BOOL, FieldDescriptor.TYPE_ENUM):
-            yield child
-        elif field.message_type is not None and field.message_type not in (*parents, message):
-            yield from _vehicle_fields(field.message_type, child, (*parents, message))
+        if field.message_type is None:
+            if field.type != FieldDescriptor.TYPE_BYTES:
+                yield child
+        elif field.message_type not in (*parents, message):
+            yield from _scalar_fields(field.message_type, child, (*parents, message))
 
 
 def _enum_values(field, legacy):
@@ -225,18 +232,40 @@ class InputCatalog:
     inputs: dict
     held: dict
     buttons: dict
+    output_fields: dict
+    commands: tuple
+    supports_actions: bool
+
+    def supports_reading(self, path):
+        if path == "vehicle/name":
+            return bool(self.identity[0])
+        if path == "vehicle/class":
+            return bool(self.identity[1])
+        return path in self.fields or path in self.derived or path in self.output_fields
+
+    def vehicle_identity(self, frame):
+        vehicle = _read_path(frame, self.vehicle_path)
+        if vehicle is not None and vehicle.ListFields():
+            return tuple(getattr(vehicle, name, "") for name in self.identity)
+        return None
+
+    def output_values(self, frame, enabled):
+        values = {}
+        for name in self.output_fields.keys() & enabled:
+            value = _read_path(frame, self.output_fields[name])
+            if value is not None and (not isinstance(value, float) or isfinite(value)):
+                values[name] = (value,)
+        return values
 
     def snapshot(self, frame, enabled=None):
-        vehicle = _read_path(frame, self.vehicle_path)
-        if vehicle is None or not vehicle.ListFields():
-            return None
+        identity = self.vehicle_identity(frame)
         values = {}
         for name, (path, enum) in self.fields.items():
             if enabled is not None and name not in enabled and not any(
                 name in dependencies and derived in enabled for derived, dependencies in self.derived.items()
             ):
                 continue
-            value = _read_path(vehicle, path)
+            value = _read_path(frame, path)
             if value is not None:
                 value = _on_off(value) if enum is None else enum.get(value)
                 if value is not None:
@@ -246,13 +275,14 @@ class InputCatalog:
                 values[name] = _on_off(all(values[dependency] == "on" for dependency in dependencies))
         if enabled is not None:
             values = {name: value for name, value in values.items() if name in enabled}
-        identity = tuple(getattr(vehicle, name, "") for name in self.identity)
-        return identity, values
+        if identity is not None or values:
+            return identity or ("", ""), values
+        return None
 
 
 def build_catalog(schema):
     """Build button definitions and a decoder from a complete game schema."""
-    frame_class = _frame_class(schema)
+    frame_class, supports_actions = _frame_class(schema)
     message = frame_class.DESCRIPTOR
     vehicle_path = []
     for number, name in zip(_VEHICLE_STATE, ("vehicle", "state")):
@@ -266,28 +296,45 @@ def build_catalog(schema):
         and not field.is_repeated else ""
         for field in (message.fields_by_number.get(1), message.fields_by_number.get(2))
     )
+    vehicle_path = tuple(vehicle_path)
     fields = {}
+    output_fields = {}
+    commands = {command.path: command for command in TELEMETRY_COMMANDS}
     states = []
-    for path in _vehicle_fields(message):
-        numbers = tuple(field.number for field in path)
-        is_bool = path[-1].type == FieldDescriptor.TYPE_BOOL
-        legacy = _LEGACY_FIELDS.get(numbers)
+    for path in _scalar_fields(frame_class.DESCRIPTOR):
+        in_vehicle_state = path[:len(vehicle_path)] == vehicle_path
+        relative = path[len(vehicle_path):] if in_vehicle_state else path
+        field = path[-1]
+        name = "/".join(part.name.replace("_", "-") for part in relative)
+        if in_vehicle_state:
+            name = f"vehicle/{name}"
+        label = " / ".join(part.replace("-", " ").capitalize() for part in name.split("/"))
+
+        is_bool = field.type == FieldDescriptor.TYPE_BOOL
+        if not is_bool and field.type != FieldDescriptor.TYPE_ENUM:
+            if in_vehicle_state and len(relative) == 1 and field.name in identity:
+                continue  # Vehicle name and class already have stable output addresses.
+            kind = "text" if field.type == FieldDescriptor.TYPE_STRING else "number"
+            output_fields[name] = path
+            commands[name] = TelemetryCommand(name, label, (TelemetryArgument(label, kind),))
+            continue
+
+        legacy = _LEGACY_FIELDS.get(tuple(part.number for part in relative)) if in_vehicle_state else None
+        enum_format = None
         if (
             legacy is not None and is_bool == (legacy[1] is None)
-            and path[-1].name in _LEGACY_NAMES.get(legacy[0], (legacy[0].replace("-", "_"),))
+            and field.name in _LEGACY_NAMES.get(legacy[0], (legacy[0].replace("-", "_"),))
         ):
-            name, values = legacy
+            name, enum_format = legacy
             label = _LABELS[name]
-        else:
-            name = "vehicle/" + "/".join(field.name.replace("_", "-") for field in path)
-            label = " / ".join(field.name.replace("_", " ").capitalize() for field in path)
-            values = None
 
-        enum = None if is_bool else _enum_values(path[-1], values or {})
+        enum = None if is_bool else _enum_values(field, enum_format)
         if enum is not None and not enum:
             continue
         fields[name] = (path, enum)
         states.append((name, label, ON_OFF if is_bool else tuple(dict.fromkeys(enum.values()))))
+        if name not in commands:
+            commands[name] = TelemetryCommand(name, label, (TelemetryArgument("State", "text"),))
 
     derived = {name: deps for name, deps in _DERIVED.items() if all(dep in fields for dep in deps)}
     states.extend((name, _LABELS[name], ON_OFF) for name in derived)
@@ -307,4 +354,4 @@ def build_catalog(schema):
             held[name] = item
         else:
             inputs[name, value] = item
-    return InputCatalog(frame_class, tuple(vehicle_path), identity, fields, derived, inputs, held, buttons)
+    return InputCatalog(frame_class, vehicle_path, identity, fields, derived, inputs, held, buttons, output_fields, tuple(commands.values()), supports_actions)

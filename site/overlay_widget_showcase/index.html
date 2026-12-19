@@ -3,7 +3,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Windows joystick and HOTAS remapping, interactive cockpit panels, and game telemetry for flight simulators and Star Citizen.">
+        <meta name="description" content="Advanced Windows game controller and keyboard/mouse mapping with voice recognition for HOTAS, HOSAS, simpits, interactive glass surfaces, custom panels, game overlays and telemetry, virtual device drivers, supports the OSC protocol for stage control devices, Streamdeck,  manufacturer agnostic, supports network remote control, integrates with various joysticks, gamepads, custom HID devices, and extensible via game modules and plugins, AI text to speech, advanced transforms and input splitting or merging.">
       
       
       
@@ -1627,6 +1627,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#annunciators-and-backplates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Annunciators and backplates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#metal-and-capped-toggles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metal and capped toggles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aircraft" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1736,6 +1758,17 @@
     <span class="md-ellipsis">
       
         Fenix A320 FCU
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#star-citizen-cockpit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen Cockpit
       
     </span>
   </a>
@@ -2256,6 +2289,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#annunciators-and-backplates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Annunciators and backplates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#metal-and-capped-toggles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metal and capped toggles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aircraft" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2365,6 +2420,17 @@
     <span class="md-ellipsis">
       
         Fenix A320 FCU
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#star-citizen-cockpit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen Cockpit
       
     </span>
   </a>
@@ -2636,6 +2702,13 @@
 </table>
 <p>Use <strong>Polling → Interval</strong> on gauges, History, counters, segment displays, tapes, and graphs to change how often they read their inputs. The default is <strong>500 ms</strong>. For an extended comparison of several inputs, use a <strong>Temporal graph</strong> with multiple datasets.</p>
 <h2 id="cockpit-controls">Cockpit controls<a class="headerlink" href="#cockpit-controls" title="Permanent link">¶</a></h2>
+<h3 id="annunciators-and-backplates">Annunciators and backplates<a class="headerlink" href="#annunciators-and-backplates" title="Permanent link">¶</a></h3>
+<p>Open <strong>Overlay/Web → Widgets → Cockpit</strong> and choose <strong>Annunciator Grid</strong>. The default is five columns by three rows. Choose your own rows and columns, add the matching brushed metal backplate, or place a single <strong>Annunciator Button</strong>. Each cell is a separate widget you can move, resize, relabel, or layer. Use the existing grouping command to move a whole assembly together.</p>
+<p>Select a cell and set <strong>Off lens color</strong>, <strong>Light color</strong>, and <strong>Transition color</strong> in <strong>Appearance</strong>. Use <strong>Input Bindings → Status light</strong> to choose what illuminates the cell. For example, bind landing gear telemetry and enter <code>deploying, retracting</code> in <strong>Transition values</strong> for amber while the gear is moving. Set its action separately in <strong>Output mappings</strong> and enable <strong>Interactive</strong> on the page to use it as a touch button.</p>
+<p>Add a <strong>Brushed Metal Panel</strong> as a standalone background for annunciators, switches, gauges, and other widgets. Adjust the panel color and toggle flush screws, mounting holes, and metal rivets in <strong>Appearance</strong>. Both widgets work on desktop overlays and Web pages.</p>
+<h3 id="metal-and-capped-toggles">Metal and capped toggles<a class="headerlink" href="#metal-and-capped-toggles" title="Permanent link">¶</a></h3>
+<p>The <strong>Cockpit</strong> palette also includes two- and three-position <strong>Metal Toggle</strong> and <strong>Capped Toggle</strong> presets. Select a switch and open <strong>Edit Button…</strong> to choose a slim or wide metal handle, a colored plastic cap, and a plain or colored base ring. The switch can be vertical or horizontal.</p>
+<p>On the <strong>Button</strong> tab, choose the <strong>Default position</strong>. On the <strong>Positions</strong> tab, enable <strong>Return to default when released</strong> for each momentary detent. For example, on a three-position switch, set Center as the default and enable return for Last only. First then stays latched and Last returns to Center when released. Set the individual output mappings and feedback bindings as you would for a custom button.</p>
 <h3 id="aircraft">Aircraft<a class="headerlink" href="#aircraft" title="Permanent link">¶</a></h3>
 <p>The <strong>Aircraft</strong> palette group has presets for common cockpit controls. Click a preset to add it to the page, then assign the simulator commands in the inspector. The preset detents are editable so you can match the aircraft you fly.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/overlay-widgets-aircraft.png" data-desc-position="bottom"><img alt="GEX palette thumbnails for the Landing Gear Lever, Flap Selector, Magneto Selector, Fuel Tank Selector, Battery Master Switch, Elevator Trim Switch, Autopilot Mode Selector, and Radio Tuning Knob" src="../assets/overlay-widgets-aircraft.png"></a></p>
@@ -2823,7 +2896,10 @@
 </table>
 <h2 id="see-the-widgets-together">See the widgets together<a class="headerlink" href="#see-the-widgets-together" title="Permanent link">¶</a></h2>
 <h3 id="standalone-loopback-demo-profile">Standalone Loopback demo profile<a class="headerlink" href="#standalone-loopback-demo-profile" title="Permanent link">¶</a></h3>
-<p>Open <strong>Overlay Demo.xml</strong> to explore all the bundled demo pages and three dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. <a href="../use_cases_and_solutions/#loopback-demo-profile">Open the profile</a></p>
+<p>Open <strong>Overlay Demo.xml</strong> to explore all the bundled demo pages and four dedicated galleries from one home page. The galleries run on Loopback with no panel import or Python module setup. <a href="../use_cases_and_solutions/#loopback-demo-profile">Open the profile</a></p>
+<p>On <strong>Demo Home</strong>, choose <strong>Cockpit Hardware Gallery</strong>. Hold <strong>Lamp Test</strong> to light all 15 annunciators on the brushed metal panel. Release it, then move <strong>Gear</strong> and <strong>ATC</strong> to compare a latched switch with a spring-return switch. The bottom row of lenses follows the switches.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-cockpit-hardware-gallery.png" data-desc-position="bottom"><img alt="Cockpit Hardware Gallery with all 15 annunciators lit and seven metal and capped toggles on brushed metal backplates" src="../assets/loopback-demo-cockpit-hardware-gallery.png"></a></p>
+<p>If the gallery is missing, <a href="../use_cases_and_solutions/#find-the-examples-folder">check the Bundled examples folder</a> for a newer copy of <strong>Overlay Demo.xml</strong>.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-switch-gallery.png" data-desc-position="bottom"><img alt="Switch Gallery showing push buttons, rockers, momentary switches, and a landing gear lever" src="../assets/loopback-demo-switch-gallery.png"></a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-knob-gallery.png" data-desc-position="bottom"><img alt="Knob Gallery showing latching selectors, endless encoders, dual-shaft knobs, and Airbus and Boeing controls" src="../assets/loopback-demo-knob-gallery.png"></a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/loopback-demo-display-gallery.png" data-desc-position="bottom"><img alt="Display Gallery showing a fader driving analog and linear gauges, a sparkline, a heading tape, and separate digital and status readouts" src="../assets/loopback-demo-display-gallery.png"></a></p>
@@ -2901,9 +2977,13 @@
 <h3 id="fenix-a320-fcu">Fenix A320 FCU<a class="headerlink" href="#fenix-a320-fcu" title="Permanent link">¶</a></h3>
 <p>Segment Displays show the selected speed, heading, altitude, vertical speed, and pressure. Airbus knobs and GPS Push Buttons handle the controls, and Backlit Labels show managed modes. The demo uses SimConnect telemetry and named Loopback controls. <a href="../use_cases_and_solutions/#fenix-a320-series-fcu-demo">Fenix A320 FCU demo and setup</a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/fenix_a320_fcu_overlay.png" data-desc-position="bottom"><img alt="Fenix A320 demo with cockpit readouts, Airbus knobs, and an autopilot button row" src="../assets/fenix_a320_fcu_overlay.png"></a></p>
+<h3 id="star-citizen-cockpit">Star Citizen Cockpit<a class="headerlink" href="#star-citizen-cockpit" title="Permanent link">¶</a></h3>
+<p>The <strong>Flight</strong> panel combines landing gear and VTOL buttons with digital instruments and power controls. This example uses sample telemetry. <a href="../use_cases_and_solutions/#star-citizen-cockpit-examples">View Main, Flight, Combat, and Ship in the cockpit gallery</a></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_flight.png" data-desc-position="bottom"><img alt="Star Citizen Flight panel with illuminated power buttons and speed, altitude, and heading displays" src="../assets/sc_cockpit_flight.png"></a></p>
 <h3 id="star-citizen-flight-operations">Star Citizen Flight Operations<a class="headerlink" href="#star-citizen-flight-operations" title="Permanent link">¶</a></h3>
-<p>GPS Push Buttons and status lights put common flight functions on a tablet. The other pages show flight control, power allocation, targeting, scanning, and mining. <a href="../use_cases_and_solutions/#star-citizen-flight-operations-demo">Star Citizen Flight Operations demo and setup</a></p>
+<p>Annunciators and brushed backplates put common flight functions on a tablet. The Flight Control page includes IFCS annunciators and a switch bank for master mode, doors, locks, and ATC. The other pages cover power allocation, targeting, scanning, and mining. <a href="../use_cases_and_solutions/#star-citizen-flight-operations-demo">Star Citizen Flight Operations demo and setup</a></p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_operations.png" data-desc-position="bottom"><img alt="Star Citizen Flight Operations demo with backlit keys, a dual-shaft knob, and page navigation" src="../assets/sc_flight_operations.png"></a></p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_flight_control.png" data-desc-position="bottom"><img alt="Flight Control with illuminated flight assist annunciators and four metal toggles for master mode, doors, locks, and ATC" src="../assets/sc_flight_control.png"></a></p>
 
 
 

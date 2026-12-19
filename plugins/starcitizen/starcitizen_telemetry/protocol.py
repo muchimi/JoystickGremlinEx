@@ -59,7 +59,7 @@ _MESSAGES = {
     "TelemetryFrame": ((3, "vehicle", "VehicleFrame"),),
     "ActionRequest": ((1, "action_name", "string"), (2, "hold_ms", "uint32")),
     "ActionResponse": ((1, "status", "uint32"), (2, "message", "string")),
-    "TriggerableAction": ((1, "action_name", "string"), (3, "holdable", "bool")),
+    "TriggerableAction": ((1, "action_name", "string"), (2, "category", "string"), (3, "holdable", "bool")),
     "ActionList": ((1, "actions", "TriggerableAction", True),),
 }
 

@@ -1270,7 +1270,6 @@ class ProfileConverter:
         )
         uses_star_citizen = (
             bool(legacy)
-            or root.find(".//map-to-star-citizen") is not None
             or bool(root.findtext("settings/star-citizen-mapping-schema"))
         )
         if not uses_star_citizen:
@@ -1326,6 +1325,7 @@ class ProfileConverter:
                 device.getparent().remove(device)
         root.set("version", "19")
         return root
+
 
     def run_integrity_check(self, root, fname: str):
         """performs an integrity check on the converted profile"""

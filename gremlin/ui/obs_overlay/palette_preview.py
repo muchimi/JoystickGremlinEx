@@ -26,7 +26,7 @@ from PySide6 import QtCore, QtGui
 
 from gremlin.util import load_icon
 
-from .model import default_graph_series, new_widget
+from .model import annunciator_grid_items, default_graph_series, new_widget
 from .shapes import default_shape_points
 from .widgets import paint_widget
 
@@ -106,6 +106,18 @@ def palette_preview(widget_type: str) -> QtGui.QImage:
         painter.drawRoundedRect(frame, 7, 7)
         bounds = frame.adjusted(10, 9, -10, -9)
 
+        if widget_type == "annunciator_grid":
+            plate, *lamps = annunciator_grid_items(3, 5, 0, 0, sample=True)
+            width, height = plate["w"], plate["h"]
+            scale = min(bounds.width() / width, bounds.height() / height)
+            painter.translate(bounds.center())
+            painter.scale(scale, scale)
+            painter.translate(-width / 2, -height / 2)
+            paint_widget(painter, plate, None, draw_shadow=False)
+            for index, lamp in enumerate(lamps):
+                paint_widget(painter, lamp, (False, index % 3 != 1), draw_shadow=False)
+            return image
+
         if icon_name := _STATIC_ICONS.get(widget_type):
             icon = load_icon(icon_name, qta_color="#90c2eb")
             icon_rect = QtCore.QRect(0, 0, 66, 66)
@@ -115,7 +127,10 @@ def palette_preview(widget_type: str) -> QtGui.QImage:
 
         item = new_widget(widget_type, 0, 0)
         value = _SAMPLE_VALUES.get(item["type"], 0.43)
-        if widget_type == "airbus_gear_indicator":
+        design = item["style"].get("button_design") or {}
+        if (design.get("template_style") or {}).get("cockpit_toggle"):
+            value = ("last", True)
+        elif widget_type == "airbus_gear_indicator":
             value = (True, True)
         elif widget_type == "axis_bars":
             item["series"] = [default_graph_series(index) for index in range(3)]

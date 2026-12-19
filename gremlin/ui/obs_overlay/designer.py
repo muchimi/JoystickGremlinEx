@@ -59,9 +59,11 @@ from .images import (
 )
 from .inspector import OverlayInspector, button_callback
 from .model import (
-    AIRCRAFT_CONTROL_PRESETS,
+    ANNUNCIATOR_GRID_LIMIT,
     DEFAULT_SIZES,
     PALETTE_GROUPS,
+    WIDGET_PRESETS,
+    annunciator_grid_items,
     SQUARE_BUTTON_TYPES,
     OverlayScene,
     is_interactive_overlay,
@@ -177,6 +179,7 @@ WIDGET_TITLES = {
     "boeing_vs_wheel": "Boeing Vertical Speed Thumbwheel",
     "selector_knob": "Selector Knob",
     "cockpit_panel": "Cockpit Back Panel",
+    "annunciator_grid": "Annunciator Grid",
     "label": "Label",
     "backlit_label": "Backlit Label",
     "sys_stats": "Counter",
@@ -222,6 +225,9 @@ WIDGET_TOOLTIPS = {
     "boeing_vs_wheel": "737-style vertical speed thumbwheel. Drag vertically to increase or decrease.",
     "selector_knob": "Rotary mode selector with configurable detents and labels.",
     "cockpit_panel": "Raised backplate with optional corner screws.",
+    "annunciator_grid": "Add a configurable grid of independently bindable annunciator buttons.",
+    "annunciator_button": "Rectangular status light with optional spring-loaded or toggle button behavior.",
+    "brushed_metal_panel": "Dark brushed backplate with flush screws and optional mounting details.",
     "axis_bar": "Single-axis bar meter.",
     "axis_radio": "Horizontal radio-style axis strip.",
     "axis_fader": "Slider / fader for one axis.",
@@ -2709,10 +2715,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         self._rebuild_palette_widgets()
 
     def _palette_type_button(self, widget_type: str) -> QDataPushButton:
-        preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+        preset = WIDGET_PRESETS.get(widget_type)
         title = preset[0] if preset else WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
-        if not preset and widget_type not in ("cockpit_panel", "custom_gauge", "custom_button"):
+        if not preset and widget_type not in ("annunciator_grid", "cockpit_panel", "custom_gauge", "custom_button"):
             tip = f"{tip}\n\nClick to add. With a widget selected, click to change its type."
         return WidgetPaletteButton(
             widget_type,
@@ -2754,7 +2760,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         if widget_type in ("custom_gauge", "custom_button"):
             self._add_designed_widget(widget_type)
             return
-        preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+        if widget_type == "annunciator_grid":
+            self._add_annunciator_grid()
+            return
+        preset = WIDGET_PRESETS.get(widget_type)
         if not preset and widget_type != "cockpit_panel" and self.scene.convert_selected(widget_type):
             self.canvas.setFocus()
             return
@@ -2767,6 +2776,52 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             item["w"] = int(size[0])
             item["h"] = int(size[1])
             self.scene._emit()
+        self.canvas.setFocus()
+
+    def _add_annunciator_grid(self):
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Annunciator Grid")
+        form = QtWidgets.QFormLayout(dialog)
+        rows = QtWidgets.QSpinBox(dialog)
+        columns = QtWidgets.QSpinBox(dialog)
+        for field, default in ((rows, 3), (columns, 5)):
+            field.setRange(1, ANNUNCIATOR_GRID_LIMIT)
+            field.setValue(default)
+        form.addRow("Rows", rows)
+        form.addRow("Columns", columns)
+        backplate = QtWidgets.QCheckBox("Brushed metal backplate", dialog)
+        backplate.setChecked(True)
+        form.addRow(backplate)
+        sample = QtWidgets.QCheckBox("Sample aircraft legends", dialog)
+        sample.setChecked(True)
+        form.addRow(sample)
+
+        def update_sample_availability():
+            sample.setEnabled((rows.value(), columns.value()) == (3, 5))
+
+        rows.valueChanged.connect(update_sample_availability)
+        columns.valueChanged.connect(update_sample_availability)
+        buttons = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel, dialog
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        items = annunciator_grid_items(
+            rows.value(), columns.value(), 0, 0, backplate=backplate.isChecked(), sample=sample.isChecked(),
+        )
+        x, y = self._viewport_add_origin(
+            max(item["x"] + item["w"] for item in items), max(item["y"] + item["h"] for item in items),
+        )
+        if self.scene.canvas.get("snap_to_grid"):
+            grid = max(1, int(self.scene.canvas.get("grid_size", 8)))
+            x, y = round(x / grid) * grid, round(y / grid) * grid
+        for item in items:
+            item["x"] += x
+            item["y"] += y
+        self.scene.add_widgets(items)
         self.canvas.setFocus()
 
     def _add_designed_widget(self, widget_type):

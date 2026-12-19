@@ -706,6 +706,11 @@
         requestedPage = session.page_id;
       }
       session = info;
+      const versions = document.getElementById("gex-web-versions");
+      if (info.gex_version && info.panel_layout_version != null) {
+        versions.textContent = `GEX ${info.gex_version} · Panel layout v${info.panel_layout_version}`;
+        versions.hidden = false;
+      }
       designModeEl.hidden = !session.design_mode;
       if (requestedPage && !browsePages) {
         const pages = session.pages || [];

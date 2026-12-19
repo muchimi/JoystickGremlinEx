@@ -66,13 +66,26 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+
+### (m77T131)
+
+- New: API (Star Citizen Plugin): Added telemetry support for SC 5.0 and multiple telemetry schemas. Add support for the security passkey new to the 5.x telemetry service.
+
+- New: OS Action: Added a new option to start the process in the process' folder if the focus process is not running, and that is the default.
+
+- New: UI (Overlay): Added additional widgets for overlay/web/panel design inspired by flight cockpits.  This includes some updated button styles and an annunciator panel that has functional push button and status inspired from some real aircraft panels in how they work.  These widgets can be re-used in a number of simpit oriented panels.
+
+- New: UI (Demo Panels):  Added a full suite of new Star Citizen Cockpit panels for 5.0 based on the new read/write telemetry in 5.0 so capture some of the new data. This is a work in progress leveraging the GEX overlay design tools and there are missing components not yet in this release that will be added later when they are ready.  The current demo set showcases what is to come and they are very experimental, if functional, at this point.
+
+- Change: dependencies added to use the Windows credential store for the passkey work, win32cred. winerror, win32timezone and pywintypes.
+
 ### (m77T130)
 
 - New: API (Macro): Macro Actions gain three execution modes as to how they are scheduled.
 
 1. **Sequential** - macro will execute after other macros (default)
 2. **Concurrent** - macro will execute at the same time as other macros  
-3. **Preemptive** - macro will stop any other macro execution, including a prior premptive macro, and execute. Prior macros will resume execution once the preemptive macro completes. 
+3. **Preemptive** - macro will stop any other macro execution, including a prior preemptive macro, and execute. Prior macros will resume execution once the preemptive macro completes. 
 
 - New: API (Sequence Container): Sequence container which is the full features macro engine in GEX gains the same modes as the Macro Action.
 

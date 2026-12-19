@@ -183,7 +183,11 @@ a = Analysis(
     datas=added_files,
     hiddenimports=[
         "compression.zstd",
-        "action_plugins.map_to_star_citizen",
+        # The external Star Citizen plugin uses Windows Credential Manager.
+        "win32cred",
+        "win32timezone",  # CredRead converts LastWritten to a timezone-aware datetime.
+        "winerror",
+        "pywintypes",
         "grpc",
         "grpc._cython.cygrpc",
         "google.protobuf",
@@ -341,6 +345,9 @@ plugin_entries = (Path(SPECPATH) / plugin_manifest).read_text(encoding="utf-8").
 plugin_data = [
     "plugins/screenshot/screenshot_demo_profile.xml",
     "plugins/starcitizen/bindings.py",
+    "plugins/starcitizen/cockpit.py",
+    "plugins/starcitizen/cockpit_graphics.py",
+    "plugins/starcitizen/cockpit_layout.py",
     "plugins/starcitizen/configuration.py",
     "plugins/starcitizen/installation.py",
     "plugins/starcitizen/mapping.py",
@@ -351,6 +358,10 @@ plugin_data = [
     "plugins/starcitizen/starcitizen_telemetry/schema.py",
     "plugins/starcitizen/panels/SC Ex Example.gexoverlay",
     "plugins/starcitizen/panels/SC Flight Operations.gexoverlay",
+    "plugins/starcitizen/panels/cockpit.html",
+    "plugins/starcitizen/panels/cockpit.css",
+    "plugins/starcitizen/panels/cockpit.js",
+    "plugins/starcitizen/panels/star-citizen.svg",
     "plugins/starcitizen/panels/star_citizen_panel.xml",
     "plugins/starcitizen/panels/star_citizen_panel.json",
 ]

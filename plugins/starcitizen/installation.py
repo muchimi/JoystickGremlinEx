@@ -20,9 +20,76 @@
 """Select a Star Citizen build folder for a game data refresh."""
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
+import psutil
+import win32api
 from PySide6 import QtWidgets
+from pywintypes import error as WindowsError
+
+
+@dataclass(frozen=True)
+class GameBuild:
+    executable: Path
+    channel: str
+    version: str
+    size: int
+    modified_ns: int
+
+    @property
+    def revision(self):
+        return ".".join(self.version.split(".")[:2]) if self.version else "unknown"
+
+    @property
+    def label(self):
+        channel = "Tech Preview" if self.channel == "TECH_PREVIEW" else self.channel
+        return f"{channel} {self.version}".strip()
+
+    @property
+    def fingerprint(self):
+        return [self.version, self.size, self.modified_ns]
+
+
+def read_build(path):
+    executable = Path(path).resolve()
+    details = executable.stat()
+    channel = executable.parent.parent.name.upper().replace("-", "_").replace(" ", "_")
+    if channel == "TECHPREVIEW":
+        channel = "TECH_PREVIEW"
+    try:
+        info = win32api.GetFileVersionInfo(str(executable), "\\")
+        high, low = info["FileVersionMS"], info["FileVersionLS"]
+        version = ".".join(str(part) for part in (high >> 16, high & 0xffff, low >> 16, low & 0xffff))
+    except (WindowsError, KeyError):
+        version = ""
+    return GameBuild(executable, channel, version, details.st_size, details.st_mtime_ns)
+
+
+def running_build(address):
+    """Identify the Star Citizen process listening on the selected loopback endpoint."""
+    host, _, port = address.rpartition(":")
+    hosts = {host.strip("[]")}
+    if host == "localhost":
+        hosts = {"127.0.0.1", "::1"}
+    if "127.0.0.1" in hosts:
+        hosts.add("0.0.0.0")
+    if "::1" in hosts:
+        hosts.add("::")
+    try:
+        owners = {
+            connection.pid for connection in psutil.net_connections(kind="tcp")
+            if connection.pid and connection.status == psutil.CONN_LISTEN
+            and connection.laddr.port == int(port) and connection.laddr.ip in hosts
+        }
+        if len(owners) != 1:
+            return None
+        executable = Path(psutil.Process(owners.pop()).exe())
+        if executable.name.casefold() == "starcitizen.exe":
+            return read_build(executable)
+    except (OSError, psutil.Error):
+        return None
+    return None
 
 
 def choose_build_file(parent, relative_path, previous_file=None):

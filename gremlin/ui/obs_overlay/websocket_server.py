@@ -45,9 +45,11 @@ from shiboken6 import Shiboken
 
 import gremlin.util
 from gremlin.config import OVERLAY_WEB_DEFAULT_PORT
+from gremlin.version import APPLICATION_VERSION
 
 from .gauges import NEEDLE_FRAME_MS
 from .model import (
+    SCENE_VERSION,
     WS_RESERVED_PORTS,
     is_interactive_overlay,
     normalize_ws_fit_mode,
@@ -246,7 +248,12 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             ]
             if mounted_pages:
                 info = {**info, "pages": [*info.get("pages", []), *mounted_pages]}
-            body = json.dumps({**info, "listener_id": self.listener.id}).encode("utf-8")
+            body = json.dumps({
+                **info,
+                "listener_id": self.listener.id,
+                "gex_version": APPLICATION_VERSION,
+                "panel_layout_version": SCENE_VERSION,
+            }).encode("utf-8")
             self._send_bytes(200, body, "application/json; charset=utf-8")
             return
         if path in ("/api/hit", "/api/hit/"):

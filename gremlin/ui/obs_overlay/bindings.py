@@ -55,6 +55,7 @@ from .model import (
     TAPE_WIDGET_TYPES,
     VALUE_INPUT_SOURCES,
     WIDGET_STATE_BINDINGS,
+    annunciator_button_mode,
     led_input_slots,
     led_lamp_slots,
     meter_poll_interval_ms,
@@ -1202,6 +1203,8 @@ def widget_is_live_visible(item: dict[str, Any] | None, *, ignore_conditions: bo
 def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
     if not widget_is_enabled(item) or not widget_is_live_visible(item):
         return False
+    if mode := annunciator_button_mode(item):
+        return mode != "indicator"
     if item.get("containers"):
         from .widget_outputs import has_widget_output
 
@@ -1851,14 +1854,24 @@ def _read_led(item: dict[str, Any]) -> tuple[bool, ...]:
 
 
 def push_button_feedback(item, pressed=None):
-    if pressed is None:
-        binding = item.get("binding") or {}
-        pressed = bool(read_button(binding)) != bool(binding.get("invert"))
+    annunciator_mode = annunciator_button_mode(item)
+    from_binding = pressed is None
+    if from_binding:
+        if annunciator_mode == "toggle":
+            from .touch import annunciator_is_latched
+
+            pressed = annunciator_is_latched(item["id"])
+        else:
+            binding = item.get("binding") or {}
+            pressed = bool(read_button(binding)) != bool(binding.get("invert"))
     if not push_button_indicator(item):
         return pressed
     status = item.get("binding_y") or {}
+    unbound_light = pressed
+    if annunciator_mode == "indicator" or (annunciator_mode == "momentary" and from_binding):
+        pressed = False
     if not binding_is_configured(status):
-        return pressed, pressed
+        return pressed, unbound_light
     transitions = status.get("transition_values")
     if status.get("source") in VALUE_INPUT_SOURCES and isinstance(transitions, str) and transitions.strip():
         value = _message_argument(status)

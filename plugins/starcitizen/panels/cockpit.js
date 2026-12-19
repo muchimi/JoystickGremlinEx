@@ -1,0 +1,763 @@
+// Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+//
+// Written for Gremlin Ex by Muchimi
+// Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+"use strict";
+
+const byId = (id) => document.getElementById(id);
+const navigation = byId("navigation");
+const schemaPicker = byId("schema");
+const panel = byId("cockpit");
+const panelViewport = byId("panel-viewport");
+const footer = byId("cockpit-footer");
+const fitButton = byId("fit-panel");
+const fullscreenButton = byId("panel-fullscreen");
+const landscape = matchMedia("(min-aspect-ratio: 4/3)");
+let fitOverride = null;
+const enterFullscreen = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+const sections = new Map();
+const unavailable = {
+    "not-in-schema": "Unavailable in schema",
+    "not-in-build": "Unavailable in running build",
+    "not-reported": "No current data",
+    disabled: "Disabled in GremlinEx",
+};
+const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumFractionDigits: 1});
+const shortLabels = {
+    "Landing gear": "Gear",
+    "Wings / transformation": "Wings",
+    "Exterior lights": "Lights",
+    "Breathable atmosphere": "Breathable",
+    "Enhanced stick precision (ESP)": "ESP",
+    "Coupled flight": "Coupled",
+    "G-force safety": "G-safe",
+    "Gravity compensation": "Gravity comp",
+    "Wind compensation": "Wind comp",
+    "Proximity assist": "Proximity",
+    "Landing proximity assist": "Landing prox",
+    "Command behaviour": "Command",
+    "Shield generators": "Shield gen",
+    "Gravity generators": "Grav gen",
+    "Light amplification": "Light amp",
+    "Quantum drive": "Q-drive",
+    "Quantum fuel": "Q-fuel",
+    "Hydrogen fuel": "H₂ fuel",
+    "Vehicle health": "Hull",
+    "Engage / disengage quantum": "Engage quantum",
+};
+let currentView;
+let refreshTimer;
+let request;
+let connection;
+let feedbackTimer;
+
+function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+}
+
+function graphic(source, className) {
+    const image = node("img", undefined, className);
+    image.src = source;
+    image.alt = "";
+    image.draggable = false;
+    return image;
+}
+
+function paragraph(id, text) {
+    const element = byId(id);
+    element.textContent = text;
+    element.hidden = !text;
+}
+
+function selectedSchema() {
+    const selected = new URL(location.href).searchParams.get("schema") || "auto";
+    return /^(auto|[0-9]{1,9}\.[0-9]{1,9})$/.test(selected) ? selected : "auto";
+}
+
+function activePage() {
+    const page = location.hash.slice(1);
+    return /^[a-z]+$/.test(page) ? page : "main";
+}
+
+function schemaOptions(data, selected) {
+    const options = ["auto", ...data.revisions];
+    if (options.join() !== Array.from(schemaPicker.options, (option) => option.value).join()) {
+        schemaPicker.replaceChildren(...options.map((id) => new Option(id === "auto" ? "Automatic" : id, id)));
+    }
+    schemaPicker.value = selected;
+}
+
+function renderNavigation(pages, current) {
+    if (!navigation.dataset.loaded) {
+        navigation.replaceChildren(...pages.map(({id, label}) => {
+            const link = node("a");
+            link.href = "#" + id;
+            link.dataset.page = id;
+            link.append(graphic("art/nav-" + id + ".png", "station-icon"), node("span", label));
+            return link;
+        }));
+        navigation.dataset.loaded = "true";
+    }
+    for (const link of navigation.children) {
+        const id = link.dataset.page;
+        const selected = id === current;
+        if (selected) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+        const artwork = "art/nav-" + id + (selected ? "-active" : "") + ".png";
+        if (link.firstElementChild.getAttribute("src") !== artwork) link.firstElementChild.src = artwork;
+    }
+}
+
+function format(value, path) {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "number") {
+        if (path === "vehicle/flight/instruments/heading") {
+            const degrees = ((Number(value.toFixed(1)) % 360) + 360) % 360;
+            return degrees.toFixed(1).padStart(5, "0");
+        }
+        if (path?.endsWith("ends-at-unix-ms") && value > 0) {
+            const date = new Date(value);
+            if (!Number.isNaN(date.getTime())) return date.toLocaleString();
+        }
+        return number.format(value);
+    }
+    if (typeof value === "boolean") return value ? "On" : "Off";
+    return value;
+}
+
+function readingValue(reading) {
+    if (reading.state === "live" && reading.meter) return percent.format(reading.fraction);
+    return reading.state === "live" ? format(reading.value, reading.path) : unavailable[reading.state];
+}
+
+function card(title, className = "") {
+    const element = node("section", undefined, ("card " + className).trim());
+    element.append(node("h3", title));
+    return element;
+}
+
+function renderChanged(id, data, builder) {
+    const signature = JSON.stringify(data);
+    if (sections.get(id) !== signature) {
+        byId(id).replaceChildren(...data.map(builder));
+        sections.set(id, signature);
+    }
+}
+
+function lampGraphic(lamp) {
+    return graphic("art/lamp-" + lamp + ".png", "lamp");
+}
+
+const deploymentNames = {off: "Stowed", transit: "Transitioning", on: "Deployed"};
+
+function deploymentLights() {
+    const lights = node("span", undefined, "deployment-lights");
+    lights.setAttribute("role", "img");
+    for (const state of Object.keys(deploymentNames)) {
+        const lens = graphic("art/lamp-off.png", "deployment-light");
+        lens.dataset.state = state;
+        lights.append(lens);
+    }
+    updateDeploymentLights(lights, "unknown");
+    return lights;
+}
+
+function updateDeploymentLights(lights, state) {
+    if (lights.dataset.active === state) return;
+    lights.dataset.active = state;
+    lights.setAttribute("aria-label", deploymentNames[state] || "Deployment state unavailable");
+    for (const lens of lights.children) {
+        const lit = lens.dataset.state === state;
+        lens.dataset.lit = lit;
+        const art = lit ? (state === "transit" ? "transit" : "on") : "off";
+        lens.src = "art/lamp-" + art + ".png";
+    }
+}
+
+function meter(fraction, label, kind) {
+    const strip = node("span", undefined, "meter");
+    if (kind === "resource") {
+        strip.dataset.level = fraction <= .15 ? "critical" : fraction <= .30 ? "low" : "normal";
+    } else if (kind === "loss") {
+        strip.dataset.level = fraction >= .05 ? "critical" : fraction >= .01 ? "low" : "normal";
+    }
+    const slots = 16;
+    strip.setAttribute("role", "meter");
+    strip.setAttribute("aria-label", label);
+    strip.setAttribute("aria-valuemin", "0");
+    strip.setAttribute("aria-valuemax", "100");
+    strip.setAttribute("aria-valuenow", String(Math.round(fraction * 1000) / 10));
+    for (let index = 0; index < slots; index++) {
+        const segment = node("span");
+        segment.style.setProperty("--level", Math.max(0, Math.min(1, fraction * slots - index)));
+        strip.append(segment);
+    }
+    return strip;
+}
+
+function renderReadings(group) {
+    const element = card(group.title);
+    appendReadings(element, group);
+    return element;
+}
+
+function appendReadings(element, group) {
+    const lamps = node("dl", undefined, "annunciators");
+    const list = node("dl", undefined, "readouts");
+    if (group.title === "Vehicle status" || group.title === "Component status") {
+        const ship = graphic("art/ship-schematic.png", "ship-schematic");
+        ship.width = 260;
+        ship.height = 212;
+        element.classList.add("vehicle-display");
+        element.append(ship);
+    }
+    const metered = new Set(group.readings.filter((reading) => reading.fraction !== undefined).map((reading) => reading.path));
+    for (const reading of group.readings) {
+        if (reading.path === "vehicle/name" && reading.state === "live") continue;
+        if (reading.path.endsWith("/max") && metered.has(reading.path.replace(/\/max$/, "/current"))) continue;
+        const description = readingValue(reading);
+        const row = node("div", undefined, reading.lamp ? "annunciator" : "readout");
+        const name = shortLabels[reading.label] || reading.label;
+        const label = node("dt", name);
+        const value = node("dd");
+        row.title = reading.label + " · " + description;
+        row.dataset.state = reading.state;
+        if (reading.lamp) {
+            row.dataset.lamp = reading.lamp;
+            value.append(lampGraphic(reading.lamp));
+            value.append(node("span", description, "visually-hidden"));
+            row.append(label, value);
+            lamps.append(row);
+            continue;
+        }
+        if (reading.icon) label.prepend(graphic("art/icon-" + reading.icon + ".png", "readout-icon"));
+        if (reading.image) value.append(graphic(reading.image, "segment"), node("span", description, "visually-hidden"));
+        else value.append(node("span", reading.state === "live" ? description : "—"));
+        if (reading.fraction !== undefined) value.append(meter(reading.fraction, reading.label, reading.meter));
+        if (reading.instrument) row.classList.add("instrument-value");
+        row.append(label, value);
+        if (reading.state !== "live") value.append(node("span", description, "visually-hidden"));
+        list.append(row);
+    }
+    if (lamps.children.length) element.append(lamps);
+    if (list.children.length) element.append(list);
+}
+
+function renderCollection(collection) {
+    const element = card(collection.title);
+    if (!collection.rows.length) {
+        const placeholder = node("p", "—", "muted");
+        placeholder.title = unavailable[collection.state];
+        placeholder.append(node("span", unavailable[collection.state], "visually-hidden"));
+        element.append(placeholder);
+        return element;
+    }
+    if (collection.title === "Shield faces") {
+        const banks = node("div", undefined, "shield-face-readings");
+        for (const [index, value] of collection.rows) {
+            const face = node("div");
+            const ratio = typeof value === "number" && value >= 0 && value <= 1;
+            face.append(graphic("art/icon-shield.png", "readout-icon"), node("span", String(index)),
+                        node("strong", ratio ? percent.format(value) : format(value)));
+            if (ratio) face.append(meter(value, "Shield face " + index, "resource"));
+            banks.append(face);
+        }
+        element.append(banks);
+        return element;
+    }
+    const table = node("table");
+    const header = table.createTHead().insertRow();
+    for (const label of collection.columns) {
+        const heading = node("th", label);
+        heading.scope = "col";
+        header.append(heading);
+    }
+    const body = table.createTBody();
+    for (const row of collection.rows) {
+        const line = body.insertRow();
+        for (const value of row) {
+            const cell = node("td");
+            if (typeof value === "boolean") {
+                cell.append(lampGraphic(value ? "on" : "off"), node("span", format(value), "visually-hidden"));
+                cell.title = format(value);
+            } else {
+                cell.textContent = format(value);
+            }
+            line.append(cell);
+        }
+    }
+    const wrapper = node("div", undefined, "scroll");
+    wrapper.append(table);
+    element.append(wrapper);
+    return element;
+}
+
+function renderActions(group) {
+    if (group.switches) return renderSwitches(group);
+    const element = card(group.title);
+    element.dataset.group = group.title;
+    if (["Flight controls", "Target selection", "Mining controls", "Scanning controls", "IFCS modes"].includes(group.title)) {
+        element.classList.add("primary-controls");
+    }
+    if (!group.controls.length) {
+        element.append(node("p", "No actions advertised for this schema.", "muted"));
+        return element;
+    }
+    const list = node("div", undefined, "control-list");
+    if (group.indicators) list.classList.add("component-buttons");
+    if (group.title === "Other game actions") {
+        element.classList.add("additional-controls-card");
+        list.classList.add("additional-game-controls");
+    }
+    if (group.controls.some((action) => action.annunciator)) list.classList.add("ifcs-keys");
+    if (group.title === "Shield allocation") {
+        element.classList.add("shield-controls");
+        list.classList.add("shield-pad");
+    }
+    const power = group.title === "Power distribution";
+    if (power) list.classList.add("power-controls");
+    const pairs = new Map();
+    const unavailableControls = [];
+    for (const action of group.controls) {
+        const wrapper = node("div", undefined, "control");
+        if (group.title === "Shield allocation") wrapper.style.gridArea = action.label.toLowerCase();
+        const short = action.label.replace(/^Toggle /, "").replace(/^./, (first) => first.toUpperCase());
+        const button = node("button");
+        button.type = "button";
+        button.disabled = !action.source;
+        button.dataset.controlId = action.id;
+        button.className = "control-key";
+        if (action.annunciator) {
+            button.classList.add("annunciator-key");
+            button.append(graphic("art/annunciator-unknown.png", "annunciator-face"));
+        }
+        if (action.icon) button.append(graphic("art/icon-" + action.icon + ".png", "key-icon"));
+        const adjustment = power ? action.label.match(/^(.*) [−+]$/) : null;
+        if (!adjustment) {
+            const label = node("span", shortLabels[short] || short, "key-label");
+            if (action.gear) label.append(" ", node("span", "", "gear-state"));
+            button.append(label);
+        }
+        if (action.hasFeedback && !action.annunciator && !action.deployment) button.append(lampGraphic("unknown"));
+        button.title = action.reason ? action.label + " · " + action.reason : action.label;
+        button.setAttribute("aria-label", button.title);
+        wrapper.title = button.title;
+        wrapper.append(button);
+        if (action.deployment) {
+            wrapper.classList.add("with-deployment-lights");
+            wrapper.append(deploymentLights());
+        }
+        if (!action.source && !action.annunciator) {
+            unavailableControls.push(button.title);
+        }
+        let hold;
+        if (action.holdable) {
+            const label = node("label", "Hold (ms)", "hold");
+            hold = node("input");
+            hold.type = "number";
+            hold.min = "0";
+            hold.max = "60000";
+            hold.value = "0";
+            hold.required = true;
+            hold.setAttribute("aria-label", action.label + " hold duration in milliseconds");
+            label.append(hold);
+            wrapper.append(label);
+        }
+        button.addEventListener("click", async () => {
+            if (hold && !hold.reportValidity()) return;
+            button.disabled = true;
+            try {
+                await sendAction(action.command || action.id, hold ? hold.valueAsNumber : 0);
+            } finally {
+                // Refresh may have replaced this button while its request was pending.
+                if (button.isConnected) button.disabled = !connection;
+            }
+        });
+        if (adjustment) {
+            const name = adjustment[1];
+            if (!pairs.has(name)) {
+                const component = node("div", undefined, "power-component");
+                const keys = node("div", undefined, "power-keys");
+                component.append(node("span", name, "power-label"), keys);
+                list.append(component);
+                pairs.set(name, keys);
+            }
+            pairs.get(name).append(wrapper);
+        } else {
+            if (power) wrapper.classList.add("power-reset");
+            list.append(wrapper);
+        }
+    }
+    element.append(list);
+    if (group.indicators) appendReadings(element, {readings: group.indicators});
+    if (unavailableControls.length) {
+        const details = node("details", undefined, "control-details");
+        const notes = node("ul");
+        notes.append(...unavailableControls.map((description) => node("li", description)));
+        details.append(node("summary", unavailableControls.length + " unavailable"), notes);
+        element.append(details);
+    }
+    return element;
+}
+
+function renderSwitches(group) {
+    const element = card(group.title, "switch-group");
+    const list = node("div", undefined, "switch-deck");
+    for (const control of group.switches) {
+        const unit = node("div", undefined, "switch-unit");
+        unit.dataset.switchName = control.name;
+        unit.dataset.preset = control.preset;
+        const face = graphic("art/switch-" + control.preset + "-middle.png", "switch-face");
+        unit.append(node("span", control.name, "switch-name"), face);
+        for (const [index, action] of control.positions.entries()) {
+            const slot = index === 0 ? "first" : "last";
+            const button = node("button", action.label, "switch-detent");
+            button.type = "button";
+            button.disabled = !action.source;
+            button.dataset.slot = slot;
+            button.setAttribute("aria-label", control.name + " · " + action.label);
+            button.title = action.reason || button.getAttribute("aria-label");
+            button.addEventListener("click", () => sendAction(action.id, 0));
+            unit.append(button);
+        }
+        list.append(unit);
+    }
+    element.append(list);
+    return element;
+}
+
+function renderLimiters(axes) {
+    const host = byId("limiters");
+    const layout = JSON.stringify([connection, axes.map(({id, label, value}) => [id, label, value != null])]);
+    if (host.dataset.layout !== layout) {
+        host.dataset.layout = layout;
+        host.replaceChildren();
+        if (!axes.length) return;
+        const element = card(axes.length === 1 ? "Turret" : "Flight limits", "limiter-card");
+        const bank = node("div", undefined, "slider-bank");
+        for (const axis of axes) {
+            const label = node("label", undefined, "limiter");
+            const slider = node("input");
+            slider.type = "range";
+            slider.min = "0";
+            slider.max = "100";
+            slider.step = "1";
+            slider.disabled = axis.value == null;
+            slider.setAttribute("aria-label", axis.label);
+            slider.setAttribute("aria-orientation", "vertical");
+            if (slider.disabled) label.title = "Requires a connected game and a mapped axis in the active profile.";
+            const output = node("output");
+            const view = currentView;
+            const session = connection;
+            let pending = null;
+            let sending = false;
+            let lastEdit = 0;
+            function display() {
+                output.textContent = slider.disabled ? "—" : slider.value + "%";
+                slider.setAttribute("aria-valuetext", output.textContent);
+            }
+            // Keep one request in flight and coalesce drag events to the most recent position.
+            async function flush() {
+                sending = true;
+                try {
+                    while (pending !== null && view === currentView && session === connection && slider.isConnected) {
+                        const value = pending;
+                        pending = null;
+                        const reply = await fetch("axis", {
+                            method: "POST", headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({page: view.page, schema: view.schema, session, action: axis.id, value}),
+                        });
+                        if (!reply.ok) throw new Error((await reply.json()).error || "Limiter unavailable.");
+                    }
+                } catch (error) {
+                    pending = null;
+                    if (view === currentView) message(error.message, true);
+                } finally {
+                    sending = false;
+                }
+            }
+            slider.addEventListener("input", () => {
+                lastEdit = performance.now();
+                display();
+                pending = (slider.valueAsNumber - 50) / 50;
+                if (!sending) flush();
+            });
+            slider.sync = value => {
+                if (sending || slider.matches(":active") || (lastEdit && performance.now() - lastEdit < 1200)) return;
+                slider.value = String(Math.round(((value ?? 0) + 1) * 50));
+                display();
+            };
+            label.append(node("span", axis.label), slider, output);
+            bank.append(label);
+        }
+        element.append(bank);
+        host.append(element);
+    }
+    host.querySelectorAll("input").forEach((slider, index) => slider.sync(axes[index].value));
+}
+
+function renderCounts(collection) {
+    const element = card("Countermeasures", "counter-repeater");
+    const list = node("dl", undefined, "counter-list");
+    const ammo = collection.columns.indexOf("Ammo");
+    const type = collection.columns.indexOf("Type");
+    if (ammo >= 0) collection.rows.forEach((row, index) => {
+        const item = node("div");
+        item.dataset.empty = row[ammo] === 0;
+        item.append(node("dt", row[type] || "Bank " + (index + 1)), node("dd", format(row[ammo])));
+        list.append(item);
+    });
+    element.append(list.children.length ? list : node("p", "No counts reported", "muted"));
+    return element;
+}
+
+function renderActionPanel(groups, switches) {
+    const switchLayout = switches.map((group) => ({
+        title: group.title,
+        switches: group.switches.map(({position, lamp, ...control}) => control),
+    }));
+    renderChanged("actions", [...switchLayout, ...groups.map((group) => ({
+        title: group.title,
+        indicators: group.indicators,
+        controls: group.controls.map(({lamp, ...control}) => ({...control, hasFeedback: lamp != null})),
+    }))], renderActions);
+    const states = new Map(groups.flatMap((group) => group.controls.map(({id, lamp}) => [id, lamp])));
+    for (const button of byId("actions").querySelectorAll("[data-control-id]")) {
+        const state = states.get(button.dataset.controlId);
+        if (state && state !== button.dataset.lamp) {
+            button.dataset.lamp = state;
+            const native = button.classList.contains("annunciator-key");
+            if (native || button.closest(".component-buttons")) {
+                button.setAttribute("aria-pressed", state === "on" ? "true" : state === "off" ? "false" : "mixed");
+            }
+            const indicator = button.parentElement.querySelector(".deployment-lights");
+            const gear = button.querySelector(".gear-state");
+            if (gear) {
+                gear.textContent = ({on: "Down", off: "Up", transit: "Transit"})[state] || "Unknown";
+                button.setAttribute("aria-label", "Landing gear · " + gear.textContent);
+            }
+            const face = gear && state === "off" ? "fault" : state;
+            if (indicator) updateDeploymentLights(indicator, state);
+            else button.querySelector(native ? ".annunciator-face" : ".lamp").src =
+                "art/" + (native ? "annunciator-" : "lamp-") + face + ".png";
+        }
+    }
+    const detents = new Map(switches.flatMap((group) => group.switches.map((control) => [control.name, control])));
+    for (const unit of byId("actions").querySelectorAll("[data-switch-name]")) {
+        const control = detents.get(unit.dataset.switchName);
+        if (control.position !== unit.dataset.position) {
+            unit.dataset.position = control.position;
+            unit.querySelector(".switch-face").src = "art/switch-" + control.preset + "-" + control.position + ".png";
+            for (const button of unit.querySelectorAll("[data-slot]")) {
+                button.setAttribute("aria-pressed", String(button.dataset.slot === control.position));
+            }
+        }
+        unit.dataset.lamp = control.lamp;
+    }
+}
+
+function renderChart(reading) {
+    const element = card(reading.label, "chart");
+    if (reading.image) {
+        element.firstElementChild.classList.add("visually-hidden");
+        const image = graphic(reading.image, "history");
+        image.alt = reading.label + " over the last 60 seconds. " + readingValue(reading);
+        element.append(image);
+        const time = node("div", undefined, "history-time");
+        time.append(node("span", "60 s ago"), node("span", "Now"));
+        element.append(time);
+    } else {
+        const placeholder = node("p", "—", "muted");
+        placeholder.title = readingValue(reading);
+        placeholder.append(node("span", placeholder.title, "visually-hidden"));
+        element.append(placeholder);
+    }
+    return element;
+}
+
+function message(text, isError) {
+    const target = byId("feedback");
+    target.dataset.error = isError;
+    paragraph("feedback", text);
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => paragraph("feedback", ""), 4500);
+}
+
+async function sendAction(action, holdMs) {
+    const view = currentView;
+    try {
+        const reply = await fetch("action", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({page: view.page, schema: view.schema, action, holdMs, session: connection}),
+        });
+        const data = await reply.json();
+        if (!reply.ok) throw new Error(data.error || "The control could not be queued.");
+        if (view === currentView) message(data.message, false);
+    } catch (error) {
+        if (view === currentView) message(error.message, true);
+    }
+}
+
+function render(data, view) {
+    schemaOptions(data, view.schema);
+    renderNavigation(data.navigation, view.page);
+    byId("title").textContent = data.title;
+    const vehicle = data.groups.flatMap((group) => group.readings).find((item) => item.path === "vehicle/name");
+    paragraph("ship-name", data.vehicle || vehicle?.value || "");
+    byId("cockpit").dataset.page = view.page;
+    byId("status").textContent = data.status;
+    byId("status").dataset.live = Boolean(data.session);
+    paragraph("cockpit-versions", `GEX ${data.gexVersion} · Cockpit panels v${data.panelVersion}`);
+    paragraph("build", data.build);
+    let notice = "";
+    if (!data.schemaKnown) {
+        notice = "Import telemetry schema " + data.revision + " in Configure Star Citizen to use this build.";
+    } else if (data.runningRevision && data.runningRevision !== data.revision) {
+        notice = "Viewing schema " + data.revision + " with game " + data.runningRevision +
+            " running. Shared readings and actions are available.";
+    } else if (data.revision) {
+        notice = view.schema === "auto" && !data.runningRevision ? "Using profile schema " + data.revision + " until the build is detected." : "";
+    }
+    paragraph("notice", notice);
+    connection = data.session;
+    renderLimiters(data.axes || []);
+    renderChanged("countermeasure-counts", data.countermeasures ? [data.countermeasures] : [], renderCounts);
+    renderChanged("readings", data.groups, renderReadings);
+    renderChanged("collections", data.collections, renderCollection);
+    renderActionPanel(data.actions, data.switches || []);
+    renderChanged("charts", data.charts, renderChart);
+}
+
+function resizePanel() {
+    const fit = fitOverride ?? landscape.matches;
+    fitButton.setAttribute("aria-pressed", String(fit));
+    panelViewport.dataset.fit = String(fit);
+    if (!fit) {
+        panel.style.transform = "";
+        panelViewport.style.height = "";
+        return;
+    }
+    const height = panel.offsetHeight;
+    const top = panelViewport.getBoundingClientRect().top + window.scrollY;
+    const available = document.documentElement.clientHeight - top - footer.offsetHeight - 2;
+    const scale = available > 0 ? Math.min(1, available / height) : 1;
+    panel.style.transform = `scale(${scale})`;
+    panelViewport.style.height = `${height * scale}px`;
+}
+
+fitButton.addEventListener("click", () => {
+    fitOverride = fitButton.getAttribute("aria-pressed") !== "true";
+    resizePanel();
+    if (fitOverride) window.scrollTo(0, 0);
+});
+
+function fullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+fullscreenButton.disabled = !enterFullscreen || !exitFullscreen ||
+    (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false;
+if (fullscreenButton.disabled) fullscreenButton.title = "Fullscreen is unavailable in this browser";
+fullscreenButton.addEventListener("click", async () => {
+    try {
+        if (fullscreenActive()) await exitFullscreen.call(document);
+        else await enterFullscreen.call(document.documentElement);
+    } catch {
+        message("The browser could not change fullscreen mode.", true);
+    }
+});
+
+function fullscreenChanged() {
+    fullscreenButton.setAttribute("aria-pressed", String(fullscreenActive()));
+    resizePanel();
+}
+
+document.addEventListener("fullscreenchange", fullscreenChanged);
+document.addEventListener("webkitfullscreenchange", fullscreenChanged);
+window.addEventListener("resize", resizePanel);
+const panelResizeObserver = new ResizeObserver(resizePanel);
+for (const element of [panel, navigation, footer, document.querySelector(".masthead")]) {
+    panelResizeObserver.observe(element);
+}
+
+async function poll(view) {
+    const started = performance.now();
+    request = new AbortController();
+    const signal = request.signal;
+    const timeout = setTimeout(() => request?.signal === signal && request.abort(), 5000);
+    try {
+        const reply = await fetch("state/" + view.page + "/" + view.schema, {cache: "no-store", signal});
+        if (view !== currentView) return;
+        if (reply.status === 404) {
+            const url = new URL(location.href);
+            if (view.schema !== "auto") url.searchParams.delete("schema");
+            else if (view.page !== "main") url.hash = "main";
+            else throw new Error("Cockpit configuration is unavailable.");
+            history.replaceState(null, "", url);
+            switchView();
+            return;
+        }
+        if (!reply.ok) throw new Error("Cockpit connection unavailable.");
+        const data = await reply.json();
+        if (view === currentView) render(data, view);
+    } catch {
+        if (view === currentView) {
+            connection = null;
+            byId("status").dataset.live = "false";
+            byId("status").textContent = "GremlinEx connection lost. Reconnecting…";
+            renderLimiters([]);
+            for (const id of ["readings", "collections", "actions", "countermeasure-counts"]) byId(id).replaceChildren();
+            sections.clear();
+            byId("charts").replaceChildren();
+        }
+    } finally {
+        clearTimeout(timeout);
+        if (view === currentView) refreshTimer = setTimeout(() => poll(view), Math.max(250, 1000 - (performance.now() - started)));
+    }
+}
+
+function switchView() {
+    currentView = {page: activePage(), schema: selectedSchema()};
+    clearTimeout(refreshTimer);
+    request?.abort();
+    sections.clear();
+    connection = null;
+    paragraph("notice", "");
+    paragraph("ship-name", "");
+    paragraph("feedback", "");
+    renderLimiters([]);
+    for (const id of ["readings", "collections", "actions", "countermeasure-counts"]) byId(id).replaceChildren();
+    byId("charts").replaceChildren();
+    poll(currentView);
+}
+
+schemaPicker.addEventListener("change", () => {
+    const url = new URL(location.href);
+    if (schemaPicker.value === "auto") url.searchParams.delete("schema");
+    else url.searchParams.set("schema", schemaPicker.value);
+    history.replaceState(null, "", url);
+    switchView();
+});
+window.addEventListener("hashchange", switchView);
+switchView();
+

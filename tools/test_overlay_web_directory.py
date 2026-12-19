@@ -23,7 +23,7 @@ import gremlin.base_profile
 from gremlin import joystick_handling
 from gremlin.ui import user_plugin_management
 from gremlin.ui.obs_overlay import OverlayManager, websocket_server
-from gremlin.ui.obs_overlay.model import DEFAULT_WEB_BACKGROUND, OverlayScene
+from gremlin.ui.obs_overlay.model import DEFAULT_WEB_BACKGROUND, OverlayScene, annunciator_grid_items
 from gremlin.ui.obs_overlay.overlay_window import OverlayView
 from gremlin.ui.obs_overlay.widgets import canvas_fill_color
 
@@ -133,6 +133,73 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         scene.set_page_output_mode("web")
         self.assertEqual(canvas_fill_color(page["canvas"]).name(), "#a34c70")
 
+    def test_web_frame_renders_annunciators_with_independent_lens_states(self):
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        scene.add_widgets(annunciator_grid_items(1, 2, 12, 12))
+        _, first, second = scene.widgets
+        view = OverlayView(scene, page_id=page["id"])
+        self.addCleanup(view.close)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        session._view = view
+        session._running = True
+        view.bus.poke(first["id"], (False, True), lock=True)
+        view.bus.poke(second["id"], (False, False), lock=True)
+        session._on_frame_tick(force=True)
+        frame = QtGui.QImage.fromData(session.latest_jpeg(), "JPG")
+        self.assertFalse(frame.isNull())
+        on = frame.pixelColor(first["x"] + 16, first["y"] + 16)
+        off = frame.pixelColor(second["x"] + 16, second["y"] + 16)
+        self.assertGreater(on.red() - on.green(), 35)
+        self.assertLess(abs(off.red() - off.green()), 20)
+
+    def test_web_pointer_input_respects_each_annunciator_button_mode(self):
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        scene.canvas["interactive"] = True
+        scene.add_widgets(annunciator_grid_items(1, 3, backplate=False))
+        indicator, momentary, toggle = scene.widgets
+        momentary["style"]["annunciator_button_mode"] = "momentary"
+        toggle["style"]["annunciator_button_mode"] = "toggle"
+        view = OverlayView(scene, page_id=page["id"], touch_output=True)
+        self.addCleanup(view.close)
+        self.addCleanup(view.release_touch)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        session._view = view
+
+        def pointer(item, event):
+            session._handle_input(None, {"event": event, "x": item["x"] + 42, "y": item["y"] + 21})
+            return view.bus.value_for(item)
+
+        self.assertEqual(pointer(indicator, "down"), (False, False))
+        self.assertEqual(pointer(momentary, "down"), (True, True))
+        self.assertEqual(pointer(momentary, "up"), (False, False))
+        self.assertEqual(pointer(toggle, "down"), (True, True))
+        self.assertEqual(pointer(toggle, "up"), (True, True))
+        self.assertEqual(pointer(toggle, "down"), (False, False))
+        self.assertEqual(pointer(toggle, "up"), (False, False))
+
+    def test_web_frame_renders_capped_toggle_in_both_positions(self):
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        item = scene.add_widget("capped_toggle_spring_return", 12, 12)
+        view = OverlayView(scene, page_id=page["id"])
+        self.addCleanup(view.close)
+        view.attach_bus()
+        self.addCleanup(view.detach_bus)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        session._view = view
+        session._running = True
+        bounds = QtCore.QRect(item["x"], item["y"], item["w"], item["h"])
+        frames = []
+        for position in ("first", "last"):
+            view.bus.poke(item["id"], (position, True), lock=True)
+            session._on_frame_tick(force=True)
+            frame = QtGui.QImage.fromData(session.latest_jpeg(), "JPG")
+            self.assertFalse(frame.isNull())
+            frames.append(frame.copy(bounds))
+        self.assertNotEqual(frames[0], frames[1])
+
     def test_legacy_web_color_is_preserved_when_loading_a_profile(self):
         scene = OverlayScene()
         scene.from_dict({"canvas": {"background_mode": "web", "chroma_color": "#766242"}, "widgets": []})
@@ -168,7 +235,15 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.load_profile(web_page("old", "Old profile"))
         first = self.manager._ws_sessions["old"]
         self.load_profile()
-        self.assertEqual(session_info(self.port)["pages"], [])
+        info = session_info(self.port)
+        self.assertEqual(info["pages"], [])
+        self.assertEqual(info["gex_version"], websocket_server.APPLICATION_VERSION)
+        self.assertEqual(info["panel_layout_version"], websocket_server.SCENE_VERSION)
+        with urlopen(f"http://127.0.0.1:{self.port}/?index=1", timeout=2) as response:
+            self.assertIn(b'src="/made-with-gex.png"', response.read())
+        with urlopen(f"http://127.0.0.1:{self.port}/made-with-gex.png", timeout=2) as response:
+            self.assertEqual(response.headers.get_content_type(), "image/png")
+            self.assertEqual(response.read(8), b"\x89PNG\r\n\x1a\n")
         self.manager._read_web_options = Mock(return_value=(True, True, False, self.port))
         self.manager._on_web_options_changed_ui()
         self.assertFalse(first.running)

@@ -126,6 +126,59 @@ class CustomButtonTests(unittest.TestCase):
             pressed.return_value = False
             self.assertEqual(bindings.read_widget_value(item), ("pressed", True))
 
+    def test_cockpit_toggle_can_latch_one_detent_and_release_the_other(self):
+        scene = OverlayScene()
+        scene.canvas.update(interactive=True, background_mode="websocket")
+        item = scene.add_widget("metal_toggle_one_side_return", 0, 0)
+        design = item["style"]["button_design"]
+        self.assertEqual(design["default"], "middle")
+        for key, row in design["positions"].items():
+            row["touch"].update(source="state", state_name=key)
+        view = OverlayView(scene, touch_output=True)
+        self.addCleanup(view.close)
+        touch = view._touch
+        outputs = {}
+
+        def write(binding, pressed, **_):
+            outputs[binding["state_name"]] = pressed
+            return True
+
+        with patch.object(bindings, "write_button", side_effect=write):
+            self.assertTrue(touch.press("finger", QtCore.QPointF(40, 12)))
+            self.assertTrue(touch.release("finger"))
+            self.assertEqual(bindings.read_widget_value(item), ("first", True))
+            self.assertEqual(outputs, {"first": True, "middle": False, "last": False})
+
+            self.assertTrue(touch.press("finger", QtCore.QPointF(40, 100)))
+            self.assertEqual(bindings.read_widget_value(item), ("last", True))
+            self.assertTrue(outputs["last"])
+            self.assertTrue(touch.release("finger"))
+            self.assertEqual(bindings.read_widget_value(item), ("middle", True))
+            self.assertEqual(outputs, {"first": False, "middle": True, "last": False})
+
+        restored = OverlayScene()
+        restored.from_dict(scene.to_dict())
+        saved = restored.widget_by_id(item["id"])["style"]["button_design"]
+        self.assertEqual(saved["template_style"]["toggle_ring_color"], "#bd352d")
+        self.assertTrue(saved["positions"]["last"]["spring"])
+        self.assertFalse(saved["positions"]["first"]["spring"])
+
+    def test_cockpit_toggle_keeps_material_when_edited_and_resized_to_three_positions(self):
+        item = new_widget("capped_toggle_spring_return")
+        designer = ButtonDesigner(OverlayScene(), item)
+        self.addCleanup(designer.deleteLater)
+        style = designer.design["template_style"]
+        ring = QtWidgets.QPushButton()
+        designer._set_cockpit_color("toggle_ring_color", "#d97224", ring, "Metal")
+        self.assertEqual(style["toggle_ring_color"], "#d97224")
+        designer._change_count(3)
+        design = designer.result_widget()["style"]["button_design"]
+        self.assertEqual((design["count"], design["template"]), (3, "rocker_3way"))
+        self.assertEqual(design["template_style"]["cockpit_toggle"], "plastic")
+        self.assertEqual(design["template_style"]["toggle_cap_color"], "#ca3930")
+        self.assertEqual(design["template_style"]["toggle_ring_color"], "#d97224")
+        self.assertTrue(design["positions"]["last"]["spring"])
+
     def test_star_citizen_eject_uses_a_guarded_keyboard_press_and_release(self):
         panels = Path(__file__).resolve().parents[1] / "plugins" / "starcitizen" / "panels"
         for package in ("SC Ex Example", "SC Flight Operations"):
@@ -197,6 +250,37 @@ class CustomButtonTests(unittest.TestCase):
             self.assertEqual(action.get("text"), "Warning, button guard is removed")
             self.assertEqual(action.get("exec_on_press"), "True")
             self.assertEqual(action.get("exec_on_release"), "False")
+
+    def test_demo_hardware_gallery_wires_all_lamps_and_switches_to_loopback(self):
+        root = Path(__file__).resolve().parents[1] / "examples" / "Overlay Demo Profile"
+        profile = ElementTree.parse(root / "Overlay Demo.xml")
+        local = {int(node.get("id")) for node in profile.findall("./loopback/button")}
+        scene = OverlayScene()
+        self.assertTrue(scene.load_for_profile(SimpleNamespace(
+            profile_file=str(root / "Overlay Demo.xml"), _readConfig=lambda **_: {},
+        )))
+        gallery = next(page for page in scene.pages if page["name"] == "Cockpit Hardware Gallery")
+        home = next(page for page in scene.pages if page["name"] == "Demo Home")
+        link = next(item for item in home["widgets"] if item["label"] == gallery["name"])
+        target = ElementTree.fromstring(link["containers"]["primary"]).find(
+            ".//map_to_overlay[@overlay-action='switch_page']/target"
+        )
+        self.assertEqual(target.get("id"), gallery["id"])
+        display = next(item for item in home["widgets"] if item["label"] == "Display Gallery")
+        self.assertEqual(link["y"], display["y"])
+        lenses = [item for item in gallery["widgets"] if item["binding_y"]["source"] == "condition"]
+        switches = [item for item in gallery["widgets"] if item["type"] == "custom_button"]
+        lamp_test = next(item["binding"]["input_id"] for item in gallery["widgets"] if item["name"] == "Lamp Test")
+        self.assertEqual(len(lenses), 15)
+        self.assertEqual(len(switches), 7)
+        for lens in lenses:
+            inputs = {row["input_id"] for row in lens["binding_y"]["condition_rule"]["conditions"]}
+            self.assertIn(lamp_test, inputs)
+            self.assertLessEqual(inputs, local)
+        for switch in switches:
+            for row in switch["style"]["button_design"]["positions"].values():
+                self.assertIn(row["touch"]["input_id"], local)
+                self.assertEqual(row["touch"]["input_id"], row["feedback"]["input_id"])
 
     def test_guard_open_output_pulses_for_each_open_and_stays_silent_on_close(self):
         scene = OverlayScene()

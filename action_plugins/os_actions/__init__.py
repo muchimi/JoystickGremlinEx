@@ -122,6 +122,13 @@ class OsActionWidget(gremlin.input_item.AbstractActionWidget):
             tooltip="Attemps to start the process if not running.",
         )
 
+        self.start_process_in_folder_widget = QDataCheckbox(
+            "Start process in its folder",
+            value=self.action_data.start_in_folder,
+            callback=self._handle_start_in_folder_changed,
+            tooltip="Starts the process in its folder.",
+        )
+
         self.timeout_widget = QFloatLineEdit(
             value=self.action_data.start_timeout,
             min_range=1,
@@ -136,16 +143,26 @@ class OsActionWidget(gremlin.input_item.AbstractActionWidget):
             tooltip="Command line arguments to pass to the process (optional)",
         )
 
+
+
         margin = 12
         self.container_timeout = getHContainer(
             self.timeout_widget,
             "Process start timeout (s):",
             widget_only=True,
-            left_margin=margin,
         )
         self.container_args = getHContainer(
             self.args_widget,
             "Process command line arguments:",
+            widget_only=True,
+        )
+
+        startup_container = getVContainer(
+            [
+                self.start_process_in_folder_widget,
+                self.container_timeout,
+                self.container_args,
+            ],
             widget_only=True,
             left_margin=margin,
         )
@@ -154,8 +171,8 @@ class OsActionWidget(gremlin.input_item.AbstractActionWidget):
             "Process Window:",
             container_process,
             start_widget,
-            self.container_timeout,
-            self.container_args,
+            startup_container,
+
         ]
 
         self.container_setfocus = getVContainer(widgets, widget_only=True)
@@ -182,6 +199,11 @@ class OsActionWidget(gremlin.input_item.AbstractActionWidget):
     @QtCore.Slot(bool)
     def _handle_autostart_changed(self, checked: bool):
         self.action_data.start_process = checked
+        self._update_ui()
+
+    @QtCore.Slot(bool)
+    def _handle_start_in_folder_changed(self, checked: bool):
+        self.action_data.start_in_folder = checked
         self._update_ui()
 
     @QtCore.Slot(str)
@@ -347,10 +369,14 @@ class OsActionFunctor(gremlin.base_profile.AbstractFunctor):
 
         if os.path.isfile(path):
             try:
+                launch_options = {}
                 if args:
-                    os.startfile(path, arguments=args)
-                else:
-                    os.startfile(path)
+                    launch_options["arguments"] = args
+                if self.action_data.start_in_folder:
+                    # start the process in its folder
+                    path = os.path.abspath(path)
+                    launch_options["cwd"] = os.path.dirname(path)
+                os.startfile(path, **launch_options)
 
             except Exception as e:
                 syslog.error(f"OSACTION: process start error: {e}")
@@ -383,6 +409,7 @@ class OsAction(gremlin.input_item.AbstractAction):
         self.window_class: str = None  # window class
         self.window_title: str = None  # window title
         self.start_process = False  # if true, starts the process if it's not running
+        self.start_in_folder = True  # if true, starts the process in its folder
         self.process_args: str = None  # process start args (optional)
         self.start_timeout: float = 5  # number of seconds to wait for the process to start
 
@@ -418,6 +445,7 @@ class OsAction(gremlin.input_item.AbstractAction):
             if args:
                 self.process_args = args
         self.start_timeout = safe_read(node, "timeout", float, 5.0)
+        self.start_in_folder = safe_read(node, "start-in-folder", bool, True)
 
     def _generate_xml(self):
         node = ElementTree.Element(self.tag)
@@ -438,6 +466,7 @@ class OsAction(gremlin.input_item.AbstractAction):
         if self.process_args:
             node.set("args", self.process_args)
         node.set("timeout", safe_format(self.start_timeout, float))
+        node.set("start-in-folder", safe_format(self.start_in_folder, bool))
 
         return node
 

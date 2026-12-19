@@ -101,6 +101,7 @@ load(
         "QDataCheckbox",
         "QComboBox",
         "QDataComboBox",
+        "AutoSize",
         "getHContainer",
         "getVContainer",
         "clear_layout",

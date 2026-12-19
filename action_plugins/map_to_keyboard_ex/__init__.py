@@ -552,6 +552,10 @@ class MapToKeyboardExFunctor(gremlin.base_profile.AbstractFunctor):
         mode = self.action_data.mode
 
         if self.action_data.mode == KeyboardOutputMode.Hold:
+            # A repeated state report is not a new hold. In particular, sending
+            # an unmatched key-up can trigger games that act on key release.
+            if is_pressed == bool(self._hold_keys):
+                return True
             trigger = True  # always trigger in hold mode to match the input
             auto_release = False  # disable auto-release for hold mode
         else:
@@ -844,8 +848,7 @@ Can also send mouse buttons, mouse wheel events."""
 
     @delay.setter
     def delay(self, value):
-        if value < 0:
-            value = 0
+        value = max(value, 0)
         self._delay = value
         gremlin.config.Configuration().last_keyboard_mapper_pulse_value = value
 
@@ -855,8 +858,7 @@ Can also send mouse buttons, mouse wheel events."""
 
     @autorepeat_delay.setter
     def autorepeat_delay(self, value):
-        if value < 0:
-            value = 0
+        value = max(value, 0)
         self._autorepeat_delay = value
         gremlin.config.Configuration().last_keyboard_mapper_interval_value = value
 
@@ -1026,18 +1028,18 @@ Can also send mouse buttons, mouse wheel events."""
                 scan_code = code[0]
                 is_extended = code[1]
                 key = gremlin.keyboard.KeyMap.find(scan_code, is_extended)
-                virtual_code = key.virtual_code
+                # virtual_code = key.virtual_code
             elif isinstance(code, int):  # single virtual code
                 key = gremlin.keyboard.KeyMap.find_virtual(code)
                 scan_code = key.scan_code
                 is_extended = key.is_extended
-                virtual_code = code
+                # virtual_code = code
             elif isinstance(code, Key):
                 # key
                 key = code
                 scan_code = key.scan_code
                 is_extended = key.is_extended
-                virtual_code = key.virtual_code
+                # virtual_code = key.virtual_code
             else:
                 assert True, f"Don't know how to handle: {code}"
 
@@ -1077,9 +1079,7 @@ Can also send mouse buttons, mouse wheel events."""
 
     def hasOutput(self):
         """true if the action generates an output, false otherwise"""
-        if not self._keys or len(self._keys) == 0:
-            return False
-        return True
+        return not (not self._keys or len(self._keys) == 0)
 
     def to_html(self) -> str:
         """returns reporting graphviz data for this action"""

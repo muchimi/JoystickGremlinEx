@@ -389,18 +389,59 @@ AIRCRAFT_CONTROL_PRESETS = {
     ),
 }
 
+def _cockpit_toggle_preset(title, count, finish, *, ring="", cap="#e8e1cb", spring=()):
+    return title, "custom_button", (82, 112), {
+        "button_design": {
+            "count": count,
+            "template": f"rocker_{count}way",
+            "template_style": {"cockpit_toggle": finish, "toggle_ring_color": ring, "toggle_cap_color": cap},
+            "positions": {position: {"spring": True} for position in spring},
+        },
+    }
+
+
+COCKPIT_PRESETS = {
+    "annunciator_button": (
+        "Annunciator Button", "gps_button", (84, 41),
+        {"gps_indicator": "annunciator", "gps_indicator_color": "#ff423a", "gps_transition_color": "#ffb52a",
+         "annunciator_button_mode": "indicator",
+         "fill": "#272622", "annunciator_lens": "#babfba", "font_color": "#181712",
+         "font_size": 14, "font_bold": True, "font_shadow": False},
+    ),
+    "brushed_metal_panel": (
+        "Brushed Metal Panel", "cockpit_panel", (640, 250),
+        {"hardware_style": "modern", "fill": "#292a2a", "panel_screw_style": "flush",
+         "panel_mount_holes": True, "panel_mount_caps": True},
+    ),
+    "metal_toggle_2way": _cockpit_toggle_preset("Metal Toggle · 2 Position", 2, "slim"),
+    "metal_toggle_3way": _cockpit_toggle_preset("Metal Toggle · 3 Position", 3, "wide", ring="#d97224"),
+    "metal_toggle_one_side_return": _cockpit_toggle_preset(
+        "Metal Toggle · One-Side Return", 3, "slim", ring="#bd352d", spring=("last",),
+    ),
+    "metal_toggle_center_return": _cockpit_toggle_preset(
+        "Metal Toggle · Center Return", 3, "wide", ring="#bd352d", spring=("first", "last"),
+    ),
+    "capped_toggle_2way": _cockpit_toggle_preset("Capped Toggle · 2 Position", 2, "plastic"),
+    "capped_toggle_3way": _cockpit_toggle_preset("Capped Toggle · 3 Position", 3, "plastic", cap="#357bbd"),
+    "capped_toggle_spring_return": _cockpit_toggle_preset(
+        "Capped Toggle · Spring Return", 2, "plastic", cap="#ca3930", spring=("last",),
+    ),
+}
+WIDGET_PRESETS = {**AIRCRAFT_CONTROL_PRESETS, **COCKPIT_PRESETS}
+
 PALETTE_GROUPS = (
     ("Buttons", ("custom_button", "button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
                  "selector_knob", "hat", "switch_4way", "switch_2way", "switch_3way")),
     ("Encoders", ("axis_encoder", "rotary_knob", "dual_shaft_knob", "thumbwheel")),
     ("Aircraft", tuple(AIRCRAFT_CONTROL_PRESETS)),
+    ("Cockpit", ("annunciator_grid", *COCKPIT_PRESETS, "cockpit_panel")),
     ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_paddle")),
     ("Double axis", ("axis_stick_square", "axis_crosshair", "axis_stick_circle", "axis_mouse")),
     ("3 Axis", ("axis_xyz", "axis_polar", "axis_ternary", "axis_radar")),
     ("Meters", ("custom_gauge", "led", "segment_display", *TAPE_WIDGET_TYPES, "history", "sys_stats", "stopwatch")),
     ("Special", ("fcu_speed_knob", "fcu_heading_knob", "fcu_altitude_knob", "efis_baro_knob", "efis_range_knob",
                  *BOEING_ROTARY_TYPES)),
-    ("Other", ("cockpit_panel", "axis_graph", "axis_bars", "label", "backlit_label", "input_display",
+    ("Other", ("axis_graph", "axis_bars", "label", "backlit_label", "input_display",
                "shape", "image", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
 )
 
@@ -543,6 +584,7 @@ PUSH_BUTTON_INDICATOR_STYLES = {
     "dots": "Two horizontal dots",
     "airbus": "Airbus rectangle",
     "boeing": "Boeing stacked dots",
+    "annunciator": "Annunciator face",
 }
 KNOB_RING_COLOR_PRESETS = {
     "Gray": "#34383f",
@@ -1100,6 +1142,7 @@ def default_style(widget_type: str) -> dict[str, Any]:
         style.update(
             hardware_style="retro",
             fill=PUSH_BUTTON_COLOR_PRESETS["Gray plastic"],
+            image_path="",
             font_size=12,
             appearance_mode="press",
             appearance_state="",
@@ -2806,8 +2849,22 @@ def push_button_indicator(item: dict[str, Any]) -> str | None:
     return None
 
 
+ANNUNCIATOR_BUTTON_MODES = {
+    "indicator": "Indicator only",
+    "momentary": "Spring-loaded (momentary)",
+    "toggle": "Toggle",
+}
+
+
+def annunciator_button_mode(item: dict[str, Any]) -> str | None:
+    if push_button_indicator(item) != "annunciator":
+        return None
+    mode = item["style"].get("annunciator_button_mode")
+    return mode if isinstance(mode, str) and mode in ANNUNCIATOR_BUTTON_MODES else None
+
+
 def web_button_target(item: dict[str, Any]) -> str:
-    if item.get("type") in BUTTON_WIDGET_TYPES:
+    if item.get("type") in BUTTON_WIDGET_TYPES and annunciator_button_mode(item) != "indicator":
         return str((item.get("style") or {}).get("web_target_page_id") or "")
     return ""
 
@@ -2846,7 +2903,7 @@ def canonical_widget_type(widget_type: str) -> str:
 
 
 def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
-    preset = AIRCRAFT_CONTROL_PRESETS.get(widget_type)
+    preset = WIDGET_PRESETS.get(widget_type)
     if preset:
         title, widget_type, size, style = preset
     widget_type = canonical_widget_type(widget_type)
@@ -2885,6 +2942,12 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
     if preset:
         item.update(name=title, w=size[0], h=size[1])
         item["style"].update(style)
+        if widget_type == "gps_button" and item["style"].get("gps_indicator") == "annunciator":
+            item["label"] = "STATUS"
+        elif widget_type == "custom_button":
+            from .custom_button import normalize_custom_button
+
+            item["style"]["button_design"] = normalize_custom_button(item["style"]["button_design"])
     if widget_uses_series(widget_type):
         item["series"] = [default_graph_series(0)]
     if widget_type == "sys_stats":
@@ -2920,6 +2983,46 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         kind = normalize_shape_kind(item["style"].get("shape_kind"))
         item["points"] = default_shape_points(kind)
     return item
+
+
+ANNUNCIATOR_GRID_LIMIT = 16
+_SAMPLE_ANNUNCIATORS = (
+    "OVER\nTEMP", "FUEL\nFILTER", "LOW\nVACUUM", "FUEL\nPRESSURE", "OIL\nPRESSURE",
+    "GEN\nOUT", "LOW\nHYD OIL", "CHIP\nDETECT", "LOW\nFUEL", "AIR\nFILTER",
+    "LOW\nHOPPER", "EMPTY\nHOPPER", "OVER\nTORQUE", "PITOT\nHEAT", "PROP IN\nBETA",
+)
+
+
+def annunciator_grid_items(rows, columns, x=40, y=40, *, backplate=True, sample=False):
+    """Build ordinary overlay widgets in layer order, with one input per legend."""
+    if not (1 <= rows <= ANNUNCIATOR_GRID_LIMIT and 1 <= columns <= ANNUNCIATOR_GRID_LIMIT):
+        raise ValueError(f"Annunciator grid dimensions must be 1–{ANNUNCIATOR_GRID_LIMIT}.")
+    width, height = COCKPIT_PRESETS["annunciator_button"][2]
+    gap = 10
+    grid_width = columns * (width + gap) - gap
+    grid_height = rows * (height + gap) - gap
+    items = []
+    if backplate:
+        margin_x, margin_y = 83, 49
+        plate = new_widget("brushed_metal_panel", x, y)
+        plate["w"] = grid_width + 2 * margin_x
+        plate["h"] = grid_height + 2 * margin_y
+        plate["style"]["panel_aperture"] = [
+            margin_x / plate["w"], margin_y / plate["h"], grid_width / plate["w"], grid_height / plate["h"],
+        ]
+        items.append(plate)
+        x, y = x + margin_x, y + margin_y
+    for index in range(rows * columns):
+        row, column = divmod(index, columns)
+        lamp = new_widget("annunciator_button", x + column * (width + gap), y + row * (height + gap))
+        if sample and (rows, columns) == (3, 5):
+            lamp["label"] = _SAMPLE_ANNUNCIATORS[index]
+            if index in (2, 6, 9, 10, 11, 13):
+                lamp["style"]["gps_indicator_color"] = "#ffb316"
+        else:
+            lamp["label"] = f"STATUS {index + 1}"
+        items.append(lamp)
+    return items
 
 
 def profile_xml_path(profile=None) -> str | None:

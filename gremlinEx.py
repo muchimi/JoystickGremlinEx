@@ -6118,6 +6118,8 @@ class GremlinUi(QRememberMainWindow):
     def _apply_user_settings_ui(self, ignore_minimize=False, auto_start=True):
         """Configures the program based on user settings. UI thread"""
 
+        self.ui.devices_tab_header_widget.setMaximumRows(self.config.device_tab_max_rows)
+
         # gamepad count
         gremlin.gamepad_handling.gamepad_reset()
 

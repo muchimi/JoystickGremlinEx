@@ -58,7 +58,11 @@ def load_header():
         and node.targets[0].attr == "_color_map"
     )
     color_class.body.remove(initializer)  # Avoid reading or writing user configuration.
-    services = NS(shared_state=NS(is_dark_theme=True), config=NS(Configuration=lambda: NS(is_debug=True)))
+    services = NS(
+        shared_state=NS(is_dark_theme=True),
+        config=NS(Configuration=lambda: NS(is_debug=True)),
+        util=NS(resource_path=lambda path: str(ROOT / path)),
+    )
     namespace = {
         "QtCore": QtCore, "QtGui": QtGui, "QtWidgets": QtWidgets,
         "Qt": QtCore.Qt, "QPoint": QtCore.QPoint, "QTabBar": QtWidgets.QTabBar,
@@ -84,11 +88,12 @@ def load_header():
     colors.theme = "custom"
     namespace["Color"] = lambda: colors
     namespace["QEvent"] = QtCore.QEvent
-    execute([copy.deepcopy(classes[name]) for name in ("FixedTabBar", "QTabHeader")])
-    return namespace["QTabHeader"], colors
+    namespace.update(QRect=QtCore.QRect, QSize=QtCore.QSize, QSizePolicy=QtWidgets.QSizePolicy)
+    execute([copy.deepcopy(classes[name]) for name in ("FixedTabBar", "QTabHeader", "QMultiTabBar")])
+    return namespace["QTabHeader"], namespace["QMultiTabBar"], colors
 
 
-Header, COLORS = load_header()
+Header, MultiHeader, COLORS = load_header()
 
 
 class TabHeaderChecks(unittest.TestCase):
@@ -289,6 +294,85 @@ class TabHeaderChecks(unittest.TestCase):
         QtTest.QTest.mouseRelease(self.bar, QtCore.Qt.MouseButton.LeftButton, pos=target)
         self.assertEqual(self.bar.tabText(2), "Mapped")
         self.assertEqual(self.bar.tabIcon(2).cacheKey(), self.icon.cacheKey())
+
+
+class MultiTabBarChecks(unittest.TestCase):
+    def setUp(self):
+        self.window = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(self.window)
+        self.bar = MultiHeader()
+        self.bar.setMovable(True)
+        layout.addWidget(self.bar)
+        layout.addStretch()
+        self.window.resize(270, 220)
+        self.window.show()
+        APP.processEvents()
+        self.bar.setMaximumRows(2)
+        for index in range(8):
+            tab = self.bar.addTab(f"Device {index}")
+            self.bar.setTabData(tab, index)
+        APP.processEvents()
+        self.addCleanup(self.window.close)
+
+    def test_wrapping_tracks_width_and_row_limit(self):
+        self.assertGreater(self.bar.tabRect(2).top(), 0)
+        last_row = self.bar.tabRect(2).top()
+        self.assertEqual(self.bar.tabRect(7).top(), last_row)
+        self.assertGreaterEqual(self.bar.height(), self.bar.tabRect(2).bottom() + 1)
+        self.bar.setMaximumRows(3)
+        APP.processEvents()
+        self.assertGreater(self.bar.tabRect(7).top(), last_row)
+        self.bar.setMaximumRows(1)
+        APP.processEvents()
+        self.assertEqual(self.bar.tabRect(7).top(), 0)
+        self.bar.setMaximumRows(3)
+        self.window.resize(1100, 220)
+        APP.processEvents()
+        self.assertEqual(self.bar.tabRect(7).top(), 0)
+
+    def test_second_row_click_selects_and_paints_the_tab(self):
+        selected = QtTest.QSignalSpy(self.bar.tabChanged)
+        position = self.bar.tabRect(2).center()
+        self.assertEqual(self.bar.tabAt(position), 2)
+        QtTest.QTest.mouseClick(self.bar, QtCore.Qt.MouseButton.LeftButton, pos=position)
+        self.assertEqual(self.bar.currentIndex(), 2)
+        self.assertEqual(selected.count(), 1)
+        rect = self.bar.tabRect(2)
+        image = self.bar.grab().toImage().scaled(self.bar.size())
+        self.assertEqual(image.pixelColor(rect.center().x(), rect.top() + 3), QtGui.QColor(COLORS.tabSelectedBackgroundColor()))
+        QtTest.QTest.keyClick(self.bar, QtCore.Qt.Key.Key_Right)
+        self.assertEqual(self.bar.currentIndex(), 3)
+
+    def test_context_menu_reports_the_wrapped_tab(self):
+        requested = QtTest.QSignalSpy(self.bar.tabContextMenu)
+        position = self.bar.tabRect(2).center()
+        event = QtGui.QContextMenuEvent(QtGui.QContextMenuEvent.Reason.Mouse, position, self.bar.mapToGlobal(position))
+        APP.sendEvent(self.bar, event)
+        self.assertEqual(requested.count(), 1)
+        self.assertEqual(requested.at(0), [2])
+
+    def test_scroll_buttons_and_programmatic_selection_reveal_overflow(self):
+        right = next(button for button in self.bar.findChildren(QtWidgets.QToolButton)
+                     if button.isVisible() and button.accessibleName() == "Scroll tabs right")
+        self.assertTrue(right.isEnabled())
+        before = self.bar.tabRect(7).left()
+        right.click()
+        self.assertLess(self.bar.tabRect(7).left(), before)
+        with QtCore.QSignalBlocker(self.bar):
+            self.bar.setCurrentIndex(7)
+        self.assertEqual(self.bar.tabAt(self.bar.tabRect(7).center()), 7)
+
+    def test_drag_between_rows_preserves_tab_data_and_move_signal(self):
+        moved = QtTest.QSignalSpy(self.bar.tabMoveCompleted)
+        start = self.bar.tabRect(0).center()
+        target = self.bar.tabRect(2).center()
+        QtTest.QTest.mousePress(self.bar, QtCore.Qt.MouseButton.LeftButton, pos=start)
+        QtTest.QTest.mouseMove(self.bar, target)
+        QtTest.QTest.mouseRelease(self.bar, QtCore.Qt.MouseButton.LeftButton, pos=target)
+        self.assertEqual(moved.count(), 1)
+        self.assertEqual(moved.at(0), [0, 2])
+        self.assertEqual(self.bar.tabData(2), 0)
+        self.assertEqual(self.bar.currentIndex(), 2)
 
 
 if __name__ == "__main__":

@@ -840,7 +840,56 @@ If the key does not arrive, watch **Panel Command** in Input Viewer while you ta
 
 [Generate speech with Edge-TTS](actions/play_sound_user_guide.md#ai-edge-tts) · [Use local TTS](actions/play_sound_user_guide.md#tts-local) · [Choose the playback device](actions/play_sound_user_guide.md#choose-the-playback-device)
 
+### Open and use the Star Citizen Cockpit { #star-citizen-cockpit-examples }
+
+The **Star Citizen Cockpit** entry in the Web Services index opens all 12 panels. Use the tabs along the top to move between them. You can add the cockpit to your existing profile without importing a demo layout.
+
+#### Connect the cockpit to your ship
+
+1. Stop the profile in GEX. Under **Plugins**, select **Star Citizen**. If it is missing, choose **Add Plugin** and open `starcitizen/StarCitizen.py`.
+2. Follow the telemetry steps for [Star Citizen 5.0](devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50) or [4.10.3 Live](devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-4103-live). Sit in the pilot seat and check that the plugin’s **Settings** show a connection and your vehicle name.
+3. Open **Options → Overlay/Web**, select **Enable web services**, and apply the change. Save and activate the profile.
+4. Open **Star Citizen Cockpit** from the Web Services index. On a phone or tablet, use the [LAN URL for the GEX PC](#enable-the-server-and-copy-the-lan-url). Leave **Telemetry schema** on **Automatic**.
+5. On **Main**, switch the exterior lights on and off in the game. The **Lights** indicator should follow. This checks that the cockpit is receiving updates before you try a command.
+
+#### Tour the flight panels
+
+The screenshots use sample telemetry and mappings. Select an image to enlarge it.
+
+**Main** — Check flight readiness, landing gear, door locks, and hull health before takeoff. The four buttons on the left control power to the ship, engines, shields, and weapons.
+
+![Main panel showing the component switches and vehicle status for an Anvil Carrack](assets/sc_cockpit_main.png)
+
+**Flight** — Use the landing gear, VTOL, and ATC controls alongside the speed, altitude, heading, and fuel gauges.
+
+![Flight panel with gear up, flight controls, shield allocation, and digital instruments](assets/sc_cockpit_flight.png)
+
+**Combat** — Select a target and check the range and locked subsystem. The shield and power controls stay within reach while you monitor hull and shield levels.
+
+![Combat panel with a Drake Cutlass Black targeted, its engines selected, and shield and weapon controls](assets/sc_cockpit_combat.png)
+
+**Ship** — Adjust power distribution and check which components are online. In this example, the green lamps show that the coolers and life support are running.
+
+![Ship panel with power distribution controls, component status lamps, and a hull health bar](assets/sc_cockpit_ship.png)
+
+#### Explore the other tabs
+
+| Tab | What to try |
+| --- | --- |
+| **Mining** | Select a rock and watch target charge as you change laser power. |
+| **Scan** | Ping, adjust focus, and follow scan progress for the selected target. |
+| **Salvage** | Check beam power and progress at a salvage station. |
+| **IFCS** | Check flight assist settings and try the modes available for your ship. |
+| **Emotes** | Choose an emote from the actions the game makes available. |
+| **Environment** | Check the atmosphere and suit readings or wipe the visor. |
+| **Contract** | Track a contract in the game and follow its objectives here. |
+| **Debug** | Leave the tab open to compare the last minute of game and server frame rates. |
+
+Select **Main** to return to vehicle status or **Index** to choose another Web panel. If a reading is blank, check the selected vehicle and crew station. If a button is unavailable, check the active profile’s mappings and the [actions supported by your game build](devices/star_citizen_user_guide.md#open-the-cockpit-panels).
+
 ### Set up the Star Citizen demo panel { #set-up-the-star-citizen-demo-panel }
+
+This walkthrough covers the standalone demo profile. For the plugin’s 12 tabs, follow [Open and use the Star Citizen Cockpit](#star-citizen-cockpit-examples).
 
 #### Assumptions { #assumptions }
 
@@ -928,7 +977,7 @@ Note that the panels send keyboard commands to the game, those do not use teleme
 
 #### Navigating the demo { #navigating-the-demo }
 
-The demo includes several panels that you can switch to via the menu at the bottom of each panel.  Not all buttons have default bindings in Star Citizen so it's possible that if you changed default bindings, or if the binding is not mapped, pressing a button will not do anything if the game does not recognize the command.
+Use the menu at the bottom of each demo panel to switch pages. To open the new cockpit tabs, return to the Web Services index and choose [Star Citizen Cockpit](#star-citizen-cockpit-examples). If a demo button has no effect, compare the [demo bindings](#bindings-sent-by-the-demo-panels) with your in-game controls.
 
 ##### Demo panels { #demo-panels }
 
@@ -1083,10 +1132,13 @@ Choose **Actions → Open Examples Folder…** in GEX. This opens the profile co
 
 #### Try the controls { #try-the-controls }
 
+If **Cockpit Hardware Gallery** is missing from **Demo Home**, open **Bundled examples → Overlay Demo Profile → Overlay Demo.xml** in the examples folder. Setup may have kept an older profile alongside the new copy.
+
 | From Demo Home | What to try |
 | --- | --- |
 | **Button Panel** | Tap the **Lights** key and listen for its press and release sounds on the GEX PC. The key grid uses artwork from the Star Citizen `SC_SD` Companion page. |
 | **Switch Gallery** and **Knob Gallery** | Try latching and spring-return switches. Drag or scroll an encoder and listen for the rollover tick at each detent. |
+| **Cockpit Hardware Gallery** | Hold **Lamp Test** to light the 5 × 3 annunciator bank. Release it and try the metal and capped toggles. Watch **Gear** stay in position and **ATC** return to center. |
 | **Display Gallery** | Move the shared fader to update the gauge, heading tape, and history. Open **Output mappings…** on **Count +** to see separate containers for the counter’s Loopback output and its click sound. |
 | **A320 Gear and Exterior Lights** | Select **DOWN** to light the three green triangles, or hold **Lamp Test** to light all six lamps. |
 | **Star Citizen Telemetry** or **Star Citizen Flight Operations** | Double-tap **2× Open** on the **Eject** guard. An Edge TTS action on the GEX PC announces “Warning, button guard is removed.” Tap **Close** once to lower the guard. |
@@ -1117,7 +1169,7 @@ Add `starcitizen/StarCitizen.py` to your profile. The plugin adds both cockpit l
 
 1. In **Options → Modules**, enable **Overlay** and **Star Citizen**. In **Options → Overlay/Web**, turn on **Enable web services**.
 2. Close GremlinEx, Star Citizen, and the RSI Launcher, including its system tray icon. In Windows, search for **Edit environment variables for your account** and add the user variable `GRPC_CLIENT_SERVER_ENABLED` with the value `true`.
-3. Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the **Star Citizen** settings in the **Plugins** tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
+3. Reopen the launcher, start the game, and enter a ship's pilot seat. Open GremlinEx and check the **Star Citizen** settings in the **Plugins** tab. A connected status and a vehicle name confirm that telemetry is arriving. A read-only telemetry connection is enough for the demo's lights and keyboard shortcuts. The demo uses the built-in game telemetry and requires no OSC setup. [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-4103-live)
 
 ![Options dialog on Overlay/Web showing Enable web services, the web server port, Host IP, LAN URL, and the design-mode setting.](assets/gex-options-overlay.png)
 
@@ -1169,7 +1221,7 @@ The Star Citizen plugin adds **Star Citizen Flight Operations** when you add it 
 
 ![Flight Operations panel showing example Star Citizen telemetry](assets/sc_flight_operations.png)
 
-The vehicle and master-mode displays and the VTOL, gear, lights, power, flight-ready, engines, wings, and shield indicators follow Star Citizen telemetry. The gear and wing backlights are amber while deploying or retracting, green when deployed, and off when retracted. The ATC, night-vision, and door lights show a button press. Enable the game's telemetry using the [Star Citizen setup guide](devices/star_citizen_user_guide.md#enable-telemetry-on-windows).
+The vehicle and master-mode displays and the VTOL, gear, lights, power, flight-ready, engines, wings, and shield indicators follow Star Citizen telemetry. The gear and wing backlights are amber while deploying or retracting, green when deployed, and off when retracted. The ATC, night-vision, and door lights show a button press. Enable the game's telemetry using the [Star Citizen setup guide](devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-4103-live).
 
 | Panel control | Keyboard output from the scanned LIVE defaults |
 | --- | --- |

@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='UTF-8'?>
 <profile version="18" start_mode="Default" default_mode="Default" restore_last="False" force_numlock="False" force_numlock_on="False" guid="35ee724e55f95758bf1ea45823d83f29">
   <modes>
     <mode name="Default"/>
@@ -2659,6 +2659,323 @@
           <container type="basic" container_id="60421fb7f9ab545ababa284b886b6054" priority="5" collapsed="True">
             <action-set guid="dd6c9356-3c84-5a7e-a187-41468c1f5b1c">
               <play-sound action_id="54cc3dda-6be3-5078-9dae-cc5fdae843d2" volume="65" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="etts" text="Warning, button guard is removed"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="379" input-guid="99c89866-4de1-50b0-a8b4-a09422e2e8f0">
+          <container type="basic" container_id="e1205e781c425ca6ada1c50351b3f61e" priority="5" collapsed="True">
+            <action-set guid="6e71f19b-f73f-5389-9222-9bab6f2b5481">
+              <play-sound action_id="d2b2b335-cb57-58a8-987e-6cd5f0e4867b" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="380" input-guid="764b4a8d-d51a-5e04-a44c-c2b8744db1f9">
+          <container type="basic" container_id="c04ca9e1d75c5c3bb1a6bf8ed495424c" priority="5" collapsed="True">
+            <action-set guid="37df5626-c5f7-5618-ab3a-a75151120158">
+              <play-sound action_id="fb9dadb1-8609-500b-af81-e039bb27e8bd" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="381" input-guid="d1a17b32-cb37-5ac6-bd1b-2d71cd4731a3">
+          <container type="basic" container_id="4bf7f6b1ca445a4a8fc156586d0f5b42" priority="5" collapsed="True">
+            <action-set guid="e430b916-8d4b-5c33-8082-406ed3c4a217">
+              <play-sound action_id="f484efbc-66d0-590b-99c1-07005709cebb" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="382" input-guid="df42317d-3648-5083-89d7-b46f57f588e6">
+          <container type="basic" container_id="704ce20c1bd75abc876d6d96fb44691b" priority="5" collapsed="True">
+            <action-set guid="d252763c-b1fc-5296-81a5-187fcaa35b7e">
+              <play-sound action_id="7d1856ab-2a2b-5b50-94f7-6c443d295380" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="383" input-guid="9a307790-aa73-5ec5-b85f-7a2e143280e4">
+          <container type="basic" container_id="5bc39074bd765bda9860d47bc81c05cd" priority="5" collapsed="True">
+            <action-set guid="682f46fa-3b11-51fd-82e8-41b29fc0b0d2">
+              <play-sound action_id="33a2fd0b-fb9b-5108-9ecb-5af4439a20aa" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="384" input-guid="738d2a2d-4b44-5148-a96b-19fb0fd28e05">
+          <container type="basic" container_id="1229672e531b575abaff77528b7ccd37" priority="5" collapsed="True">
+            <action-set guid="775fc931-5ed4-5e0f-a8ee-db265505d224">
+              <play-sound action_id="aef73ea2-7850-549c-9163-f39758677d45" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="385" input-guid="712d6aff-5672-5471-a0ec-0615d8868e6c">
+          <container type="basic" container_id="eca7df8c59ef5fe6bc6da0f03233c0df" priority="5" collapsed="True">
+            <action-set guid="cffff66f-3b9e-55c3-8f36-3e95ba4a3fbb">
+              <play-sound action_id="1d5090c7-8a35-5e2f-b4da-9b49a8d89332" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="386" input-guid="4d36bc92-82ad-5841-a35e-831d75e3cfb3">
+          <container type="basic" container_id="25b08cdca6ad5d9aba8c7f50ae36fc3b" priority="5" collapsed="True">
+            <action-set guid="298016c9-d250-5d30-9aef-7916cfe3e687">
+              <play-sound action_id="5cacadbd-256a-5f6a-a9a1-35b83a450708" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="387" input-guid="322d6de7-0b72-53d1-b53d-0f6dfc8e9444">
+          <container type="basic" container_id="f041e01efafd5feea47de1407afec029" priority="5" collapsed="True">
+            <action-set guid="42317c63-d9a7-5f70-9513-a4fb4e3c65c6">
+              <play-sound action_id="77cf3163-9d40-5d39-93c2-ae90035fef40" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="388" input-guid="b6e5858e-d64d-5dc9-b8b8-b16eded1dc40">
+          <container type="basic" container_id="9e77433977c65809ae0470d413a7cc47" priority="5" collapsed="True">
+            <action-set guid="5bd9d657-7ba2-5678-bc4d-3e5b065554e6">
+              <play-sound action_id="eaa79c5b-3b9c-5343-9cca-9fb02b23f699" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="d7d249b7-eaa4-54b3-8312-20d5617ff4fa" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="389" input-guid="5f066902-f411-5433-a15f-8fdcc5c217dd">
+          <container type="basic" container_id="0299c7e8d1a750029cae83b81baace28" priority="5" collapsed="True">
+            <action-set guid="9cbdb08c-87a2-5732-b9ea-2a9aec498d54">
+              <play-sound action_id="99d47817-234d-5ba6-858f-1ad0532f333c" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="390" input-guid="40b81339-e88d-5a38-93c8-88bd8981ae90">
+          <container type="basic" container_id="a1fe089bcf43529d82e29eab063de31c" priority="5" collapsed="True">
+            <action-set guid="562ce702-42e5-5d7d-b89c-adb8eb8bac32">
+              <play-sound action_id="fed8bf11-7b44-5eeb-bc27-ee01afe42440" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="391" input-guid="1e56eb0b-8928-56d5-8847-ecfa67014d94">
+          <container type="basic" container_id="b06cdadc574c5bdbaf1087e04ad2760e" priority="5" collapsed="True">
+            <action-set guid="d18327e4-99ff-5031-aec3-5e4e504855d8">
+              <play-sound action_id="3ab65dbe-a353-5c40-a602-80dbbc75fc2a" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="392" input-guid="c4159ece-ef3a-5e38-a484-9acd1d2c4785">
+          <container type="basic" container_id="4caf49879e6958289838a98b11aa6107" priority="5" collapsed="True">
+            <action-set guid="d638a7ed-4abe-5a13-885e-5f6fd9cc782d">
+              <play-sound action_id="cfbf8c07-2ad1-5893-b21c-326466e14b3a" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="393" input-guid="9bc6f88f-848a-51cc-bb35-f347b64b2570">
+          <container type="basic" container_id="448e83a85f10523487b4043af0cfac80" priority="5" collapsed="True">
+            <action-set guid="bcc8b17a-3aed-53cc-ac3f-12cb2a93b18c">
+              <play-sound action_id="7c20cf26-32e9-536d-972a-672dcc9f1597" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="394" input-guid="c58d26cb-0383-5b0a-bbc7-9661a15fd610">
+          <container type="basic" container_id="ebcf9cb63d9e54afa91cd9883058bbaa" priority="5" collapsed="True">
+            <action-set guid="9f4860d1-c921-567d-aa6a-b457bf64f8e1">
+              <play-sound action_id="3d1afa2b-67f5-5417-8e3f-98adaad06604" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="395" input-guid="1a9a035c-dfcf-5ce0-8af7-b7416ac03d7b">
+          <container type="basic" container_id="ee1e7f151c475dd6944a230d385d7186" priority="5" collapsed="True">
+            <action-set guid="4b5b55e4-52b9-524c-831f-051723169469">
+              <play-sound action_id="4014b177-764e-57c3-bfbc-28399cdd1b2f" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="396" input-guid="7ea93b74-12f9-5037-b2f9-6594bc4faadf">
+          <container type="basic" container_id="833436c6a50251b2b7e85a00446f7d55" priority="5" collapsed="True">
+            <action-set guid="0274a54b-88d9-51dc-8afa-87d57b4fb50a">
+              <play-sound action_id="7c7cfc97-4193-5a50-93f0-7449e3a3285b" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="397" input-guid="8d5f11c6-43f4-5055-b3f5-15a73ed0ab58">
+          <container type="basic" container_id="ccdef30ea85d5d96bf382eb9e75be516" priority="5" collapsed="True">
+            <action-set guid="c067fc6f-e64d-5d9f-b111-f8a6aa9db929">
+              <play-sound action_id="b1763ac9-784b-5145-a285-e36409b6b040" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="398" input-guid="c44adf28-0ef3-5b70-849e-c86feb4a238f">
+          <container type="basic" container_id="66ba6c0bb26256bebcc652d57330d6e1" priority="5" collapsed="True">
+            <action-set guid="a02c984e-121d-5a05-8285-71843d74d767">
+              <play-sound action_id="c239b68e-5de5-5537-8ece-04b9977c9923" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="399" input-guid="f0372e07-a348-54b6-b082-96b5d6892a50">
+          <container type="basic" container_id="072fc61c0a0b5515adf6d7393d9b37a2" priority="5" collapsed="True">
+            <action-set guid="48f57ca4-a608-573d-a840-f610060940ea">
+              <play-sound action_id="5f242b44-fb44-5b0e-8ab6-a2991d49e4cc" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="400" input-guid="8f6a929c-d4f8-5762-877a-ee18b193cb81">
+          <container type="basic" container_id="99a63e9562e352698e6f413eaf30cd23" priority="5" collapsed="True">
+            <action-set guid="5b62cbf4-891b-535e-9197-a88b379e5198">
+              <play-sound action_id="66f360a8-0fc1-506c-9f7b-b08edbbf6c75" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="401" input-guid="a09b5af2-4be1-52f2-a028-3ec1bc509c60">
+          <container type="basic" container_id="886b80670f485ad38e457ef542be539e" priority="5" collapsed="True">
+            <action-set guid="cca15073-2278-5b7c-9f24-975c8c519d33">
+              <play-sound action_id="f00b71a4-3a20-5230-a3cb-2c0a43954942" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="402" input-guid="856709a1-a892-5a6b-88e9-febd350ad423">
+          <container type="basic" container_id="7651072a485051479db3ea34a8508915" priority="5" collapsed="True">
+            <action-set guid="7ace9854-b1bb-5de4-9c6f-0ed446df3b79">
+              <play-sound action_id="86155a5a-fe62-58a6-96b7-d5d76fbff8ef" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="403" input-guid="98151e24-8ae3-51a8-8ee6-3d4c849dacd9">
+          <container type="basic" container_id="bd38c2847adc509eb173a3b29263e929" priority="5" collapsed="True">
+            <action-set guid="3a90b528-f2fa-5a95-bd4f-981e35cc5ca9">
+              <play-sound action_id="96dc543d-aa40-5d86-b499-b443f0d2aa96" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="404" input-guid="5d9373cd-6c72-52c8-8f14-498e843f40ef">
+          <container type="basic" container_id="c6c8db200456591ba7bb1f93336d73ac" priority="5" collapsed="True">
+            <action-set guid="6f6e03db-3aa5-530b-aa18-6d0deb3c5732">
+              <play-sound action_id="2444c5fc-95a3-593a-bcc9-80fbe3d71b15" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="405" input-guid="b5379c2e-ad86-5d84-b35d-933e55df54e6">
+          <container type="basic" container_id="38cd1edb723957a6b23fc403b15765dd" priority="5" collapsed="True">
+            <action-set guid="9101032c-f0af-5c5e-abd5-01ca0c387e6e">
+              <play-sound action_id="73721a85-9194-5e9f-aa08-4a8bb683a99d" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="406" input-guid="3df60443-cf76-5ed2-bc3e-959de9a2b3e7">
+          <container type="basic" container_id="faaa906477d15b6b88c3ff115c2364ba" priority="5" collapsed="True">
+            <action-set guid="b941b778-0dc2-5c32-8ac7-c073c8c366d6">
+              <play-sound action_id="6cd81e3f-bfbf-5224-b633-46485d6188e1" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/switch14.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="407" input-guid="74aaa78f-c953-5f7b-a560-f8bb6df23573">
+          <container type="basic" container_id="9406fe47d22b55afabe1c9ea830bbdf9" priority="5" collapsed="True">
+            <action-set guid="a57f6d95-6958-5a5d-9a12-bc64f28b72b6">
+              <play-sound action_id="83f3fc2d-6124-5244-aa9b-50221ca560bf" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="1f7e6a26-081e-51d9-bb6d-ce10d3166e25" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="408" input-guid="1b713f92-e191-59ef-99b9-1bf877cc1df7">
+          <container type="basic" container_id="7959831b681c52118ad415b6dad50f83" priority="5" collapsed="True">
+            <action-set guid="8065f98c-1c24-5612-94c1-fb4ca0c1a4b2">
+              <play-sound action_id="328dfd40-4740-5553-8ee4-d70b1dcb24b1" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="42006a8a-aeb8-5125-a60a-5104bfb8e7b3" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="409" input-guid="1a2bf59e-56a2-5ee5-a4af-d692c6686505">
+          <container type="basic" container_id="0eca2e3d00b25a819b262ad01acd0af7" priority="5" collapsed="True">
+            <action-set guid="d83f282d-c484-57c0-af06-6692f9e165d2">
+              <play-sound action_id="f01adb74-904e-552e-8c17-ea8f9b046886" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="ef8828a3-bb29-5f1f-b1c9-7038fe60c0ce" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="410" input-guid="0da66cb7-3077-5d2f-b1b4-1cb1ea605bac">
+          <container type="basic" container_id="d45989cacfbf5363ab1865f0681dfb90" priority="5" collapsed="True">
+            <action-set guid="33eaa2ce-9b3e-57fb-b11e-1c85ae0580bd">
+              <play-sound action_id="c6590ae9-3257-52e0-a5ba-a6e3a9792052" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="f7fb7f66-ab5a-5f58-9ce0-e2e3813c2fbb" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="411" input-guid="e275d3f8-fcd0-5c67-b9b3-1194b0d19087">
+          <container type="basic" container_id="78cc51740ff5567ea474f95c04da4086" priority="5" collapsed="True">
+            <action-set guid="68051a0c-625b-52b7-9540-889d83ebd2ab">
+              <play-sound action_id="09705eee-5208-5458-a601-9631c821f0d7" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="5a544544-8a43-538e-a55e-013690f7af59" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="412" input-guid="0e27e0d0-7a70-5c7a-a5af-54d1a6284b86">
+          <container type="basic" container_id="80a5b8f39e665fdb890fae7339b18f9c" priority="5" collapsed="True">
+            <action-set guid="25860119-4be4-5bb1-8b33-6666258756aa">
+              <play-sound action_id="e857bce4-4ad6-5c72-92c4-f8150f17d537" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="a9b24961-a0cd-50e2-b2af-df5055ba6471" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="413" input-guid="39e8ca35-9a79-542f-9001-3fa9003a079a">
+          <container type="basic" container_id="70ec999e7f6f5002bb9abaf964a4e71d" priority="5" collapsed="True">
+            <action-set guid="80a5f4eb-8f16-5d16-aa99-8827f1c4da93">
+              <play-sound action_id="51ca73b0-1782-57b8-92a9-ec78d1cf9e10" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="3bc9dd12-452e-510d-89e6-87c983bc288e" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="414" input-guid="016bdb45-ce44-5725-97ce-cab239912b09">
+          <container type="basic" container_id="583455bb6f6257f99b81224f8eecb886" priority="5" collapsed="True">
+            <action-set guid="d883c111-612e-50b8-a4f5-8ce05ae74a5b">
+              <play-sound action_id="e3a84730-5535-5f00-80ad-5859ab95cd49" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="5cbfbfab-8a73-546b-9251-637bdd6a8fe7" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="415" input-guid="bb89dc30-06dc-5500-b6e3-04b1d952c89c">
+          <container type="basic" container_id="da84eb91c4cf5cbab8236aea70c7f081" priority="5" collapsed="True">
+            <action-set guid="1fb4c81d-526d-5e4a-aabf-63c7266c4d5d">
+              <play-sound action_id="bdb69fdd-538b-52c7-b4ce-e06f9e32e211" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="b75d4a9a-f74c-59a3-b51e-6f0dcc744bf3" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="416" input-guid="2306840b-45bd-58ca-b675-5bb70d20da85">
+          <container type="basic" container_id="436dc7c2f31f50cb9d5e9aa6b6e28fb7" priority="5" collapsed="True">
+            <action-set guid="c980aadb-da91-55d7-8c26-fed9821ea342">
+              <play-sound action_id="a91021fa-37f5-53cf-b9aa-e6fe75804a70" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="3ba5471b-fb94-5309-917e-e940674e22de" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="417" input-guid="fba96e7e-83a2-57a6-b860-e23d364b5e20">
+          <container type="basic" container_id="3e5707564ce05e57a31095b6878e02ba" priority="5" collapsed="True">
+            <action-set guid="1f8f5a28-459c-5158-abd6-89841547054a">
+              <play-sound action_id="f8f512ac-61bf-5fc2-aaf7-30286cdb5a3b" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="50e5c72a-a426-5144-85f3-81ffc9e78a3a" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="418" input-guid="fa9eeaa4-5f1c-5efb-b2fb-c19a2fc00f3e">
+          <container type="basic" container_id="84f93ce9749e5e33bd01af40cb940799" priority="5" collapsed="True">
+            <action-set guid="62b227f8-c5a9-51c6-8856-405df5f4cfcd">
+              <play-sound action_id="032a9b3c-ec22-5c99-bf4b-7cc4c4542a03" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="4b10ecad-7a78-5935-a3bd-12d9634feb00" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="419" input-guid="71512453-f4f7-56d4-bc59-93b953ee523a">
+          <container type="basic" container_id="c8cb884365b25988bd39859367f7fb7b" priority="5" collapsed="True">
+            <action-set guid="e9619c98-a377-5c40-b229-b37abc109e68">
+              <play-sound action_id="fa9adbf0-67c4-5f0c-bcad-f30b134a7b9f" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="59161cd7-9800-5f61-ba13-811e4dd1d55c" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="420" input-guid="3ed8ffac-8aed-5dd6-97c7-91078e88b187">
+          <container type="basic" container_id="22e58656f7be5c8a886a7a7199b82b3e" priority="5" collapsed="True">
+            <action-set guid="43cadcec-a9ff-5d9a-9108-5208e7fcef46">
+              <play-sound action_id="0594b7f8-9115-51e7-b61d-7903baaec044" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="c2ac2239-c5a5-551d-961f-c33b247c54eb" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
+            </action-set>
+          </container>
+        </button>
+        <button id="421" input-guid="7da8e6af-849f-5c64-8d4e-2f986ca726c5">
+          <container type="basic" container_id="48bf057aa9a4545399ad649781174384" priority="5" collapsed="True">
+            <action-set guid="f3e1dedc-9632-5b08-a588-0367337ae20d">
+              <play-sound action_id="ae8b5c80-36db-5758-bff1-b711a5328c34" volume="45" blocking="False" exec_on_press="True" exec_on_release="False" playback-default="True" trim-all="False" mode="audio" file="sounds/click1.wav"/>
+              <play-sound action_id="9d9bf01a-74fc-5d6e-ba1c-f26519c65bfd" volume="45" blocking="False" exec_on_press="False" exec_on_release="True" playback-default="True" trim-all="False" mode="audio" file="sounds/click5.wav"/>
             </action-set>
           </container>
         </button>
@@ -7914,6 +8231,548 @@
             <activation-condition rule="all" condition_id="c82c9a90af0740f6b38925d4c0d107cc"/>
           </container>
         </overlay>
+        <overlay guid="bdf044df-38a0-4e73-b37a-30a06f140311" widget-id="8a0d9782-6e4b-5e80-9819-91eb598b682c" title="Cockpit Hardware Gallery / Button" type="button">
+          <container container_id="8c19b7d985224228819c689879a7e8d9" type="basic" priority="0" collapsed="False">
+            <action-set guid="0729c6be70a049c0bf18d96e3b1df90b" modelDescription="Action Set Model: [n/a]" set-guid="8bcf2806b8954812b25a1a4c06a8ea92">
+              <map_to_overlay overlay-action="switch_page" target-kind="page" bypass-parent="False" button-mode="VJoyButtonRelease" pulse-delay="250" variable-name="" variable-write="replace" use-detection-label="False" press-value="" release-value="" press-empty="False" release-empty="True" image-widget-name="SC EFB Chart" chart-url="" page-url="" chart-id="" action_id="78a419e76f924b24a16aa74ffe73b239" priority="5">
+                <target id="c8e8ac62-bbbb-5624-8fe8-32fd6ea03a51"/>
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </map_to_overlay>
+            </action-set>
+            <activation-condition rule="all" condition_id="9315f9bdb3394157bd093be935fcf283"/>
+          </container>
+        </overlay>
+        <overlay guid="98b223a5-84ae-45b4-ad04-e6db62733392" widget-id="14289135-82da-54a9-b32d-b78daf62c764:output:first" title="Master mode switch / First" type="button">
+          <container container_id="6f827c8d711a4176908ac78ec09bed62" type="basic" priority="0" collapsed="False">
+            <action-set guid="65f93db7a36d464a9c70a2fd2ec6f8f9" modelDescription="Action Set Model: [n/a]" set-guid="dab05ea02e0246c296df84aa117dffc9">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="379" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="f418f2740ead4546b952f557a64fa24c" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="ff6033f647e146489b7e84e9e9028c1b"/>
+          </container>
+        </overlay>
+        <overlay guid="99da4ad6-c1af-4a1f-8685-a77f5448567e" widget-id="14289135-82da-54a9-b32d-b78daf62c764:output:last" title="Master mode switch / Last" type="button">
+          <container container_id="3d2a24d3fb534cde9b4773d635574c78" type="basic" priority="0" collapsed="False">
+            <action-set guid="699b2a83127c47f7b3c9673292e6e7d0" modelDescription="Action Set Model: [n/a]" set-guid="aa2e9e9c8f234a38a45828c4ea8d257b">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="380" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="b4974aa102654931b2c271276c2977a8" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="5495e3f2f45b44318efd99882e97a602"/>
+          </container>
+        </overlay>
+        <overlay guid="3c84d799-3ed4-4d08-858a-39f86056c422" widget-id="9b500a95-2466-5a12-8994-6b4f57e95682:output:first" title="Vehicle doors switch / First" type="button">
+          <container container_id="de7b0c95f1ee43e7ae98b771e164d427" type="basic" priority="0" collapsed="False">
+            <action-set guid="cae7565863b341bc88e9ee09cc35ae04" modelDescription="Action Set Model: [n/a]" set-guid="0e1b51f4d7454aa4984a435efff02d9c">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="381" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="43a7d8b283284a99922e2e874c3a5baf" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="8ccb7f02616d48428bd3f95055d388c7"/>
+          </container>
+        </overlay>
+        <overlay guid="96043202-4380-4b47-a262-e0387eb85bba" widget-id="9b500a95-2466-5a12-8994-6b4f57e95682:output:last" title="Vehicle doors switch / Last" type="button">
+          <container container_id="dc9d4f4637dd49898490e9149e4e1d9a" type="basic" priority="0" collapsed="False">
+            <action-set guid="148dd0b63d1b4ae68da69e2abde997ed" modelDescription="Action Set Model: [n/a]" set-guid="0018730b60d941f7a3c269f76153e367">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="382" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="b2e76c218445413c9234f97aaec1f454" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="5c1d50c2cc1e4b54be393075fa66536c"/>
+          </container>
+        </overlay>
+        <overlay guid="b4b0ed5a-9b60-46bb-8ed1-baa945ba914a" widget-id="dc7da1ae-99f1-570e-9008-5ad9d155d1a8:output:first" title="Door locks switch / First" type="button">
+          <container container_id="e08860ff7d08482f9d2e7708cae4a209" type="basic" priority="0" collapsed="False">
+            <action-set guid="fa0d3ebaaece470a8b7c46d7f66bf470" modelDescription="Action Set Model: [n/a]" set-guid="2aa893e8c186409a82d37154295703b1">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="383" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="db9a63581fc14b44aacb6b944cd22379" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="7cc4e6ed5cc246cfb9ce45656ba2514b"/>
+          </container>
+        </overlay>
+        <overlay guid="a8c14889-bcb3-42ce-b977-c2c775ccbe66" widget-id="dc7da1ae-99f1-570e-9008-5ad9d155d1a8:output:last" title="Door locks switch / Last" type="button">
+          <container container_id="defaa4de30a54aeabf4079aef5e0e451" type="basic" priority="0" collapsed="False">
+            <action-set guid="039e949e03c34b40ba721354b7ec504d" modelDescription="Action Set Model: [n/a]" set-guid="831e52f3b15d42ab8fffad4a22062584">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="384" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="b6b49960021f4930bf0cb46f40615a3d" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="ad95c9d1323646459b2d47700adc9293"/>
+          </container>
+        </overlay>
+        <overlay guid="b2028711-b582-480f-972e-430217d6fa01" widget-id="f9f60a5b-266c-5aa3-b559-86880773c570:output:first" title="ATC request switch / First" type="button">
+          <container container_id="821bdf8d1a99401d8274ad71d32eeb4f" type="basic" priority="0" collapsed="False">
+            <action-set guid="b9f05d25aaa348c494a248c9ef143028" modelDescription="Action Set Model: [n/a]" set-guid="7348831392664fbc871ee54fa1a84083">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="385" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="fbb5488aa90448778d4e7f3c25ca88fb" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="d3a3e10794614165af9d99f3e3df47e5"/>
+          </container>
+        </overlay>
+        <overlay guid="8f8cb41b-8d07-4559-b8ae-4a602b46056a" widget-id="f9f60a5b-266c-5aa3-b559-86880773c570:output:middle" title="ATC request switch / Middle" type="button">
+          <container container_id="4a0e540d5109411b917766ac28ead27c" type="basic" priority="0" collapsed="False">
+            <action-set guid="3d616cea5b0b42a29424a32b87bab66d" modelDescription="Action Set Model: [n/a]" set-guid="30aa8f14f3cf4dc484807cd0e5ee37ec">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="386" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="b6d9290fe2704c08b09581e9b31a0b79" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="9f25de13431148cd9e8498545a2fbad4"/>
+          </container>
+        </overlay>
+        <overlay guid="4101f1ba-f65a-4533-9f76-f9544b3af9a3" widget-id="f9f60a5b-266c-5aa3-b559-86880773c570:output:last" title="ATC request switch / Last" type="button">
+          <container container_id="316b7358194941928e5da97c3f9c0d1e" type="basic" priority="0" collapsed="False">
+            <action-set guid="dac1b5eef515402a94e888811fe87e29" modelDescription="Action Set Model: [n/a]" set-guid="665d0de6e4ea4be28e9b5613c65a20f3">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="387" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="ec40189874f04c3cafba92e65087952f" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="819053fe0d9e42c6a1e9520608bdfb8f"/>
+          </container>
+        </overlay>
+        <overlay guid="b735a246-b99f-4eac-b063-702b624b4388" widget-id="60c474c8-7d6a-51ef-9eb6-a2292a19f95b" title="COUPLED / Button" type="button">
+          <container container_id="51f7152c9f69408a8ee0c6aac7d01fd3" type="basic" priority="0" collapsed="False">
+            <action-set guid="638c6d0294ce42fea80b069d5b0e4a6b" modelDescription="Action Set Model: [n/a]" set-guid="397500ba4dea404b9b3f08fdf97a6f5d">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="407" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="c27011c3ab83455884692e9a66219819" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="dd7617807f724095affc77fc61a6e8b4"/>
+          </container>
+        </overlay>
+        <overlay guid="b50ae5d0-26fe-46f9-b3cc-8c1cc84aead7" widget-id="70cc4846-5d3d-526b-8c70-2cfc482eb7e1" title="G-SAFE / Button" type="button">
+          <container container_id="b722a9f976b04b229c17c1f3a53f5fa9" type="basic" priority="0" collapsed="False">
+            <action-set guid="100c78621be74740b84d0e6652081625" modelDescription="Action Set Model: [n/a]" set-guid="6176b9a8608a4c599c38d85464677ae6">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="408" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="7362d43d194b49c3a5fe73366dd7deef" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="e7c8094960fb448084246aa0002ca702"/>
+          </container>
+        </overlay>
+        <overlay guid="fccee827-5474-47c4-9847-63311a0f27f9" widget-id="48964731-8fc0-5041-922a-484b78c278f7" title="SPEED LIMITER / Button" type="button">
+          <container container_id="3377f5fb122a4e4499b2b6f4f9feb688" type="basic" priority="0" collapsed="False">
+            <action-set guid="cfffa28d90aa4d0ab25573dff4edf058" modelDescription="Action Set Model: [n/a]" set-guid="d08f0be285d845a7b27cb45295955966">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="409" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="32488dc6db3646949bb07605ce577c4f" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="bda702c6640a45d998374894d34711e0"/>
+          </container>
+        </overlay>
+        <overlay guid="234531c9-38cc-48b2-bf75-9716a904181c" widget-id="9068736c-8577-52b2-924e-3d4ed5657ff4" title="ESP / Button" type="button">
+          <container container_id="521a56a22c194603a865fc225d47ff3d" type="basic" priority="0" collapsed="False">
+            <action-set guid="dfdf9f6f84b4427aa59af9908120f9ef" modelDescription="Action Set Model: [n/a]" set-guid="672568e405ca476babe962f772ee6039">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="410" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="da43eb14578849148613faac8099218f" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="bb7cd10bf6ef47d0b21d085b9e3401f3"/>
+          </container>
+        </overlay>
+        <overlay guid="34c4b038-552e-4510-ab75-bc44a3e03ddc" widget-id="55e46d65-347f-5d4b-a7d2-3105457aadba" title="PROXIMITY / Button" type="button">
+          <container container_id="e94fd8c2bd93426e99f20a227a27e94f" type="basic" priority="0" collapsed="False">
+            <action-set guid="82c96b7f532a4aae8ea5703296e0538e" modelDescription="Action Set Model: [n/a]" set-guid="10343c80cf794f28a73f773b80860a50">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="411" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="3c30fce63b044b42bf437247278939a9" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="128379967d1b40bbaa6cd06dd82e73ed"/>
+          </container>
+        </overlay>
+        <overlay guid="b0f024df-56b0-46c4-8cc7-440398870d3b" widget-id="0ff98602-53fc-5f09-8d75-869af8c132d1" title="GRAVITY COMP / Button" type="button">
+          <container container_id="56b57e938d094b8e95c168ce16fc4429" type="basic" priority="0" collapsed="False">
+            <action-set guid="f6abf3de070d407593de487413118c37" modelDescription="Action Set Model: [n/a]" set-guid="fe1bcd09a02443a0b417c90a08bcc4e0">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="412" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="74201b241b0d4f0d9f2e264010a87721" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="34c237f1b73443679900e354a5e358f5"/>
+          </container>
+        </overlay>
+        <overlay guid="e385f077-fa6f-42d9-9f56-bf84019a9eca" widget-id="6d71deec-bce2-5a36-bd97-4c8371b76794" title="WIND COMP / Button" type="button">
+          <container container_id="3719e430260145e2863dc3dd613fe5fe" type="basic" priority="0" collapsed="False">
+            <action-set guid="f782c732b1044559b4429af5553fd71e" modelDescription="Action Set Model: [n/a]" set-guid="b975b1537cf54640b628f6c5981f2c78">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="413" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="46c812e6cec247ff81994241bc320361" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="2e846d4e09734914b0cecc938021cfbc"/>
+          </container>
+        </overlay>
+        <overlay guid="276e34e5-85a2-445c-8172-f8893c24b077" widget-id="943907b4-ccc9-5c4c-9c24-6b53356c486e" title="STABILITY / Button" type="button">
+          <container container_id="d6fa75dc2cb342fc88219c69c4f2adc9" type="basic" priority="0" collapsed="False">
+            <action-set guid="f68ca1b1dcd74d4498e64eab836f9613" modelDescription="Action Set Model: [n/a]" set-guid="1b62c931d4ab47f494d20488d2436111">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="414" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="db614e010eeb44bc8e764195ea87107e" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="52d6b701caaf48dd968e6997dc73a4d2"/>
+          </container>
+        </overlay>
+        <overlay guid="a9fed9eb-12a8-4fef-8609-5fb8d9cc4199" widget-id="8bc6a03f-7168-58d6-a39f-b95ff6922b50" title="IFCS CORE / Button" type="button">
+          <container container_id="b04b4673b8f9443e9536f905b5054cf3" type="basic" priority="0" collapsed="False">
+            <action-set guid="bfe61c2b53504092bdd097f0eabf5421" modelDescription="Action Set Model: [n/a]" set-guid="5d0185886b6f4b70acbee4b975ba1e22">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="415" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="9ab279fec16d4cc4be7007743f5e04fb" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="c3461ac892c0415f881d9723ee243897"/>
+          </container>
+        </overlay>
+        <overlay guid="32e196fc-06bc-4fd5-aa21-9212221b1b76" widget-id="e48dbc27-8f5e-5b0f-b4cb-b467b5e7e386" title="CRUISE / Button" type="button">
+          <container container_id="9795ccb655b54b288d4265d15f22bf48" type="basic" priority="0" collapsed="False">
+            <action-set guid="1347405d036a4c258085da5efb34aa2d" modelDescription="Action Set Model: [n/a]" set-guid="dcfef57b95574aa6a78cd44923717ae9">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="416" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="2f432fa7aea0437ca92e986e714ad9a8" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="70e8f676da514531912ee172484ffdad"/>
+          </container>
+        </overlay>
+        <overlay guid="988a89bb-9994-4d3b-b769-518bad8e2469" widget-id="67b79aef-73cc-52e7-9931-a12511f5c58f" title="GEAR DOWN / Button" type="button">
+          <container container_id="741e634b8592495cb2d94db2bfecad84" type="basic" priority="0" collapsed="False">
+            <action-set guid="2c2952e0707a413cbe8a2a921292c748" modelDescription="Action Set Model: [n/a]" set-guid="1a8e2227c947459c813d3ed40136ee9c">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="417" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="1425c0935c474b5cad15e8cff2a7afb7" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="4d68ae26d4824c00b9fddd843f64341a"/>
+          </container>
+        </overlay>
+        <overlay guid="032f686d-d77a-4915-897e-f662df895073" widget-id="f199cdf7-fedc-5bbf-b306-a961069c618f" title="VTOL / Button" type="button">
+          <container container_id="e521f4ee7d95477999c5746812784302" type="basic" priority="0" collapsed="False">
+            <action-set guid="f53b2a6caafc436e8f4793b3f4dbc35a" modelDescription="Action Set Model: [n/a]" set-guid="7c30e26ca47f43439a6f45851c25c883">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="418" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="b9896614547943809f110f0f61300bac" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="57f9a9a1885948c78ab6b2194eac0292"/>
+          </container>
+        </overlay>
+        <overlay guid="def5fb4f-4e9e-4995-884d-d4257701ba54" widget-id="8f731e29-3d3f-5d6e-a1ad-1b58eecd88e5" title="EXT LIGHTS / Button" type="button">
+          <container container_id="80bef3a3811842c79b8a3abb74e49e2c" type="basic" priority="0" collapsed="False">
+            <action-set guid="99e6b7837fcf4153926aaeb01bc09a00" modelDescription="Action Set Model: [n/a]" set-guid="44d53095b9c8488f8d1a17f5d9ed3bc2">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="419" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="78debf8dd60243c0b57324399d7f3e5d" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="f7b9071da6ac4589afd55fb2826be5ea"/>
+          </container>
+        </overlay>
+        <overlay guid="42a6749e-ccea-43ad-b8e4-062af531f00d" widget-id="b425c8bd-b9cd-5653-b48f-76a721507a2c" title="MAIN POWER / Button" type="button">
+          <container container_id="d61d57895ea140cba098c40c35ee31cd" type="basic" priority="0" collapsed="False">
+            <action-set guid="22b72a681ffe446790652153f9c94116" modelDescription="Action Set Model: [n/a]" set-guid="dfe30b017ac04452aedde0b676c93b38">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="420" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="898cba3a29654ac685b086fb90587b36" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="803d7d341ab44e76990206b77d2b8afc"/>
+          </container>
+        </overlay>
+        <overlay guid="bc94ef89-529f-4c37-add9-3cd679d778f6" widget-id="a374ba03-c7f9-582d-be77-353db136a053" title="ATC / Button" type="button">
+          <container container_id="e93276e72d00453faaaa5b62f4fcb802" type="basic" priority="0" collapsed="False">
+            <action-set guid="d9b6bc4e5a6d4ff1b25a203b9060e37b" modelDescription="Action Set Model: [n/a]" set-guid="bbaeae2640b24ba1bc0787ebe06e6f87">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="421" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="63658cbf2e844ac188ad3ac31a7583ee" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="9d45e3a0b99c4049bc152652f359a28b"/>
+          </container>
+        </overlay>
+        <overlay guid="a84f0460-c410-403d-84ff-e4b58b97147f" widget-id="42410e6d-6e8d-5e73-9576-e0334b40de15" title="Lamp Test / Button" type="button">
+          <container container_id="dbedf43f39604e47aedfa2b499d70eb9" type="basic" priority="0" collapsed="False">
+            <action-set guid="ea5efd684c7243ee853da6b751cbe338" modelDescription="Action Set Model: [n/a]" set-guid="72e93e9a833a4d7280c0a96d1544e9bc">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="388" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="88998e8c80054877be87b7ffb1a8662c" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="2f5bbbcf2eb64629b921d92433a51f52"/>
+          </container>
+        </overlay>
+        <overlay guid="cbf29272-556e-46c0-beba-d8863685764e" widget-id="827e3c69-472d-59e8-a11b-90b4d6c22e4b:output:first" title="Gear / First" type="button">
+          <container container_id="ad5d2afd11614692bf2647994a610e2e" type="basic" priority="0" collapsed="False">
+            <action-set guid="075209239a924fe38984914034242f33" modelDescription="Action Set Model: [n/a]" set-guid="cf2013cce1a74e82b031b185d7df4861">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="389" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="5ae6f91873d4405eab16de48a4e48ff5" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="fbc25b4c027649f18a47920e99e87e5d"/>
+          </container>
+        </overlay>
+        <overlay guid="7da94b3e-abe2-4901-80e7-2c94c1ea74e4" widget-id="827e3c69-472d-59e8-a11b-90b4d6c22e4b:output:last" title="Gear / Last" type="button">
+          <container container_id="8be75f3c11d64b8b9dd80045e34c9846" type="basic" priority="0" collapsed="False">
+            <action-set guid="2ad09845b15047a6972d60d4e2c4a1a3" modelDescription="Action Set Model: [n/a]" set-guid="cb0f307eb7084f8c9c80f3d916f98bde">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="390" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="cf31616956c943f69cf8885126f24039" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="0f74aebce8f54478a63caac0ce3a2255"/>
+          </container>
+        </overlay>
+        <overlay guid="33533727-4849-4675-9cf8-33eadf4775bf" widget-id="af9e0e9f-3a86-5b35-ab75-ad5dbc239761:output:first" title="VTOL / First" type="button">
+          <container container_id="0f2176bb1b004d9c9b2a5390b4f93991" type="basic" priority="0" collapsed="False">
+            <action-set guid="77b85225a2464251917d4c8fb5365633" modelDescription="Action Set Model: [n/a]" set-guid="227994f5f5ec474b8065a1a284b85cce">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="391" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="ebf1e24743e24c0c86fdae0e0f970e3e" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="e106b7afe553491eb56c3ccaa767a071"/>
+          </container>
+        </overlay>
+        <overlay guid="6ed32e34-f476-4a42-a86a-dd356ebe11b8" widget-id="af9e0e9f-3a86-5b35-ab75-ad5dbc239761:output:middle" title="VTOL / Middle" type="button">
+          <container container_id="8fade839c7d34796915d5f833d4fa28e" type="basic" priority="0" collapsed="False">
+            <action-set guid="16ec19b715bb490f90c2e7485fcd098d" modelDescription="Action Set Model: [n/a]" set-guid="6ae83f11ebc5416a880f2b95163f162e">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="392" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="da598ba3affb46fdac72e1a5df01cf59" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="e6b5a3933e9d4c19bc61d8b3187c6ada"/>
+          </container>
+        </overlay>
+        <overlay guid="4a040db4-54b8-4b2f-9c56-5606d5e6fa68" widget-id="af9e0e9f-3a86-5b35-ab75-ad5dbc239761:output:last" title="VTOL / Last" type="button">
+          <container container_id="e570953d5b26445680d2bab417fb1cde" type="basic" priority="0" collapsed="False">
+            <action-set guid="6f272e93bdb643f09f9d06de20573508" modelDescription="Action Set Model: [n/a]" set-guid="a0396d10bd5348c78858fd81da420205">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="393" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="9c7f8fd5a50b41049d57f4ab34bea316" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="540206193a4a45838a1705d63d04384a"/>
+          </container>
+        </overlay>
+        <overlay guid="b7ab314c-eeb9-40d5-b64f-f62b24ff595b" widget-id="eeb47733-be66-5f8b-98bd-a776e70cb35b:output:first" title="One-side return / First" type="button">
+          <container container_id="c31c296d355542a1a0e3e184d8b14be2" type="basic" priority="0" collapsed="False">
+            <action-set guid="072b7891cd654d4091e7669c43ea50de" modelDescription="Action Set Model: [n/a]" set-guid="585d950bf82d440f9b7d153e6910db3c">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="394" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="d8d544ce067741dd8a555d82c88e0a49" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="70ab7e4854e548c68ae5610400853432"/>
+          </container>
+        </overlay>
+        <overlay guid="16bbf200-54f3-42a8-8eac-cf136f380da5" widget-id="eeb47733-be66-5f8b-98bd-a776e70cb35b:output:middle" title="One-side return / Middle" type="button">
+          <container container_id="4f21c47b0bb641fe8e116e1f41be9c8f" type="basic" priority="0" collapsed="False">
+            <action-set guid="651312a8f756460eaeeb4c89bc0b2f87" modelDescription="Action Set Model: [n/a]" set-guid="4cfc29fc435a406eabdb1cf63108f3f0">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="395" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="3baccdaa0a114c90b913264fa7f5263e" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="2a1bef1ca8604fef854ee187d230b652"/>
+          </container>
+        </overlay>
+        <overlay guid="72beb53e-d477-4751-9c66-f316006f6e7b" widget-id="eeb47733-be66-5f8b-98bd-a776e70cb35b:output:last" title="One-side return / Last" type="button">
+          <container container_id="d13620f1eda04ec9ad96f601c91f3e12" type="basic" priority="0" collapsed="False">
+            <action-set guid="fb481c271bb0488eb64af6b7307a694d" modelDescription="Action Set Model: [n/a]" set-guid="2dba673d90b14befa98a5636cd6477ec">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="396" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="2a3937ab8dc74490a90542df179a682f" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="465d26bb07c746f1a66f2c8db26bd60c"/>
+          </container>
+        </overlay>
+        <overlay guid="662ff95c-c1de-494e-9a19-469d6275caf5" widget-id="0acf60e9-420a-5c05-b06f-a6565823d5ef:output:first" title="ATC / First" type="button">
+          <container container_id="f45cd31351ba4e989b688f6d9afdc66b" type="basic" priority="0" collapsed="False">
+            <action-set guid="69a6a31305ac490b943a5f7a86ceadff" modelDescription="Action Set Model: [n/a]" set-guid="8eae311ba386452fa8480d0d19ea377e">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="397" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="28cb3812499f46a9992db8d7aeee1612" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="12265b81d0dd40169e2d5792b043f755"/>
+          </container>
+        </overlay>
+        <overlay guid="7c265624-f7a4-4313-8d77-6d1b4d829b19" widget-id="0acf60e9-420a-5c05-b06f-a6565823d5ef:output:middle" title="ATC / Middle" type="button">
+          <container container_id="715a60cd3592489c80252e026477382e" type="basic" priority="0" collapsed="False">
+            <action-set guid="69eb71b8dbc443a8a9dc4741c190dd06" modelDescription="Action Set Model: [n/a]" set-guid="e4906377108541d9becc417b8f0472a4">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="398" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="76d6513d11384e93bddc8d7eb59b59ad" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="31135487f9404c009d59fb6e18078c68"/>
+          </container>
+        </overlay>
+        <overlay guid="51933449-da22-42da-8c1e-1f68dde86dad" widget-id="0acf60e9-420a-5c05-b06f-a6565823d5ef:output:last" title="ATC / Last" type="button">
+          <container container_id="5e4cef1374014cd6af864a2a1d1a1794" type="basic" priority="0" collapsed="False">
+            <action-set guid="5b71f90d996e4cd89ef3231e07d21425" modelDescription="Action Set Model: [n/a]" set-guid="6d5ecde53dc9433cba1e81982c8b3b60">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="399" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="0c277bc8011249c08b4726b929669ad9" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="68289658c165403492b85668c1d59764"/>
+          </container>
+        </overlay>
+        <overlay guid="de7d5d18-9dc7-43d2-900e-40c5dc72ca1e" widget-id="7563d731-1dd1-56db-a4f7-89efb1d682c1:output:first" title="Exterior lights / First" type="button">
+          <container container_id="ec652702c74e441785df9e54ae79d170" type="basic" priority="0" collapsed="False">
+            <action-set guid="b4d72b6d7e98443caf18078dfe0ac097" modelDescription="Action Set Model: [n/a]" set-guid="b7c80dd67c1a476ab3eef302f47bdf0e">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="400" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="9433d61b89854d7e95cf8e8330d0fcfd" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="3f210faf72014e049baf2616dba48bc9"/>
+          </container>
+        </overlay>
+        <overlay guid="04d786e2-878b-41b9-af91-64505ab4f17a" widget-id="7563d731-1dd1-56db-a4f7-89efb1d682c1:output:last" title="Exterior lights / Last" type="button">
+          <container container_id="97b6b71fe56445c5ab2652011737ac1e" type="basic" priority="0" collapsed="False">
+            <action-set guid="5e451e3ecae84ba99be8703173c048a5" modelDescription="Action Set Model: [n/a]" set-guid="f9c955dfaad144ab96256c45acd3a74f">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="401" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="9bfe9143fd5b406194e2f3cd8c784073" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="b3286d4e0a2e4adbb179ddbadec19c40"/>
+          </container>
+        </overlay>
+        <overlay guid="ad3a8295-2d35-4e96-884d-a6a7def47554" widget-id="acde5970-e22d-5bd3-8a4e-0f3643a345e0:output:first" title="Main power / First" type="button">
+          <container container_id="d7d0d42ef07b4ca0833b07f0049b5dfb" type="basic" priority="0" collapsed="False">
+            <action-set guid="1ea540d36db042818a041a973e32661c" modelDescription="Action Set Model: [n/a]" set-guid="5f22cb18cbe247dc9c38ed3e526abdee">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="402" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="0dcec2b3bddf4e8da84e22f52a6932b7" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="a617b789723a42c08cd705a863923d24"/>
+          </container>
+        </overlay>
+        <overlay guid="72c4bd80-6a96-4609-a1a7-14cd6aa99eb3" widget-id="acde5970-e22d-5bd3-8a4e-0f3643a345e0:output:middle" title="Main power / Middle" type="button">
+          <container container_id="f41fbddfa3494219a48c4c7f5aff7ff4" type="basic" priority="0" collapsed="False">
+            <action-set guid="0de3754d4da2410e8d285eb2155e34f0" modelDescription="Action Set Model: [n/a]" set-guid="ad8a57818fa9421db933cab665b1184c">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="403" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="12ca4454ccbe41cc9d2653d54b8f36ad" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="5d218db473734d01837ddbd0064f1a8a"/>
+          </container>
+        </overlay>
+        <overlay guid="1e72025f-e6d6-4957-b623-3ae651b728ce" widget-id="acde5970-e22d-5bd3-8a4e-0f3643a345e0:output:last" title="Main power / Last" type="button">
+          <container container_id="9e37cdf07d4242b1ac11872db26b4988" type="basic" priority="0" collapsed="False">
+            <action-set guid="7212f291edc44e77a110d53d2de7c428" modelDescription="Action Set Model: [n/a]" set-guid="7ab4335aadf240d8a1d03351fc5b2153">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="404" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="c9f30428d49b4fb0a78e3998ff5dd2a8" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="778948d1d589426bb9e698baa07b6fd1"/>
+          </container>
+        </overlay>
+        <overlay guid="e504aabe-ba04-49e6-a51c-355bc3637bcb" widget-id="fb62aa10-75be-5f45-97dc-00a8b084bb78:output:first" title="Momentary cap / First" type="button">
+          <container container_id="e70766e1f4a94c17a836c5ff26dfc3b0" type="basic" priority="0" collapsed="False">
+            <action-set guid="fe8ce0f050954c08899c1c69c1676825" modelDescription="Action Set Model: [n/a]" set-guid="8b6ce4b476524d419e8e9cf05e35b9f8">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="405" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="266f35b401314c55a1a9458b112f332c" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="92ba75ab1ed34a3db0ec027aa2713008"/>
+          </container>
+        </overlay>
+        <overlay guid="16bff968-0070-4857-9205-c4c6e44e819f" widget-id="fb62aa10-75be-5f45-97dc-00a8b084bb78:output:last" title="Momentary cap / Last" type="button">
+          <container container_id="e99546d6e5ec4ec39795e6641a3032d7" type="basic" priority="0" collapsed="False">
+            <action-set guid="c8e1fd38a4374733a945aaea045fa66b" modelDescription="Action Set Model: [n/a]" set-guid="0fd83f0f833449219ff862ff00dc8ab4">
+              <vjoyremap device-type="Loopback" virtual-id="0" button="406" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" latched-input-type="keylatched" stepped-device-id="6f1d2b61d5a011cfbfc7444553540000" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="64190a49bb93432da284cf76f3b6b765" priority="9">
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </vjoyremap>
+            </action-set>
+            <activation-condition rule="all" condition_id="91443b4b89f94b15a5e896873450e195"/>
+          </container>
+        </overlay>
+        <overlay guid="b6fbeea3-7919-4291-9fa0-d5e8fd43864a" widget-id="ae05179e-b1d9-5ab7-8ae4-99b26e8be7db" title="← Demo home / Button" type="button">
+          <container container_id="56e97cc0efdb40a3935b81f969e40e7f" type="basic" priority="0" collapsed="False">
+            <action-set guid="1b571beb05c845b39114a4eb0215c64f" modelDescription="Action Set Model: [n/a]" set-guid="06ff85562b6b4c2291a497fba8dafa6c">
+              <map_to_overlay overlay-action="switch_page" target-kind="page" bypass-parent="False" button-mode="VJoyButtonRelease" pulse-delay="250" variable-name="" variable-write="replace" use-detection-label="False" press-value="" release-value="" press-empty="False" release-empty="True" image-widget-name="SC EFB Chart" chart-url="" page-url="" chart-id="" action_id="5b71b3a6fcc64d7fa5e9a7fcd1349a5b" priority="5">
+                <target id="1fe5a68a-3792-53a8-a0b5-7c1623d41695"/>
+                <remote-config custom="False" local="True" remote="False" remote-profile="True" singleton="False" target-process="False" partial-title="True">
+                  <client client-name="Any" selected="True"/>
+                </remote-config>
+              </map_to_overlay>
+            </action-set>
+            <activation-condition rule="all" condition_id="dbd76736a88040c8b0186963a7a8457a"/>
+          </container>
+        </overlay>
       </mode>
     </device>
   </devices>
@@ -8331,6 +9190,49 @@
     <button id="376" guid="c008a859-66f4-50e6-abe5-130f0bd9b30a" name="Button Panel · Globe #413" start="0"/>
     <button id="377" guid="f5c53aba-54c4-5cf9-baca-200947799d25" name="Star Citizen Telemetry · Eject / guard open" start="0"/>
     <button id="378" guid="4b3688da-8d5a-58e5-a03c-4f4ccb1b113a" name="Star Citizen Flight Operations · Eject / guard open" start="0"/>
+    <button id="379" guid="99c89866-4de1-50b0-a8b4-a09422e2e8f0" name="Flight Control · Master mode switch / first" start="0"/>
+    <button id="380" guid="764b4a8d-d51a-5e04-a44c-c2b8744db1f9" name="Flight Control · Master mode switch / last" start="0"/>
+    <button id="381" guid="d1a17b32-cb37-5ac6-bd1b-2d71cd4731a3" name="Flight Control · Vehicle doors switch / first" start="0"/>
+    <button id="382" guid="df42317d-3648-5083-89d7-b46f57f588e6" name="Flight Control · Vehicle doors switch / last" start="0"/>
+    <button id="383" guid="9a307790-aa73-5ec5-b85f-7a2e143280e4" name="Flight Control · Door locks switch / first" start="0"/>
+    <button id="384" guid="738d2a2d-4b44-5148-a96b-19fb0fd28e05" name="Flight Control · Door locks switch / last" start="0"/>
+    <button id="385" guid="712d6aff-5672-5471-a0ec-0615d8868e6c" name="Flight Control · ATC request switch / first" start="0"/>
+    <button id="386" guid="4d36bc92-82ad-5841-a35e-831d75e3cfb3" name="Flight Control · ATC request switch / middle" start="0"/>
+    <button id="387" guid="322d6de7-0b72-53d1-b53d-0f6dfc8e9444" name="Flight Control · ATC request switch / last" start="0"/>
+    <button id="388" guid="b6e5858e-d64d-5dc9-b8b8-b16eded1dc40" name="Cockpit Hardware Gallery · Lamp Test #425" start="0"/>
+    <button id="389" guid="5f066902-f411-5433-a15f-8fdcc5c217dd" name="Cockpit Hardware Gallery · Gear / first" start="0"/>
+    <button id="390" guid="40b81339-e88d-5a38-93c8-88bd8981ae90" name="Cockpit Hardware Gallery · Gear / last" start="0"/>
+    <button id="391" guid="1e56eb0b-8928-56d5-8847-ecfa67014d94" name="Cockpit Hardware Gallery · VTOL / first" start="0"/>
+    <button id="392" guid="c4159ece-ef3a-5e38-a484-9acd1d2c4785" name="Cockpit Hardware Gallery · VTOL / middle" start="0"/>
+    <button id="393" guid="9bc6f88f-848a-51cc-bb35-f347b64b2570" name="Cockpit Hardware Gallery · VTOL / last" start="0"/>
+    <button id="394" guid="c58d26cb-0383-5b0a-bbc7-9661a15fd610" name="Cockpit Hardware Gallery · One-side return / first" start="0"/>
+    <button id="395" guid="1a9a035c-dfcf-5ce0-8af7-b7416ac03d7b" name="Cockpit Hardware Gallery · One-side return / middle" start="0"/>
+    <button id="396" guid="7ea93b74-12f9-5037-b2f9-6594bc4faadf" name="Cockpit Hardware Gallery · One-side return / last" start="0"/>
+    <button id="397" guid="8d5f11c6-43f4-5055-b3f5-15a73ed0ab58" name="Cockpit Hardware Gallery · ATC / first" start="0"/>
+    <button id="398" guid="c44adf28-0ef3-5b70-849e-c86feb4a238f" name="Cockpit Hardware Gallery · ATC / middle" start="0"/>
+    <button id="399" guid="f0372e07-a348-54b6-b082-96b5d6892a50" name="Cockpit Hardware Gallery · ATC / last" start="0"/>
+    <button id="400" guid="8f6a929c-d4f8-5762-877a-ee18b193cb81" name="Cockpit Hardware Gallery · Exterior lights / first" start="0"/>
+    <button id="401" guid="a09b5af2-4be1-52f2-a028-3ec1bc509c60" name="Cockpit Hardware Gallery · Exterior lights / last" start="0"/>
+    <button id="402" guid="856709a1-a892-5a6b-88e9-febd350ad423" name="Cockpit Hardware Gallery · Main power / first" start="0"/>
+    <button id="403" guid="98151e24-8ae3-51a8-8ee6-3d4c849dacd9" name="Cockpit Hardware Gallery · Main power / middle" start="0"/>
+    <button id="404" guid="5d9373cd-6c72-52c8-8f14-498e843f40ef" name="Cockpit Hardware Gallery · Main power / last" start="0"/>
+    <button id="405" guid="b5379c2e-ad86-5d84-b35d-933e55df54e6" name="Cockpit Hardware Gallery · Momentary cap / first" start="0"/>
+    <button id="406" guid="3df60443-cf76-5ed2-bc3e-959de9a2b3e7" name="Cockpit Hardware Gallery · Momentary cap / last" start="0"/>
+    <button id="407" guid="74aaa78f-c953-5f7b-a560-f8bb6df23573" name="Cockpit Hardware Gallery · COUPLED #444" start="0"/>
+    <button id="408" guid="1b713f92-e191-59ef-99b9-1bf877cc1df7" name="Cockpit Hardware Gallery · G-SAFE #445" start="0"/>
+    <button id="409" guid="1a2bf59e-56a2-5ee5-a4af-d692c6686505" name="Cockpit Hardware Gallery · SPEED LIMITER #446" start="0"/>
+    <button id="410" guid="0da66cb7-3077-5d2f-b1b4-1cb1ea605bac" name="Cockpit Hardware Gallery · ESP #447" start="0"/>
+    <button id="411" guid="e275d3f8-fcd0-5c67-b9b3-1194b0d19087" name="Cockpit Hardware Gallery · PROXIMITY #448" start="0"/>
+    <button id="412" guid="0e27e0d0-7a70-5c7a-a5af-54d1a6284b86" name="Cockpit Hardware Gallery · GRAVITY COMP #449" start="0"/>
+    <button id="413" guid="39e8ca35-9a79-542f-9001-3fa9003a079a" name="Cockpit Hardware Gallery · WIND COMP #450" start="0"/>
+    <button id="414" guid="016bdb45-ce44-5725-97ce-cab239912b09" name="Cockpit Hardware Gallery · STABILITY #451" start="0"/>
+    <button id="415" guid="bb89dc30-06dc-5500-b6e3-04b1d952c89c" name="Cockpit Hardware Gallery · IFCS CORE #452" start="0"/>
+    <button id="416" guid="2306840b-45bd-58ca-b675-5bb70d20da85" name="Cockpit Hardware Gallery · CRUISE #453" start="0"/>
+    <button id="417" guid="fba96e7e-83a2-57a6-b860-e23d364b5e20" name="Cockpit Hardware Gallery · GEAR DOWN #454" start="0"/>
+    <button id="418" guid="fa9eeaa4-5f1c-5efb-b2fb-c19a2fc00f3e" name="Cockpit Hardware Gallery · VTOL #455" start="0"/>
+    <button id="419" guid="71512453-f4f7-56d4-bc59-93b953ee523a" name="Cockpit Hardware Gallery · EXT LIGHTS #456" start="0"/>
+    <button id="420" guid="3ed8ffac-8aed-5dd6-97c7-91078e88b187" name="Cockpit Hardware Gallery · MAIN POWER #457" start="0"/>
+    <button id="421" guid="7da8e6af-849f-5c64-8d4e-2f986ca726c5" name="Cockpit Hardware Gallery · ATC #458" start="0"/>
   </loopback>
   <settings>
     <default-delay>0.05000000</default-delay>
