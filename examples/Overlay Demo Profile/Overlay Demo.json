@@ -100765,7 +100765,7 @@
                     "attach_window_title": "",
                     "background_mode": "websocket",
                     "capture_height": 800,
-                    "capture_width": 1280,
+                    "capture_width": 1360,
                     "chroma_color": "#121d26",
                     "custom_module_path": "",
                     "frameless": false,
@@ -101092,7 +101092,7 @@
                     },
                     "web_keyboard_window_exe": "",
                     "web_keyboard_window_title": "",
-                    "width": 960,
+                    "width": 1360,
                     "ws_device_preset": "custom",
                     "ws_fit_mode": "contain"
                 },
@@ -109323,7 +109323,7 @@
                             "join": "all"
                         },
                         "visible": true,
-                        "w": 960,
+                        "w": 1360,
                         "x": 0,
                         "y": 744,
                         "z": 42
@@ -109696,10 +109696,29 @@
                             "join": "all"
                         },
                         "visible": true,
-                        "w": 776,
+                        "w": 1176,
                         "x": 170,
                         "y": 753,
                         "z": 44
+                    },
+                    {
+                        "id": "035a6c45-7556-5303-b90c-723c524160b2",
+                        "x": 952,
+                        "y": 112,
+                        "w": 376,
+                        "h": 616,
+                        "z": 45,
+                        "label": "Shield simulator\nOpen in browser",
+                        "name": "Shield simulator",
+                        "locked": true,
+                        "style": {
+                            "fill": "#21323e",
+                            "border": "#435968",
+                            "font_size": 22,
+                            "font_color": "#ecf3f6",
+                            "web_component": "sc-shields-demo"
+                        },
+                        "type": "label"
                     }
                 ],
                 "window_x": null,

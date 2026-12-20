@@ -32,7 +32,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from lxml import etree
 from psygnal import Signal
@@ -225,6 +225,7 @@ class VirtualInputChecks(unittest.TestCase):
 
     def make_settings(self):
         settings = self.ui["Settings"].__new__(self.ui["Settings"])
+        settings._output_process = ""
         settings._virtual_as_input = {}
         settings.vjoy_initial_values, settings.input_visible_map = {}, {}
         settings.startup_mode, settings.default_delay = None, 0.05
@@ -1210,6 +1211,7 @@ class VirtualInputChecks(unittest.TestCase):
         listener.js = self.state
         listener._verbose_dinput = listener._verbose_dinput_extra = False
         listener._dinput_event_filter = Mock(return_value=False)
+        listener._python_axis_filters = {}
         listener._has_calibration = lambda *args: False
         listener._apply_curve_ex = lambda guid, index, value: (value, False)
         listener._hat_state = {}
@@ -1231,6 +1233,25 @@ class VirtualInputChecks(unittest.TestCase):
                 events = listener.queueJoystickEventList.call_args.args[0]
                 self.assertEqual(events[-1].event_type, expected)
                 self.assertTrue(events[-1].is_virtual)
+        listener._dinput_event_filter.reset_mock()
+        with patch.dict(self.ui, AxisState=Mock(side_effect=AssertionError("native EMA must run only once"))):
+            self.devices[1].disabled = False
+            for stage in (1, 2):
+                listener.queueJoystickEventList.reset_mock()
+                listener._dinput_event_handler(
+                    NS(device_guid="Maestro 0", input_index=1, input_type=1, value=1234, ema_stage=stage)
+                )
+                listener._dinput_event_filter.assert_not_called()
+                event = listener.queueJoystickEventList.call_args.args[0][-1]
+                self.assertEqual(event.extra_data.get("settled", False), stage == 2)
+        for stage in (0, 99):
+            listener._dinput_event_filter.reset_mock()
+            with patch.dict(self.ui, AxisState=Mock()) as namespace:
+                listener._dinput_event_handler(
+                    NS(device_guid="Maestro 0", input_index=1, input_type=1, value=1234, ema_stage=stage)
+                )
+                listener._dinput_event_filter.assert_called_once()
+                namespace["AxisState"].return_value.shouldProcess.assert_called_once()
         self.settings.setVirtualAsInput(self.devices[1], False)
         listener.queueJoystickEventList.reset_mock()
         listener._dinput_event_filter.reset_mock()

@@ -1,0 +1,29 @@
+/* Browser feedback sits over the editable button and display bounds. */
+[data-lamp="on"] { --lamp: #70edac; }
+[data-lamp="off"] { --lamp: #436072; }
+[data-lamp="transit"], [data-lamp="warning"] { --lamp: #ffbf54; }
+[data-lamp="fault"] { --lamp: #fa695d; }
+[data-lamp="unknown"] { --lamp: #aabccb; }
+[data-lamp]:not([data-lamp=""])::before {
+    content: "";
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lamp);
+    box-shadow: 0 0 6px var(--lamp);
+}
+[data-lamp="transit"]::before { animation: sc-transit 1s infinite alternate; }
+@keyframes sc-transit { to { opacity: .25; } }
+[data-percent]::after {
+    content: attr(data-percent);
+    position: absolute;
+    inset: 5px 8px 4px 38%;
+    padding-right: 4px;
+    color: var(--meter);
+    text-align: right;
+    font: bold 16px Consolas, monospace;
+    background: linear-gradient(90deg, var(--meter) var(--level), #36515d var(--level)) bottom / 100% 5px no-repeat;
+}

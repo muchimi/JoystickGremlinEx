@@ -231,6 +231,70 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.assertFalse(old_link["visible"])
         self.assertEqual(old_link["pages"], info["pages"])
 
+    def test_web_components_and_source_follow_page_edits_and_require_local_trust(self):
+        from gremlin.ui.obs_overlay import web_extensions as extensions
+        from gremlin.ui.obs_overlay.model import new_widget
+        from gremlin.ui.obs_overlay.overlay_package import export_package, read_package
+
+        config = gremlin.config.Configuration()
+        self.enterContext(patch.dict(config._data, {extensions.TRUSTED: []}))
+        self.enterContext(patch.object(config, "save"))
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        page["canvas"].update(web_js="window.example = true;", web_css="#stage { color: red; }")
+        item = new_widget("label", 18, 26)
+        item["style"]["web_component"] = "weather"
+        scene.add_widgets([item])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "roundtrip.gexoverlay"
+            export_package(scene, path)
+            layout, _ = read_package(path)
+            scene.from_dict(layout)
+        page = scene.active_page()
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        info = session_info(self.port, page["id"])
+        self.assertNotIn("web_js", info)
+        self.assertNotIn("web_css", info)
+        self.assertEqual(info["components"][0]["component"], "weather")
+        for kind in ("js", "css"):
+            extensions.approve(kind, page["canvas"]["web_" + kind])
+        session._refresh_session_info()
+        trusted = session_info(self.port, page["id"])
+        self.assertEqual(trusted["web_js"], "window.example = true;")
+        self.assertEqual(trusted["web_css"], "#stage { color: red; }")
+        page["canvas"]["web_js"] += "changed()"
+        page["widgets"][0]["x"] = 72
+        session._refresh_session_info()
+        changed = session_info(self.port, page["id"])
+        self.assertNotIn("web_js", changed)
+        self.assertGreater(changed["web_revision"], trusted["web_revision"])
+        self.assertEqual(changed["components"][0]["x"], 72)
+
+    def test_star_citizen_sample_serves_shield_widget_without_live_plugin(self):
+        scene = OverlayScene()
+        path = ROOT / "examples" / "Overlay Demo Profile" / "Overlay Demo.xml"
+        self.assertTrue(scene.load_for_profile(SimpleNamespace(profile_file=str(path), _readConfig=lambda **_: {})))
+        page = next(p for p in scene.pages if p["name"] == "Star Citizen Telemetry")
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        info = session_info(self.port, page["id"])
+        rect = info["shield_demo"]
+        self.assertLessEqual(rect["x"] + rect["w"], info["canvas_w"])
+        self.assertLessEqual(rect["y"] + rect["h"], info["canvas_h"])
+        for asset, marker in (
+            ("sc-shields-demo.html", b"<sc-shields"),
+            ("sc-shields.js", b'customElements.define("sc-shields"'),
+            ("sc-shields.css", b".shield-dial"),
+            ("sc-ship.png", b"\x89PNG"),
+        ):
+            with urlopen(f"http://127.0.0.1:{self.port}/{asset}", timeout=2) as response:
+                self.assertIn(marker, response.read())
+        session.set_page(scene.pages[0]["id"])
+        self.assertNotIn("shield_demo", session.session_info)
+
     def test_listener_stays_online_for_empty_profiles(self):
         self.load_profile(web_page("old", "Old profile"))
         first = self.manager._ws_sessions["old"]
@@ -325,6 +389,104 @@ class OverlayWebDirectoryTests(unittest.TestCase):
 
         websocket_server.unregister_http_get_mount("/sc-hauling/", handler)
         self.assertEqual([page["id"] for page in session_info(self.port)["pages"]], ["panel"])
+
+    def _cockpit_plugin(self, *, open_index_first=False, web_enabled=True):
+        from gremlin import delivered_plugins, user_plugin
+
+        self.enterContext(patch.object(gremlin.shared_state, "current_profile", None))
+        self.enterContext(patch.object(gremlin.shared_state, "profile_loading", False))
+        self.enterContext(patch.object(gremlin.shared_state, "is_running", False))
+        self.enterContext(patch.object(joystick_handling, "_joystick_initialized", True))
+        joystick_handling.registerSpecialDevices()
+        profile = gremlin.shared_state.current_profile = gremlin.base_profile.Profile()
+        profile.build_inheritance_tree()
+        self.manager._ensure_current_profile_scene = Mock()
+        self.manager._web_options = (True, web_enabled, False, self.port)
+        self.enterContext(patch("gremlin.ui.obs_overlay.OverlayManager", return_value=self.manager))
+        config = SimpleNamespace(startup_overlay_enabled=True, overlay_web_services_enabled=web_enabled,
+                                 overlay_web_server_in_design_mode=False, overlay_web_port=self.port)
+        self.enterContext(patch.object(user_plugin_management, "Configuration", return_value=config))
+        if open_index_first:
+            self.assertTrue(self.manager.web_index_url())
+            self.assertEqual(session_info(self.port)["pages"], [])
+        path = user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN)
+        plugin_class = user_plugin.get_plugin_class(path)
+        self.enterContext(patch.object(plugin_class.telemetry_backend, "telemetry_enabled", return_value=False))
+        self.enterContext(patch.dict(plugin_class.on_added.__globals__, install_panels=lambda _: True))
+        controller = user_plugin_management.ModuleManagementController(profile)
+        controller.new_module(path)
+        instance = profile.plugins[0].instances[0]
+        self.addCleanup(instance.unload_plugin_module)
+        return instance.plugin_module
+
+    def test_on_demand_index_includes_star_citizen_cockpit(self):
+        plugin = self._cockpit_plugin()
+        self.assertTrue(websocket_server.port_is_bindable(self.port))
+        self.assertTrue(self.manager.web_index_url())
+        self.assertEqual([p["name"] for p in session_info(self.port)["pages"]], ["Star Citizen Cockpit"])
+        with urlopen(f"http://127.0.0.1:{self.port}/star-citizen/", timeout=2) as response:
+            self.assertIn(b"Telemetry schema", response.read())
+        plugin._unmount_web_panels()
+        self.assertEqual(session_info(self.port)["pages"], [])
+
+    def test_adding_cockpit_to_running_index_registers_once(self):
+        plugin = self._cockpit_plugin(open_index_first=True)
+        plugin._check_web_panels()
+        self.assertEqual([p["name"] for p in session_info(self.port)["pages"]], ["Star Citizen Cockpit"])
+        self.manager.web_index_url()
+        self.assertEqual([p["href"] for p in session_info(self.port)["pages"]], ["/star-citizen/"])
+
+    def test_validation_button_reports_stopped_services_without_starting_them(self):
+        plugin = self._cockpit_plugin()
+        panel = plugin._settings_panel
+        button = next(b for b in panel.findChildren(QtWidgets.QPushButton) if b.text().startswith("Validate GEX"))
+        with (
+            patch.object(plugin.telemetry_backend, "has_synchronized_schema", return_value=False),
+            patch.object(QtWidgets.QMessageBox, "warning") as warning,
+        ):
+            button.click()
+            report = warning.call_args.args[2]
+            self.assertIn("Stopped", report)
+            self.assertIn("Import / Update Schema", report)
+            self.assertIn("Missing profile pages", report)
+            self.assertTrue(websocket_server.port_is_bindable(self.port))
+            self.assertIsNone(plugin._cockpit_panel.mounted_prefix)
+
+    def test_validation_reports_live_cockpit_and_detects_unmounted_panels(self):
+        plugin = self._cockpit_plugin(open_index_first=True)
+        pages = plugin.on_added.__globals__["PAGES"]
+        self.manager.scene.pages = [web_page(key, name) for key, (name, _) in pages.items()]
+        with (
+            patch.object(plugin.telemetry_backend, "has_synchronized_schema", return_value=True),
+            patch.object(QtWidgets.QMessageBox, "information") as info,
+            patch.object(QtWidgets.QMessageBox, "warning") as warning,
+        ):
+            plugin._settings_panel._validate_configuration()
+            warning.assert_not_called()
+            report = info.call_args.args[2]
+            self.assertEqual(report.count("— Pass"), 3)
+            self.assertIn(str(self.port), report)
+            plugin._unmount_web_panels()
+            plugin._settings_panel._validate_configuration()
+            self.assertIn("not registered", warning.call_args.args[2])
+
+    def test_cockpit_button_respects_disabled_web_services(self):
+        plugin = self._cockpit_plugin(web_enabled=False)
+        with patch.object(QtGui.QDesktopServices, "openUrl") as browser, patch.object(user_plugin_management, "MessageBoxWarning") as warning:
+            plugin.open_web_panel(plugin._cockpit_panel)
+            warning.assert_called_once()
+            browser.assert_not_called()
+        self.assertTrue(websocket_server.port_is_bindable(self.port))
+        self.assertIsNone(plugin._cockpit_panel.mounted_prefix)
+
+    def test_cockpit_button_starts_index_on_demand(self):
+        self.enterContext(patch.object(websocket_server, "lan_ipv4_addresses", return_value=["192.168.1.42", "10.0.0.2"]))
+        plugin = self._cockpit_plugin()
+        with patch.object(QtGui.QDesktopServices, "openUrl") as browser, patch.object(user_plugin_management, "MessageBoxWarning") as warning:
+            plugin.open_web_panel(plugin._cockpit_panel)
+            warning.assert_not_called()
+            browser.assert_called_once_with(QtCore.QUrl(f"http://192.168.1.42:{self.port}/star-citizen/"))
+        self.assertEqual([p["name"] for p in session_info(self.port)["pages"]], ["Star Citizen Cockpit"])
 
     def _hauling_plugin(self, *, design_enabled=True):
         self.enterContext(patch.object(gremlin.shared_state, "current_profile", None))

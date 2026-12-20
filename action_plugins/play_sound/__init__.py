@@ -1323,9 +1323,12 @@ For text to speech (tts) modes, multiple samples can be provided by separating t
             else:
                 self._update_status_ui("Audio generation failed.", "error")
 
-    def _handle_mode_change(self, widget, mode):
+    def _handle_mode_change(self, widget, checked):
+        if not checked:
+            return
         mode: PlayMode = widget.data
         self.action_data.mode = mode
+        gremlin.config.Configuration().play_sound_last_mode = mode
         self._update_speakers()
         self._update_ui()
         self._update_status_ui(f"Mode Change: {PlayMode.to_description(mode)}.", "info")
@@ -1586,7 +1589,7 @@ class PlaySound(gremlin.input_item.AbstractAction):
 
         config = gremlin.config.Configuration()
         self.parent = parent
-        self.mode = PlayMode.AudioFile
+        self.mode = config.play_sound_last_mode
         self.auto_generate = True  # automatically generate AI voice when text changes (valid for some modes only)
         self.text = None  # text to speech for AI mode
         self._pytts_speaker = gremlin.sound.DEFAULT_PYTTS_SPEAKER  # speaker for PyTTS

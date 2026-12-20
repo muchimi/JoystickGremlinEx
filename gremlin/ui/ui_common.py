@@ -561,7 +561,7 @@ class Color:
     def setTheme(self, theme: str):
         theme = theme.lower()
         assert theme in ("light", "dark", "custom", "auto"), "Invalid theme specified"
-        self._theme = theme
+        self.theme = theme
         self.disabledColor = False
         self.custom_theme = False
 
@@ -5437,8 +5437,8 @@ def ConfirmBox(prompt="Are you sure", informative_text=None, parent=None) -> boo
     return result
 
 
-def MessageBoxWarning(title="Warning", prompt="Operation", informative_text=None, parent=None, width=200):
-    _show_message_box(title, prompt, informative_text, "warning", parent=parent, width=width)
+def MessageBoxWarning(title="Warning", prompt="Operation", informative_text=None, parent=None, width=200, *, copy_text=None):
+    _show_message_box(title, prompt, informative_text, "warning", parent=parent, width=width, copy_text=copy_text)
 
 
 def MessageBoxInfo(title="Notice", prompt="Operation", informative_text=None, parent=None, width=200):
@@ -5496,6 +5496,8 @@ def _message_box_ui(
     width=300,
     data=None,
     default_button=None,
+    *,
+    copy_text=None,
 ):
     buttons = QtWidgets.QMessageBox.StandardButton.Ok
     if parent is None:
@@ -5517,10 +5519,19 @@ def _message_box_ui(
     msgbox = QtWidgets.QMessageBox(parent=parent)
     msgbox.setWindowTitle(title)
     msgbox.setIconPixmap(pixmap)
+    if copy_text is not None:
+        msgbox.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        msgbox.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        if copy_text != prompt:
+            msgbox.setDetailedText(copy_text)
     msgbox.setText(prompt)
     if informative_text:
         msgbox.setInformativeText(informative_text)
     msgbox.setStandardButtons(buttons)
+    if copy_text is not None:
+        copy_button = msgbox.addButton("Copy error", QtWidgets.QMessageBox.ButtonRole.ActionRole)
+        copy_button.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(copy_text))
+        msgbox.setDefaultButton(QtWidgets.QMessageBox.StandardButton.Ok)
     AutoSize(msgbox.buttons())
     if default_button is not None:
         msgbox.setDefaultButton(default_button)

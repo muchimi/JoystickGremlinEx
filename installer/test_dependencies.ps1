@@ -168,7 +168,7 @@ try {
         @('--port 9234', 9234, 9235), @('--receive-port=9234 --send-port=9236', 9234, 9236),
         @('9234 9236', 9234, 9236), @('--Osc:ReceivePort 9234 --Osc:SendPort 9236', 9234, 9236),
         @('--output-port 9236', 9123, 9236), @('--Osc:MaxDevices 32 --mock', 9123, 9134),
-        @('', 8010, 8011))) {
+        @('', 9123, 9134))) {
         $probeInstallation.CommandLine = '"' + $probeExecutable + '" ' + $case[0]
         $settings = Get-BridgeProbeSettings $probeInstallation
         Assert-True ($settings.ReceivePort -eq $case[1] -and $settings.SendPort -eq $case[2]) "Match runtime port precedence for service arguments: $($case[0])."

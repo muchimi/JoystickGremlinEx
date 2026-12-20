@@ -109,6 +109,29 @@ class BindingChecks(unittest.TestCase):
             buffer[index] = row
         return True
 
+    def test_api2_without_ema_uses_python_filtering(self):
+        self.dill.init()
+        self.assertFalse(self.dill.supports_axis_ema)
+        self.assertFalse(self.dill.set_axis_ema_parameters())
+        self.assertFalse(self.dill.set_axis_ema_enabled(True))
+        self.dill.reset_axis_ema()
+
+    def test_live_ema_settings_and_callback_layout(self):
+        self.library.set_axis_ema_parameters = Mock(return_value=True)
+        self.library.set_axis_ema_enabled = Mock(return_value=True)
+        self.library.reset_axis_ema = Mock()
+        self.dill.init()
+        self.assertTrue(self.dill.supports_axis_ema)
+        self.assertEqual(self.ns["_JoystickInputData"].ema_stage.offset, 18)
+        self.assertEqual(self.ns["_JoystickInputData"].value.offset, 20)
+        self.assertTrue(self.dill.set_axis_ema_parameters(smoothing_factor=.4, min_interval_ms=2))
+        self.library.set_axis_ema_parameters.assert_called_once_with(.4, .01, 2, 25, 1, .015, 1, .001)
+        self.dill.set_axis_ema_enabled(True)
+        self.dill.set_axis_ema_enabled(False)
+        self.library.set_axis_ema_enabled.assert_called_with(False)
+        self.dill.reset_axis_ema()
+        self.library.reset_axis_ema.assert_called_once()
+
     def test_wrong_api_is_rejected_before_native_initialization(self):
         self.library.get_api_version.return_value = 0x00010000
         with self.assertRaisesRegex(self.error, "Incompatible DILL API"):
@@ -213,9 +236,11 @@ class BindingChecks(unittest.TestCase):
         run.decorator_list = []
         native = NS(initialized=True, set_device_change_callback=Mock(),
                     set_input_event_callback=Mock(side_effect=RuntimeError("setup failed")), shutdown=Mock())
-        namespace = dict(dinput=NS(DILL=native), syslog=logging.getLogger(__name__))
+        namespace = dict(dinput=NS(DILL=native), syslog=logging.getLogger(__name__),
+                         gremlin=NS(config=NS(Configuration=Mock())))
         exec(compile(ast.fix_missing_locations(ast.Module(body=[run], type_ignores=[])), "event_handler.py", "exec"), namespace)
-        listener = NS(_dinput_device_change_handler=Mock(), _dinput_event_handler=Mock(), _run_event=Mock())
+        listener = NS(_dinput_device_change_handler=Mock(), _dinput_event_handler=Mock(), _run_event=Mock(),
+                      _configure_dill_ema=Mock())
         with self.assertRaisesRegex(RuntimeError, "setup failed"):
             namespace["_run"](listener)
         native.shutdown.assert_called_once_with()

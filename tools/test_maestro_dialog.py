@@ -48,14 +48,14 @@ GREMLIN.shared_state = NS(is_dark_theme=True)
 UI = dict(COMMON)
 load_definitions("gremlin/ui/ui_common.py", {"QDataCheckbox", "QScrollableWidget", "_callback_positional_count"}, UI)
 UI["Buttons"] = NS(getDeleteWidget=lambda data, callback: UI["QDataPushButton"]("Delete", data=data, callback=callback))
-UI.update(dataclass=dataclass, threading=threading, re=re, socket=socket, Slot=QtCore.Slot, GEX_MAX_DEVICES=256,
+UI.update(dataclass=dataclass, threading=threading, _management_reports=threading.local(), re=re, socket=socket, Slot=QtCore.Slot, GEX_MAX_DEVICES=256,
           AXIS_NAMES=("X", "Y", "Z", "Rx", "Ry", "Rz", "Slider", "Dial"),
           GEX_VENDOR_ID=1, GEX_PRODUCT_ID=1, GEX_JOYSTICK_PID_BASE=0x4700, GEX_GAMEPAD_PID_BASE=0x4800,
           MAX_GAMEPADS=4, WorkManager=lambda: NS(pushCursor=lambda: None, popCursor=lambda: None),
           _GEX_ID_PATTERN=re.compile(r"gex-(?:gp-)?(\d+)"),
           Maestro=NS(klass=NS(_service_index=MaestroService._service_index)))
 load_definitions("gremlin/maestro.py", {
-    "MaestroProfileInfo", "_MaestroDialogSignals", "MaestroDialog", "service_snapshot",
+    "MaestroProfileInfo", "_MaestroDialogSignals", "MaestroDialog", "service_snapshot", "_show_device_report",
     "is_valid_gex_id", "gex_product_id", "gex_device_sort_key", "save_device_definition", "MaestroServiceError", "MaestroResult",
 }, UI)
 
@@ -105,11 +105,14 @@ class Bridge:
                 id=service_device_id, name=display_name, kind="profile", profileId=profile_id, enabled=True)
         elif address == "/maestro_remove":
             self.definitions[args[0]]["enabled"] = False
+        elif address == "/maestro_recreate":
+            self.definitions[args[0]]["enabled"] = True
         elif address == "/maestro_delete":
             self.definitions.pop(args[0], None)
             self.active_only.pop(args[0], None)
         elif address == "/maestro_delete_all":
             self.definitions.clear()
+            self.active_only.clear()
         else:
             raise AssertionError(address)
         return UI["MaestroResult"](True, address)
@@ -229,6 +232,21 @@ class DeviceListChecks(unittest.TestCase):
         self.addCleanup(service_ids.stop)
         self.dialog = DialogHarness([joystick("gex-1")])
         self.addCleanup(self.cleanup_dialog)
+
+    def test_device_reports_are_combined_on_the_dialog_thread(self):
+        def operation():
+            UI["_management_reports"].items.extend(["gex-1 blocked", "gex-1 blocked", "gex-2 blocked"])
+            raise RuntimeError("Device change failed")
+
+        calls = []
+        with patch.dict(UI, MessageBoxWarning=lambda **kw: calls.append((threading.get_ident(), kw))):
+            self.dialog._submit(operation, Mock(), "Updating devices")
+            pump_until(lambda: not self.dialog._busy)
+        self.assertEqual(len(calls), 1)
+        thread, options = calls[0]
+        self.assertEqual(thread, threading.get_ident())
+        self.assertIs(options["parent"], self.dialog)
+        self.assertEqual(options["copy_text"], "Device change failed\n\ngex-1 blocked\n\ngex-2 blocked")
 
     def test_refresh_displays_bridge_version_for_tested_endpoint(self):
         self.assertEqual(self.dialog.bridge_version_widget.text(), "Bridge version: Unavailable")
@@ -705,7 +723,7 @@ class DeviceListChecks(unittest.TestCase):
         self.assertTrue(any("[gex-1/" in label and "GEX failover (active)" in label for label in self.dialog.labels()))
         for device_id in ("gex-2", "external-stick"):
             delete = next(button for button in self.dialog.device_list.findChildren(QtWidgets.QPushButton)
-                          if getattr(button, "data", None) == device_id)
+                          if button.text() == "Delete" and getattr(button, "data", None) == device_id)
             QtTest.QTest.mouseClick(delete, QtCore.Qt.MouseButton.LeftButton)
             pump_until(lambda: not self.dialog._busy)
             self.assertFalse(self.dialog.warning_widget.text())
@@ -796,6 +814,44 @@ class DeviceListChecks(unittest.TestCase):
         self.assertFalse(self.dialog._selected_service_device_ids)
         self.assertTrue(self.dialog.maestro._default_devices_prompted)
         self.dialog.maestro.refreshDevices.assert_called_once_with()
+
+    def test_host_cleanup_requires_yes_and_covers_unchecked_and_unlisted_devices(self):
+        client = self.dialog.maestro.client
+        client.definitions["other"] = joystick("other", enabled=False)
+        client.active_only["extra"] = joystick("extra")
+        for answer in (QtWidgets.QMessageBox.StandardButton.No, QtWidgets.QMessageBox.StandardButton.Yes):
+            with patch.dict(UI, MessageBoxYesNo=lambda **kw: kw["callback"](answer, kw["data"])):
+                self.dialog._confirm_delete_all()
+                pump_until(lambda: not self.dialog._busy)
+            if answer == QtWidgets.QMessageBox.StandardButton.No:
+                self.assertEqual(set(client.definitions), {"gex-1", "other"})
+                self.assertIn("extra", client.active_only)
+        self.assertFalse(client.definitions or client.active_only)
+        self.assertEqual(client.requests.count(("/maestro_delete_all", ())), 1)
+
+    def test_recreate_requires_yes_and_keeps_selection(self):
+        client = self.dialog.maestro.client
+        for answer in (QtWidgets.QMessageBox.StandardButton.No, QtWidgets.QMessageBox.StandardButton.Yes):
+            with patch.dict(UI, MessageBoxYesNo=lambda **kw: kw["callback"](answer)):
+                self.dialog._recreate_clicked(None, "gex-1")
+                pump_until(lambda: not self.dialog._busy)
+        self.assertEqual(client.requests.count(("/maestro_recreate", ("gex-1",))), 1)
+        self.assertEqual(self.dialog._selected_service_device_ids, {"gex-1"})
+
+    def test_retained_key_does_not_restore_deleted_row_or_restart_without_consent(self):
+        client = self.dialog.maestro.client
+        def retained(address, device_id):
+            client.definitions.pop(device_id)
+            error = UI["MaestroServiceError"](address, "identity_retained", "Key still held")
+            return UI["MaestroResult"].from_error(address, error)
+
+        decline = Mock(side_effect=lambda **kw: kw["callback"](QtWidgets.QMessageBox.StandardButton.No))
+        with patch.object(client, "request", side_effect=retained), patch.dict(UI, MessageBoxYesNo=decline):
+            self.dialog._delete_device("gex-1")
+            pump_until(lambda: not self.dialog._busy)
+        decline.assert_called_once()
+        self.assertFalse(self.dialog._definitions_by_service_id)
+        self.assertIn("Restart", self.dialog.status_widget.text())
 
     def test_selected_deletion_breadcrumbs_cover_worker_and_ui_completion(self):
         trail = []
@@ -1017,7 +1073,7 @@ class DeviceListChecks(unittest.TestCase):
         self.assertTrue(any("external-live" in text and "Active" in text for text in self.dialog.labels()))
         self.assertFalse(self.dialog._selection_widgets_by_service_id["external-live"].isEnabled())
         delete = next(button for button in self.dialog.device_list.findChildren(QtWidgets.QPushButton)
-                      if getattr(button, "data", None) == "external-live")
+                      if button.text() == "Delete" and getattr(button, "data", None) == "external-live")
         delete._handle_callback()
         pump_until(lambda: not self.dialog._busy)
         self.assertNotIn("external-live", self.dialog._definitions_by_service_id)

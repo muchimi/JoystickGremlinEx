@@ -1,0 +1,37 @@
+sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
+.shield-dial {
+    position: relative;
+    width: min(100%, 21rem);
+    aspect-ratio: 1;
+    margin: auto;
+    background: radial-gradient(circle, #16303c77 25%, transparent 70%);
+}
+.ship-schematic { position: absolute; width: 71%; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.shield-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.shield-display [data-level="normal"] { --signal: #69e1ce; }
+.shield-display [data-level="low"] { --signal: #ffc065; }
+.shield-display [data-level="critical"] { --signal: #ff817b; }
+.shield-display [data-level="unknown"] { --signal: #91a2ae; }
+.shield-dial .track { stroke: var(--signal); stroke-opacity: .24; stroke-width: 11; }
+.shield-dial .charge { stroke: var(--signal); stroke-width: 7; }
+.shield-dial .hit { stroke: transparent; stroke-width: 46; pointer-events: stroke; }
+.shield-dial .enabled { cursor: pointer; }
+.shield-dial .enabled:hover .charge { stroke-width: 11; }
+.shield-face {
+    background: linear-gradient(var(--signal), var(--signal)) left bottom / var(--charge) 3px no-repeat, #0c1c27;
+    border: 1px solid #446270; border-radius: .35rem; padding: .2rem;
+    min-height: 44px; color: var(--signal); text-align: center;
+    font: 600 .96rem/1.15 Consolas, monospace; text-transform: uppercase;
+}
+.shield-face span { display: block; font: 600 .68rem/1.3 system-ui, sans-serif; letter-spacing: .06em; }
+.shield-face:disabled { opacity: 1; cursor: default; }
+.shield-face:enabled { cursor: pointer; border-color: var(--signal); }
+.shield-face:enabled:is(:hover, :active) { box-shadow: inset 0 0 12px #85f5f73b; }
+.shield-dial .shield-face { position: absolute; width: 23%; min-width: 3.3rem; }
+.shield-face:is([data-face="Bubble"], [data-face="Front"]) { top: 0; left: 50%; transform: translateX(-50%); }
+.shield-face[data-face="Aft"] { bottom: 0; left: 50%; transform: translateX(-50%); }
+.shield-face[data-face="Port"] { left: 0; top: 50%; transform: translateY(-50%); }
+.shield-face[data-face="Starboard"] { right: 0; top: 50%; transform: translateY(-50%); }
+.shield-extra { display: grid; gap: .4rem; grid-template-columns: repeat(2, 1fr); max-width: 21rem; margin: .35rem auto; }
+.shield-extra:empty { display: none; }
+.shield-display p { text-align: center; margin: .4rem 0 0; }

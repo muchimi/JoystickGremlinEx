@@ -23,6 +23,7 @@ plugin_type = user_plugin.get_plugin_class(plugin_path)
 plugin_module = import_module(plugin_type.__module__)
 plugin_package = plugin_module.__package__
 bindings = import_module(f"{plugin_package}.bindings")
+ship_names = import_module(f"{plugin_package}.ship_names")
 configuration = import_module(f"{plugin_package}.configuration")
 installation = import_module(f"{plugin_package}.installation")
 mapping_ui = import_module(f"{plugin_package}.mapping")
@@ -81,7 +82,9 @@ class StarCitizenCockpitTests(unittest.TestCase):
 
         self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["sc-cockpit", "-platform", "offscreen"])
         self.cockpit_module = import_module(f"{plugin_package}.cockpit")
-        config = patch.object(self.cockpit_module, "Configuration", return_value=SimpleNamespace(star_citizen_cockpit_sounds=False))
+        config = patch.object(self.cockpit_module, "Configuration", return_value=SimpleNamespace(
+            star_citizen_cockpit_sounds=False, star_citizen_ship_names={},
+        ))
         config.start()
         self.addCleanup(config.stop)
         self.catalog = build_catalog(make_game_schema(actions=True).SerializeToString())
@@ -120,6 +123,26 @@ class StarCitizenCockpitTests(unittest.TestCase):
         status, body, _ = self.cockpit.get(f"state/{page}/{schema}")
         self.assertEqual(status, 200)
         return json.loads(body)
+
+    def test_ship_display_handles_longest_name_and_catalog_refresh(self):
+        import base64
+        from PySide6 import QtGui
+
+        key, name = max(ship_names.SHIP_NAMES.items(), key=lambda pair: len(pair[1]))
+        self.live.values["vehicle/class"] = (key.lower() + "_12345",)
+        result = self.state("flight")
+        self.assertEqual(result["vehicle"], name)
+        image = QtGui.QImage.fromData(base64.b64decode(result["vehicleImage"].split(",")[1]))
+        self.assertGreater(image.width(), len(name) * 2 * 14)
+        self.assertTrue(any(image.pixelColor(x, y).green() > 150
+                            for x in range(image.width() - 48, image.width() - 14)
+                            for y in range(22, image.height() - 22)))
+        self.cockpit_module.Configuration().star_citizen_ship_names[key.lower()] = "Updated model"
+        self.assertEqual(self.state("ship")["vehicle"], "Updated model")
+        self.live.values.clear()
+        self.assertIsNone(self.state("ship")["vehicleImage"])
+        self.assertEqual(ship_names.ship_name(None, "@vehicle_NameAEGS_Gladius"), "Aegis Gladius")
+        self.assertEqual(ship_names.ship_name("UNKNOWN_Class", "My Ship"), "My Ship")
 
     def test_navigation_and_schema_selection_show_shared_and_missing_readings(self):
         expected = ["main", "flight", "combat", "ship", "mining", "scanning",
@@ -471,6 +494,52 @@ class StarCitizenCockpitTests(unittest.TestCase):
             emit.assert_called_with(item, False)
         self.client.trigger.assert_not_called()
 
+    def test_ship_shields_follow_layout_and_dispatch_only_current_faces(self):
+        schema = make_game_schema(actions=True)
+        types = schema.file[1]
+        field = descriptor_pb2.FieldDescriptorProto
+        shields = types.message_type.add(name="VehicleShields")
+        shields.field.add(name="faces", number=2, type=field.TYPE_FLOAT, label=field.LABEL_REPEATED)
+        types.message_type[0].field.add(name="shields", number=12, type=field.TYPE_MESSAGE,
+                                        type_name=f".{types.package}.VehicleShields")
+        self.catalog = build_catalog(schema.SerializeToString())
+        frame = self.catalog.frame_class()
+        self.live = telemetry.CockpitFrame("session", "5.0", self.catalog, frame, {}, 0)
+        faces = frame.vehicle.state.shields.faces
+        def display(page):
+            return next(group["faces"] for group in self.state(page)["collections"] if group["title"] == "Shield faces")
+
+        request = {"page": "main", "schema": "auto", "session": "session", "action": "reinforce:Bottom"}
+        directions = ["Front", "Aft", "Port", "Starboard", "Top", "Bottom"]
+        press = Mock()
+        self.cockpit._mapped_press.disconnect(self.cockpit._dispatch_mapped)
+        self.cockpit._mapped_press.connect(press)
+        mapped = {control.widget: Mock() for control in self.cockpit_module.SHIELD_CONTROLS.values()}
+        with patch.object(self.cockpit, "_mapped_item", side_effect=mapped.get):
+            self.assertEqual(display("main"), [])
+            faces.append(0)
+            self.assertEqual(display("ship"), [{"label": "Bubble", "value": 0}])
+            for size in (2, 4, 6):
+                faces.extend([.5] * (size - len(faces)))
+                for page in ("main", "ship", "combat", "flight"):
+                    result = display(page)
+                    self.assertEqual([f["label"] for f in result], directions[:size])
+                    for face in result:
+                        payload = {**request, "page": page, "action": face["command"]}
+                        self.assertEqual(self.cockpit.post("action", payload)[0], 202)
+                        control = self.cockpit_module.SHIELD_CONTROLS[face["label"]]
+                        press.assert_called_with(control.widget, "session", "push")
+            press.reset_mock()
+            self.assertEqual(self.cockpit.post("action", {**request, "session": "expired"})[0], 409)
+            self.assertEqual(self.cockpit.post("action", {**request, "page": "mining"})[0], 404)
+            del faces[4:]
+            self.assertEqual(self.cockpit.post("action", request)[0], 409)
+            del faces[3:]
+            self.assertFalse(any("command" in face for face in display("main")))
+            press.assert_not_called()
+        faces.append(.5)
+        self.assertFalse(any("command" in face for face in display("ship")))
+
     def test_countermeasure_counts_use_the_schema_and_preserve_zero(self):
         schema = make_game_schema(actions=True)
         api, types = schema.file
@@ -569,6 +638,8 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             client._publish_vehicle_telemetry((("My ship", "Gladius"), {"gear": "deployed"}))
             self.assertEqual(hub.latest("/star-citizen/gear"), ("deployed",))
             self.assertEqual(hub.latest("/star-citizen/vehicle/class"), ("Gladius",))
+            client._publish_vehicle_telemetry((("Entity_01", "AEGS_Gladius"), {}))
+            self.assertEqual(hub.latest("/star-citizen/vehicle/display-name"), ("Aegis Gladius",))
             game_schema = make_game_schema(boost=True)
             types = next(file for file in game_schema.file if file.name.endswith('/types.proto'))
             api = next(file for file in game_schema.file if file.service)
@@ -649,7 +720,8 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             settings_panel.show()
             self.app.processEvents()
             settings_buttons = settings_panel.findChildren(QDataPushButton)
-            self.assertEqual(len(settings_buttons), 4)
+            self.assertEqual(len(settings_buttons), 5)
+            self.assertIn("Validate GEX Configuration…", [button.text() for button in settings_buttons])
             self.assertEqual(len({(button.width(), button.height()) for button in settings_buttons}), 1)
             self.assertLess(settings_buttons[0].width(), settings_panel.width())
             dropdowns = settings_panel.findChildren(QtWidgets.QComboBox)
@@ -684,7 +756,27 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             first = scene.pages[1]
             scene.rename_page("My custom Star Citizen panel", first["id"])
             plugin.on_added()
-            self.assertEqual(len(scene.pages), 8)
+            self.assertEqual(len(scene.pages), len(panel_assets["PAGES"]) + 1)
+            stations = panel_assets["COCKPIT_IDS"]
+            self.assertEqual(len(stations), 12)
+            for key, ident in stations.items():
+                page = scene.page_by_id(ident)
+                self.assertEqual(tuple(page["canvas"][k] for k in ("width", "height", "capture_width", "capture_height")),
+                                 (1920, 1080, 1920, 1080))
+                self.assertEqual(page["canvas"]["background_mode"], "websocket")
+                self.assertTrue(any(w["name"] == "Ship name" for w in page["widgets"]))
+                for item in page["widgets"]:
+                    self.assertLessEqual(item["x"] + item["w"], page["canvas"]["width"], item["name"])
+                    self.assertLessEqual(item["y"] + item["h"], page["canvas"]["height"], item["name"])
+            flight = scene.page_by_id(stations["flight"])
+            gear = next(w for w in flight["widgets"] if w["name"] == "Toggle landing gear")
+            self.assertEqual(gear["style"]["annunciator_button_mode"], "momentary")
+            self.assertEqual(gear["binding_y"]["telemetry_address"], "/star-citizen/gear")
+            self.assertTrue(find_overlay_input(gear["id"], profile=profile).hasContainers)
+            salute = next(w for w in scene.page_by_id(stations["emotes"])["widgets"] if w["name"] == "Salute")
+            native = find_overlay_input(salute["id"], profile=profile)
+            self.assertTrue(native.hasContainers)
+            self.assertEqual(next(iter(native.containers)).getActions()[0].command, "emote_salute")
             self.assertEqual(scene.page_by_id(first["id"])["name"], "My custom Star Citizen panel")
 
             name = "Landing gear"
@@ -828,6 +920,24 @@ class StarCitizenSchemaTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "contains no telemetry schema"):
                 read_executable(path)
 
+    def test_ship_catalog_refresh_is_independent_and_keeps_last_good_names(self):
+        panel = SimpleNamespace(_set_refresh_status=Mock())
+        config = SimpleNamespace(star_citizen_ship_names={})
+        worker = configuration.SchemaRefresh()
+        worker.names_ready.connect(lambda names, error: plugin_module.StarCitizenPanel._apply_ship_names(panel, names, error))
+        with tempfile.TemporaryDirectory() as folder, patch.object(plugin_module, "Configuration", return_value=config):
+            archive = Path(folder) / "Data.p4k"
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as pak:
+                pak.writestr("Data/Localization/English/global.ini",
+                             "\ufeffvehicle_NameTEST_Ship=New Model\nvehicle_NameTEST_Ship_short=Short\n")
+            worker.refresh_names(archive)
+            self.assertEqual(config.star_citizen_ship_names, {"test_ship": "New Model"})
+            with zipfile.ZipFile(archive, "w") as pak:
+                pak.writestr("Data/Localization/English/global.ini", "No labels")
+            worker.refresh_names(archive)
+            self.assertIn("failed", panel._set_refresh_status.call_args.args[0])
+            self.assertEqual(config.star_citizen_ship_names, {"test_ship": "New Model"})
+
     def test_binding_schemas_follow_the_selected_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -881,6 +991,19 @@ class StarCitizenSchemaTests(unittest.TestCase):
 
 
 class StarCitizenVersionTests(unittest.TestCase):
+    def test_synchronized_schema_requires_a_readable_saved_catalog(self):
+        from gremlin.config import Configuration
+
+        settings = {}
+        with patch.dict(Configuration()._data, {"star_citizen_telemetry_schema": settings}):
+            self.assertFalse(telemetry.has_synchronized_schema())
+            settings["descriptor"] = "invalid"
+            self.assertFalse(telemetry.has_synchronized_schema())
+            settings["descriptor"] = make_game_schema().SerializeToString().hex()
+            self.assertTrue(telemetry.has_synchronized_schema())
+            settings["schema_revisions"] = {"5.0": {"build": settings.pop("descriptor")}}
+            self.assertTrue(telemetry.has_synchronized_schema())
+
     def test_listener_owner_selects_build_and_revision(self):
         from PySide6 import QtCore
 
@@ -1294,8 +1417,8 @@ class StarCitizenInputTests(unittest.TestCase):
         mode.addInputItem(self.item)
         self.profile.setFilterDefaults(self.guid)
 
-    def test_configure_dialog_centers_on_first_open_and_remembers_the_folder_and_position(self):
-        from PySide6 import QtCore, QtWidgets
+    def test_configure_dialog_follows_cursor_and_remembers_the_folder(self):
+        from PySide6 import QtCore, QtGui, QtWidgets
 
         from gremlin import shared_state, util
         from gremlin.config import Configuration
@@ -1303,11 +1426,14 @@ class StarCitizenInputTests(unittest.TestCase):
         config = Configuration()
         source = Path("C:/RSI cache/StarCitizen/PTU/Bin64/StarCitizen.exe")
         main_window = QtWidgets.QMainWindow()
+        main_window.getActiveScreen = self.app.primaryScreen
+        center = self.app.primaryScreen().availableGeometry().center()
         main_window.setGeometry(80, 65, 640, 450)
         with (
             patch.dict(config._data, {"star_citizen_telemetry_schema": {}, "window_geo_loc": {}, "window_geo_size": {}}),
             patch.object(config, "save"),
             patch.object(shared_state, "ui", main_window),
+            patch.object(QtGui.QCursor, "pos", return_value=center) as cursor,
             patch.object(configuration, "choose_build_file", return_value=source),
         ):
             panel = plugin_module.StarCitizenPanel(SimpleNamespace(
@@ -1316,18 +1442,23 @@ class StarCitizenInputTests(unittest.TestCase):
             panel.setParent(main_window)
             configure, = [
                 button for button in panel.findChildren(QtWidgets.QPushButton)
-                if button.text() == "Configure Star Citizen…"
+                if button.text() == "Telemetry Configuration..."
             ]
             main_window.show()
             try:
                 def first_open(dialog):
                     dialog.show()
                     self.app.processEvents()
-                    self.assertEqual(dialog.frameGeometry().center(), main_window.frameGeometry().center())
+                    self.assertLess((dialog.frameGeometry().center() - center).manhattanLength(), 15)
                     self.assertFalse(dialog._refresh_button.isEnabled())
+                    self.assertFalse(dialog._names_button.isEnabled())
                     dialog._browse_button.click()
                     self.assertEqual(config.star_citizen_telemetry_schema["installation_folder"], str(source.parent.parent))
                     self.assertEqual(dialog._folder.text(), str(source.parent.parent))
+                    with patch.object(panel, "_refresh_ship_names") as names:
+                        dialog._names_button.click()
+                        names.assert_called_once_with(source.parent.parent / "Data.p4k")
+                        refresh.assert_not_called()
                     dialog._refresh_button.click()
                     dialog.move(110, 120)
                     dialog.reject()
@@ -1335,7 +1466,7 @@ class StarCitizenInputTests(unittest.TestCase):
                 def reopen(dialog):
                     dialog.show()
                     self.app.processEvents()
-                    self.assertEqual(dialog.frameGeometry().topLeft(), QtCore.QPoint(110, 120))
+                    self.assertLess((dialog.frameGeometry().center() - cursor.return_value).manhattanLength(), 15)
                     self.assertEqual(dialog._folder.text(), str(source.parent.parent))
                     dialog.reject()
 
@@ -1345,11 +1476,49 @@ class StarCitizenInputTests(unittest.TestCase):
                 ):
                     configure.click()
                     refresh.assert_called_once_with(source)
+                cursor.return_value = center + QtCore.QPoint(40, 25)
                 with patch.object(configuration.StarCitizenConfigurationDialog, "exec", reopen):
                     configure.click()
             finally:
                 util.delete_widget(panel)
                 main_window.deleteLater()
+
+    def test_passphrase_dialog_reflows_multiline_status_messages(self):
+        from PySide6 import QtCore, QtTest, QtWidgets
+
+        class Service(QtCore.QObject):
+            status_changed = QtCore.Signal(str)
+            status = "Waiting"
+
+        parent = QtWidgets.QWidget()
+        parent._schema_status_message = ""
+        parent._schema_refresh_pending = False
+        parent._plugin = SimpleNamespace(service=Service())
+        self.addCleanup(parent.deleteLater)
+        with patch.object(configuration, "saved_telemetry_passphrase", return_value=""):
+            dialog = configuration.StarCitizenConfigurationDialog(parent)
+        dialog.show()
+        dialog.resize(480, 160)
+        service = parent._plugin.service
+        self.assertEqual(dialog._connection_row.icon.toolTip(), "Disconnected")
+        service.connected = True
+        service.status_changed.emit("Receiving telemetry")
+        self.assertEqual(dialog._connection_row.icon.toolTip(), "Connected")
+        service.connected = False
+        message = "Connection failed.\n" + "Check the current telemetry passphrase in Star Citizen. " * 4
+        dialog._show_result(message)
+        parent._plugin.service.status_changed.emit(message)
+        self.assertEqual(dialog._connection_row.icon.toolTip(), "Disconnected")
+        dialog.set_refresh_state(message, False)
+        QtTest.QTest.qWait(50)
+        self.assertGreater(dialog.height(), 160)
+        for label in (dialog._passphrase_status, dialog._connection_status, dialog._status):
+            self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()))
+        dialog.set_refresh_state(message * 12, False)
+        QtTest.QTest.qWait(50)
+        self.assertGreater(dialog._scroll.verticalScrollBar().maximum(), 0)
+        self.assertGreaterEqual(dialog._status.height(), dialog._status.heightForWidth(dialog._status.width()))
+        dialog.hide()
 
     def test_options_masks_and_applies_telemetry_passphrase(self):
         from PySide6 import QtWidgets
@@ -1363,11 +1532,112 @@ class StarCitizenInputTests(unittest.TestCase):
             dialog = configuration.StarCitizenConfigurationDialog(parent)
         self.assertEqual(dialog._passphrase.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
         self.assertEqual(dialog._passphrase.text(), "test-saved")
+        toggle = dialog._show_passphrase
+        self.assertFalse(toggle.icon().isNull())
+        toggle.trigger()
+        self.assertEqual(dialog._passphrase.echoMode(), QtWidgets.QLineEdit.EchoMode.Normal)
+        self.assertEqual(dialog._passphrase.displayText(), "test-saved")
+        self.assertEqual(toggle.toolTip(), "Hide passphrase")
+        toggle.trigger()
+        self.assertEqual(dialog._passphrase.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
+        self.assertEqual(dialog._passphrase.text(), "test-saved")
+        with patch.object(configuration, "saved_telemetry_passphrase", return_value="test-channel"):
+            toggle.trigger()
+            dialog._passphrase_scope.setCurrentIndex(1)
+            self.assertFalse(toggle.isChecked())
+            self.assertNotEqual(dialog._passphrase.displayText(), "test-channel")
+            dialog._passphrase_scope.setCurrentIndex(0)
         with patch.object(configuration, "save_telemetry_passphrase") as save:
             dialog._passphrase.setText("test-new")
-            dialog._passphrase.returnPressed.emit()
+            toggle.trigger()
+            dialog._apply_passphrase()
+            self.assertEqual(dialog._passphrase.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
             save.assert_called_once_with("test-new")
             parent._reconnect_telemetry.assert_called_once()
+
+    def test_paste_and_test_use_edited_text_and_ignore_stale_results(self):
+        from PySide6 import QtTest, QtWidgets
+
+        parent = QtWidgets.QWidget()
+        parent._schema_status_message = ""
+        parent._schema_refresh_pending = False
+        parent._reconnect_telemetry = Mock()
+        parent.set_connection_result = Mock()
+        self.addCleanup(parent.deleteLater)
+        with (
+            patch.object(configuration, "saved_telemetry_passphrase", return_value="old"),
+            patch.object(configuration, "save_telemetry_passphrase") as save,
+            patch.object(QtWidgets.QApplication, "clipboard", return_value=Mock(text=lambda: "  edited\r\n")),
+            patch.object(configuration, "test_telemetry_connection", return_value=(True, "Test passed.")) as probe,
+        ):
+            dialog = configuration.StarCitizenConfigurationDialog(parent)
+            dialog._paste_passphrase.click()
+            self.assertEqual(dialog._passphrase.text(), "edited")
+            self.assertNotEqual(dialog._passphrase.displayText(), "edited")
+            for _ in range(100):
+                if dialog._test_button.isEnabled():
+                    break
+                QtTest.QTest.qWait(10)
+            probe.assert_called_once_with("edited", None)
+            result = dialog._passphrase_status.text()
+            self.assertIn("Test passed", result)
+            self.assertIn("passphrase saved", result)
+            parent.set_connection_result.assert_called_with(result)
+            save.assert_called_once_with("edited")
+            parent._reconnect_telemetry.assert_called_once()
+            dialog._test_button.click()
+            dialog._passphrase.setText("another")
+            QtTest.QTest.qWait(50)
+            for _ in range(100):
+                if dialog._test_button.isEnabled():
+                    break
+                QtTest.QTest.qWait(10)
+            self.assertTrue(dialog._test_button.isEnabled())
+            self.assertIn("Passphrase changed", dialog._passphrase_status.text())
+            save.assert_called_once_with("edited")
+            parent._reconnect_telemetry.assert_called_once()
+
+    def test_tab_and_keyboard_paste_auto_test_only_save_current_valid_passphrase(self):
+        from PySide6 import QtCore, QtTest, QtWidgets
+
+        parent = QtWidgets.QWidget()
+        parent._schema_status_message = ""
+        parent._schema_refresh_pending = False
+        parent._reconnect_telemetry = Mock()
+        self.addCleanup(parent.deleteLater)
+        with (
+            patch.object(configuration, "saved_telemetry_passphrase", return_value="old"),
+            patch.object(configuration, "save_telemetry_passphrase") as save,
+            patch.object(QtWidgets.QApplication, "clipboard", return_value=Mock(text=lambda: "valid")),
+            patch.object(configuration, "test_telemetry_connection", return_value=(False, "Rejected")) as probe,
+        ):
+            dialog = configuration.StarCitizenConfigurationDialog(parent)
+            dialog.show()
+            dialog._passphrase_scope.setCurrentIndex(1)
+            field = dialog._passphrase
+            field.setFocus()
+            self.app.processEvents()
+            field.setText("wrong")
+            QtTest.QTest.keyClick(field, QtCore.Qt.Key.Key_Tab)
+            QtTest.QTest.qWait(60)
+            probe.assert_called_once_with("wrong", "LIVE")
+            self.assertEqual(dialog._passphrase_status.text(), "Rejected")
+            save.assert_not_called()
+            parent._reconnect_telemetry.assert_not_called()
+            probe.return_value = (True, "Test passed.")
+            field.setFocus()
+            QtTest.QTest.keyClick(field, QtCore.Qt.Key.Key_V, QtCore.Qt.KeyboardModifier.ControlModifier)
+            QtTest.QTest.keyClick(field, QtCore.Qt.Key.Key_Tab)
+            QtTest.QTest.qWait(60)
+            self.assertEqual(probe.call_count, 2)
+            save.assert_called_once_with("valid", "LIVE")
+            parent._reconnect_telemetry.assert_called_once()
+            field.setFocus()
+            field.clear()
+            QtTest.QTest.keyClick(field, QtCore.Qt.Key.Key_Tab)
+            self.assertEqual(probe.call_count, 2)
+            save.assert_called_once()
+            dialog.hide()
 
     def test_default_mapping_generates_keyboard_mouse_and_virtual_actions(self):
         from dinput import DeviceSummary
@@ -1606,8 +1876,7 @@ class StarCitizenInputTests(unittest.TestCase):
             selected.assert_not_called()
 
     def test_verbose_telemetry_logs_state_changes_without_repeating_frames(self):
-        from gremlin.config import Configuration
-        from gremlin.types import VerboseMode
+        from gremlin.config import Configuration, VerboseMode
 
         config = Configuration()
         for verbose in (True, False):
@@ -1791,7 +2060,8 @@ class StarCitizenInputTests(unittest.TestCase):
         import grpc
         from PySide6.QtTest import QTest
 
-        expected = "test-first"
+        expected = None
+        discovery_attempts = []
         command_received = threading.Event()
         frame = protocol.TelemetryFrame()
         frame.vehicle.state.class_name = "test-ship"
@@ -1799,6 +2069,8 @@ class StarCitizenInputTests(unittest.TestCase):
         actions.actions.add(action_name="lights")
 
         def authenticate(context):
+            if expected is None:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Game telemetry has no passphrase yet. Retry later.")
             if dict(context.invocation_metadata()).get("authorization") != f"Bearer {expected}":
                 context.abort(grpc.StatusCode.UNAUTHENTICATED, "Passphrase rejected")
 
@@ -1810,6 +2082,7 @@ class StarCitizenInputTests(unittest.TestCase):
                 finished.wait(8)
 
         def discover(_request, context):
+            discovery_attempts.append(expected)
             authenticate(context)
             return actions
 
@@ -1854,12 +2127,21 @@ class StarCitizenInputTests(unittest.TestCase):
             saved = cleanup.enter_context(patch.object(telemetry, "saved_telemetry_passphrase", return_value=""))
             client = StarCitizenClient.klass()
             cleanup.callback(client.close)
+            wait_for(lambda: "no telemetry passphrase yet" in client.status)
+            self.assertIn("no telemetry passphrase yet", telemetry.test_telemetry_connection("test-first", None)[1])
+            expected = "test-first"
             wait_for(lambda: "rejected the telemetry passphrase" in client.status)
+            self.assertIn("rejected", telemetry.test_telemetry_connection("test-wrong", None)[1])
+            usable, message = telemetry.test_telemetry_connection(expected, None)
+            self.assertTrue(usable, message)
+            self.assertIn("Test passed", message)
             self.assertIsNone(client.snapshot)
+            self.assertEqual(discovery_attempts, [])
 
             saved.return_value = expected
             client.reconnect()
             wait_for(lambda: client.snapshot is not None)
+            self.assertEqual(discovery_attempts, [expected])
             self.assertEqual(client.action_names(), ["lights"])
             client._profile_started()
             self.assertTrue(client.trigger("lights"))
@@ -1871,6 +2153,36 @@ class StarCitizenInputTests(unittest.TestCase):
             client.reconnect()
             wait_for(lambda: client.snapshot is not None and client.snapshot[0][1] == "rotated-ship")
             self.assertEqual(client.action_names(), ["lights"])
+
+    def test_stream_consumes_only_local_cancellation_and_drops_late_frames(self):
+        import grpc
+
+        class Cancelled(grpc.RpcError):
+            def code(self):
+                return grpc.StatusCode.CANCELLED
+
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            client = StarCitizenClient.klass()
+        self.addCleanup(client.close)
+        channel = Mock()
+        client._channel = channel
+
+        def interrupted():
+            yield "first"
+            client.reconnect()
+            raise Cancelled()
+
+        def late():
+            client.reconnect()
+            yield "old frame"
+
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            self.assertEqual(list(client._telemetry_frames(channel, interrupted())), ["first"])
+            client._channel = channel
+            self.assertEqual(list(client._telemetry_frames(channel, late())), [])
+        client._channel = channel
+        with self.assertRaises(Cancelled):
+            next(client._telemetry_frames(channel, Mock(__next__=Mock(side_effect=Cancelled()))))
 
     def test_telemetry_stream_releases_held_inputs_on_disconnect(self):
         from gremlin import shared_state

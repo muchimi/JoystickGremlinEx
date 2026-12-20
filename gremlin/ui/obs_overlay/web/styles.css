@@ -77,6 +77,10 @@ html, body {
   background: #000;
 }
 
+body.embedded #viewport { grid-template-rows: minmax(0, 1fr); }
+body.embedded :is(#toolbar, #gex-web-versions, .gex-watermark) { display: none; }
+#gex-components { z-index: 1; }
+
 #frame {
   position: absolute;
   inset: 0;

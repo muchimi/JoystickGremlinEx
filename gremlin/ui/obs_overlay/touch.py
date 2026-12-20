@@ -79,6 +79,7 @@ from .model import (
     web_button_target,
     widget_is_switch,
 )
+from .button_sounds import play_state
 from .widgets import knob_hot_zone, knob_pointer, value_from_point
 
 syslog = logging.getLogger("system")
@@ -183,6 +184,11 @@ class OverlayTouchHandler:
         if annunciator_mode and not item.get("_module_clickable"):
             self._grabs[pointer_id] = grab
             if self._press_annunciator(item, grab, annunciator_mode, page_link):
+                if annunciator_mode == "toggle":
+                    play_state(item, "on" if annunciator_is_latched(item["id"]) else "off")
+                else:
+                    play_state(item, "pressed")
+                    grab["release_sound"] = "released"
                 return True
             self._grabs.pop(pointer_id, None)
             return False
@@ -203,12 +209,14 @@ class OverlayTouchHandler:
                     position = design["default"]
                 target = self._keyboard_target()
                 self._poke(item, select_custom_button_position(item, position, target))
+                play_state(item, position)
                 binding = design["positions"][position]["touch"]
                 if not owns_widget_output(item, position) and binding_source(binding) == "keyboard" and target != 0:
                     if write_button(binding, True, target_hwnd=target):
                         grab["button_key"] = (dict(binding), target)
                 if spring:
                     grab["return_button"] = (item, design["default"], target)
+                    grab["release_sound"] = design["default"]
                 elif owns_widget_output(item, position) and binding_source(binding) == "keyboard":
                     grab["mapped_output"] = (item, position, target)
             self._grabs[pointer_id] = grab
@@ -327,6 +335,9 @@ class OverlayTouchHandler:
                 if type(rest) in (int, float) and -1 <= rest <= 1:
                     grab["return_axis"] = (item, dict(item.get("binding") or {}), rest)
             self._apply_value(item, scene_pos)
+        if widget_type in BUTTON_WIDGET_TYPES:
+            play_state(item, "pressed")
+            grab["release_sound"] = "released"
         self._grabs[pointer_id] = grab
         return True
 
@@ -471,6 +482,8 @@ class OverlayTouchHandler:
         if not widget_is_enabled(item) or not widget_is_live_visible(item):
             scene_pos = None
         try:
+            if scene_pos is not None and grab.get("release_sound"):
+                play_state(item, grab["release_sound"])
             if write := grab.pop("annunciator_output", None):
                 hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True) if scene_pos is not None else None
                 write(False, cancel_navigation=hit is None or hit["id"] != grab["item_id"])
@@ -558,6 +571,7 @@ class OverlayTouchHandler:
         previous_at = grab["previous_at"]
         if opened or (previous_at is not None and now - previous_at <= _GUARD_DOUBLE_TAP_SECONDS):
             value = toggle_custom_button_guard(item)
+            play_state(item, "guard_open" if value[1] else "guard_close")
             self._poke(item, value, lock=False)
             output = item["style"]["button_design"].get("guard_open_output")
             if value[1] and (has_widget_output(item, "guard") or binding_source(output) == "vjoy"):

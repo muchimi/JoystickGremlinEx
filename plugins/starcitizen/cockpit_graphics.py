@@ -24,16 +24,18 @@ import time
 from concurrent.futures import Future, TimeoutError
 from functools import lru_cache
 from threading import Lock
+from unicodedata import normalize
 
 from PySide6 import QtCore, QtGui
 
 from gremlin.ui.obs_overlay.graph_track import HistoryReading
 from gremlin.ui.obs_overlay.model import PUSH_BUTTON_TRANSITION, new_widget
 from gremlin.ui.obs_overlay.overlay_package import read_package
-from gremlin.ui.obs_overlay.widgets import paint_recessed_panel_screw, paint_widget
+from gremlin.ui.obs_overlay.widgets import paint_recessed_panel_screw, paint_segment_display, paint_widget
 from gremlin.util import load_icon
 
 from .cockpit_layout import CHARTS, SWITCH_GROUPS
+from .ship_names import MAX_DISPLAY_LENGTH
 from .starcitizen_panels import ASSET_DIR
 
 PAGE_ICONS = {
@@ -260,6 +262,17 @@ def _segment(value):
     return _data_url(_widget_png(item, value))
 
 
+@lru_cache(maxsize=32)
+def _ship_display(name):
+    text = normalize("NFKD", name).encode("ascii", "ignore").decode().upper()
+    if not text.strip() or len(text) > MAX_DISPLAY_LENGTH:
+        return None  # The web panel can wrap an unknown, longer name as text.
+    count = max(12, len(text))
+    width, height = count * 15 + 14, 36
+    item = _widget("segment_display", width, height, segment_layout="14")
+    return _data_url(_png(width, height, lambda p: paint_segment_display(p, item, text, cell_count=count)))
+
+
 @lru_cache(maxsize=64)
 def _history(label, index, current, samples):
     item = _widget("history", 480, 154, fill="#0b1721", border="#345063", font_size=16,
@@ -301,6 +314,9 @@ class CockpitGraphics(QtCore.QObject):
         except TimeoutError:
             future.cancel()
             return None
+
+    def ship_display(self, name):
+        return self._on_gui(_ship_display, name) if name else None
 
     def art(self, name):
         return self._on_gui(_art, name) if name in ART else None

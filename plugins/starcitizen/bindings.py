@@ -81,7 +81,7 @@ def _zip64_values(extra, *values):
     return values
 
 
-def _read_profile_entry(archive):
+def read_p4k_entry(archive, pattern, filename, limit):
     # Read only the ZIP directory and the selected payload. Building a ZipInfo
     # for every game asset is unnecessarily expensive on large installations.
     end = zipfile._EndRecData(archive)
@@ -92,7 +92,7 @@ def _read_profile_entry(archive):
         raise ValueError("Data.p4k has an empty directory.")
     base = offset - offset % mmap.ALLOCATIONGRANULARITY
     with mmap.mmap(archive.fileno(), offset - base + size, access=mmap.ACCESS_READ, offset=base) as directory:
-        for match in _PROFILE_ENTRY.finditer(directory, offset - base):
+        for match in pattern.finditer(directory, offset - base):
             position = match.start() - _CENTRAL_HEADER.size
             if position < offset - base or directory[position:position + 4] != b"PK\x01\x02":
                 continue
@@ -104,19 +104,19 @@ def _read_profile_entry(archive):
             )
             break
         else:
-            raise ValueError("Data.p4k does not contain defaultProfile.xml.")
+            raise ValueError(f"Data.p4k does not contain {filename}.")
 
     if entry[3] & 1:
-        raise ValueError("The default controls entry is encrypted.")
-    if max(raw_size, packed_size) > _LIMIT:
-        raise ValueError("The default controls entry is larger than expected.")
+        raise ValueError(f"The {filename} entry is encrypted.")
+    if max(raw_size, packed_size) > limit:
+        raise ValueError(f"The {filename} entry is larger than expected.")
     archive.seek(local_offset)
     header = archive.read(30)
     if len(header) != 30 or header[:4] not in (b"PK\x03\x04", b"PK\x03\x14"):
-        raise ValueError("Invalid archive header for defaultProfile.xml.")
+        raise ValueError(f"Invalid archive header for {filename}.")
     name_size, extra_size = struct.unpack_from("<HH", header, 26)
-    if not _PROFILE_ENTRY.fullmatch(archive.read(name_size)):
-        raise ValueError("The archive points to the wrong entry for defaultProfile.xml.")
+    if not pattern.fullmatch(archive.read(name_size)):
+        raise ValueError(f"The archive points to the wrong entry for {filename}.")
     archive.seek(extra_size, 1)
     payload = archive.read(packed_size)
     match entry[4]:
@@ -124,19 +124,19 @@ def _read_profile_entry(archive):
             data = payload
         case 8:
             decoder = zlib.decompressobj(-15)
-            data = decoder.decompress(payload, _LIMIT + 1)
+            data = decoder.decompress(payload, limit + 1)
             if not decoder.eof:
-                raise ValueError("Incomplete deflate data for defaultProfile.xml.")
+                raise ValueError(f"Incomplete deflate data for {filename}.")
         case 20 | 93 | 100:
             decoder = zstd.ZstdDecompressor()
-            data = decoder.decompress(payload, max_length=_LIMIT + 1)
+            data = decoder.decompress(payload, max_length=limit + 1)
             if not decoder.eof:
-                raise ValueError("Incomplete Zstandard data for defaultProfile.xml.")
+                raise ValueError(f"Incomplete Zstandard data for {filename}.")
         case method:
-            raise ValueError(f"Unsupported compression method {method} for defaultProfile.xml.")
+            raise ValueError(f"Unsupported compression method {method} for {filename}.")
     checksum = entry[7]
-    if len(data) != raw_size or checksum not in (zlib.crc32(data), _crc32c(data)):
-        raise ValueError("The default controls entry failed its integrity check.")
+    if len(data) != raw_size or (checksum != zlib.crc32(data) and checksum != _crc32c(data)):
+        raise ValueError(f"The {filename} entry failed its integrity check.")
     return data
 
 
@@ -180,7 +180,7 @@ def _cry_profile(data):
 
 def read_default_bindings(path):
     with Path(path).open("rb") as archive:
-        data = _read_profile_entry(archive)
+        data = read_p4k_entry(archive, _PROFILE_ENTRY, "defaultProfile.xml", _LIMIT)
     if data.startswith(b"CryXmlB\0"):
         root = _cry_profile(data)
     else:

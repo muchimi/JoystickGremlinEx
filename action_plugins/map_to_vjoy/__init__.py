@@ -10063,10 +10063,6 @@ Supports axis merging, curved output, command, hat and button mappings.
             case VjoyAction.VJoySetAxisStepped:
                 node.set("axis_start_value", safe_format(self.axis_start_value, float))
                 node.set("step-mode", safe_format(StepMode.to_string(self.step_mode), str))
-                # latched device info
-                node.set("stepped-device-id", self.stepped_device_id)
-                node.set("stepped-input-id", str(self.stepped_input_id))
-                node.set("stepped-input-type", InputType.to_string(self.stepped_input_type))
                 node.set("latched", safe_format(self._stepped_latched, bool))
                 if self.step_mode in (StepMode.PID, StepMode.SteppedPID):
                     self._write_pid_settings(node)

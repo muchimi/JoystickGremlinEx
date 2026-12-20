@@ -3,6 +3,7 @@
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from collections import deque
 from pathlib import Path
@@ -264,6 +265,31 @@ class SpaceMouseChecks(unittest.TestCase):
                 self.assertEqual(event.identifier, 1)
         self.assertEqual(DeviceType.to_enum(DeviceType.to_string(DeviceType.SpaceMouse)), DeviceType.SpaceMouse)
         self.assertEqual(InputType.to_enum(InputType.to_string(InputType.SpaceMouse)), InputType.SpaceMouse)
+
+    def test_only_raw_axes_allocate_python_ema_and_settle(self):
+        self.connect()
+        device = joystick_handling.getPhysicalDevices()[0]
+        listener = Mock(_debounce_map={}, _python_axis_filters={}, _axis_settle_timers={},
+                        _running=True, _axis_settle_condition=threading.Condition())
+        dispatch = event_handler.EventListener.klass._dinput_event_filter
+        with patch.object(event_handler, "EMAFilter", wraps=event_handler.EMAFilter) as ema, \
+                patch.object(joystick_handling, "get_axis", return_value=101) as read:
+            joystick = SimpleNamespace(device_guid=device.device_guid, disabled=False, device_type=DeviceType.VJoy, data={})
+            for kind in (dinput.InputType.Button, dinput.InputType.Hat):
+                sample = dinput.InputEvent.from_values(joystick.device_guid, kind, 1, 0)
+                self.assertFalse(dispatch(listener, joystick, sample))
+                self.assertFalse(hasattr(listener._debounce_map[(joystick.device_guid, kind, 1)], "filter"))
+            ema.assert_not_called()
+            axis = dinput.InputEvent.from_values(device.device_guid, dinput.InputType.Axis, 1, 100)
+            self.assertFalse(dispatch(listener, device, axis))
+            axis.value = 101
+            self.assertTrue(dispatch(listener, device, axis))
+            ema.assert_called_once()
+            key, fallback = next(iter(listener._python_axis_filters.items()))
+            fallback.settle_interval_ns = 0
+            event_handler.EventListener.klass._axis_settle_timer_cb(listener, key, fallback, device.device_guid, 1, False)
+            read.assert_called_once_with(device.device_guid, 1, normalized=False)
+            listener._queue_settled_axis_event.assert_called_once_with(device.device_guid, 1, 101, False)
 
     def test_buffered_button_edges_are_not_dropped_as_bounce(self):
         self.connect()

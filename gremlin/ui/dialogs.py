@@ -2021,6 +2021,12 @@ class OptionsDialog(BaseDialogUi):
         synchronize_grids(widgets)
 
         box2 = QBoxFrameLayout(title="Joystick Axis Filter", transparent=True)
+        box2.addWidget(QDataCheckbox(
+            "Filter DirectInput and XInput axes in DILL",
+            checked=self.config.use_dill_ema,
+            callback=lambda checked: setattr(self.config, "use_dill_ema", checked),
+            tooltip="Apply EMA smoothing before axis events reach Gremlin. When unchecked or using an older DILL, Gremlin filters the events.",
+        ))
         delay_widget = QDelayWidget(
             show_shortcuts=False,
             value=self.config.axis_spam_delay * 1000,
@@ -2578,15 +2584,15 @@ This setting is also available on a profile by profile basis on the profile tab,
         self._verbose_mode_widgets = {}
         box = QBoxFrameLayout(title="Verbose Modes", transparent=True)
 
-        modes = [mode for mode in gremlin.types.VerboseMode]
+        modes = [mode for mode in gremlin.config.VerboseMode]
         modes.sort(key=lambda x: x.name.casefold())
 
         width = 0
 
         for mode in modes:
             if mode in (
-                gremlin.types.VerboseMode.NotSet,
-                gremlin.types.VerboseMode.All,
+                gremlin.config.VerboseMode.NotSet,
+                gremlin.config.VerboseMode.All,
             ):
                 continue
             is_checked = self.config.is_verbose_mode(mode)

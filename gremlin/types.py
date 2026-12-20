@@ -21,7 +21,7 @@ from __future__ import annotations  # deprecated with python 3.14+
 
 import enum
 import logging
-from enum import Enum, IntEnum, IntFlag, auto, unique
+from enum import Enum, IntEnum, auto, unique
 
 import gremlin.error
 
@@ -1069,113 +1069,6 @@ _MouseButton_to_enum_lookup = {
     "VW": MouseButton.Wheel,
     "HW": MouseButton.HWheel,
 }
-
-
-@unique
-class VerboseMode(IntFlag):
-    NotSet = 0
-    Keyboard = auto()  # keyboard input only
-    Joystick = auto()  # joystick input
-    Inputs = auto()  # list inputs
-    Mouse = auto()  # mouse output
-    MouseInput = auto()  # mouse input
-    SimConnect = auto()  # simconnect interface
-    Details = auto()  # user interface details
-    Condition = auto()  # conditions diagnostics / execution graph
-    OSC = auto()  # OSC data
-    Process = auto()  # process changes
-    Exec = auto()  # execution trees
-    Midi = auto()  # midi mode
-    Device = auto()  # device change modes
-    Macro = auto()  # macro
-    Gate = auto()  # auto
-    Outputs = auto()  # list outputs
-    UI = auto()  # UI mode
-    ExecDetails = auto()
-    VJoy = auto()
-    State = auto()  # state management
-    Extra = auto()  # extra info for any other mode
-    Remote = auto()  # remote receive
-    Container = auto()  # container debug mode
-    Octavi = auto()
-    StreamDeck = auto()
-    dinput = auto()
-    Curve = auto()
-    TTS = auto()
-    Sound = auto()
-    Filter = auto()
-    Perf = auto()
-    Events = auto()
-    Calib = auto()
-    Hooks = auto()
-    Merge = auto()
-    Sequence = auto()
-    Mode = auto()
-    InputItems = auto()
-    Switch = auto()
-    Select = auto()
-    L1 = auto()
-    L2 = auto()
-    L3 = auto()
-    Plugin = auto()
-    Voice = auto()
-    Maestro = auto()  # maestro mode
-    StarCitizen = auto() # star citizen telemetry server on the game
-    SpaceMouse = auto()  # space mouse
-    Overlay = 1 << 49  # preserve existing verbose masks
-    All = (
-        Keyboard
-        | Joystick
-        | Inputs
-        | Mouse
-        | MouseInput
-        | Details
-        | SimConnect
-        | Condition
-        | Process
-        | Exec
-        | Midi
-        | Device
-        | Macro
-        | Gate
-        | Outputs
-        | UI
-        | ExecDetails
-        | VJoy
-        | State
-        | Extra
-        | Remote
-        | Container
-        | Octavi
-        | StreamDeck
-        | dinput
-        | Curve
-        | TTS
-        | Sound
-        | Filter
-        | Perf
-        | Events
-        | Calib
-        | Hooks
-        | Merge
-        | Sequence
-        | Mode
-        | InputItems
-        | Switch
-        | Select
-        | L1
-        | L2
-        | L3
-        | Plugin
-        | Voice
-        | Maestro
-        | StarCitizen
-        | SpaceMouse
-        | Overlay
-    )
-
-    def __contains__(self, item):
-        return (self.value & item.value) == item.value
 
 
 @unique

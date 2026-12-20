@@ -22,6 +22,15 @@ const byId = (id) => document.getElementById(id);
 const navigation = byId("navigation");
 const schemaPicker = byId("schema");
 const panel = byId("cockpit");
+const component = new URL(location.href).searchParams.get("component");
+const editorPage = document.createElement("iframe");
+editorPage.id = "editor-page";
+editorPage.hidden = true;
+panel.append(editorPage);
+if (["shields", "actions", "limiters", "charts", "collections", "countermeasure-counts", "readings"].includes(component)) {
+    document.body.classList.add("component");
+    document.body.append(byId(component));
+}
 const panelViewport = byId("panel-viewport");
 const footer = byId("cockpit-footer");
 const fitButton = byId("fit-panel");
@@ -223,13 +232,6 @@ function renderReadings(group) {
 function appendReadings(element, group) {
     const lamps = node("dl", undefined, "annunciators");
     const list = node("dl", undefined, "readouts");
-    if (group.title === "Vehicle status" || group.title === "Component status") {
-        const ship = graphic("art/ship-schematic.png", "ship-schematic");
-        ship.width = 260;
-        ship.height = 212;
-        element.classList.add("vehicle-display");
-        element.append(ship);
-    }
     const metered = new Set(group.readings.filter((reading) => reading.fraction !== undefined).map((reading) => reading.path));
     for (const reading of group.readings) {
         if (reading.path === "vehicle/name" && reading.state === "live") continue;
@@ -269,19 +271,6 @@ function renderCollection(collection) {
         placeholder.title = unavailable[collection.state];
         placeholder.append(node("span", unavailable[collection.state], "visually-hidden"));
         element.append(placeholder);
-        return element;
-    }
-    if (collection.title === "Shield faces") {
-        const banks = node("div", undefined, "shield-face-readings");
-        for (const [index, value] of collection.rows) {
-            const face = node("div");
-            const ratio = typeof value === "number" && value >= 0 && value <= 1;
-            face.append(graphic("art/icon-shield.png", "readout-icon"), node("span", String(index)),
-                        node("strong", ratio ? percent.format(value) : format(value)));
-            if (ratio) face.append(meter(value, "Shield face " + index, "resource"));
-            banks.append(face);
-        }
-        element.append(banks);
         return element;
     }
     const table = node("table");
@@ -618,12 +607,80 @@ async function sendAction(action, holdMs) {
     }
 }
 
+function renderComponent(data) {
+    connection = data.session;
+    if (component === "shields") {
+        const shields = byId("shields");
+        shields.reinforce = connection ? command => sendAction(command, 0) : null;
+        shields.unavailable = unavailable;
+        shields.update(data.collections.find(item => item.title === "Shield faces"));
+    } else if (component === "actions") {
+        const dynamic = data.actions.filter(group => ["Components", "IFCS modes", "Emotes", "Other game actions"].includes(group.title));
+        if (!dynamic.length && !data.switches?.length) {
+            dynamic.push({title: "Game actions", controls: []});
+        }
+        renderActionPanel(dynamic, data.switches || []);
+    } else if (component === "limiters") renderLimiters(data.axes || []);
+    else if (component === "charts") renderChanged(component, data.charts, renderChart);
+    else if (component === "readings") {
+        const extra = data.groups.slice(1);
+        renderChanged(component, extra.length ? extra : [{title: "Build-specific telemetry", readings: []}], renderReadings);
+    }
+    else if (component === "countermeasure-counts") renderChanged(component, data.countermeasures ? [data.countermeasures] : [], renderCounts);
+    else if (component === "collections") renderChanged(component, data.collections.filter(item => item.title !== "Shield faces"), renderCollection);
+}
+
+async function openEditorPage(data, view) {
+    const id = data.overlayPages[view.page];
+    const url = new URL("/", location.href);
+    url.searchParams.set("page", id);
+    url.searchParams.set("embedded", "1");
+    url.searchParams.set("schema", view.schema);
+    const response = await fetch("/api/session?page=" + encodeURIComponent(id), {cache: "no-store"});
+    const info = await response.json();
+    if (currentView !== view) return;
+    if (info.page_id !== id) {
+        // The web mount can be ready before an older profile finishes installing its stations.
+        view.requestedOverlay = false;
+        return;
+    }
+    view.pages = data.overlayPages;
+    editorPage.title = data.title;
+    editorPage.style.aspectRatio = info.canvas_w + " / " + info.canvas_h;
+    editorPage.src = url.href;
+    editorPage.hidden = false;
+    panel.classList.add("editable");
+    navigation.hidden = true;
+    resizePanel();
+}
+
+window.addEventListener("message", event => {
+    if (event.origin !== location.origin || event.source !== editorPage.contentWindow || !event.data?.gexPage) return;
+    const station = Object.keys(currentView.pages || {}).find(key => currentView.pages[key] === event.data.gexPage);
+    if (station) location.hash = station;
+    else location.assign("/?page=" + encodeURIComponent(event.data.gexPage));
+});
+
 function render(data, view) {
+    if (component) return renderComponent(data);
+    if (!view.requestedOverlay && data.overlayPages) {
+        view.requestedOverlay = true;
+        openEditorPage(data, view).catch(() => { view.requestedOverlay = false; });
+    }
     schemaOptions(data, view.schema);
     renderNavigation(data.navigation, view.page);
     byId("title").textContent = data.title;
-    const vehicle = data.groups.flatMap((group) => group.readings).find((item) => item.path === "vehicle/name");
-    paragraph("ship-name", data.vehicle || vehicle?.value || "");
+    const ship = byId("ship-name");
+    if (data.vehicleImage) {
+        if (ship.firstElementChild?.alt !== data.vehicle) {
+            const display = graphic(data.vehicleImage, "ship-display");
+            display.alt = display.title = data.vehicle;
+            ship.replaceChildren(display);
+            ship.hidden = false;
+        }
+    } else {
+        paragraph("ship-name", data.vehicle || "");
+    }
     byId("cockpit").dataset.page = view.page;
     byId("status").textContent = data.status;
     byId("status").dataset.live = Boolean(data.session);
@@ -631,7 +688,7 @@ function render(data, view) {
     paragraph("build", data.build);
     let notice = "";
     if (!data.schemaKnown) {
-        notice = "Import telemetry schema " + data.revision + " in Configure Star Citizen to use this build.";
+        notice = "Import telemetry schema " + data.revision + " in Telemetry Configuration to use this build.";
     } else if (data.runningRevision && data.runningRevision !== data.revision) {
         notice = "Viewing schema " + data.revision + " with game " + data.runningRevision +
             " running. Shared readings and actions are available.";
@@ -639,16 +696,21 @@ function render(data, view) {
         notice = view.schema === "auto" && !data.runningRevision ? "Using profile schema " + data.revision + " until the build is detected." : "";
     }
     paragraph("notice", notice);
+    if (view.pages) return;
     connection = data.session;
     renderLimiters(data.axes || []);
     renderChanged("countermeasure-counts", data.countermeasures ? [data.countermeasures] : [], renderCounts);
     renderChanged("readings", data.groups, renderReadings);
-    renderChanged("collections", data.collections, renderCollection);
+    byId("shields").reinforce = connection ? command => sendAction(command, 0) : null;
+    byId("shields").unavailable = unavailable;
+    byId("shields").update(data.collections.find(item => item.title === "Shield faces"));
+    renderChanged("collections", data.collections.filter(item => item.title !== "Shield faces"), renderCollection);
     renderActionPanel(data.actions, data.switches || []);
     renderChanged("charts", data.charts, renderChart);
 }
 
 function resizePanel() {
+    if (component) return;
     const fit = fitOverride ?? landscape.matches;
     fitButton.setAttribute("aria-pressed", String(fit));
     panelViewport.dataset.fit = String(fit);
@@ -695,9 +757,26 @@ function fullscreenChanged() {
 document.addEventListener("fullscreenchange", fullscreenChanged);
 document.addEventListener("webkitfullscreenchange", fullscreenChanged);
 window.addEventListener("resize", resizePanel);
-const panelResizeObserver = new ResizeObserver(resizePanel);
+const panelResizeObserver = new ResizeObserver(() => requestAnimationFrame(resizePanel));
 for (const element of [panel, navigation, footer, document.querySelector(".masthead")]) {
     panelResizeObserver.observe(element);
+}
+
+// Share a single live snapshot across the components hosted by the editor page.
+function embeddedSnapshot(view) {
+    if (!component || window.parent === window) return null;
+    try {
+        const host = window.parent.parent;
+        if (host !== window.parent && host.location.origin === location.origin) {
+            const cached = host.cockpitSnapshot;
+            if (cached?.page === view.page && cached.schema === view.schema && Date.now() - cached.at < 2500) {
+                return cached.data;
+            }
+        }
+    } catch {
+        // Standalone browser embeds may have an unrelated cross-origin parent.
+    }
+    return null;
 }
 
 async function poll(view) {
@@ -706,6 +785,11 @@ async function poll(view) {
     const signal = request.signal;
     const timeout = setTimeout(() => request?.signal === signal && request.abort(), 5000);
     try {
+        const cached = embeddedSnapshot(view);
+        if (cached) {
+            render(cached, view);
+            return;
+        }
         const reply = await fetch("state/" + view.page + "/" + view.schema, {cache: "no-store", signal});
         if (view !== currentView) return;
         if (reply.status === 404) {
@@ -719,12 +803,18 @@ async function poll(view) {
         }
         if (!reply.ok) throw new Error("Cockpit connection unavailable.");
         const data = await reply.json();
-        if (view === currentView) render(data, view);
+        if (view === currentView) {
+            if (!component) window.cockpitSnapshot = {page: view.page, schema: view.schema, at: Date.now(), data};
+            render(data, view);
+        }
     } catch {
         if (view === currentView) {
+            window.cockpitSnapshot = null;
             connection = null;
+            byId("shields").update(null);
             byId("status").dataset.live = "false";
             byId("status").textContent = "GremlinEx connection lost. Reconnecting…";
+            paragraph("ship-name", "");
             renderLimiters([]);
             for (const id of ["readings", "collections", "actions", "countermeasure-counts"]) byId(id).replaceChildren();
             sections.clear();
@@ -737,11 +827,17 @@ async function poll(view) {
 }
 
 function switchView() {
+    window.cockpitSnapshot = null;
+    panel.classList.remove("editable");
+    navigation.hidden = false;
+    editorPage.hidden = true;
+    editorPage.removeAttribute("src");
     currentView = {page: activePage(), schema: selectedSchema()};
     clearTimeout(refreshTimer);
     request?.abort();
     sections.clear();
     connection = null;
+    byId("shields").update(null);
     paragraph("notice", "");
     paragraph("ship-name", "");
     paragraph("feedback", "");

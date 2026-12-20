@@ -239,17 +239,21 @@ class ModuleManagementController(QtCore.QObject):
 
     def _restore_module_selection(self):
         widgets = self.view.module_list.widget_list
-        if self._selected_module is not None or not widgets:
+        if not widgets:
+            return
+        if self._selected_module in widgets:
+            self._select_module(self._selected_module.module_data, self._selected_module)
             return
         filename = self.profile_data.getLastPluginSelection()
         if filename is not None:
             path = os.path.normcase(os.path.abspath(filename))
-            for module, widget in zip(self.profile_data.plugins, widgets):
+            for widget in widgets:
+                module = widget.module_data
                 if os.path.normcase(os.path.abspath(module.file_name)) == path:
                     self._select(widget, next(iter(module.instances), None))
                     self.view.module_list.ensureWidgetVisible(widget)
                     return
-        self._select_module(self.profile_data.plugins[0], widgets[0])
+        self._select_module(widgets[0].module_data, widgets[0])
 
     def remove_instance(self, instance, widget):
         # Remove model
@@ -267,8 +271,9 @@ class ModuleManagementController(QtCore.QObject):
             self.input_devices_changed.emit()
 
     def _detach_plugin_panels(self):
-        for widget in self._panel_widgets:
-            if Shiboken.isValid(widget):
+        for widget, owner in self._panel_widgets:
+            # A replacement controller may already have adopted the same panel.
+            if Shiboken.isValid(widget) and widget.parentWidget() is owner:
                 widget.hide()
                 widget.setParent(None)
         self._panel_widgets.clear()
@@ -386,7 +391,10 @@ class ModuleManagementController(QtCore.QObject):
             module.set_selected(True, visible)
         self.view.set_configuration_title(module.display_name if module is not None else None)
         instance = self._selected_instance if visible and module is not None and module.has_variables else None
-        if instance is self._configured_instance:
+        if instance is self._configured_instance and all(
+            Shiboken.isValid(panel) and panel.parentWidget() is self.view.right_panel_widget
+            for panel, _ in self._panel_widgets
+        ):
             return
         self._clear_instance_pane()
         if instance is not None:
@@ -492,7 +500,7 @@ class ModuleManagementController(QtCore.QObject):
                 layout.addWidget(QLabel(name))
             layout.addWidget(panel)
             panel.show()
-            self._panel_widgets.append(panel)
+            self._panel_widgets.append((panel, panel.parentWidget()))
 
         triggers = QDataPushButton(
             "Configure Triggers",
@@ -584,6 +592,7 @@ class ModuleManagementController(QtCore.QObject):
     def _create_module_widget(self, module_data):
         # Create the module widget
         module_widget = ModuleWidget(module_data.file_name)
+        module_widget.module_data = module_data
         for instance in module_data.instances:
             load_plugin_instance(instance)
             instance_widget = InstanceWidget(instance.name, module_widget)
@@ -893,7 +902,8 @@ class ModuleWidget(QSideBarContainer):
         self.description = gremlin.user_plugin.get_plugin_description(module_path)
 
         header_layout = QtWidgets.QHBoxLayout()
-        self.btn_select = _plugin_row_button(f"{self.display_name} v{self.version}")
+        caption = self.display_name if self.version == "0.0.0" else f"{self.display_name} v{self.version}"
+        self.btn_select = _plugin_row_button(caption)
         self.btn_select.setToolTip(module_path)
         self.btn_select.setCheckable(True)
         self.btn_select.setStyleSheet(
@@ -1961,7 +1971,7 @@ class AbstractPluginModule:
         self.web_panels.append(panel)
         return panel
 
-    def _mount_web_panels(self):
+    def _mount_web_panels(self, *, on_demand=False):
         if not self.web_panels or self.profile is not shared_state.current_profile:
             return None
         from gremlin.ui.obs_overlay import OverlayManager
@@ -1969,32 +1979,45 @@ class AbstractPluginModule:
         config = Configuration()
         if not (config.startup_overlay_enabled and config.overlay_web_services_enabled):
             return None
-        if not shared_state.is_running and not config.overlay_web_server_in_design_mode:
+        manager = OverlayManager()
+        automatic = shared_state.is_running or config.overlay_web_server_in_design_mode
+        if not (automatic or on_demand or manager.web_index_requested):
             return None
+        try:
+            url = manager.web_index_url(on_demand=on_demand and not automatic)
+            if url and self._register_web_panels():
+                return QtCore.QUrl(url)
+        except Exception:
+            syslog.exception("Could not start the web server for %s", self.name)
+        return None
+
+    def _register_web_panels(self):
+        if self.profile is not shared_state.current_profile or not self.web_panels:
+            return False
+        if self._web_events is not None:
+            return True
         try:
             for index, panel in enumerate(self.web_panels, 1):
                 panel.mount(f"/plugin-{UUID(self.id).hex}-{index}/")
-            url = OverlayManager().web_index_url()
-            if not url:
-                self._unmount_web_panels()
-                return None
-            if self._web_events is None:
-                self._web_events = event_handler.EventListener()
-                self._web_events.profile_unloaded.connect(self._unmount_web_panels)
-                self._web_events.shutdown.connect(self._unmount_web_panels)
-                self._web_events.config_option_changed.connect(self._check_web_panels)
-            return QtCore.QUrl(url)
+            self._web_events = event_handler.EventListener()
+            self._web_events.profile_unloaded.connect(self._unmount_web_panels)
+            self._web_events.shutdown.connect(self._unmount_web_panels)
+            self._web_events.config_option_changed.connect(self._check_web_panels)
+            return True
         except Exception:
             self._unmount_web_panels()
             syslog.exception("Could not mount web panels for %s", self.name)
-            return None
+            return False
 
     def _check_web_panels(self, *args):
+        from gremlin.ui.obs_overlay import OverlayManager
+
         config = Configuration()
         if (
             not (config.startup_overlay_enabled and config.overlay_web_services_enabled)
             or not shared_state.is_running
             and not config.overlay_web_server_in_design_mode
+            and not OverlayManager().web_index_requested
         ):
             self._unmount_web_panels()
 
@@ -2009,9 +2032,9 @@ class AbstractPluginModule:
 
     def open_web_panel(self, panel, parent=None):
         """Open the specified web panel in a dialog or external browser."""
-        url = self._mount_web_panels()
+        url = self._mount_web_panels(on_demand=True)
         if url is None:
-            MessageBoxWarning(panel.name, "The GEX Web server is unavailable. Check Overlay Web Services and design-mode settings.")
+            MessageBoxWarning(panel.name, "The GEX Web server is unavailable. Check that Overlay and Web Services are enabled and the configured port is available.")
             return
         url = url.resolved(QtCore.QUrl(panel.mounted_prefix))
         if panel.widget is None:
@@ -2056,8 +2079,11 @@ class AbstractPluginModule:
                 for item, _ in self._inputs.values():
                     if item.input_type == InputType.JoystickAxis:
                         item.setAxisValue(0.0)
-            if not Configuration().overlay_web_server_in_design_mode:
-                self._unmount_web_panels()
+            if self._web_events is not None and not Configuration().overlay_web_server_in_design_mode:
+                from gremlin.ui.obs_overlay import OverlayManager
+
+                if not OverlayManager().web_index_requested:
+                    self._unmount_web_panels()
 
     def migrate_variables(self, variables):
         """Return the names of legacy profile variables consumed by this instance."""

@@ -237,6 +237,8 @@ class InputCatalog:
     supports_actions: bool
 
     def supports_reading(self, path):
+        if path == "vehicle/display-name":
+            return any(self.identity)
         if path == "vehicle/name":
             return bool(self.identity[0])
         if path == "vehicle/class":

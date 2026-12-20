@@ -8468,6 +8468,11 @@ class ActionSelector(QtWidgets.QWidget):
             item_names = [name for name, action in action_map.items()]
             item_names.sort(key=str.casefold)
             self.action_dropdown.addItems(item_names)
+            legacy_color = QtGui.QBrush(QtCore.Qt.GlobalColor.darkYellow)
+            for index, name in enumerate(item_names):
+                # The original keyboard and curve actions have no legacy prefix.
+                if name.casefold().startswith("(legacy)") or action_map[name].tag in ("map-to-keyboard", "response-curve"):
+                    self.action_dropdown.setItemData(index, legacy_color, QtCore.Qt.ItemDataRole.ForegroundRole)
             config = gremlin.config.Configuration()
             self.action_dropdown.setCurrentText(config.last_action)
             self.action_dropdown.autoSize()

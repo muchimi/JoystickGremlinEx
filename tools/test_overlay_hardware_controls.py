@@ -262,6 +262,58 @@ class OverlayHardwareControlTests(unittest.TestCase):
             self.assertTrue(any(image.pixelColor(x, y).lightness() < 60
                                 for x in range(30, 70) for y in range(41, 60)))
 
+    def test_sound_picker_distinguishes_silent_from_inherited(self):
+        from gremlin.ui.obs_overlay import button_sounds
+
+        def choose(dialog):
+            press, release, other = dialog.findChildren(QtWidgets.QComboBox)
+            self.assertEqual(press.currentText(), "Silent")
+            press.setCurrentIndex(press.findData("click2.wav"))
+            release.setCurrentIndex(1)
+            other.setCurrentIndex(0)
+            next(b for b in dialog.findChildren(QtWidgets.QPushButton) if b.text() == "Preview").click()
+            return 1
+
+        with (
+            patch.object(button_sounds.shared_state, "root_path", str(Path(__file__).resolve().parents[1])),
+            patch.object(QtWidgets.QDialog, "exec", choose),
+            patch.object(button_sounds, "play_sample") as play,
+        ):
+            result = button_sounds.choose_sounds(self.view, {"pressed": "Press", "released": "Release", "on": "On"},
+                                                  {"pressed": "", "on": "missing.wav"}, {})
+            play.assert_called_once_with("click2.wav", "overlay-preview")
+            self.assertEqual(result, {"pressed": "click2.wav", "released": "", "on": None})
+
+    def test_configurable_annunciator_sound_edges_and_cockpit_mute(self):
+        from gremlin.ui.obs_overlay import button_sounds
+
+        item = self.scene.add_widget("annunciator_button", 0, 0)
+        item["containers"] = {touch.PRIMARY: [Mock()]}
+        item["style"].update(annunciator_button_mode="momentary", cockpit_sound="relay",
+                             sound_pressed="click1.wav", sound_on="switch1.wav", sound_off="switch2.wav")
+        point = QtCore.QPointF(42, 21)
+        config = SimpleNamespace(star_citizen_cockpit_sounds=True, star_citizen_click_sounds={"release": "click4.wav"})
+        with (
+            patch.object(touch, "dispatch_widget_output", return_value=True),
+            patch.object(button_sounds, "Configuration", return_value=config),
+            patch.object(button_sounds, "play_sample") as play,
+        ):
+            def tap():
+                self.assertTrue(self.handler.press(1, point))
+                self.assertTrue(self.handler.release(1, point))
+
+            tap()
+            item["style"]["sound_released"] = ""
+            tap()
+            item["style"]["annunciator_button_mode"] = "toggle"
+            tap()
+            tap()
+            config.star_citizen_cockpit_sounds = False
+            tap()
+            self.handler.release_all()
+            self.assertEqual([call.args[0] for call in play.call_args_list],
+                             ["click1.wav", "click4.wav", "click1.wav", "switch1.wav", "switch2.wav"])
+
     def test_annunciator_button_modes_emit_their_own_output_edges(self):
         item = self.scene.add_widget("annunciator_button", 0, 0)
         item["containers"] = {touch.PRIMARY: [Mock()]}

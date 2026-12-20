@@ -294,6 +294,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             seq = getattr(owner, "_frame_seq", 0) if owner is not None else 0
             self.send_header("X-Gex-Frame-Seq", str(seq))
+            self.send_header("X-Gex-Web-Revision", str(info.get("web_revision", 0)))
             self.send_header("X-Gex-Design-Mode", "1" if info.get("design_mode") else "0")
             self.end_headers()
             try:
@@ -405,6 +406,9 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             "/branding.css",
             "/styles.css",
             "/app.js",
+            "/sc-shields.js",
+            "/sc-shields.css",
+            "/sc-shields-demo.html",
         ):
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         super().end_headers()
@@ -637,6 +641,8 @@ class OverlayWebsocketSession(QtCore.QObject):
         self.page_id = str(page_id)
         self.listener: OverlayWebListener | None = None
         self.session_info: dict[str, Any] = {"pages": []}
+        self._web_revision = 0
+        self._web_layout = None
         self._clients: list[QtWebSockets.QWebSocket] = []
         self._view: OverlayView | None = None
         self._http_port = 0
@@ -900,7 +906,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         ch = max(64, int(canvas.get("height") or 720))
         page_query = f"?{urlencode({'page': self.page_id})}" if self.page_id else ""
         widgets = self._view.page_widgets if self._view is not None else (self.scene.widgets_for(self.page_id) if self.page_id else ())
-        self.session_info = {
+        info = {
             "page_id": self.page_id,
             "http_port": self._http_port,
             "ws_port": self._ws_port,
@@ -918,6 +924,30 @@ class OverlayWebsocketSession(QtCore.QObject):
             "pages": self._pages,
             "urls": self.urls,
         }
+        components = []
+        for item in widgets:
+            name = item.get("style", {}).get("web_component")
+            if not isinstance(name, str) or not name or not item.get("visible", True):
+                continue
+            rect = {key: item[key] for key in ("x", "y", "w", "h")}
+            if name == "sc-shields-demo":
+                info.setdefault("shield_demo", rect)
+            components.append(dict(rect, component=name, id=item["id"], label=item.get("label", ""),
+                                   rotation=item.get("rotation", 0), z=item.get("z", 0)))
+        if components:
+            info["components"] = components
+        for kind in ("js", "css"):
+            source = canvas.get("web_" + kind)
+            if source:
+                from .web_extensions import approved
+                if approved(kind, source):
+                    info["web_" + kind] = source
+        layout = (cw, ch, components, info.get("web_js"), info.get("web_css"))
+        if layout != self._web_layout:
+            self._web_layout = layout
+            self._web_revision += 1
+        info["web_revision"] = self._web_revision
+        self.session_info = info
 
     def _teardown_view(self):
         view = self._view

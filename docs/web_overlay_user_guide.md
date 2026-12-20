@@ -9,6 +9,8 @@ Turn a phone, tablet, or another computer into an interactive cockpit panel, a f
 
 ## Load and try the Overlay Demo profile { #loopback-demo-profile }
 
+To edit the 21 demo pages in an existing profile, use **Import Overlay/Web** and select `examples/Overlay Demo.gexoverlay`. Append the pages to keep your existing layout. The package includes the artwork. For the original Loopback devices, startup values and profile actions, open `examples/Overlay Demo Profile/Overlay Demo.xml`. An import into a different profile may require you to match or reassign missing inputs.
+
 [See Load and try the Overlay Demo profile in Use Cases and Solutions](use_cases_and_solutions.md#loopback-demo-profile).
 
 ## Add the Star Citizen button panel demo { #try-the-star-citizen-example }
@@ -41,6 +43,39 @@ For an end-to-end example, follow the [Web panel walkthrough](use_cases_and_solu
 On the GremlinEx computer, the **Connection** field shows whether the page chooser is ready or how many streaming clients are connected. **Hide Overlay/Web** closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.
 
 ![Annotated Overlay/Web editor showing the page list, canvas, widget tools, and selected widget inspector.](assets/overlay-editor-workspace.png)
+
+## Customize a Web page with JavaScript and CSS
+
+Stop the profile, select a **Web** page in Overlay/Web, then click empty canvas space. Under **Canvas**, choose **JavaScript** or **CSS**. Use **Load file…** to copy a UTF-8 file into the page, or edit the source there. **Save file…** writes a separate copy. Changes to an external file require loading it again.
+
+Review the source before choosing **Trust and apply**. Browser scripts can access GEX web services. Each file can contain up to 256 KiB. Package exports include the source. GEX enables the original bundled code and code already approved on that PC. Review other imported code in the inspector before enabling it.
+
+To make a custom display, add a label and set its **Web component** field to `clock`. The label sets the size and position. Try this page JavaScript.
+
+```js
+const {components, signal} = window.gexOverlay;
+const clock = components.find(item => item.component === "clock");
+if (clock) {
+    const update = () => { clock.element.textContent = new Date().toLocaleTimeString(); };
+    update();
+    const timer = setInterval(update, 1000);
+    signal.addEventListener("abort", () => clearInterval(timer), {once: true});
+}
+```
+
+Add this page CSS to style the display.
+
+```css
+[data-component="clock"] {
+    display: grid;
+    place-items: center;
+    background: #101e29;
+    color: #80e1d6;
+    font: 24px Consolas, monospace;
+}
+```
+
+GEX places components over the native panel image. CSS affects browser elements. Use the inspector to style the underlying native widgets. Components pass touch input through to the widget by default. Set `pointer-events: auto` on a custom component that handles its own input. Use the supplied abort signal to clean up listeners, timers and requests when the browser replaces the page.
 
 ## Link directly to a page
 

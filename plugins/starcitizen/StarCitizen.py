@@ -35,11 +35,11 @@ from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelW
 from gremlin.util import read_bool, safe_read
 
 from . import starcitizen_telemetry
-from .configuration import SchemaRefresh, StarCitizenConfigurationDialog
+from .configuration import ConnectionStatus, SchemaRefresh, StarCitizenConfigurationDialog
 from .mapping import choose_default_mapping
 from .starcitizen_commands import CommandDialog, add_default_mapping
-from .cockpit import StarCitizenCockpit
-from .starcitizen_panels import PAGES, install_panels, open_page
+from .cockpit import MIME, StarCitizenCockpit
+from .starcitizen_panels import ASSET_DIR, LEGACY_LINKS, PAGES, install_panels, open_page
 from .starcitizen_telemetry import (
     acquire_client,
     release_client,
@@ -61,22 +61,29 @@ class StarCitizenPanel(pluginPanelWidget):
         self._schema_refresh_pending = False
         self._schema_refresh = SchemaRefresh(self)
         self._schema_refresh.finished.connect(self._apply_schema, QtCore.Qt.ConnectionType.QueuedConnection)
-        self._status = QtWidgets.QLabel("Waiting for Star Citizen telemetry.")
-        self._status.setWordWrap(True)
-        self.main_layout.addWidget(self._status)
+        self._schema_refresh.names_ready.connect(self._apply_ship_names, QtCore.Qt.ConnectionType.QueuedConnection)
+        self._connection_row = ConnectionStatus(plugin.service)
+        self._status = self._connection_row.label
+        self.main_layout.addLayout(self._connection_row)
+        self._connection_result = QtWidgets.QLabel()
+        self._connection_result.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self._connection_result.setWordWrap(True)
+        self._connection_result.hide()
+        self.main_layout.addWidget(self._connection_result)
         self._build_status = QtWidgets.QLabel()
         self._build_status.setWordWrap(True)
         self.main_layout.addWidget(self._build_status)
         settings_buttons = [
-            QDataPushButton("Configure Star Citizen…", clicked=self._open_configuration),
+            QDataPushButton(
+                "Telemetry Configuration...", clicked=self._open_configuration, tooltip="Configure telemetry, passphrase, schema imports and cockpit sounds"
+            ),
+            QDataPushButton("Validate GEX Configuration…", clicked=self._validate_configuration),
             QDataPushButton("Configure game commands…", clicked=self._open_commands),
             QDataPushButton("Add Default Mapping…", clicked=lambda: add_default_mapping(plugin.profile, self)),
         ]
         for button in settings_buttons:
             self.main_layout.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
         if plugin.service is not None:
-            self._status.setText(plugin.service.status)
-            plugin.service.status_changed.connect(self._status.setText)
             self._update_build_status()
             plugin.service.build_status_changed.connect(self._update_build_status)
             plugin.service.actions_changed.connect(self._update_build_status)
@@ -119,7 +126,8 @@ class StarCitizenPanel(pluginPanelWidget):
         message = service.build_status
         if service.build is not None:
             missing_inputs = [
-                str(button) for button, items in plugin._telemetry_inputs.items()
+                str(button)
+                for button, items in plugin._telemetry_inputs.items()
                 if not service.supports_input(button) and any(item.hasContainers for item in items.values())
             ]
             missing_actions = []
@@ -181,6 +189,42 @@ class StarCitizenPanel(pluginPanelWidget):
         if button is not None and mode:
             self._plugin.add_mode_input(button, mode)
 
+    def _validate_configuration(self):
+        from gremlin.ui.obs_overlay import OverlayManager
+
+        manager = OverlayManager()
+        port = manager.running_web_port
+        if port:
+            web = f"Running on port {port}."
+        elif manager.web_services_enabled:
+            web = "Stopped. Open the Web Page Index from Tools to start the server."
+        else:
+            web = "Disabled. Enable Overlay and Web Services in Options → Overlay/Web."
+
+        synced = starcitizen_telemetry.has_synchronized_schema()
+        schema = "Synchronized." if synced else "Open Telemetry Configuration and select Import / Update Schema."
+
+        missing = [name for page_id, (name, _) in PAGES.items() if manager.scene.page_by_id(page_id) is None]
+        files = [filename for filename, _ in MIME.values() if not (ASSET_DIR / filename).is_file()]
+        issues = []
+        if files:
+            issues.append(f"Missing cockpit files ({', '.join(files)}). Repair the GEX installation.")
+        if missing:
+            issues.append(f"Missing profile pages ({', '.join(missing)}). Reload the profile to restore them.")
+        if not port:
+            issues.append("Start Web Services to make the panels available.")
+        elif not self._plugin.web_panels or any(not panel.mounted_prefix for panel in self._plugin.web_panels):
+            issues.append("The cockpit links are not registered. Reopen the Star Citizen Cockpit.")
+
+        checks = [
+            ("Web services", bool(port), web),
+            ("Telemetry schema", synced, schema),
+            ("Web panels", not issues, " ".join(issues) or "The cockpit and all Star Citizen pages are available."),
+        ]
+        report = "\n\n".join(f"{name} — {'Pass' if passed else 'Check'}\n{detail}" for name, passed, detail in checks)
+        show = QtWidgets.QMessageBox.information if all(passed for _, passed, _ in checks) else QtWidgets.QMessageBox.warning
+        show(self, "Star Citizen — GEX Configuration", report)
+
     def _open_configuration(self):
         dialog = StarCitizenConfigurationDialog(self)
         self._configuration_dialog = dialog
@@ -197,8 +241,7 @@ class StarCitizenPanel(pluginPanelWidget):
             return
         if shared_state.profile_loading or shared_state.current_profile is not plugin.profile:
             return
-        if next((module for module in plugin.profile.plugin_input_modules()
-                 if isinstance(module, StarCitizenPlugin)), None) is not plugin:
+        if next((module for module in plugin.profile.plugin_input_modules() if isinstance(module, StarCitizenPlugin)), None) is not plugin:
             return
         build = service.build
         if build.revision in self._prompted_revisions or build.revision in starcitizen_telemetry.schema_revisions():
@@ -221,6 +264,10 @@ class StarCitizenPanel(pluginPanelWidget):
         dialog.finished.connect(finished)
         dialog.open()
 
+    def set_connection_result(self, message):
+        self._connection_result.setText(message)
+        self._connection_result.setVisible(bool(message))
+
     def _reconnect_telemetry(self):
         if self._plugin.service is not None:
             self._plugin.service.reconnect()
@@ -238,6 +285,20 @@ class StarCitizenPanel(pluginPanelWidget):
         self._schema_refresh_pending = pending
         if self._configuration_dialog is not None:
             self._configuration_dialog.set_refresh_state(message, pending)
+
+    def _refresh_ship_names(self, path):
+        if self._schema_refresh_pending:
+            return
+        self._set_refresh_status("Reading ship names from Data.p4k…", pending=True)
+        Thread(target=self._schema_refresh.refresh_names, args=(path,), name="Star Citizen ship names", daemon=True).start()
+
+    @QtCore.Slot(object, str)
+    def _apply_ship_names(self, names, error):
+        if not names:
+            self._set_refresh_status(f"Ship name refresh failed. {error}")
+            return
+        Configuration().star_citizen_ship_names = names
+        self._set_refresh_status(f"Updated {len(names)} ship names.")
 
     def _refresh_telemetry(self, path, *, select_for_mapping=True):
         if self._schema_refresh_pending:
@@ -330,11 +391,13 @@ class StarCitizenPlugin(AbstractPluginModule):
 
         self._cockpit = StarCitizenCockpit(self)
         # Keep the old web mount order so saved links open the matching cockpit page.
-        for name, page in PAGES.values():
+        for name, page in LEGACY_LINKS.values():
             handler = partial(open_page, lambda: self._cockpit_panel.mounted_prefix, page)
             self.registerWebPanel(name, handler=handler, list_in_index=False)
         self._cockpit_panel = self.registerWebPanel(
-            "Star Citizen Cockpit", prefix="/star-citizen/", handler=self._cockpit.get,
+            "Star Citizen Cockpit",
+            prefix="/star-citizen/",
+            handler=self._cockpit.get,
             post_handler=self._cockpit.post,
         )
 
@@ -396,7 +459,8 @@ class StarCitizenPlugin(AbstractPluginModule):
 
     def mapping_supports_actions(self):
         return starcitizen_telemetry.schema_supports_actions(
-            self.mapping_schema, starcitizen_telemetry.mapping_catalog(self.mapping_schema),
+            self.mapping_schema,
+            starcitizen_telemetry.mapping_catalog(self.mapping_schema),
         )
 
     def mapping_actions(self):
@@ -421,6 +485,7 @@ class StarCitizenPlugin(AbstractPluginModule):
         node.set("mapping-schema", self.mapping_schema)
         if self._panels_installed:
             node.set("panels-installed", "True")
+            node.set("cockpit-layout-version", "2")
         if self.game_commands:
             commands = etree.SubElement(node, "game-commands")
             for name, (action, hold) in self.game_commands.items():
@@ -472,7 +537,8 @@ class StarCitizenPlugin(AbstractPluginModule):
         if len(revision.split(".")) == 2 and all(part.isascii() and part.isdecimal() for part in revision.split(".")):
             self.mapping_schema = revision
         self._settings_panel._update_mapping_choices()
-        self._panels_installed = read_bool(node, "panels-installed")
+        # Update untouched first-generation stations once, retaining user-edited pages.
+        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "2"
         for entry in node.findall("game-commands/command"):
             name, action = entry.get("name"), entry.get("action", "").strip()
             if name and action:

@@ -3241,6 +3241,9 @@ class OverlayScene(QtCore.QObject):
             legacy_color = raw.get("chroma_color") if isinstance(raw, dict) else None
             canvas["web_background_color"] = legacy_color or DEFAULT_WEB_BACKGROUND
         canvas["custom_module_path"] = str(canvas.get("custom_module_path") or "").strip()
+        for key in ("web_js", "web_css"):
+            if key in canvas and not isinstance(canvas[key], str):
+                canvas.pop(key)
         canvas["toggle_binding"] = normalize_toggle_binding(canvas.get("toggle_binding"))
         canvas["runtime_bindings"] = normalize_runtime_bindings(canvas.get("runtime_bindings"))
         canvas["attach_to_window"] = bool(canvas.get("attach_to_window"))

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Star Citizen shield simulator</title>
+  <link rel="stylesheet" href="sc-shields.css">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px; height: 100vh; background: #132630; color: #e0f3fa;
+      border: 1px solid #436070; border-radius: 10px; font: 16px/1.25 "Segoe UI", sans-serif;
+      text-align: center; user-select: none;
+    }
+    h3 { margin: 0 0 10px; text-transform: uppercase; letter-spacing: .12em; }
+    .muted { color: #b1c9d5; }
+    .layouts { display: flex; gap: 6px; margin-bottom: 16px; }
+    .layouts button, #reset {
+      flex: 1; border-radius: 5px; padding: 0 10px; min-height: 42px; font: inherit;
+      border: 1px solid #486270; background: #203945; color: inherit; cursor: pointer;
+    }
+    .layouts [aria-pressed="true"] { border-color: #69e1ce; color: #69e1ce; background: #133c40; }
+    button, .hit { touch-action: manipulation; }
+    footer { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+    #reset { flex: none; }
+    output { text-align: left; color: #f1c381; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div class="layouts" role="group" aria-label="Shield layout">
+    <button value="1">Bubble</button>
+    <button value="2">2 faces</button>
+    <button value="4">4 faces</button>
+    <button value="6">6 faces</button>
+  </div>
+  <sc-shields ship-src="sc-ship.png"></sc-shields>
+  <footer><button id="reset">Reset</button><output aria-live="polite"></output></footer>
+  <script src="sc-shields.js"></script>
+  <script>
+    const display = document.querySelector("sc-shields");
+    const layouts = document.querySelectorAll(".layouts button");
+    const status = document.querySelector("output");
+    const directions = ["Front", "Aft", "Port", "Starboard", "Top", "Bottom"];
+    const initial = [24, 85, 12, 98, 64, 47];
+    let faces;
+
+    function selectLayout(count) {
+      for (const button of layouts) button.setAttribute("aria-pressed", Number(button.value) === count);
+      faces = count === 1 ? [{label: "Bubble", value: .72}] :
+        directions.slice(0, count).map((label, index) => ({label, value: initial[index] / 100, command: label}));
+      display.update({state: "live", faces});
+      status.textContent = count === 1 ? "One shield covers the whole ship." : "Simulation only · No game input";
+    }
+
+    display.reinforce = label => {
+      const target = faces.find(face => face.label === label);
+      const others = faces.filter(face => face !== target);
+      const available = others.reduce((sum, face) => sum + face.value, 0);
+      const transfer = Math.min(.1, 1 - target.value, available);
+      if (transfer > 0) {
+        for (const face of others) face.value *= 1 - transfer / available;
+        target.value += transfer;
+      }
+      display.update({state: "live", faces});
+      status.textContent = label + " shield · " + Math.round(target.value * 100) + "%";
+    };
+    for (const button of layouts) button.onclick = () => selectLayout(Number(button.value));
+    document.getElementById("reset").onclick = () => selectLayout(faces.length);
+    selectLayout(4);
+  </script>
+</body>
+</html>

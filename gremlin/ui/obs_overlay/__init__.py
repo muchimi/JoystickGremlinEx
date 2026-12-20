@@ -49,6 +49,7 @@ from .model import (
     normalize_runtime_bindings,
 )
 from .overlay_window import OverlayWindow, apply_onscreen_geometry
+from . import websocket_server
 from .websocket_server import OverlayWebsocketSession, wait_for_released_ports
 from .widgets import live_window_is_layered
 
@@ -633,7 +634,11 @@ class OverlayManager:
             self._profile_active or enabled_in_design or self._web_index_requested
         )
 
-    def _sync_web_servers(self):
+    @property
+    def web_index_requested(self) -> bool:
+        return self._web_index_requested
+
+    def _sync_web_servers(self, *, plugin_request=False):
         if self._suspend_web_sync or not self.web_services_enabled or self._web_bind_retry.isActive():
             return
         _, _, enabled_in_design, port = self._web_options
@@ -666,7 +671,7 @@ class OverlayManager:
                     self._retry_web_bind(report_error)
                     return
             self._web_pending_starts.pop(page_id, None)
-        if (enabled_in_design or self._web_index_requested) and not pages and not self._ws_directory_sessions:
+        if (enabled_in_design or self._web_index_requested or plugin_request) and not pages and not self._ws_directory_sessions:
             session = self._new_ws_session("")
             if session.start(port, visible=False, report_error=report_error):
                 self._ws_directory_sessions.append(session)
@@ -678,6 +683,14 @@ class OverlayManager:
         self._web_bind_reported = False
         for session in self._ws_directory_sessions:
             session.set_design_mode(not self._profile_active)
+        # The index may start after plugins were added to a stopped profile.
+        # Register their routes without requesting another server sync.
+        if keep:
+            for plugin in getattr(gremlin.shared_state.current_profile, "plugins", ()):
+                for instance in plugin.instances:
+                    module = getattr(instance, "plugin_module", None)
+                    if getattr(module, "web_panels", None):
+                        module._register_web_panels()
         self._refresh_websocket_directory()
 
     def _retry_web_bind(self, reported_error: bool):
@@ -915,17 +928,25 @@ class OverlayManager:
             page = next((page for page in self.scene.pages if is_websocket_mode(page["canvas"])), None)
         return page["id"] if page is not None else None, self._web_options[3]
 
-    def web_index_url(self) -> str | None:
+    @property
+    def running_web_port(self) -> int:
+        """Return the active shared HTTP port without starting a preview."""
+        port = self._web_options[3]
+        sessions = (*self._ws_sessions.values(), *self._ws_directory_sessions)
+        return port if any(session.running and session.http_port == port for session in sessions) else 0
+
+    def web_index_url(self, *, on_demand=True) -> str | None:
         """Start the requested page index on the shared listener, if available."""
         if self._suspend_web_sync or not self.web_services_enabled:
             return None
-        self._web_index_requested = True
+        if on_demand:
+            self._web_index_requested = True
         self._ensure_current_profile_scene()
-        self._sync_web_servers()
-        port = self._web_options[3]
-        sessions = (*self._ws_sessions.values(), *self._ws_directory_sessions)
-        if any(session.running and session.http_port == port for session in sessions):
-            return f"http://127.0.0.1:{port}/?index=1"
+        self._sync_web_servers(plugin_request=not on_demand)
+        port = self.running_web_port
+        if port:
+            host = websocket_server.lan_ipv4_addresses()[0]
+            return f"http://{host}:{port}/?index=1"
         return None
 
     def _stop_ws_session(self, page_id: str):

@@ -7113,8 +7113,6 @@ if __name__ == "__main__":
     app_id = "gremlinex"
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
 
-    # disable dark mode for now while we sort icons in a future version
-
     config = gremlin.config.Configuration()
     # QApplication.setAttribute(QtCore.Qt.ApplicationAttribute.AA_EnableHighDpiScaling, True)
     # QApplication.setAttribute(QtCore.Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
@@ -7134,26 +7132,13 @@ if __name__ == "__main__":
     parser.process()
 
     theme = config.startup_theme
-    match theme:
-        case "light":
-            os.environ["QT_QPA_PLATFORM"] = "windows:darkmode=0"
-            gremlin.shared_state.is_dark_theme = False
-            app = QtWidgets.QApplication(sys.argv)
-            app.setStyle("Windows")
-
-        case "dark":
-            os.environ["QT_QPA_PLATFORM"] = "windows:darkmode=2"
-            gremlin.shared_state.is_dark_theme = True
-            app = QtWidgets.QApplication(sys.argv)
-
-        case "custom":
-            gremlin.shared_state.custom_theme = True
-            gremlin.shared_state.is_dark_theme = gremlin.ui.theme.theme() == "Dark"
-            app = QtWidgets.QApplication(sys.argv)
-
-        case _:  # "auto":
-            gremlin.shared_state.is_dark_theme = gremlin.ui.theme.theme() == "Dark"
-            app = QtWidgets.QApplication(sys.argv)
+    gremlin.shared_state.custom_theme = theme == "custom"
+    gremlin.shared_state.is_dark_theme = gremlin.ui.theme.is_dark(theme)
+    if not gremlin.shared_state.custom_theme:
+        os.environ["QT_QPA_PLATFORM"] = "windows:darkmode=2" if gremlin.shared_state.is_dark_theme else "windows:darkmode=0"
+    app = QtWidgets.QApplication(sys.argv)
+    if theme == "light":
+        app.setStyle("Windows")
 
     # application style and css
     # app.setStyle("Fusion")
@@ -7161,17 +7146,15 @@ if __name__ == "__main__":
     app.setQuitOnLastWindowClosed(False)  # don't quit when the main window is hidden (minimize to tray)
 
     app.setStyle(GexAppStyle())
-    app.setStyleSheet(Color().cssApplication())
+    color = Color()
+    color.setTheme(theme)
+    app.setStyleSheet(color.cssApplication())
     icon = gremlin.util.load_icon("gex.ico")
     if icon:
         app.setWindowIcon(icon)
 
     # config file watcher setup (must be after app is instantiated)
     config.start()
-
-    # color
-    color = Color()
-    color.setTheme(theme)
 
     # set faster context switch for Python
     sys.setswitchinterval(0.001)
@@ -7217,6 +7200,13 @@ if __name__ == "__main__":
             else:
                 # terminate
                 os._exit(0)
+
+        if gremlin.ui.theme.offer_windows_theme(config, gremlin.version.APPLICATION_VERSION, ConfirmBox):
+            gremlin.shared_state.is_dark_theme = gremlin.ui.theme.is_dark("auto")
+            scheme = QtCore.Qt.ColorScheme.Dark if gremlin.shared_state.is_dark_theme else QtCore.Qt.ColorScheme.Light
+            app.styleHints().setColorScheme(scheme)
+            color.setTheme("auto")
+            app.setStyleSheet(color.cssApplication())
 
         # log file configuration
 
@@ -7274,6 +7264,7 @@ if __name__ == "__main__":
 
         # syslog = logging.getLogger("system")
 
+        syslog.info("=" * 80)
         syslog.info(f"GremlinEx (GEX) version {gremlin.version.Version().version}  (P{gremlin.util.getPythonVersion()})")
 
         syslog.info(f"ENV: {'production' if PACKAGED else 'dev'}")

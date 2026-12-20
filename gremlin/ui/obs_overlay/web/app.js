@@ -32,6 +32,64 @@
   const stage = document.getElementById("stage");
   const frameEl = document.getElementById("frame");
   const hitEl = document.getElementById("hit");
+  const embedded = window.parent !== window && new URL(location.href).searchParams.has("embedded");
+  if (embedded) document.body.classList.add("embedded");
+  let webLayer = null;
+  let pageStyle = null;
+  let pageAbort = null;
+
+  function mountWebLayer() {
+    if (webLayer || !(session.components || session.web_js || session.web_css)) return;
+    webLayer = document.createElement("div");
+    webLayer.id = "gex-components";
+    Object.assign(webLayer.style, {position: "absolute", pointerEvents: "none", transformOrigin: "top left",
+      width: canvasW + "px", height: canvasH + "px"});
+    hitEl.after(webLayer);
+    const components = [];
+    const cockpit = session.pages?.find(page => page.name === "Star Citizen Cockpit" && page.href);
+    for (const item of session.components || []) {
+      const box = document.createElement("div");
+      box.dataset.component = item.component;
+      box.dataset.widget = item.id;
+      Object.assign(box.style, {position: "absolute", overflow: "hidden",
+        left: item.x + "px", top: item.y + "px", width: item.w + "px", height: item.h + "px",
+        transform: "rotate(" + item.rotation + "deg)", zIndex: item.z});
+      const match = /^sc:([a-z]+):(shields|actions|limiters|charts|collections|countermeasure-counts|readings)$/.exec(item.component);
+      let src = "";
+      if (item.component === "sc-shields-demo") src = "/sc-shields-demo.html";
+      if (match && cockpit) {
+        const url = new URL(cockpit.href, location.origin);
+        url.hash = match[1];
+        url.searchParams.set("component", match[2]);
+        url.searchParams.set("schema", new URL(location.href).searchParams.get("schema") || "auto");
+        src = url.href;
+      }
+      if (src) {
+        box.style.pointerEvents = "auto";
+        const view = document.createElement("iframe");
+        view.title = item.label || item.component;
+        view.src = src;
+        view.style.cssText = "display:block;border:0;width:100%;height:100%";
+        box.append(view);
+      }
+      webLayer.append(box);
+      components.push({...item, element: box});
+    }
+    pageAbort = new AbortController();
+    window.gexOverlay = {pageId: session.page_id, pages: session.pages, layer: webLayer, components, signal: pageAbort.signal};
+    if (session.web_css) {
+      pageStyle = document.createElement("style");
+      pageStyle.textContent = session.web_css;
+      document.head.append(pageStyle);
+    }
+    if (session.web_js) {
+      const script = document.createElement("script");
+      script.textContent = "(() => {\n" + session.web_js + "\n})();";
+      document.body.append(script);
+      script.remove();
+    }
+    layoutHit();
+  }
   const offlineEl = document.getElementById("offline");
   const statusEl = document.getElementById("status");
   const btnFs = document.getElementById("btn-fs");
@@ -75,6 +133,11 @@
   }
 
   function clearFrame() {
+    pageAbort?.abort();
+    pageStyle?.remove();
+    webLayer?.remove();
+    pageAbort = pageStyle = webLayer = null;
+    delete window.gexOverlay;
     frameEl.onload = null;
     frameEl.removeAttribute("src");
     frameEl.style.opacity = "0";
@@ -153,6 +216,11 @@
     hitEl.style.height = dh + "px";
     hitEl.width = Math.max(1, Math.round(dw));
     hitEl.height = Math.max(1, Math.round(dh));
+    if (webLayer) {
+      Object.assign(webLayer.style, {
+        left: ox + "px", top: oy + "px", transform: `scale(${dw / canvasW}, ${dh / canvasH})`,
+      });
+    }
   }
 
   function eventToCanvas(ev) {
@@ -460,6 +528,7 @@
     objectUrl = url;
     frameEl.onload = () => {
       frameEl.style.opacity = "1";
+      mountWebLayer();
     };
     frameEl.src = url;
     missStreak = 0;
@@ -495,6 +564,11 @@
       }
       if (!res.ok) {
         noteFrameMiss();
+        return;
+      }
+      const revision = res.headers.get("X-Gex-Web-Revision");
+      if (revision && Number(revision) !== session.web_revision) {
+        boot();
         return;
       }
       const mode = res.headers.get("X-Gex-Design-Mode");
@@ -613,6 +687,10 @@
     target.searchParams.delete("index");
     target.searchParams.set("page", page.id);
     if (page.id !== session.page_id) {
+      if (embedded) {
+        parent.postMessage({gexPage: page.id}, location.origin);
+        return false;
+      }
       location.assign(target);
       return false;
     }

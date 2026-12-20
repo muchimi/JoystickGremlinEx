@@ -372,6 +372,51 @@ class LinkedMappingTests(unittest.TestCase):
             self.assertEqual(next(iter(restored.getInputItem(self.guid, "Default", BUTTON, self.other).templateModel)).template_id,
                              self.entry.id)
 
+    def test_loaded_stepped_template_detaches_and_saves_remapped_momentary_input(self):
+        from gremlin.momentary_input import MomentaryBinding
+
+        container = BasicContainer(self.item)
+        action = VjoyRemap(container)
+        action.virtual_device = self.loopback.device
+        action.action_mode = VjoyAction.VJoySetAxisStepped
+        action.step_mode = StepMode.Encoder
+        action.vjoy_input_id = self.axis
+        action.latched_input_type = BUTTON
+        action.stepped_momentary = MomentaryBinding(self.guid, BUTTON, self.output)
+        container.add_action(action)
+        entry = self.catalog.save(replace(MappingTemplate.new("momentary", mapping_xml([container])), name="Stepped"))
+        slot, = template_inputs(etree.fromstring(entry.xml))
+        self.item.templateModel.add(entry, bindings={slot.key: InputBinding(guid_key(self.guid), self.other)})
+        linked_xml = self.profile.to_xml()
+
+        loaded = base_profile.Profile()
+        target = self.directory / "instanced.xml"
+        with patch.object(shared_state, "current_profile", loaded):
+            loaded.from_xml(linked_xml, fname_is_xml=True)
+            item = loaded.getInputItem(self.guid, "Default", BUTTON, self.source)
+            reference, = item.templateModel
+            view = reference.widget(item, reference)
+            try:
+                view.detach_button.click()
+            finally:
+                view._cleanup_ui()
+                view.deleteLater()
+            self.assertFalse(list(item.templateModel))
+            detached, = item.containers
+            self.assertIsNone(detached.getActions()[0].stepped_device_id)
+            loaded.getMappingHash()
+            self.assertTrue(loaded.save(str(target)))
+
+        restored = base_profile.Profile()
+        with patch.object(shared_state, "current_profile", restored):
+            restored.from_xml(str(target))
+            item = restored.getInputItem(self.guid, "Default", BUTTON, self.source)
+            self.assertFalse(list(item.templateModel))
+            regular, = item.containers
+            binding = regular.getActions()[0].stepped_momentary
+            self.assertEqual(binding.input, (self.guid, BUTTON, self.other))
+        self.assertEqual(self.catalog.get(entry.id), entry)
+
     def test_saving_a_mapping_rejects_links_until_converted(self):
         regular, = template_reference.materialize(self.entry, self.item)
         self.item.containerModel.addContainer(regular)
@@ -766,7 +811,7 @@ class LinkedMappingTests(unittest.TestCase):
         try:
             controls = view.action_layout.itemAt(1).widget().layout()
             edit, convert = (controls.itemAt(index).widget() for index in range(2))
-            self.assertEqual([edit.text(), convert.text()], ["Edit template…", "Convert to regular mapping"])
+            self.assertEqual([edit.text(), convert.text()], ["Edit template…", "Convert to internal mapping"])
             with patch.object(template_catalog, "edit_template") as open_editor:
                 edit.click()
                 open_editor.assert_called_once_with(view, self.item, self.entry)
@@ -789,7 +834,7 @@ class LinkedMappingTests(unittest.TestCase):
             self.assertIn(self.entry.name, view.collapsible_widget.title())
             self.assertFalse(view.warning_icon.isHidden())
             self.assertGreaterEqual(view.warning_icon.pixmap().width(), 48)
-            self.assertIn("Convert to regular mapping", view.description.text())
+            self.assertIn("Convert to internal mapping", view.description.text())
             self.assertTrue(view.detach_button.isEnabled())
 
             old_link = template_reference.TemplateReferenceContainer(self.other_item, template_id=self.entry.id)
@@ -1207,6 +1252,41 @@ class LinkedMappingTests(unittest.TestCase):
             self.assertFalse(list(item.templateModel))
         finally:
             dialog.deleteLater()
+
+    def test_stepped_axis_save_with_optional_latch(self):
+        from gremlin.momentary_input import MomentaryBinding
+
+        container = BasicContainer(self.item)
+        action = VjoyRemap(container)
+        action.virtual_device = self.loopback.device
+        action.action_mode = VjoyAction.VJoySetAxisStepped
+        action.step_mode = StepMode.Encoder
+        action.vjoy_input_id = self.axis
+        action.latched_input_type = BUTTON
+        container.add_action(action)
+        self.item.containers.addContainer(container)
+
+        for binding in (None, MomentaryBinding(self.guid, BUTTON, self.other)):
+            with self.subTest(binding=binding):
+                action.stepped_momentary = binding
+                node = action.to_xml()
+                for field in ("stepped-device-id", "stepped-input-id", "stepped-input-type"):
+                    self.assertNotIn(field, node.attrib)
+                restored = MomentaryBinding.from_xml(node.find("momentary-input"))
+                if binding is None:
+                    self.assertIsNone(restored)
+                else:
+                    self.assertEqual(restored.input, binding.input)
+                self.profile.getMappingHash()
+
+        action.stepped_momentary = None
+        action.stepped_device_guid = self.guid
+        action.stepped_input_type = BUTTON
+        action.stepped_input_id = self.other
+        node = action.to_xml()
+        self.assertEqual(node.get("stepped-device-id"), str(self.guid))
+        self.assertEqual(node.get("stepped-input-type"), "button")
+        self.assertEqual(node.get("stepped-input-id"), str(self.other))
 
     def test_inline_button_latch_can_listen_and_apply_a_keyboard_chord(self):
         container = BasicContainer(self.item)

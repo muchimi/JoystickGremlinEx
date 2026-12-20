@@ -47,6 +47,17 @@ class OverlayImportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
+    def test_demo_package_includes_all_profile_pages_and_artwork(self):
+        from gremlin.ui.obs_overlay.overlay_package import read_package
+
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        original = json.loads((examples / "Overlay Demo Profile/Overlay Demo.json").read_bytes())["obs_overlay"]
+        layout, media = read_package(examples / "Overlay Demo.gexoverlay")
+        self.assertTrue(media)
+        for actual, expected in zip(layout["pages"], original["pages"], strict=True):
+            self.assertEqual(actual["id"], expected["id"])
+            self.assertEqual([w["id"] for w in actual["widgets"]], [w["id"] for w in expected["widgets"]])
+
     def test_package_adds_pages_and_remaps_reimported_references(self):
         scene = OverlayScene()
         scene.from_dict(linked_layout())

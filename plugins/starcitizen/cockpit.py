@@ -39,6 +39,7 @@ from gremlin.version import APPLICATION_VERSION
 
 from . import starcitizen_telemetry as telemetry
 from .cockpit_graphics import ART, CockpitGraphics
+from .ship_names import ship_name
 from .cockpit_layout import (
     CHARTS,
     COLLECTIONS,
@@ -47,18 +48,15 @@ from .cockpit_layout import (
     LIMITERS,
     PAGES,
     RELAY_AUDIO_ACTIONS,
+    SHIELD_CONTROLS,
+    SHIELD_DIRECTIONS,
     SWITCH_GROUPS,
     Control,
 )
-from .starcitizen_panels import ASSET_DIR
+from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.2"
-COCKPIT_SWITCH_SOUNDS = {
-    "momentary": "switch6.wav",
-    "push": "switch20.wav",
-    "relay": "switch22.wav",
-}
+COCKPIT_VERSION = "1.4"
 
 MIME = {
     "": ("cockpit.html", "text/html; charset=utf-8"),
@@ -535,6 +533,23 @@ class StarCitizenCockpit(QtCore.QObject):
                 panels.append({"title": name, "switches": switches})
         return panels, replaced
 
+    def _shield_display(self, selection, client, live, disabled):
+        descriptor = selection.catalog.frame_class.DESCRIPTOR if selection.catalog is not None else None
+        data = _collection("Shield faces", descriptor, live.frame if live else None, disabled)
+        count = len(data["rows"])
+        data["faces"] = []
+        for index, value in data["rows"]:
+            label = SHIELD_DIRECTIONS[index - 1] if count in (2, 4, 6) else "Bubble" if count == 1 else f"Face {index}"
+            face = {"label": label, "value": value}
+            if control := SHIELD_CONTROLS.get(label):
+                source, reason, _ = self._availability(control, selection, client, live)
+                if source and value is not None:
+                    face["command"] = f"reinforce:{label}"
+                elif reason:
+                    face["reason"] = reason
+            data["faces"].append(face)
+        return data
+
     def _state(self, page, selection, client, live):
         title, telemetry_groups, _, collections = PAGES[page]
         if page in ("mining", "scanning", "salvage") and selection.catalog is not None:
@@ -615,9 +630,15 @@ class StarCitizenCockpit(QtCore.QObject):
         for key, (label, widget) in LIMITERS.get(page, {}).items():
             item = self._axis_item(widget) if live else None
             axes.append({"id": key, "label": label, "value": item.getAxisValue() if item is not None else None})
+        vehicle = ship_name(
+            _reading(("Vehicle class", "vehicle/class"), selection, live, disabled)["value"],
+            _reading(("Vehicle", "vehicle/name"), selection, live, disabled)["value"],
+            Configuration().star_citizen_ship_names,
+        )
         return {
             "title": title, "navigation": PAGE_LINKS, "revisions": selection.revisions,
-            "vehicle": _reading(("Vehicle", "vehicle/name"), selection, live, disabled)["value"] if page == "flight" else None,
+            "overlayPages": COCKPIT_IDS,
+            "vehicle": vehicle, "vehicleImage": self.graphics.ship_display(vehicle),
             "axes": axes,
             "countermeasures": _collection("Countermeasures", descriptor, live.frame if live else None, disabled)
             if page == "combat" else None,
@@ -628,7 +649,8 @@ class StarCitizenCockpit(QtCore.QObject):
             "build": client.build_status if client is not None else "",
             "groups": groups, "actions": actions, "switches": switches,
             "collections": [
-                _collection(name, descriptor, live.frame if live is not None else None, disabled)
+                self._shield_display(selection, client, live, disabled) if name == "Shield faces"
+                else _collection(name, descriptor, live.frame if live is not None else None, disabled)
                 for name in collections
             ],
             "charts": charts,
@@ -702,6 +724,11 @@ class StarCitizenCockpit(QtCore.QObject):
         )
         mode = next((mode for mode in IFCS_PANELS.get(page, ()) if mode.id == action), None)
         control = next((control for control in controls if _control_id(control) == action), None)
+        if action.startswith("reinforce:") and "Shield faces" in PAGES[page][3]:
+            display = self._shield_display(selection, client, live, TelemetryHub().disabled_addresses())
+            if not any(face.get("command") == action for face in display["faces"]):
+                return _json(409, {"error": "That shield face is no longer available."})
+            control = SHIELD_CONTROLS[action.removeprefix("reinforce:")]
         if mode is None and control is None:
             return _json(404, {"error": "The requested control is unavailable on this page."})
         if live is None or payload.get("session") != live.session:
@@ -722,23 +749,16 @@ class StarCitizenCockpit(QtCore.QObject):
             self._widget_audio.emit(audio)
         else:
             self._mapped_press.emit(control.widget, live.session, audio)
-        return _json(202, {"source": source, "message": f"{control.label} queued."})
+        label = f"Reinforce {control.label.lower()} shield" if action.startswith("reinforce:") else control.label
+        return _json(202, {"source": source, "message": f"{label} queued."})
 
     @QtCore.Slot(str)
     def _play_widget_audio(self, binding):
-        if not Configuration().star_citizen_cockpit_sounds:
-            return
-        sample = COCKPIT_SWITCH_SOUNDS[binding]
-        try:
-            from gremlin.sound import Sound, SoundEvent
-            from gremlin.util import find_sound
+        from gremlin.ui.obs_overlay.button_sounds import cockpit_sample, play_sample
 
-            if filename := find_sound(sample):
-                Sound().queueAction(SoundEvent.PlayAction(
-                    key=f"sc-cockpit-{binding}", sound_file=filename, device="", volume=60,
-                ))
-        except Exception as error:
-            syslog.warning("Could not play Star Citizen cockpit switch sound %s: %s", sample, error)
+        config = Configuration()
+        if config.star_citizen_cockpit_sounds:
+            play_sample(cockpit_sample(config, binding), f"sc-cockpit-{binding}")
 
     @QtCore.Slot(object, object, str)
     def _dispatch_mapped(self, widget, session, audio):

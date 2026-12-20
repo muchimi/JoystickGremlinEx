@@ -270,6 +270,30 @@ class Endpoint:
 
 
 class TransportTests(unittest.TestCase):
+    def test_retained_identity_explains_recovery_without_changing_device_id(self):
+        definition = dict(id="gex-1", name="Stick", kind="custom", buttons=32, axes=4, hats=1, enabled=True)
+        for code, message in (
+            ("invalid_operation", "Identity key 'GEX:ordered-joystick:v1:01:142' is in use by a controller of this process. Dispose that controller first."),
+            ("identity_retained", "Key unavailable"),
+        ):
+            with self.subTest(code=code):
+                client = Mock()
+                address = "/maestro_create_custom"
+                error = MAESTRO.MaestroServiceError(address, code, message)
+                client.request.return_value = MAESTRO.MaestroResult.from_error(address, error)
+                with self.assertRaisesRegex(RuntimeError, "gex-1.*restart the GEX Maestro Bridge.*Refresh"):
+                    MAESTRO.save_device_definition(client, definition)
+                client.request.assert_called_once()
+                self.assertEqual(client.request.call_args.args[:2], (address, "gex-1"))
+
+    def test_other_process_conflict_preserves_owner_details(self):
+        client = Mock()
+        client.request.return_value = MAESTRO.MaestroResult(
+            False, "/maestro_create", code="invalid_operation", message="Identity key 'key' is in use by PID 123."
+        )
+        with self.assertRaisesRegex(RuntimeError, "gex-1.*PID 123"):
+            MAESTRO.save_device_definition(client, dict(id="gex-1", name="Stick", kind="profile", profileId="p", enabled=True))
+
     def endpoint(self, handler):
         endpoint = Endpoint(handler)
         self.addCleanup(endpoint.close)
@@ -383,6 +407,67 @@ class TransportTests(unittest.TestCase):
         with self.assertRaisesRegex(MAESTRO.MaestroServiceError, "not_found: Missing device"):
             result.raise_for_error()
 
+    def test_veto_shows_one_dialog_and_preserves_management_result(self):
+        blockers = "gex-1 — C:\\Games & Tools\\sim.exe (PID 123)\ngex-1 — D:\\Tools\\mapper.exe (PID 456)"
+
+        def reply(endpoint, address, values):
+            for _ in range(2):
+                endpoint.send("/maestro_veto", values[0], address, blockers)
+            endpoint.send("/maestro_error", values[0], address, "identity_retained", "Restart required")
+
+        endpoint = self.endpoint(reply)
+        with patch.object(MAESTRO, "MessageBoxWarning") as message:
+            result = endpoint.client.request("/maestro_delete", "gex-1")
+            self.assertEqual(result.code, "identity_retained")
+            message.assert_called_once()
+            report = message.call_args.kwargs["copy_text"]
+            self.assertEqual(report, message.call_args.kwargs["prompt"])
+            self.assertEqual(report.count(blockers), 1)
+            self.assertIn("Restart required", report)
+
+    def test_copy_button_preserves_plain_text_and_full_path(self):
+        namespace = dict(common_namespace, Icons=NS(warningIcon=QtGui.QIcon))
+        source_definitions("gremlin/ui/ui_common.py", {"_message_box_ui", "AutoSize"}, namespace)
+        report = "gex-1 — C:\\Games & Tools\\飛行.exe (PID 123)\nFailure <test>"
+        parent = QtWidgets.QWidget()
+        self.addCleanup(parent.deleteLater)
+
+        def click_copy():
+            box = parent.findChild(QtWidgets.QMessageBox)
+            button = next((b for b in box.buttons() if b.text() == "Copy error"), None)
+            if button:
+                button.click()
+            box.close()
+
+        with patch.object(QtWidgets.QApplication, "clipboard") as clipboard:
+            QtCore.QTimer.singleShot(0, click_copy)
+            namespace["_message_box_ui"](prompt=report, mode="warning", parent=parent, copy_text=report)
+            clipboard.return_value.setText.assert_called_once_with(report)
+
+    def test_management_failure_without_veto_does_not_guess_a_process(self):
+        endpoint = self.endpoint(lambda e, a, v: e.send("/maestro_error", v[0], a, "backend_error", "Failed"))
+        with patch.object(MAESTRO._management_reports, "items", [], create=True) as reports:
+            for command in ("/maestro_create", "/maestro_rename", "/maestro_delete"):
+                endpoint.client.request(command, "gex-1")
+            self.assertEqual(len(reports), 3)
+            for report in reports:
+                self.assertIn("Failed", report)
+                self.assertIn("no blocking process", report)
+
+    def test_veto_can_accompany_successful_recovery(self):
+        def reply(endpoint, address, values):
+            endpoint.send("/maestro_veto", values[0], "/maestro_delete", "unrelated")
+            endpoint.send("/maestro_veto", values[0], address, "gex-1 — sim.exe (PID 123)")
+            endpoint.send("/maestro_created", values[0], '{"id":"gex-1"}')
+
+        endpoint = self.endpoint(reply)
+        with patch.object(MAESTRO, "_show_device_report") as show:
+            result = endpoint.client.request("/maestro_recreate", "gex-1")
+            self.assertEqual(result.data, {"id": "gex-1"})
+            show.assert_called_once()
+            self.assertIn("gex-1 — sim.exe (PID 123)", show.call_args.args[0])
+            self.assertNotIn("unrelated", show.call_args.args[0])
+
     def test_control_echo_does_not_satisfy_management_request(self):
         def reply(endpoint, address, values):
             endpoint.send("/maestro_button/gex-1/1", values[0])
@@ -419,6 +504,8 @@ class TransportTests(unittest.TestCase):
         result = endpoint.client.request("/maestro_ping", timeout=0.01, attempts=1)
         self.assertFalse(result)
         self.assertEqual(result.code, "timeout")
+        self.assertIn(str(endpoint.client.destination), result.message)
+        self.assertIn(str(endpoint.reply_to), result.message)
         with self.assertRaises(TimeoutError):
             result.raise_for_error()
         endpoint.client.close()
@@ -1032,6 +1119,25 @@ class CSharpIntegrationTests(unittest.TestCase):
 
     def state(self, device_id="gex-0"):
         return self.maestro.client.request("/maestro_state", device_id).raise_for_error().data
+
+    def test_recreate_and_delete_all_against_csharp(self):
+        client = self.maestro.client
+        def request(address, *args):
+            return client.request(address, *args).raise_for_error().data
+
+        original = request("/maestro_create_custom", "gex-1", "Stick", 16, 4, 1)
+        request("/maestro_create_custom", "gex-2", "Stick", 32, 8, 2)
+        request("/maestro_remove", "gex-2")
+        request("/maestro_create_gamepad", "gex-gp-1", "Pad")
+        saved = client.list("/maestro_definitions")
+        self.assertEqual(request("/maestro_recreate", "gex-1")["identityKey"], original["identityKey"])
+        self.assertEqual(client.list("/maestro_definitions"), saved)
+        request("/maestro_delete_all")
+        self.assertEqual(client.list("/maestro_devices"), [])
+        self.assertEqual(client.list("/maestro_definitions"), [])
+        fresh = request("/maestro_create_custom", "gex-1", "Stick", 64, 6, 0)
+        self.assertEqual(fresh["identityKey"], original["identityKey"])
+        self.assertEqual(client.list("/maestro_definitions")[0]["buttons"], 64)
 
     def test_full_controller_lifecycle_against_csharp(self):
         controller = self.maestro.createJoystickController(at_index=0)

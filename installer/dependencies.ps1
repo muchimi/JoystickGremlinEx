@@ -194,11 +194,6 @@ function Get-BridgeProbeSettings {
         $settings.SendPort = $receiveOverride + 1
     }
     if ($null -ne $sendOverride) { $settings.SendPort = $sendOverride }
-    if ($Installation.CommandLine -and -not $arguments) {
-        # Current bridge startup explicitly selects 8010/8011 when started without arguments.
-        $settings.ReceivePort = 8010
-        $settings.SendPort = 8011
-    }
     if ($settings.ReceivePort -lt 1 -or $settings.ReceivePort -gt 65535 -or
         $settings.SendPort -lt 1 -or $settings.SendPort -gt 65535 -or $settings.ReceivePort -eq $settings.SendPort) {
         throw 'The bridge receive and reply ports must be different and between 1 and 65535.'

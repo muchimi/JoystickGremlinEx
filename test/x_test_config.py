@@ -117,7 +117,7 @@ def test_load_save(modify_config):
 
 def test_dump_verbose_modes(caplog):
     c = gremlin.config.Configuration()
-    c.verbose_mode = gremlin.types.VerboseMode.Keyboard | gremlin.types.VerboseMode.Inputs | gremlin.types.VerboseMode.UI
+    c.verbose_mode = gremlin.config.VerboseMode.Keyboard | gremlin.config.VerboseMode.Inputs | gremlin.config.VerboseMode.UI
 
     with caplog.at_level(logging.INFO, logger="system"):
         c.dumpVerboseModes()

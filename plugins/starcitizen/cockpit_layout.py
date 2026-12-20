@@ -218,14 +218,18 @@ SHIELD_ALLOCATION = controls(
     ("Starboard", "", "887229ca-d3ae-41f7-9f5b-749eacbdf438"),
     ("Aft", "", "f3045a47-7802-4f6b-b52c-616c8622969d"),
 )
+# RSI documents front, back, left, right. Six-face builds are assumed to
+# append the dorsal and ventral faces, in that order.
+SHIELD_DIRECTIONS = ("Front", "Aft", "Port", "Starboard", "Top", "Bottom")
+SHIELD_CONTROLS = {control.label: control for control in SHIELD_ALLOCATION if control.label in SHIELD_DIRECTIONS}
 WEAPON_CONTROLS = controls(
     ("Toggle gimbal lock", "v_weapon_gimbals_state_toggle", "5102ca73-51f8-48a7-b91d-43d4b9ce511f"),
     ("Toggle staggered fire", "v_weapon_staggered_fire_toggle"),
     ("Toggle lead / lag PIP", "v_weapon_pip_toggle_lead_lag"),
     ("Previous weapon preset", "", "922c67e7-52d9-4a60-8c4d-39a088ca967f"),
     ("Next weapon preset", "", "ce8cf6de-5516-448e-b2b4-48010c4adb72"),
-    ("Increase convergence distance", ""),
-    ("Decrease convergence distance", ""),
+    ("Increase convergence distance", "v_weapon_convergence_distance_rel_increase"),
+    ("Decrease convergence distance", "v_weapon_convergence_distance_rel_decrease"),
 )
 TURRETS = controls(
     ("Enter remote turret 1", "v_enter_remote_turret_1", "718be643-e769-4ab6-b285-fadf5e22c758"),
@@ -323,7 +327,7 @@ COLLECTIONS = {
 
 # A single page description drives navigation, telemetry and the action allowlist.
 PAGES = {
-    "main": ("Main", (("Vehicle status", VEHICLE),), (("Components", POWER),), ()),
+    "main": ("Main", (("Vehicle status", VEHICLE),), (("Components", POWER),), ("Shield faces",)),
     "flight": ("Flight", (
         ("Instruments", INSTRUMENTS + DEFENSE[:3] + (
             ("Landed", "landed"), ("Master mode", "master-mode"), ("Operator mode", "actor/state/operator-mode"),
@@ -338,7 +342,7 @@ PAGES = {
         ("Shield faces", "Weapons")),
     "ship": ("Ship", (("Component status", COMPONENTS + (VEHICLE[-1],)),), (
         ("Power", POWER), ("Power distribution", POWER_ALLOCATION),
-    ), ("Weapons", "Countermeasures", "Components")),
+    ), ("Shield faces", "Weapons", "Countermeasures", "Components")),
     "mining": ("Mining", (("Mining station", OPERATOR + readings("vehicle/mining/",
         ("Laser power", "laser-power"), ("Target", "target/name"), ("Charge", "target/charge"),
     )),), (("Mining controls", MINING),), ()),

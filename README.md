@@ -66,6 +66,30 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T132)
+
+- Change: API (DINPUT/XINPUT): **0.1.17** The EMA filter for axis input is moved to the C++ layer for performance reasons.  Adds necessary calls to modify EMA parameters and enable/disable.  The EMA filter is responsible for handling very noisy/chatty inputs and will only fire an axis update on meaningful change.  This feature is squarely aimed at Azeron, Wooting and other custom devices that report the same values at high frequency, and older devices not using HAL sensors that tend to flutter if using pots. 
+
+- Change: API (Bridge): **0.1.12** Adds error reporting if the operating system issues a veto plug-and-play event 225 where a process has a hard lock on a device, preventing the bridge from modifying, removing or adding a virtual device (example, Gigabyte RGBFusion software).  The added harness captures the error and will attempt to report back the name of the offending process so you know which process is causing the problem.  
+
+- Change: UI (Playsound/TTS): QOL. The action will remember the last mode used across all profiles.
+
+- Change: UI (legacy actions): QOL. Legacy actions will be color coded to mark them deprecated/legacy but still supported.  Profiles that use older actions should really migrate to the current actions, and GEX provides tools to do this in the Tools menu. 
+
+- Change: UI (themes): QOL. When installing a new patch and the GEX theme does not match the windows theme and is not custom, GEX will prompt to switch the theme one time.
+
+- Change: Web : QOL. When opening a browser panel, GEX will use the IP of the local machine rather than the loopback host so the URI is correct for external devices.  This will help visualize the URI to use from other clients.
+
+- New: Star Citizen Panels: added interactive shield visualizer widget.  Game reports up to 4 shield faces.  Panels can be edited through the Overlay editor.  Web panels gain an optional custom backing .js file and custom .css.
+
+- Fix: Star Citizen Plugin: game passphrase may reset or show not available.  Added retry options and additional message reporting on the plugin's page.
+
+
+### (m77T131A)
+
+- Fix: resolves an issue with the cockpit index not updating when the star citizen plugin is added to a profile.
+
+IMPORTANT: discovered that RGBFusion locks joystick and gamepad devices in Windows. When editing Maestro devices, that service should not be running if installed.
 
 ### (m77T131)
 
@@ -136,7 +160,7 @@ In summary:
 
 1. **must install GEX to C:\Program Files** or security will fail.
 2. **Bridge version 0.1.9 or later**
-3. **dill.dll version 1.6.3.0 or later** (bundled with GEX - this version is now compatible with protected folders in Windows).
+3. **dill.dll version 1.6.3.0 or later**. GEX bundles 1.7.0.0 and defaults to filtering DirectInput and XInput axis events in DILL. Uncheck **Filter DirectInput and XInput axes in DILL** under **Joystick Axis Filter** to use Python filtering. GEX automatically uses Python with older compatible DLLs.
 4. **GEX m77T128 or later is required**
 
 Please note that the non packaged version of GEX is not secure and will not be able to use the new drivers by design, and will fallback to the windows API.

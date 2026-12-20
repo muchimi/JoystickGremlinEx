@@ -26,6 +26,7 @@ import threading
 import time
 import traceback
 from collections import deque
+from enum import IntFlag, auto, unique
 
 import filelock
 from psygnal import Signal
@@ -35,7 +36,7 @@ import gremlin.shared_state
 import gremlin.singleton_decorator
 from gremlin.input_types import InputType
 from gremlin.module_conditions import module_conditions
-from gremlin.types import DeviceType, VerboseMode
+from gremlin.types import DeviceType, PlayMode
 from gremlin.util import safeReplace
 
 syslog = logging.getLogger("system")
@@ -114,6 +115,114 @@ SEQUENCE_TEXT_ENABLED = (
     if "GEX_SEQUENCE_TEXT_ENABLED" in os.environ
     else False
 )
+
+
+@unique
+class VerboseMode(IntFlag):
+    NotSet = 0
+    Keyboard = auto()  # keyboard input only
+    Joystick = auto()  # joystick input
+    Inputs = auto()  # list inputs
+    Mouse = auto()  # mouse output
+    MouseInput = auto()  # mouse input
+    SimConnect = auto()  # simconnect interface
+    Details = auto()  # user interface details
+    Condition = auto()  # conditions diagnostics / execution graph
+    OSC = auto()  # OSC data
+    Process = auto()  # process changes
+    Exec = auto()  # execution trees
+    Midi = auto()  # midi mode
+    Device = auto()  # device change modes
+    Macro = auto()  # macro
+    Gate = auto()  # auto
+    Outputs = auto()  # list outputs
+    UI = auto()  # UI mode
+    ExecDetails = auto()
+    VJoy = auto()
+    State = auto()  # state management
+    Extra = auto()  # extra info for any other mode
+    Remote = auto()  # remote receive
+    Container = auto()  # container debug mode
+    Octavi = auto()
+    StreamDeck = auto()
+    dinput = auto()
+    Curve = auto()
+    TTS = auto()
+    Sound = auto()
+    Filter = auto()
+    Perf = auto()
+    Events = auto()
+    Calib = auto()
+    Hooks = auto()
+    Merge = auto()
+    Sequence = auto()
+    Mode = auto()
+    InputItems = auto()
+    Switch = auto()
+    Select = auto()
+    L1 = auto()
+    L2 = auto()
+    L3 = auto()
+    Plugin = auto()
+    Voice = auto()
+    Maestro = auto()  # maestro mode
+    StarCitizen = auto() # star citizen telemetry server on the game
+    SpaceMouse = auto()  # space mouse
+    Overlay = 1 << 49  # preserve existing verbose masks
+    All = (
+        Keyboard
+        | Joystick
+        | Inputs
+        | Mouse
+        | MouseInput
+        | Details
+        | SimConnect
+        | Condition
+        | Process
+        | Exec
+        | Midi
+        | Device
+        | Macro
+        | Gate
+        | Outputs
+        | UI
+        | ExecDetails
+        | VJoy
+        | State
+        | Extra
+        | Remote
+        | Container
+        | Octavi
+        | StreamDeck
+        | dinput
+        | Curve
+        | TTS
+        | Sound
+        | Filter
+        | Perf
+        | Events
+        | Calib
+        | Hooks
+        | Merge
+        | Sequence
+        | Mode
+        | InputItems
+        | Switch
+        | Select
+        | L1
+        | L2
+        | L3
+        | Plugin
+        | Voice
+        | Maestro
+        | StarCitizen
+        | SpaceMouse
+        | Overlay
+    )
+
+    def __contains__(self, item):
+        return (self.value & item.value) == item.value
+
 
 @gremlin.singleton_decorator.SingletonDecorator
 class Configuration(QtCore.QObject):
@@ -3510,8 +3619,13 @@ class Configuration(QtCore.QObject):
 
     @property
     def theme(self) -> str:
-        """current theme setting - default is 'auto'"""
-        return self._get_data("theme", "auto")
+        """Follow Windows unless a recognized theme was saved."""
+        value = self._get_data("theme")
+        if isinstance(value, str):
+            value = value.strip().casefold()
+            if value in ("light", "dark", "custom"):
+                return value
+        return "auto"
 
     @theme.setter
     def theme(self, value: str):
@@ -3520,6 +3634,20 @@ class Configuration(QtCore.QObject):
             if value in ("auto", "light", "dark", "custom"):
                 self._data["theme"] = value
                 self.save()
+
+    @property
+    def has_startup_theme_override(self) -> bool:
+        return "theme" in self._startup_options
+
+    @property
+    def windows_theme_prompt_versions(self) -> list[str]:
+        """GEX patches that have already offered to follow Windows."""
+        versions = self._get_data("windows_theme_prompt_versions")
+        return list(versions) if isinstance(versions, list) else []
+
+    @windows_theme_prompt_versions.setter
+    def windows_theme_prompt_versions(self, versions: list[str]):
+        self._set_data("windows_theme_prompt_versions", versions)
 
     @property
     def startup_theme(self) -> str:
@@ -4162,6 +4290,15 @@ class Configuration(QtCore.QObject):
         self._set_data("device_filter_max_hat", value)
 
     @property
+    def use_dill_ema(self) -> bool:
+        """Prefer native axis filtering on DILL versions that support it."""
+        return self._get_data("use_dill_ema", True)
+
+    @use_dill_ema.setter
+    def use_dill_ema(self, value: bool):
+        self._set_data("use_dill_ema", bool(value))
+
+    @property
     def axis_spam_delay(self) -> float:
         """axis filter delay"""
         return self._get_data("axis_spam_delay", 1 / 1000)
@@ -4180,6 +4317,19 @@ class Configuration(QtCore.QObject):
     def axis_spam_delta(self, value: float):
         value = max(value, 0)
         self._set_data("axis_spam_delta", value)
+
+    @property
+    def play_sound_last_mode(self) -> PlayMode:
+        """Last mode selected for Play Sound/TTS across all profiles."""
+        value = self._get_data("play_sound_last_mode")
+        for mode in (PlayMode.AudioFile, PlayMode.PyTTS, PlayMode.EdgeAI, PlayMode.Stop):
+            if value == PlayMode.to_string(mode):
+                return mode
+        return PlayMode.EdgeAI
+
+    @play_sound_last_mode.setter
+    def play_sound_last_mode(self, value: PlayMode):
+        self._set_data("play_sound_last_mode", PlayMode.to_string(value))
 
     @property
     def ai_tts_last_speaker(self) -> str:
@@ -4793,6 +4943,24 @@ class Configuration(QtCore.QObject):
     @star_citizen_telemetry_schema.setter
     def star_citizen_telemetry_schema(self, value):
         self._set_data("star_citizen_telemetry_schema", value)
+
+    @property
+    def star_citizen_ship_names(self):
+        value = self._get_data("star_citizen_ship_names")
+        return value if isinstance(value, dict) else {}
+
+    @star_citizen_ship_names.setter
+    def star_citizen_ship_names(self, value):
+        self._set_data("star_citizen_ship_names", value)
+
+    @property
+    def star_citizen_click_sounds(self):
+        sounds = self._get_data("star_citizen_click_sounds")
+        return sounds if isinstance(sounds, dict) else {}
+
+    @star_citizen_click_sounds.setter
+    def star_citizen_click_sounds(self, value):
+        self._set_data("star_citizen_click_sounds", value)
 
     @property
     def star_citizen_cockpit_sounds(self) -> bool:

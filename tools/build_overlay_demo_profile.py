@@ -35,10 +35,11 @@ from gremlin.ui.obs_overlay.model import (
     default_visibility,
     default_visibility_condition,
     new_widget,
+    strip_custom_module_paths,
     web_button_target,
 )
 from gremlin.ui.obs_overlay.overlay_input import overlay_device_guid, restore_overlay_mappings_from_widgets
-from gremlin.ui.obs_overlay.overlay_package import read_package
+from gremlin.ui.obs_overlay.overlay_package import _export_layout, read_package
 from gremlin.ui.obs_overlay.package_media import install_media, relativize_profile_images
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -267,6 +268,7 @@ def adapt_package_page(page, controls):
             lamp(indicator, lever["bindings"]["on"], "right")
         named(page, "Gear Status")["label"] = "Hold LAMP TEST to illuminate all six lamps."
     elif name == "Star Citizen Telemetry":
+        page["canvas"].update(width=1360, capture_width=1360)
         for status in ("Landing gear", "Wings", "Engines", "Flight Ready", "Main Power", "Lights", "Shields status"):
             command = "Shields command" if status == "Shields status" else status + " command"
             lamp(named(page, status), named(page, command)["binding"])
@@ -737,6 +739,22 @@ def demo_package_pages(name, controls):
     return layout["pages"]
 
 
+def add_shield_demo(page):
+    # Append after the footer so all existing demo widget IDs stay stable.
+    item = add(page, "label", "Shield simulator", 952, 112, 376, 616,
+               "Shield simulator\nOpen in browser", web_component="sc-shields-demo",
+               font_size=22, font_color=TEXT, fill=CARD, border=EDGE, show_label=True)
+    item["locked"] = True
+
+
+def export_demo_package(profile, layout, device):
+    """Package the same compact pages and artwork as the standalone profile."""
+    scene = OverlayScene(bind_events=False)
+    scene._path = str(profile)
+    with patch.object(joystick_handling, "active_loopback", return_value=device):
+        _export_layout(scene, strip_custom_module_paths(deepcopy(layout)), EXAMPLES / "Overlay Demo.gexoverlay")
+
+
 def main():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -761,6 +779,8 @@ def main():
     home = home_page(pages)
     for page in pages:
         footer(page, home)
+        if page["name"] == "Star Citizen Telemetry":
+            add_shield_demo(page)
     home["canvas"]["show_on_profile_start"] = True
     profile = write_profile(controls, pages, home)
     relativize_profile_images(pages, profile)
@@ -772,6 +792,7 @@ def main():
         encoding="utf-8",
         newline="\n",
     )
+    export_demo_package(profile, layout, controls.device)
     control_count = sum(len(rows) for rows in controls.device.controls.values())
     print(f"Wrote {profile.name} with {len(layout['pages'])} pages and {control_count} Loopback inputs.")
     return app

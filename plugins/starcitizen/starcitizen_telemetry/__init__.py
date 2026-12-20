@@ -30,8 +30,8 @@ import threading
 import time
 import winreg
 from dataclasses import dataclass
-from hashlib import sha256
 from functools import lru_cache
+from hashlib import sha256
 from itertools import chain
 from pathlib import Path
 from uuid import uuid4
@@ -39,9 +39,9 @@ from weakref import WeakSet
 
 import win32cred
 import winerror
+from google.protobuf.message import DecodeError
 from psygnal import Signal
 from PySide6 import QtCore
-from google.protobuf.message import DecodeError
 from pywintypes import error as WindowsError
 
 import gremlin.config
@@ -178,6 +178,51 @@ def telemetry_address():
     return ADDRESS
 
 
+def test_telemetry_connection(value, scope):
+    """Read one frame on a fresh channel without changing the running receiver."""
+    import grpc
+
+    from . import protocol
+
+    address = telemetry_address()
+    build = running_build(address)
+    channel = build.channel if build else None
+    if scope and channel and scope != channel:
+        return False, f"Star Citizen is running on {channel}. Select {channel} to test its passphrase."
+    legacy = build is not None and build.revision == BUILTIN_REVISION
+    if legacy:
+        value = ""
+    else:
+        value = _normalize_passphrase(value)
+        if not value:
+            # Match the fallback used after clearing this scope in the dialog.
+            if scope:
+                value = _game_environment(f"{PASSPHRASE_ENVIRONMENT}_{scope}") or _telemetry_passphrase()
+            else:
+                value = _game_environment(PASSPHRASE_ENVIRONMENT) or ""
+            value = _normalize_passphrase(value)
+    metadata = (("authorization", f"Bearer {value}"),) if value else ()
+    with grpc.insecure_channel(address, options=(("grpc.enable_http_proxy", 0),)) as probe:
+        stream = probe.unary_stream(protocol.SERVICE + "TelemetryStream", response_deserializer=protocol.TelemetryFrame.FromString)
+        try:
+            next(stream(b"", metadata=metadata, timeout=5))
+        except StopIteration:
+            return False, "Star Citizen closed the connection without sending telemetry."
+        except grpc.RpcError as error:
+            if error.code() == grpc.StatusCode.UNAUTHENTICATED:
+                return False, "Passphrase rejected. Copy the current Game Telemetry Passphrase from Star Citizen."
+            if error.code() == grpc.StatusCode.UNAVAILABLE and "no passphrase yet" in (error.details() or "").casefold():
+                return False, "Star Citizen has no telemetry passphrase yet. Check the game options and try again."
+            if error.code() in (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED):
+                return False, f"No telemetry at {address}. Check that Star Citizen is running and telemetry is enabled."
+            return False, f"Telemetry test failed ({error.code().name})."
+    if legacy:
+        return False, "Connected to Star Citizen 4.10. This build does not use a passphrase."
+    if not scope and channel and _channel_passphrase(channel).strip():
+        return True, f"Test passed. The {channel} override takes precedence. Select {channel} to update the live connection."
+    return True, f"Test passed. Received telemetry from {build.label if build else address}."
+
+
 def _wait_for_channel(channel, ready_state):
     ready = threading.Event()
 
@@ -248,6 +293,8 @@ def _describe_state(field, values):
 
 
 TELEMETRY_COMMANDS = (
+    TelemetryCommand("vehicle/display-name", "Vehicle display name", (TelemetryArgument("Name", "text"),),
+                     description="Human-readable ship name from the Star Citizen catalog."),
     TelemetryCommand("vehicle/name", "Vehicle name", (TelemetryArgument("Name", "text"),),
                      description="The vehicle name reported by the game. It can be blank."),
     TelemetryCommand("vehicle/class", "Vehicle class", (TelemetryArgument("Class", "text"),),
@@ -313,6 +360,11 @@ def _versioned_catalogs():
         descriptor for schemas in settings.get("schema_revisions", {}).values() for descriptor in schemas.values()
     )
     return _load_catalog_set(descriptors)
+
+
+def has_synchronized_schema():
+    """The bundled catalog alone does not indicate a successful game sync."""
+    return _saved_catalog() is not None or bool(_versioned_catalogs())
 
 
 def schema_revisions():
@@ -574,6 +626,7 @@ class StarCitizenClient(QtCore.QObject):
         self._held_definitions = {}
         self.preview_held_buttons = frozenset()
         self.status = "Waiting for Star Citizen"
+        self.connected = False
         self.snapshot = None
         self._selected_catalog = _saved_catalog()
         self._catalog = self._selected_catalog
@@ -626,12 +679,13 @@ class StarCitizenClient(QtCore.QObject):
                     self._worker = threading.Thread(target=self._read_telemetry, name="Star Citizen telemetry", daemon=True)
                     self._worker.start()
                 else:
-                    self._set_status("Set a telemetry passphrase in Configure Star Citizen, or enable legacy telemetry with GRPC_CLIENT_SERVER_ENABLED.")
+                    self._set_status("Set a passphrase in Telemetry Configuration, or enable legacy telemetry with GRPC_CLIENT_SERVER_ENABLED.")
         if channel is not None:
             channel.close()
 
-    def _set_status(self, text):
-        if text != self.status:
+    def _set_status(self, text, *, connected=False):
+        if text != self.status or self.connected != connected:
+            self.connected = connected
             self.status = text
             self.status_changed.emit(text)
 
@@ -812,8 +866,29 @@ class StarCitizenClient(QtCore.QObject):
             for path, value in zip(("vehicle/name", "vehicle/class"), identity, strict=True):
                 if path in enabled:
                     frame[path] = (value,)
+            if "vehicle/display-name" in enabled:
+                from ..ship_names import ship_name
+
+                name = ship_name(identity[1], identity[0], gremlin.config.Configuration().star_citizen_ship_names)
+                if name:
+                    frame["vehicle/display-name"] = (name,)
         source.publish_frame(frame)
         return frame
+
+    def _telemetry_frames(self, channel, responses):
+        """End a superseded stream even if closing the channel interrupts a blocked read."""
+        import grpc
+
+        while not self._closed.is_set() and channel is self._channel:
+            try:
+                frame = next(responses, None)  # @IgnoreException
+            except grpc.RpcError as error:
+                if error.code() == grpc.StatusCode.CANCELLED and (self._closed.is_set() or channel is not self._channel):
+                    return
+                raise
+            if frame is None or self._closed.is_set() or channel is not self._channel:
+                return
+            yield frame
 
     def _read_telemetry(self):
         try:
@@ -866,9 +941,8 @@ class StarCitizenClient(QtCore.QObject):
                     if self._closed.is_set() or channel is not self._channel:
                         continue
                     self._rpc_metadata = metadata
-                if build is None or schema_supports_actions(build.revision, catalog):
-                    self._discover_actions(channel)
-                else:
+                discover_actions = build is None or schema_supports_actions(build.revision, catalog)
+                if not discover_actions:
                     self._action_discovery_available = False
                 self._build_ready.emit(build, catalog, schema, schema_error)
                 stream = channel.unary_stream(
@@ -882,8 +956,14 @@ class StarCitizenClient(QtCore.QObject):
                 previous_activation = None
                 previous_held_buttons = frozenset()
                 self._set_status(f"Waiting for Star Citizen telemetry at {address}")
-                for frame_number, frame in enumerate(stream(b"", metadata=metadata), 1):  # @IgnoreException
+                responses = stream(b"", metadata=metadata)  # @IgnoreException
+                for frame_number, frame in enumerate(self._telemetry_frames(channel, responses), 1):
                     if frame_number == 1:
+                        # The game can listen before its telemetry passphrase is ready.
+                        if discover_actions:
+                            self._discover_actions(channel)
+                        if self._closed.is_set() or channel is not self._channel:
+                            break
                         self._set_connected_status()
                         if verbose:
                             syslog.info("STAR CITIZEN: receiving telemetry frames")
@@ -918,13 +998,18 @@ class StarCitizenClient(QtCore.QObject):
                         previous_frame.CopyFrom(frame)
                         self._frame_ready.emit(frame)
             except grpc.RpcError as error:
-                if not self._closed.is_set():
+                if not self._closed.is_set() and channel is self._channel:
                     if error.code() == grpc.StatusCode.UNAUTHENTICATED:
                         if metadata:
-                            self._set_status("Star Citizen rejected the telemetry passphrase. Update it in Configure Star Citizen.")
+                            self._set_status("Star Citizen rejected the telemetry passphrase. Update it in Telemetry Configuration.")
                         else:
-                            self._set_status("Star Citizen requires a telemetry passphrase. Open Configure Star Citizen.")
-                    elif error.code() != grpc.StatusCode.CANCELLED:
+                            self._set_status("Star Citizen requires a telemetry passphrase. Open Telemetry Configuration.")
+                    elif error.code() == grpc.StatusCode.UNAVAILABLE and "no passphrase yet" in (error.details() or "").casefold():
+                        self._set_status(
+                            "Star Citizen is running but has no telemetry passphrase yet. Retrying automatically. "
+                            "Check Game Telemetry Passphrase in the game options, then apply it in Telemetry Configuration."
+                        )
+                    else:
                         self._set_status(f"Star Citizen telemetry: {error.code().name}")
             except ValueError:
                 # Closing a channel can race with starting an RPC on it.
@@ -932,9 +1017,12 @@ class StarCitizenClient(QtCore.QObject):
                     if not self._closed.is_set() and channel is self._channel:
                         raise
             finally:
+                if self.connected:
+                    self._set_status("Waiting for Star Citizen telemetry.")
                 self._publish_vehicle_telemetry(None)
                 channel.close()
                 with self._lock:
+                    reconnect_requested = channel is not self._channel
                     self._channel = None
                     self._cockpit_frame = None
                     self._rpc_metadata = ()
@@ -947,7 +1035,8 @@ class StarCitizenClient(QtCore.QObject):
                         syslog.info("STAR CITIZEN: telemetry stream ended")
                     self._snapshot_ready.emit(None)
                     self._transition.emit(activation, [], frozenset())
-                self._closed.wait(2)
+                if not reconnect_requested:
+                    self._closed.wait(2)
 
     @staticmethod
     def _log_snapshot_change(previous, snapshot):
@@ -1101,17 +1190,18 @@ class StarCitizenClient(QtCore.QObject):
                 return
             self._actions = actions
         self.actions_changed.emit()
-        if channel is not None and self.status.startswith("Connected to Star Citizen"):
+        if channel is not None and self.connected:
             self._set_connected_status()
 
     def _set_connected_status(self):
         detail = "telemetry and actions" if self._actions else "telemetry"
-        self._set_status(f"Connected to Star Citizen ({detail})")
+        self._set_status(f"Connected to Star Citizen ({detail})", connected=True)
 
     def _discover_actions(self, channel):
         import grpc
 
         from . import protocol
+        verbose = gremlin.config.Configuration().verbose_mode_star_citizen
 
         with self._lock:
             if channel is not self._channel:
@@ -1131,7 +1221,8 @@ class StarCitizenClient(QtCore.QObject):
                 self._action_discovery_available = False
                 self._set_actions(channel, {})
             else:
-                syslog.debug("Star Citizen action discovery: %s", error.code().name)
+                if verbose:
+                    syslog.info(f"Star Citizen action discovery: {error.code().name}")
         except ValueError:
             with self._lock:
                 if not self._closed.is_set() and channel is self._channel:
@@ -1161,7 +1252,7 @@ class StarCitizenClient(QtCore.QObject):
         """Request a new list of commands from the running game without blocking Qt."""
         with self._lock:
             channel = self._channel
-            if channel is None or channel is self._action_refresh_channel or self._closed.is_set():
+            if channel is None or self._cockpit_frame is None or channel is self._action_refresh_channel or self._closed.is_set():
                 return
             self._action_refresh_channel = channel
 
@@ -1213,7 +1304,7 @@ class StarCitizenClient(QtCore.QObject):
         try:
             result = future.result()  # @IgnoreException
             if result.status != 1:
-                syslog.warning("Star Citizen action %s rejected: %s (%s)", action_name, result.message, result.status)
+                syslog.warning(f"Star Citizen action {action_name} rejected: {result.message} ({result.status})")
                 # Only FAILED permits a directional fallback. Never replay an ambiguous
                 # timeout, a filtered command, or a toggle during gear travel.
                 if result.status == 5 and gear_frame is not None:
@@ -1228,7 +1319,7 @@ class StarCitizenClient(QtCore.QObject):
         except grpc.FutureCancelledError:
             pass
         except grpc.RpcError as error:
-            syslog.warning("Star Citizen action %s RPC: %s", action_name, error.code().name)
+            syslog.warning(f"Star Citizen action {action_name} RPC: {error.code().name}")
 
 
 _client_lock = threading.Lock()

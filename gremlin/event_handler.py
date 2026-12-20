@@ -907,6 +907,8 @@ class EventListener(QtCore.QObject):
 
         self._vjoy_callbacks = []
         self._debounce_map = {}
+        self._dill_ema_settings = None
+        self._python_axis_filters = {}
         self._button_debounce_seconds = 0.01
         # One deadline per axis, serviced by one worker instead of one Timer
         # thread per DirectInput sample. The worker sleeps when no axis is pending.
@@ -1130,6 +1132,8 @@ class EventListener(QtCore.QObject):
 
     def reset(self):
         self._cancel_axis_settle_timers()
+        if dinput.DILL.initialized:
+            dinput.DILL.reset_axis_ema()
         self._vjoy_events.clear()
         self._vjoy_callbacks.clear()
         self._mode_lookup_cache.clear()
@@ -1154,11 +1158,9 @@ class EventListener(QtCore.QObject):
         if worker is not None and worker is not threading.current_thread():
             worker.join()
 
-    def _schedule_axis_settle_check(self, key, data: DInputData, device_guid, input_id, is_virtual: bool):
+    def _schedule_axis_settle_check(self, key, data: EMAFilter, device_guid, input_id, is_virtual: bool):
         """Move this axis's deadline; continuous movement creates no timer threads."""
-        settle_delay = 0.025
-        if data is not None and data.filter is not None:
-            settle_delay = max(data.filter.settle_interval_ns / 1_000_000_000.0, 0.0)
+        settle_delay = data.settle_interval_ns / 1_000_000_000.0
         deadline = time.perf_counter() + settle_delay
         with self._axis_settle_condition:
             if not self._running or self._axis_settle_stopping:
@@ -1205,9 +1207,9 @@ class EventListener(QtCore.QObject):
             except Exception:
                 syslog.exception("Error processing axis settling check")
 
-    def _axis_settle_timer_cb(self, key, data: DInputData, device_guid, input_id, is_virtual: bool, generation=None):
+    def _axis_settle_timer_cb(self, key, data: EMAFilter, device_guid, input_id, is_virtual: bool, generation=None):
         with self._axis_settle_condition:
-            if not self._running or self._debounce_map.get(key) is not data:
+            if not self._running or self._python_axis_filters.get(key) is not data:
                 return
             # Reset or a newer input may have arrived after the worker took
             # this entry. Never let that stale check consume the new deadline.
@@ -1393,11 +1395,30 @@ class EventListener(QtCore.QObject):
         if event_list:
             self.queueJoystickEventList(event_list)
 
+    def _configure_dill_ema(self, config):
+        if not dinput.DILL.initialized or not dinput.DILL.supports_axis_ema:
+            return
+        settings = (config.use_dill_ema, config.axis_spam_delay * 1000, config.axis_spam_delta)
+        if settings == self._dill_ema_settings:
+            return
+        enabled, delay, delta = settings
+        try:
+            if enabled:
+                dinput.DILL.set_axis_ema_parameters(output_delay_ms=delay, output_delta=delta)
+            dinput.DILL.set_axis_ema_enabled(enabled)
+        except dinput.DILLError:
+            syslog.exception("DILL: could not configure native EMA, using Python filtering")
+            dinput.DILL.set_axis_ema_enabled(False)
+            self._dill_ema_settings = None
+            return
+        self._dill_ema_settings = settings
+
     def _handle_options_changed(self):
         """options were changed"""
         import gremlin.config
 
         config = gremlin.config.Configuration()
+        self._configure_dill_ema(config)
         self._verbose_dinput = config.verbose_mode_dinput
         self._verbose_perf = config.verbose_mode_perf
         self._verbose_dinput_extra = self._verbose_dinput and config.verbose_mode_extra
@@ -1754,6 +1775,8 @@ class EventListener(QtCore.QObject):
             dinput.DILL.init()
         syslog.info("DILL: start listen")
         try:
+            self._dill_ema_settings = None
+            self._configure_dill_ema(gremlin.config.Configuration())
             dinput.DILL.set_device_change_callback(self._dinput_device_change_handler)
             dinput.DILL.set_input_event_callback(self._dinput_event_handler)
             self._run_event.wait()
@@ -1913,7 +1936,7 @@ class EventListener(QtCore.QObject):
     ) -> bool:
         """Filter DirectInput axis, button, and hat events.
 
-        Axis events are processed through the EMA filter
+        Only raw axes reach this Python EMA fallback.
         Button and hat events use time-based state-change debounce.
 
         :param device: The DirectInput device generating the event.
@@ -1961,15 +1984,15 @@ class EventListener(QtCore.QObject):
         if event_type == dinput.InputType.Axis:
             # Serialize filter updates with the quiet-axis settling check.
             with self._axis_settle_condition:
-                data = self._debounce_map.get(key)
+                data = self._python_axis_filters.get(key)
                 if data is None:
-                    data = DInputData(device_guid=event.device_guid, input_id=input_id)
-                    self._debounce_map[key] = data
-                    data.process_input(value)
-                    filtered = False  # preserve first-sample delivery
-                else:
-                    # An exact center value (0) is a valid sample.
-                    filtered = data.process_input(value) is None
+                    data = EMAFilter(
+                        read_value_callback=functools.partial(
+                            gremlin.joystick_handling.get_axis, event.device_guid, input_id, normalized=False
+                        )
+                    )
+                    self._python_axis_filters[key] = data
+                filtered = data.process_input(value) is None
                 self._schedule_axis_settle_check(
                     key=key,
                     data=data,
@@ -2137,15 +2160,24 @@ class EventListener(QtCore.QObject):
         if device.is_virtual and self.js.inputIgnored(device.device_guid):
             return
 
-        if final:
+        # Native callbacks identify their own filtering stage, including events
+        # already queued when the user switches modes. Other backends stay raw.
+        ema_stage = getattr(dinput_event, "ema_stage", 0)
+        native_ema = dinput_event.input_type == dinput.InputType.Axis and ema_stage in (1, 2)
+        if native_ema or final:
+            # bypass python filtering if the filtering already occurs at the C++ layer
             if device.disabled:
                 return
-            key = (device.device_guid, dinput_event.input_type, dinput_event.input_index)
-            with self._axis_settle_condition:
-                self._axis_settle_timers.pop(key, None)
-                self._debounce_map.pop(key, None)
+            if final and dinput_event.input_type != dinput.InputType.Axis:
+                self._debounce_map.pop((device.device_guid, dinput_event.input_type, dinput_event.input_index), None)
+            elif self._python_axis_filters:
+                key = (device.device_guid, dinput_event.input_type, dinput_event.input_index)
+                if key in self._python_axis_filters:
+                    with self._axis_settle_condition:
+                        self._axis_settle_timers.pop(key, None)
+                        self._python_axis_filters.pop(key, None)
         elif self._dinput_event_filter(device, dinput_event):
-            # filtered out
+            # filtered by the Python layer
             if verbose:
                 syslog.info(f"DINPUT EVENT: event filtered: [{device.name}]: {dinput_event}")
             return
@@ -2205,12 +2237,12 @@ class EventListener(QtCore.QObject):
             raw_value = gremlin.util.scale_to_range(dinput_event.value, source_min=-32768, source_max=32767, target_min=-1.0, target_max=1.0)
             value = raw_value
 
-            # apply spam filter
-            if not AxisState().shouldProcess(dinput_event) and not final:
+            # DILL has already applied the output delay and movement threshold.
+            if not native_ema and not AxisState().shouldProcess(dinput_event) and not final:
                 # filtered out
                 return
 
-            extra_data = {}
+            extra_data = {"settled": True} if ema_stage == 2 else {}
             if device.device_type == DeviceType.SpaceMouse:
                 extra_data["source_input_type"] = InputType.SpaceMouse
 
@@ -5045,112 +5077,15 @@ class AxisData:
         return f"AxisData: device: {self.device.name} input_id: {self.input_id} linear_id: {self.linear_id} actual: {self.actual_value} raw: {self.raw_value} calibrated: {self.calibrated_value} curve: {self.curve_value}"
 
 
-# class DInputData:
-#     """holds dinput signaling data"""
-
-#     def __init__(self,
-#                  device_guid,
-#                  input_id):
-#         self.device_guid = device_guid
-#         self.input_id = input_id
-#         self.last_time = None
-#         self.value = None
-#         self.debounce = True
-#         self.filter = EMAFilter()
-
-#     def process_input(self, raw_value):
-#         """determins if the axis should be processed - returns None if should be ignored"""
-#         return self.filter.process_input(raw_value)
-
-
 class DInputData:
-    """Holds DirectInput signaling and filtering state."""
+    """Button and hat debounce state. Axis filters are owned by their input backend."""
 
-    __slots__ = (
-        "debounce",
-        "device_guid",
-        "filter",
-        "input_id",
-        "last_time",
-        "value",
-    )
+    __slots__ = ("debounce", "last_time", "value")
 
-    def __init__(
-        self,
-        device_guid=None,
-        input_id=None,
-        read_axis_callback=None,
-        **filter_options,
-    ):
-        """
-        Initializes DirectInput state for an axis.
-
-        :param device_guid: GUID identifying the DirectInput device.
-        :param input_id: Identifier or index of the axis.
-        :param read_axis_callback: Callable accepting ``device_guid`` and
-            ``input_id`` and returning the current raw axis value.
-        :param filter_options: Optional keyword arguments passed directly to
-            ``EMAFilter``.
-        """
-        self.device_guid = device_guid
-        self.input_id = input_id
+    def __init__(self):
         self.last_time = None
         self.value = None
         self.debounce = True
-
-        if read_axis_callback is None:
-            read_axis_callback = self._read_axis
-
-        if not callable(read_axis_callback):
-            raise TypeError("read_axis_callback must be callable")
-
-        self.filter = EMAFilter(
-            read_value_callback=read_axis_callback,
-            **filter_options,
-        )
-
-    def _read_axis(self):
-        """Read the raw axis value from the registered joystick provider."""
-        return gremlin.joystick_handling.get_axis(self.device_guid, self.input_id, normalized=False)
-
-    def process_input(self, raw_value):
-        """
-        Processes a new axis sample.
-
-        :param raw_value: Raw axis value supplied by DirectInput.
-        :return: Filtered value when it should be propagated; otherwise,
-            ``None``.
-        """
-        value = self.filter.process_input(raw_value)
-
-        if value is not None:
-            self.value = value
-
-        return value
-
-    def check_settling(self):
-        """
-        Checks whether the axis has reached its final physical position.
-
-        :return: Exact final value when settling occurs; otherwise, ``None``.
-        """
-        value = self.filter.check_settling()
-
-        if value is not None:
-            self.value = value
-
-        return value
-
-    def reset(self, raw_value=None):
-        """
-        Resets the axis state and filter.
-
-        :param raw_value: Optional value used to initialize the filter.
-        :return: ``None``.
-        """
-        self.last_time = None
-        self.value = raw_value
-        self.filter.reset(raw_value)
 
 
 @gremlin.singleton_decorator.SingletonDecorator

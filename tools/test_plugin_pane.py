@@ -188,6 +188,33 @@ class PluginPaneTests(unittest.TestCase):
             self.assertEqual(restored.view.configuration_title.text(), "first")
             self.assertEqual(reopened.getLastPluginSelection(), str(first))
 
+    def test_restored_configuration_belongs_to_selected_row_after_model_reorder(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.dict(config.Configuration()._data, {"plugin_configuration_visible": True}),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = base_profile.Profile()
+            controller = ModuleManagementController(profile)
+            self.addCleanup(controller.view.deleteLater)
+            for name in ("alpha", "beta"):
+                path = Path(directory) / f"{name}.py"
+                path.write_text(f"def name():\n    return {name!r}\n", encoding="utf-8")
+                controller.new_module(str(path))
+            first, second = controller.view.module_list.widget_list
+            first.has_variables = second.has_variables = True
+            selected = profile.plugins[1].instances[0]
+            profile.setLastPluginSelection(selected.parent.file_name)
+            controller._select(None, None)
+            profile.plugins.reverse()
+            controller.view.show()
+            self.assertTrue(second.btn_select.isChecked())
+            self.assertFalse(first.btn_select.isChecked())
+            self.assertEqual(controller.view.configuration_title.text(), "beta")
+            self.assertIs(controller._configured_instance, selected)
+
     def test_plugins_page_defaults_to_opentrack_with_missing_or_stale_selection(self):
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -417,7 +444,7 @@ class PluginPaneTests(unittest.TestCase):
             triggers={"Capture": object()},
             model=SimpleNamespace(rows=lambda: 1),
             web_panels=[page],
-            _mount_web_panels=lambda: QtCore.QUrl("http://127.0.0.1:8080/"),
+            _mount_web_panels=lambda *, on_demand: QtCore.QUrl("http://127.0.0.1:8080/"),
         )
         plugin.open_web_panel = lambda page, parent: AbstractPluginModule.open_web_panel(plugin, page, parent)
         controller = SimpleNamespace(view=view, _panel_widgets=[])

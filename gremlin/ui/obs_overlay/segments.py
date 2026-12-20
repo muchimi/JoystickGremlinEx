@@ -26,7 +26,7 @@ from functools import lru_cache
 from PySide6 import QtCore, QtGui
 
 MIN_CELLS = 1
-MAX_CELLS = 24
+MAX_CELLS = 64  # Full vehicle names on editable cockpit panels.
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\Z")
 
 _DIGITS = {

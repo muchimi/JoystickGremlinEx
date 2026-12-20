@@ -960,6 +960,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self.scene.active_page_id,
             page.get("name"),
             canvas.get("custom_module_path"),
+            canvas.get("web_js"), canvas.get("web_css"),
             modules.status.get(page.get("id")) if modules is not None else None,
             page.get("visible"),
             page.get("window_x"),
@@ -1337,6 +1338,14 @@ class OverlayInspector(QtWidgets.QWidget):
 
         websocket = is_websocket_mode(canvas)
         if websocket:
+            from .web_extensions import approved
+
+            for kind, title in (("js", "JavaScript"), ("css", "CSS")):
+                source = canvas.get("web_" + kind, "")
+                caption = "Load or edit…" if not source else ("Edit…" if approved(kind, source) else "Review disabled code…")
+                edit = QDataPushButton(caption, clicked=button_callback(self._edit_web_source, page_id, kind))
+                edit.setEnabled(not gremlin.shared_state.is_running)
+                form.addRow(title, edit)
             self._build_websocket_canvas_rows(form, canvas)
         elif onscreen:
             screens = list_overlay_screens()
@@ -1696,6 +1705,21 @@ class OverlayInspector(QtWidgets.QWidget):
         self.scene._dirty = True
         self.scene.changed.emit()
 
+    def _edit_web_source(self, page_id, kind):
+        from .web_extensions import edit_source
+
+        page = self.scene.page_by_id(page_id)
+        if gremlin.shared_state.is_running or not page:
+            return
+        key = "web_" + kind
+        source = edit_source(self, kind, page["canvas"].get(key, ""))
+        if source is not None:
+            self.scene.push_undo()
+            page["canvas"][key] = source
+            self.scene._dirty = True
+            self.scene.changed.emit()
+            self.rebuild()
+
     def _choose_custom_module(self, page_id, current):
         from .custom_modules import approve_module
 
@@ -1910,6 +1934,14 @@ class OverlayInspector(QtWidgets.QWidget):
             name.setToolTip("Name in the selection pane. The on-screen caption stays under Label.")
             name.editingFinished.connect(lambda wid=item["id"], box=name: self._update(wid, name=box.text().strip()))
             form.addRow("Name", name)
+            if is_websocket_mode(self.scene.canvas):
+                component = QtWidgets.QLineEdit(str(item["style"].get("web_component") or ""), self._host)
+                component.setPlaceholderText("Optional component name")
+                component.setToolTip("Use this widget's bounds for a component in the page JavaScript and CSS.")
+                component.editingFinished.connect(
+                    lambda wid=item["id"], box=component: self._style(wid, web_component=box.text().strip())
+                )
+                form.addRow("Web component", component)
             canvas_w = max(1, int(self.scene.canvas.get("width") or 1280))
             canvas_h = max(1, int(self.scene.canvas.get("height") or 720))
             self._slider_int(
@@ -1968,6 +2000,10 @@ class OverlayInspector(QtWidgets.QWidget):
             update_bindings_icon()
             self._live_fields.append(update_bindings_icon)
             form.addRow(bindings_button)
+            if widget_type in BUTTON_WIDGET_TYPES or widget_type == "custom_button":
+                if annunciator_button_mode(item) != "indicator":
+                    form.addRow(QDataPushButton("Button sounds…", parent=self._host,
+                                clicked=button_callback(self._edit_button_sounds, item["id"])))
             triggers = tuple(widget_triggers(item))
             if triggers:
                 button = QDataPushButton(
@@ -2478,6 +2514,22 @@ class OverlayInspector(QtWidgets.QWidget):
         from .gauge_designer import GaugeDesigner
 
         self._edit_designed_widget(widget_id, GaugeDesigner, "gauge")
+
+    def _edit_button_sounds(self, widget_id):
+        from .button_sounds import button_states, choose_sounds, cockpit_sample
+
+        item = self.scene.widget_by_id(widget_id)
+        if not item:
+            return
+        states = button_states(item)
+        current = {key: item["style"].get("sound_" + key) for key in states}
+        defaults = {}
+        if kind := item["style"].get("cockpit_sound"):
+            for key in states:
+                defaults[key] = cockpit_sample(gremlin.config.Configuration(), "release" if key in ("released", "off") else kind)
+        sounds = choose_sounds(self, states, current, defaults)
+        if sounds is not None:
+            self._style(widget_id, **{"sound_" + key: value for key, value in sounds.items()})
 
     def _edit_custom_button(self, widget_id):
         from .button_designer import ButtonDesigner

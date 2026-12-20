@@ -526,6 +526,7 @@ _SINGLE_REPLIES = {
     "/maestro_create_custom": "/maestro_created",
     "/maestro_create_gamepad": "/maestro_created",
     "/maestro_activate": "/maestro_created",
+    "/maestro_recreate": "/maestro_created",
     "/maestro_rename": "/maestro_renamed",
     "/maestro_remove": "/maestro_ok",
     "/maestro_delete": "/maestro_ok",
@@ -601,6 +602,28 @@ def _decode_message(data):
     if offset != len(data):
         raise ValueError("Trailing OSC reply data")
     return address, values
+
+
+# A dialog worker can issue several requests, including recovery and refresh.
+# Keep its diagnostics separate from concurrent startup and control traffic.
+_management_reports = threading.local()
+_device_operations = {
+    "/maestro_create": "Create", "/maestro_create_custom": "Create joystick", "/maestro_create_gamepad": "Create gamepad",
+    "/maestro_activate": "Activate", "/maestro_remove": "Deactivate", "/maestro_delete": "Delete",
+    "/maestro_delete_all": "Delete all", "/maestro_recreate": "Recreate", "/maestro_rename": "Rename",
+}
+
+
+def _show_device_report(report, parent=None):
+    long_report = len(report) > 1200 or report.count("\n") > 14
+    MessageBoxWarning(
+        title="Maestro device change",
+        prompt="Open Show Details for the full Maestro error and blocking process list." if long_report else report,
+        informative_text="Close any listed applications on the bridge host, then refresh the device list before retrying.",
+        parent=parent or QtWidgets.QApplication.activeWindow(),
+        width=550,
+        copy_text=report,
+    )
 
 
 class MaestroServiceError(RuntimeError):
@@ -718,6 +741,7 @@ class MaestroOscClient:
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 self._rx.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             self._rx.bind((reply_host, reply_port)) # @IgnoreException
+            self._reply_endpoint = self._rx.getsockname()
             self._rx.settimeout(0.2)
         except OSError:
             # socket already used is the likely issue
@@ -801,6 +825,8 @@ class MaestroOscClient:
             self._request_id = (self._request_id + 1) & 0x7FFFFFFF
             request_id = self._request_id
             self._pending[request_id] = replies
+        blockers = {}
+        failure = None
         try:
             packet = _encode_message(address, [request_id, *arguments])
             rows, done = {}, None
@@ -815,6 +841,10 @@ class MaestroOscClient:
                     if item is None:
                         raise OSError("Maestro OSC client is closed")
                     reply, values = item
+                    if reply == "/maestro_veto":
+                        if len(values) == 3 and values[1] == address and isinstance(values[2], str):
+                            blockers.update(dict.fromkeys(values[2].splitlines()))
+                        continue
                     if reply == "/maestro_error":
                         raise MaestroServiceError(values[1], values[2], values[3])  # @IgnoreException
                     if address not in _LIST_REPLIES:
@@ -832,10 +862,39 @@ class MaestroOscClient:
                         expected = range(done[3], done[3] + done[4])
                         if all(index in rows for index in expected):
                             return [json.loads(rows[index]) for index in expected], done[2]
-            raise TimeoutError(f"No complete Maestro reply for {address} at {self.destination}")  # @IgnoreException
+            detail = f"sent to {self.destination}, listening for replies on {self._reply_endpoint}"
+            if not self._receiver.is_alive():
+                detail += ", reply listener stopped"
+            if address == "/maestro_ping" and self.destination[0].startswith("127."):
+                try:
+                    pid = psutil.win_service_get("GEXMaestroBridgeService").pid()
+                    if pid:
+                        sockets = psutil.Process(pid).net_connections(kind="udp4")
+                        endpoints = sorted(f"{s.laddr.ip}:{s.laddr.port}" for s in sockets if s.laddr)
+                        detail += f", bridge PID {pid} UDP endpoints: {', '.join(endpoints) or 'none'}"
+                except (psutil.Error, OSError, AttributeError):
+                    pass  # Service inspection is optional, including for a console bridge.
+            raise TimeoutError(f"No complete Maestro reply for {address}: {detail}")  # @IgnoreException
+        except (MaestroServiceError, TimeoutError, OSError) as exc:
+            failure = str(exc)
+            raise
         finally:
             with self._pending_lock:
                 self._pending.pop(request_id, None)
+            reports = getattr(_management_reports, "items", None)
+            if blockers or (reports is not None and failure and address in _device_operations):
+                target = arguments[0] if arguments and isinstance(arguments[0], str) else "selected devices"
+                report = f"{_device_operations.get(address, address)} • {target} • {self.destination[0]}\n"
+                report += (failure or "Windows blocked removal during this operation.") + "\n"
+                if blockers:
+                    report += "Blocking processes:\n" + "\n".join(blockers)
+                    syslog.warning("MAESTRO: %s", report)
+                else:
+                    report += "The bridge reported no blocking process."
+                if reports is not None:
+                    reports.append(report)
+                else:
+                    gremlin.util.InvokeUiMethod(_show_device_report, report)
 
     def list(self, address):
         result, offset = [], 0
@@ -1064,14 +1123,23 @@ def save_device_definition(client, definition, previous=None):
                     else row.get("productId", (previous or {}).get("productId", GEX_PRODUCT_ID))
                 ),
             )
-            if not result:
-                syslog.error(f"MAESTRO: failed to create custom device {row['id']}: {result.code}: {result.message}")
-                return False
         else:
             result = client.request("/maestro_create", row["id"], row["profileId"], row["name"])
-            if not result:
-                syslog.error(f"MAESTRO: failed to create device {row['id']}: {result.code}: {result.message}")
-                return False
+        if not result:
+            syslog.error(f"MAESTRO: failed to create device {row['id']}: {result.code}: {result.message}")
+            # Older bridges forward HIDMaestro's exception as invalid_operation.
+            if result.code == "identity_retained" or (
+                result.code == "invalid_operation"
+                and (result.message or "").startswith("Identity key '")
+                and "is in use by a controller of this process." in result.message
+            ):
+                raise RuntimeError(
+                    f"The Maestro bridge still holds the identity for {row['id']}. "
+                    "Close applications using the virtual device, then restart the GEX Maestro Bridge "
+                    "service on the host. This temporarily disconnects all its devices. "
+                    "Refresh the device list before retrying."
+                ) from result.error
+            raise RuntimeError(f"Could not create {row['id']}: {result.message or result.code}") from result.error
 
         if not row["enabled"]:
             result = client.request("/maestro_remove", row["id"])
@@ -2906,7 +2974,7 @@ class Maestro:
     def deleteDevice(self, service_device_id: str, *, refresh=True) -> MaestroResult:
         """Delete by the service's unique device ID, then publish the remaining targets."""
         result = self.client.request("/maestro_delete", service_device_id)
-        if not result:
+        if not result and result.code != "identity_retained":
             syslog.error(
                 f"MAESTRO: failed to delete service device {service_device_id}: {result.code}: {result.message}"
             )
@@ -2918,20 +2986,11 @@ class Maestro:
         return result
 
     def deleteAll(self) -> MaestroResult:
-        """Delete all attached controllers for our devices only"""
-        # Devices now have different hardware PIDs. Delete by service ID rather
-        # than treating one PID as a wildcard (which could erase other clients).
-        attached = {controller.id for controller in self._controller_map.values()}
-        result = MaestroResult(True, "/maestro_delete")
-        for row in self.client.list("/maestro_definitions"):
-            if row["id"] not in attached and gex_product_id(row["id"]) == GEX_PRODUCT_ID:
-                continue
-            result = self.client.request("/maestro_delete", row["id"])
-            if not result:
-                syslog.error(f"MAESTRO: failed to delete {row['id']}: {result.code}: {result.message}")
-                return result
-        self._default_devices_prompted = True
-        self.refreshDevices()
+        """Explicit host-wide cleanup, including inactive and unlisted controllers."""
+        result = self.client.request("/maestro_delete_all", timeout=120, attempts=1)
+        if result or result.code == "identity_retained":
+            self._default_devices_prompted = True
+            self.refreshDevices()
         return result
 
     def pidToIndex(self, pid: int) -> int:
@@ -3548,6 +3607,10 @@ class MaestroDialog(QRememberDialog):
             clicked=self._handle_delete_selected_devices,
             tooltip="Deletes selected devices",
         )
+        self.clear_host_button = QDataPushButton(
+            "Delete All", clicked=self._confirm_delete_all,
+            tooltip="Delete every controller and saved definition on this bridge, including unchecked devices.",
+        )
 
         self.host_container = getHContainer(
             [
@@ -3671,6 +3734,7 @@ class MaestroDialog(QRememberDialog):
                     self.select_none_button,
                     self.select_all_button,
                     self.delete_all_button,
+                    self.clear_host_button,
                 ],
                 widget_only=True,
             )
@@ -3988,7 +4052,7 @@ class MaestroDialog(QRememberDialog):
 
     def _delete_selected_devices(self, result: bool, data: tuple):
         """Delete the selected IDs in one worker, then publish the remaining devices."""
-        if not result or self._busy:
+        if (result is not True and result != QtWidgets.QMessageBox.StandardButton.Yes) or self._busy:
             return
         # Qt widgets must be read before starting the request worker.
         selected_service_device_ids = [
@@ -4003,13 +4067,17 @@ class MaestroDialog(QRememberDialog):
         trace(f"maestro delete selected: {len(selected_service_device_ids)} devices")
 
         def operation():
-            deleted, error = False, None
+            deleted, error, retained = False, None, False
             try:
                 # Use explicit IDs even when every row is selected: the service's
                 # vendor/product bulk command can include unselected definitions.
                 for service_device_id in selected_service_device_ids:
                     trace(f"maestro delete begin {service_device_id}")
-                    self.maestro.deleteDevice(service_device_id, refresh=False).raise_for_error()
+                    reply = self.maestro.deleteDevice(service_device_id, refresh=False)
+                    if reply.code == "identity_retained":
+                        retained = True
+                    else:
+                        reply.raise_for_error()
                     trace(f"maestro delete acknowledged {service_device_id}")
                     deleted = True
             except Exception as exc:
@@ -4021,10 +4089,10 @@ class MaestroDialog(QRememberDialog):
             # Reconcile successful deletions even if a later request failed.
             snapshot = self._read_snapshot()
             trace("maestro delete snapshot ready")
-            return snapshot, deleted, error
+            return snapshot, deleted, error, retained
 
         def complete(outcome):
-            snapshot, deleted, error = outcome
+            snapshot, deleted, error, retained = outcome
             trace("maestro delete updating dialog rows")
             self._load_snapshot(snapshot)
             trace("maestro delete dialog rows updated")
@@ -4033,25 +4101,91 @@ class MaestroDialog(QRememberDialog):
             if error:
                 self.warning_widget.setText(error)
                 self.status_widget.setText("Deletion did not complete. The list shows the host's current devices.")
-            else:
+            elif not retained:
                 self.status_widget.setText("Selected devices have been deleted.")
+            if retained:
+                self.status_widget.setText("Restart the bridge on the host to release remaining device identities.")
+                self._offer_bridge_restart()
 
         self._submit(operation, complete, "Deleting selected devices...", suppress_device_changes=True)
 
-    def _delete_all_devices(self, result: bool, data: tuple):
-        """deletes all devices after confirmation box is confirmed"""
+    def _confirm_delete_all(self):
+        client = self.maestro.client
+        MessageBoxYesNo(
+            title="Delete all Maestro devices",
+            prompt=f"Delete every controller on {client.destination[0]}:{client.destination[1]}?",
+            informative_text="This permanently deletes all saved definitions, including inactive and unchecked "
+                             "devices and devices used by other clients. It also releases controller identities.",
+            callback=self._delete_all_devices, data=client, parent=self,
+            default_button=QtWidgets.QMessageBox.StandardButton.No,
+        )
+
+    def _delete_all_devices(self, result, data):
+        if (result is not True and result != QtWidgets.QMessageBox.StandardButton.Yes) or self._busy:
+            return
+        if data is not None and data is not self.maestro.client:
+            self.warning_widget.setText("The bridge connection changed. Refresh and try again.")
+            return
 
         def operation():
-            self.maestro.deleteAll().raise_for_error()
-            return self._read_snapshot()
+            reply = self.maestro.deleteAll()
+            if not reply and reply.code != "identity_retained":
+                if reply.code == "bad_arguments":
+                    raise RuntimeError("Delete All requires Maestro Bridge 0.1.11 or later.")
+                reply.raise_for_error()
+            return self._read_snapshot(), reply
 
-        def complete(snapshot):
+        def complete(outcome):
+            snapshot, reply = outcome
             self._load_snapshot(snapshot)
             self.devices_changed.emit()
-            self.status_widget.setText("All devices have been deleted.")
+            if not reply:
+                self.warning_widget.setText(reply.message)
+                self.status_widget.setText("Definitions deleted. Restart the bridge to release remaining identities.")
+                self._offer_bridge_restart()
+            elif snapshot["devices"] or snapshot["definitions"]:
+                self.status_widget.setText("The bridge still lists devices. Review the refreshed list.")
+            else:
+                self.status_widget.setText("All devices have been deleted.")
 
-        if result:
-            self._submit(operation, complete, "Deleting all devices...", suppress_device_changes=True)
+        self._submit(operation, complete, "Deleting all devices...", suppress_device_changes=True)
+
+    def _offer_bridge_restart(self):
+        client = self.maestro.client
+        if client is None or not client.destination[0].startswith("127."):
+            return
+
+        def confirmed(answer):
+            if answer != QtWidgets.QMessageBox.StandardButton.Yes or self.maestro.client is not client:
+                return
+
+            def operation():
+                import win32serviceutil
+
+                service = "GEXMaestroBridgeService"
+                pid = psutil.win_service_get(service).pid()
+                if not pid or not any(
+                    endpoint.laddr.port == client.destination[1]
+                    for endpoint in psutil.Process(pid).net_connections(kind="udp4") if endpoint.laddr
+                ):
+                    raise RuntimeError("The local Windows service does not own this bridge port. Restart the bridge manually.")
+                win32serviceutil.RestartService(service, waitSeconds=60)
+                client.request("/maestro_ping", timeout=1, attempts=30).raise_for_error()
+                return self._read_snapshot()
+
+            def complete(snapshot):
+                self._load_snapshot(snapshot)
+                self.status_widget.setText("The local bridge restarted. Review the refreshed device list.")
+
+            self._submit(operation, complete, "Restarting the local bridge…", suppress_device_changes=True)
+
+        MessageBoxYesNo(
+            title="Release Maestro identities",
+            prompt="Restart the local GEX Maestro Bridge service now?",
+            informative_text="Close apps using the virtual devices first. This disconnects all bridge clients "
+                             "temporarily and requires service control permissions.",
+            callback=confirmed, parent=self, default_button=QtWidgets.QMessageBox.StandardButton.No,
+        )
 
     def _handle_maestro_connection_changed(self, connected: bool):
         gremlin.util.InvokeUiMethod(self._handle_maestro_connection_changed_ui, connected)
@@ -4158,6 +4292,7 @@ class MaestroDialog(QRememberDialog):
             listener = gremlin.event_handler.EventListener()
             listener.pushDeviceChangeSuppression()
         self._completion = complete, listener
+        self._device_reports = []
         self.warning_widget.setText("")
         self.status_widget.setText(message)
         self._update_ui()
@@ -4165,6 +4300,7 @@ class MaestroDialog(QRememberDialog):
 
         def run():
             result, error = None, None
+            _management_reports.items = self._device_reports
             try:
                 wm.pushCursor()
                 result = operation()
@@ -4172,6 +4308,7 @@ class MaestroDialog(QRememberDialog):
                 syslog.exception("MAESTRO: dialog operation failed")
                 error = str(exc)
             finally:
+                del _management_reports.items
                 wm.popCursor()
             signals.completed.emit(result, error)
 
@@ -4182,9 +4319,15 @@ class MaestroDialog(QRememberDialog):
 
     @QtCore.Slot(object, object)
     def _completed(self, result, error):
-        self._busy = False
         (complete, listener), self._completion = self._completion, None
+        reports, self._device_reports = getattr(self, "_device_reports", []), []
         try:
+            if reports:
+                report = "\n\n".join(dict.fromkeys(reports))
+                if error and error not in report:
+                    report = f"{error}\n\n{report}"
+                _show_device_report(report, self)
+            self._busy = False
             if error:
                 self.warning_widget.setText(error)
                 self.status_widget.setText("The operation did not complete. Refresh to read the host's current devices.")
@@ -4293,6 +4436,7 @@ class MaestroDialog(QRememberDialog):
         }
         bridge_host, bridge_port = self.maestro.client.destination
 
+        saved_ids = {row["id"] for row in snapshot["definitions"]}
         if self._definitions_by_service_id:
             if self.verbose:
                 syslog.info("Maestro snapshot summary:")
@@ -4363,8 +4507,13 @@ class MaestroDialog(QRememberDialog):
                     "Green: active GEX failover devices (gex-1 to gex-16). Blue: inactive or non-failover Maestro devices."
                 )
                 delete = Buttons.getDeleteWidget(data=service_device_id, callback=self._delete_clicked)
+                recreate = QDataPushButton(
+                    "Recreate", data=service_device_id, callback=self._recreate_clicked,
+                    enabled=service_device_id in saved_ids,
+                    tooltip="Reconnect this device with its saved layout and ID. Inactive devices will be enabled.",
+                )
                 self.device_list.addWidget(
-                    getHContainer([checkbox, (label, 1), delete], right_stretch=False, widget_only=True)
+                    getHContainer([checkbox, (label, 1), recreate, delete], right_stretch=False, widget_only=True)
                 )
                 if self.verbose:
                     syslog.info(
@@ -4382,19 +4531,62 @@ class MaestroDialog(QRememberDialog):
             self._selected_service_device_ids.discard(service_device_id)
         self._update_ui()
 
+    def _recreate_clicked(self, widget, service_device_id):
+        client = self.maestro.client
+
+        def confirmed(answer):
+            if answer != QtWidgets.QMessageBox.StandardButton.Yes or self.maestro.client is not client:
+                return
+
+            def operation():
+                result = client.request("/maestro_recreate", service_device_id, timeout=120, attempts=1)
+                return self._read_snapshot(), result
+
+            def complete(outcome):
+                snapshot, result = outcome
+                self._load_snapshot(snapshot)
+                self.devices_changed.emit()
+                if result:
+                    self.status_widget.setText(f"Recreated {service_device_id} with its saved layout.")
+                elif result.code == "identity_retained":
+                    self.status_widget.setText("The bridge still holds this identity. Restart it on the host and retry.")
+                    self._offer_bridge_restart()
+                else:
+                    self.status_widget.setText(f"Could not recreate {service_device_id}.")
+                    self.warning_widget.setText(
+                        "Recreate requires Maestro Bridge 0.1.11 or later."
+                        if result.code == "bad_arguments" and "Unknown command" in (result.message or "")
+                        else result.message
+                    )
+
+            self._submit(operation, complete, f"Recreating {service_device_id}…", suppress_device_changes=True)
+
+        MessageBoxYesNo(
+            title="Recreate Maestro device", prompt=f"Recreate {service_device_id} on {client.destination[0]}?",
+            informative_text="This disconnects the device, resets its inputs and enables it with the same ID and saved layout.",
+            callback=confirmed, parent=self, default_button=QtWidgets.QMessageBox.StandardButton.No,
+        )
+
     def _delete_clicked(self, widget, service_device_id):
         self._delete_device(service_device_id)
 
     def _delete_device(self, service_device_id):
         def operation():
-            self.maestro.deleteDevice(service_device_id).raise_for_error()
-            return self._read_snapshot()
+            reply = self.maestro.deleteDevice(service_device_id)
+            if reply.code != "identity_retained":
+                reply.raise_for_error()
+            return self._read_snapshot(), reply
 
-        def complete(snapshot):
+        def complete(outcome):
+            snapshot, reply = outcome
             self._selected_service_device_ids.discard(service_device_id)
             self._load_snapshot(snapshot)
             self.devices_changed.emit()
-            self.status_widget.setText(f"Deleted Maestro device {service_device_id}.")
+            if reply.code == "identity_retained":
+                self.status_widget.setText(f"Deleted {service_device_id}. Restart the bridge on the host to release its identity.")
+                self._offer_bridge_restart()
+            else:
+                self.status_widget.setText(f"Deleted Maestro device {service_device_id}.")
 
         self._submit(operation, complete, "Deleting device…", suppress_device_changes=True)
 

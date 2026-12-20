@@ -7,7 +7,7 @@ The integration is experimental. The available telemetry fields and commands dep
 ## Enable telemetry in Star Citizen 5.0
 
 1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking** and scroll to the telemetry options. Enable **Game Telemetry**, then select **Game Telemetry Passphrase** to copy it.
-2. In the GremlinEx profile’s **Plugins** tab, open **Star Citizen → Settings → Configure Star Citizen…**. Paste the value into **Telemetry passphrase** and click **Apply Passphrase**. GremlinEx saves it in Windows Credential Manager and reconnects.
+2. In the GremlinEx profile’s **Plugins** tab, open **Star Citizen → Settings → Telemetry Configuration...**. Choose the passphrase scope and click **Paste**, or type the passphrase and press **Tab**. GremlinEx tests the connection, saves a working passphrase in Windows Credential Manager and reconnects. A failed test leaves the saved passphrase unchanged. Use **Test Connection** to retry.
 3. To supply the passphrase through the environment instead, set `STAR_CITIZEN_TELEMETRY_PASSPHRASE` for GremlinEx. Clear the dialog field and click **Apply Passphrase** to use the environment value. Restart GremlinEx if you changed the variable outside the running process. If you regenerate the passphrase in the game, update the same setting in GremlinEx.
 
 ## Enable telemetry in Star Citizen 4.10.3 Live
@@ -33,11 +33,11 @@ The touchscreen cockpit uses GEX’s Overlay/Web widget library for status lamps
 
 Tap the illuminated buttons for power, engines, shields, weapons, landing gear, and VTOL to toggle each system. The gear button shows **Down** in green, **Transit** in amber, and **Up** in red. Gray indicates missing gear telemetry. The Flight page has separate ATC landing and loading buttons, a Doors button, and a LAMP night vision button with a status light. Combat places shield allocation above target selection.
 
-**Fit to screen** starts enabled on landscape displays at 4∶3 or wider. Flight has vertical speed and acceleration limiters. Combat has turret speed, gimbal controls, shield allocation and countermeasure counts. Ship shows weapon and countermeasure details and the remaining game actions. Slider percentages represent the mapped axis position. The sliders require matching Overlay/Web axis mappings in the active profile.
+All 12 stations use a 1920 × 1080 landscape canvas. **Fit to screen** is on by default on landscape displays at 4∶3 or wider. Flight has speed and acceleration limiters. Combat has turret speed, gimbal controls, shield allocation and countermeasure counts. Ship shows weapon and countermeasure details and the remaining game actions. Slider percentages represent the mapped axis position. The sliders require matching Overlay/Web axis mappings in the active profile.
 
 The unofficial cockpit uses the Star Citizen logo from [Cloud Imperium Games’ Fan Kit page](https://robertsspaceindustries.com/en/fankit) as a local SVG watermark.
 
-Button clicks and relay sounds play on the PC running GremlinEx. Clear **Play cockpit switch sounds on this PC** in Configure Star Citizen to mute them.
+Button clicks and relay sounds play on the PC running GremlinEx. In **Telemetry Configuration → Button sounds**, choose and preview the default push, relay, momentary, page navigation and release sounds. Clear **Play cockpit switch sounds on this PC** to mute cockpit sounds. To override an individual control, select it in Overlay/Web and choose **Button sounds** in the inspector. Use **Silent** to mute a state or **Default** to restore the shared setting.
 
 Hull, shields, fuel, boost reserves, and suit resources show a percentage and a horizontal bar. The bar turns amber at 30% and red at 15%. Empty resources retain a red track and a visible **0%**. Missing readings show a dash. Progress bars stay teal, and packet loss changes color as loss increases.
 
@@ -47,6 +47,15 @@ Activate the profile to use controls. The cockpit uses the game’s advertised a
 
 The current 5.0 telemetry reports the tracked contract and its current objective plus completion counts, weapon readiness, and countermeasure counts. The cockpit indicates when the selected schema has no data for the full objective list, helmet state, gun ammo, or numeric convergence distance.
 
+## Edit the live cockpit
+
+Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **SC ·** page. These 12 pages drive the live cockpit. The plugin adds them to older profiles once. Save your profile to keep your edits. The original package is `plugins/starcitizen/panels/SC Cockpit.gexoverlay`. Importing it again with **Append** creates additional copies.
+
+* Move and resize individual controls and change their mappings in the inspector. Buttons marked **Assign** need a local mapping. **Star Citizen Command** sends a command supported by the running game. Check keyboard mappings against your own game bindings.
+* The ship display uses `/star-citizen/vehicle/display-name`. **Telemetry Configuration… → Refresh Ship Names** updates the catalog independently of schema import.
+* Shields, charts, limiters, equipment lists and discovered game controls are Web components. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is `sc:main:shields`. Use `sc-shields-demo` for a standalone simulator.
+* To customize feedback lamps and resource bars, open the page's [JavaScript and CSS editors](../web_overlay_user_guide.md#customize-a-web-page-with-javascript-and-css). If you change a telemetry binding, update its **Web component** name to match, for example `reading:vehicle/health`.
+
 ## Choose the right input
 
 For OSC triggers, conditions, and Counter bindings, see [Use game telemetry](../telemetry_user_guide.md).
@@ -55,7 +64,7 @@ Open the **Star Citizen** device tab or **Map Plugin Inputs** in the plugin sett
 
 In the plugin’s **Settings**, choose a **Mapping schema** before authoring mappings. The schema determines which telemetry readings and game actions the editors offer. A telemetry reading can drive a condition or an overlay, and a discrete state change from that same feed can trigger a mapping. Game actions send commands back to the game.
 
-At runtime, GremlinEx identifies the client that owns the telemetry connection and selects a compatible schema for its major and minor version. It prompts to import the running game’s schema if it has never seen that revision. You can also import or update a schema under **Configure Star Citizen… → Import / Update Schema**. Importing preserves matching mapping IDs and addresses. Saved mappings for unavailable entries stay in the profile and are flagged.
+At runtime, GremlinEx identifies the client that owns the telemetry connection and selects a compatible schema for its major and minor version. It prompts to import the running game’s schema if it has never seen that revision. You can also import or update a schema under **Telemetry Configuration... → Import / Update Schema**. Importing preserves matching mapping IDs and addresses. Saved mappings for unavailable entries stay in the profile and are flagged.
 
 Use **Passphrase scope** if newer channels use different passphrases. Channel-specific environment variables append `_LIVE`, `_PTU`, `_EPTU`, or `_TECH_PREVIEW` to `STAR_CITIZEN_TELEMETRY_PASSPHRASE`.
 
@@ -99,7 +108,7 @@ The schema reflects the selected build’s factory defaults. Refresh it after up
 | --- | --- |
 | **Set GRPC_CLIENT_SERVER_ENABLED=true to enable telemetry** | Check the Windows variable name and value, then fully restart the launcher, game, and GEX. |
 | **Waiting for Star Citizen** or a gRPC error | Check that the game is running on the same PC and was started after the variable was set. GEX retries the local connection automatically. |
-| **Star Citizen requires or rejected the telemetry passphrase** | Copy the current passphrase from Star Citizen and apply it in **Configure Star Citizen**, or update the environment variable if you use it. |
+| **Star Citizen requires or rejected the telemetry passphrase** | Copy the current passphrase from Star Citizen and apply it in **Telemetry Configuration**, or update the environment variable if you use it. |
 | **Waiting for vehicle telemetry** | Enter a pilot seat. Some fields are available only on certain ships or in certain flight states. |
 | An input lights up but its action does not run | Activate the profile in the mode containing the mapping and check its conditions and press/release settings. |
 | **Game action** has no options | Check whether the running build advertises game actions. Telemetry readings and mapped events can still be available. |

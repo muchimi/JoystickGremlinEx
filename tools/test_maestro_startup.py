@@ -18,6 +18,7 @@
 """Hardware-free default Maestro device checks: python tools/test_maestro_startup.py."""
 
 import ast
+from contextlib import contextmanager
 import inspect
 import json
 import logging
@@ -105,6 +106,7 @@ class WarningLabel(QtWidgets.QLabel):
 
 NAMESPACE = dict(
     COMMON,
+    contextmanager=contextmanager,
     SingletonDecorator=lambda cls: cls,
     Signal=lambda *args: Mock(),
     threading=threading,

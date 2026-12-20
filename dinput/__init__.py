@@ -162,6 +162,7 @@ class _JoystickInputData(ctypes.Structure):
         ("device_guid", _GUID),
         ("input_type", ctypes.c_uint8),
         ("input_index", ctypes.c_uint8),
+        ("ema_stage", ctypes.c_uint8),  # padding on DILL versions before 1.7
         ("value", ctwt.LONG),
     ]
 
@@ -391,6 +392,7 @@ class InputEvent:
         """
 
         input_type = InputType.from_ctype(data.input_type)
+        self.ema_stage = data.ema_stage if DILL.supports_axis_ema and input_type == InputType.Axis else 0
         if input_type:
             self.device_guid = GUID(data.device_guid)
             self.input_type = input_type
@@ -1123,6 +1125,7 @@ class DILL:
 
     initialized = False
     API_VERSION = 0x00020000
+    supports_axis_ema = False
     snapshot_generation = 0
     _lifecycle_lock = threading.RLock()
     _retired_callbacks = []  # keep ctypes trampolines alive until native threads have joined
@@ -1469,9 +1472,46 @@ class DILL:
         return DILL._dll.device_exists(guid.ctypes)
 
     @staticmethod
+    def set_axis_ema_parameters(smoothing_factor=0.25, change_threshold=0.01, min_interval_ms=10.0,
+                                settle_interval_ms=25.0, settle_tolerance=1.0, large_jump_ratio=0.015,
+                                output_delay_ms=1.0, output_delta=0.001):
+        """Update all native axes without losing pending settling checks. False indicates an older DLL."""
+        if not DILL.supports_axis_ema:
+            return False
+        if not DILL._dll.set_axis_ema_parameters(smoothing_factor, change_threshold, min_interval_ms,
+                                                 settle_interval_ms, settle_tolerance, large_jump_ratio,
+                                                 output_delay_ms, output_delta):
+            raise DILLError(DILL._native_error())
+        return True
+
+    @staticmethod
+    def set_axis_ema_enabled(enabled):
+        """Select filtered or raw native callbacks. Direct get_axis reads always remain raw."""
+        if not DILL.supports_axis_ema:
+            return False
+        if not DILL._dll.set_axis_ema_enabled(bool(enabled)):
+            raise DILLError(DILL._native_error())
+        return True
+
+    @staticmethod
+    def reset_axis_ema():
+        if DILL.supports_axis_ema:
+            DILL._dll.reset_axis_ema()
+
+    @staticmethod
     def initialize_capi(library=None):
         """Initializes the functions as class methods."""
         library = library if library is not None else DILL._dll
+        DILL.supports_axis_ema = all(hasattr(library, name) for name in (
+            "set_axis_ema_parameters", "set_axis_ema_enabled", "reset_axis_ema"
+        ))
+        if DILL.supports_axis_ema:
+            library.set_axis_ema_parameters.argtypes = [ctypes.c_double] * 8
+            library.set_axis_ema_parameters.restype = ctwt.BOOL
+            library.set_axis_ema_enabled.argtypes = [ctwt.BOOL]
+            library.set_axis_ema_enabled.restype = ctwt.BOOL
+            library.reset_axis_ema.argtypes = []
+            library.reset_axis_ema.restype = None
         for fn_name, params in DILL.api_functions.items():
             try:
                 dll_fn = getattr(library, fn_name)

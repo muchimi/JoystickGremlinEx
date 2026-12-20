@@ -12,7 +12,7 @@ GremlinEx reads Microsoft Flight Simulator (MSFS) telemetry through SimConnect a
 | Integration | Start here | Example data |
 | --- | --- | --- |
 | **Microsoft Flight Simulator 2020 or 2024** | Enable **SimConnect (MSFS)** in **Options → Modules**. Start the simulator and load an aircraft. Verify the SimConnect connection from **SimConnect Options** or **Map to SimConnect**. Use the optional WASM module for calculator expressions and supported LVar access. | Indicated airspeed, altitude, gear extension, and on-ground state. |
-| **Star Citizen** | Follow the Star Citizen guide to enable its local gRPC server. Add the delivered **Star Citizen** plugin to the profile and open its settings for connection status and the current vehicle. Use **Configure Star Citizen… → Refresh Telemetry Inputs** when the profile needs the active build’s schema. | Landing gear, lights, power, and other fields the current game build and vehicle expose. |
+| **Star Citizen** | Follow the Star Citizen guide to enable its local gRPC server. Add the delivered **Star Citizen** plugin to the profile and open its settings for connection status and the current vehicle. Use **Telemetry Configuration... → Import / Update Schema** when the profile needs the active build’s schema. | Landing gear, lights, power, and other fields the current game build and vehicle expose. |
 
 [SimConnect setup](actions/simconnect_configuration_user_guide.md#enable-simconnect-and-save-your-profile) · [Star Citizen telemetry setup](devices/star_citizen_user_guide.md#enable-telemetry-on-windows)
 
