@@ -35,6 +35,7 @@ from . import (
     _ADDITIONAL_POWER_STATES,
     _STATES,
     ANNUNCIATOR,
+    CONNECTION_BUTTONS,
     DEPLOYMENT,
     MASTER_MODE,
     ON_OFF,
@@ -340,7 +341,7 @@ def build_catalog(schema):
 
     derived = {name: deps for name, deps in _DERIVED.items() if all(dep in fields for dep in deps)}
     states.extend((name, _LABELS[name], ON_OFF) for name in derived)
-    inputs, held, buttons = {}, {}, {}
+    inputs, held, buttons = {}, {}, dict(CONNECTION_BUTTONS)
     for name, value, label in _make_inputs(states):
         address = f"/star-citizen/{name}/{value}"
         item = _inputs_by_state.get((name, value))

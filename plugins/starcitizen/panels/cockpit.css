@@ -22,17 +22,14 @@ body {
         radial-gradient(ellipse at 52% 6%, #15313e 0%, transparent 46rem),
         #091017;
 }
-/* Original monochrome mark from CIG's public Fan Kit page stylesheet,
-   https://static.robertsspaceindustries.com/rsi/static/css/cross-brand-less.css?v=9.635.6 */
 body::before {
     content: "";
     position: fixed;
-    inset: 10% 5% var(--footer-height);
+    inset: 0;
     pointer-events: none;
     z-index: -1;
-    background: #a5d2dc;
-    mask: url("star-citizen.svg") center / contain no-repeat;
-    opacity: .02;
+    background: url("cockpit-background.jpg") center / cover no-repeat;
+    opacity: .24;
 }
 [hidden] { display: none !important; }
 .visually-hidden {
@@ -51,19 +48,9 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
     outline: 2px solid var(--cyan);
     outline-offset: 3px;
 }
-.masthead, nav, main { max-width: 103rem; margin-inline: auto; padding-inline: clamp(.68rem, 2.7vw, 2.5rem); }
-.masthead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .44rem 1rem;
-    padding-block: .58rem;
-}
-h1, h2, h3, p { margin: 0; }
-h1 { font-size: clamp(1.14rem, 2.3vw, 1.64rem); line-height: 1.2; margin-top: .16rem; }
-.header-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem .85rem; }
-.view-controls { display: flex; flex-wrap: wrap; gap: .3rem; }
+nav, main { margin-inline: auto; padding-inline: .65rem; }
+h2, h3, p { margin: 0; }
+.view-controls { display: flex; flex: none; gap: .3rem; }
 .view-controls a, .view-controls button {
     display: inline-flex;
     align-items: center;
@@ -82,7 +69,7 @@ h1 { font-size: clamp(1.14rem, 2.3vw, 1.64rem); line-height: 1.2; margin-top: .1
     border-color: var(--cyan);
 }
 .view-controls button:disabled { opacity: .55; cursor: default; }
-.masthead label { display: grid; gap: .1rem; color: var(--muted); font-size: .68rem; }
+#cockpit-footer label { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .68rem; }
 select, input {
     background: #101e28;
     border: 1px solid #3b6171;
@@ -91,7 +78,7 @@ select, input {
     color: #e0f3fa;
 }
 select { min-height: 2.24rem; min-width: 7.7rem; }
-.connection { display: flex; align-items: center; gap: .26rem; color: var(--muted); font-size: .72rem; margin-bottom: .38rem; }
+.connection { display: flex; align-items: center; gap: .26rem; color: var(--muted); font-size: .72rem; margin-bottom: 0; }
 .connection::before {
     content: "";
     background: url("art/lamp-unknown.png") center / contain no-repeat;
@@ -138,10 +125,27 @@ main { padding-block: .66rem 1.2rem; transform-origin: top center; }
 #editor-page:not([hidden]) { display: block; }
 #cockpit.editable > :is(.panel-header, .stations, #charts) { display: none; }
 body.component { display: block; margin: 0; padding: 0; min-height: 0; overflow: auto; background: #132635; }
+body.component > .unit-selector {
+    display: block; width: 100vw; height: 100vh; min-height: 0; padding: 0;
+    font: bold min(56vh, 9vw) system-ui; color: #91e5ed; background: #163548;
+    border: 1px solid #478298; border-radius: 5px; cursor: pointer; touch-action: manipulation;
+}
+body.component > .unit-selector:active { background: #28647a; }
 body.component > :is(header, nav, #panel-viewport, footer) { display: none; }
 body.component > .grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 body.component > #shields { width: 100%; max-height: 100vh; }
-body.component .shield-dial { width: min(100%, 48vh + 12rem, calc(100vh - 5.5rem)); }
+body.component .shield-display {
+    height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+    padding: .4rem .65rem; gap: .2rem;
+}
+body.component .shield-display h3, body.component .shield-display p { margin-block: 0; }
+body.component .shield-dial { width: 100%; height: 100%; aspect-ratio: auto; }
+body.component .shield-extra { width: 100%; max-width: none; margin: 0; }
+body.component .shield-display p { grid-row: 4; font-size: clamp(10px, 2.7vmin, 16px); }
+body.component .shield-face { font-size: clamp(13px, 3.5vmin, 30px); }
+body.component .shield-face span { font-size: clamp(10px, 2.2vmin, 18px); }
+#cockpit.editable { padding: 0; max-width: none; }
+#cockpit.editable > .build { display: none; }
 @media (max-height: 210px) {
     body.component .limiter input {
         writing-mode: horizontal-tb;
@@ -153,7 +157,29 @@ body.component .shield-dial { width: min(100%, 48vh + 12rem, calc(100vh - 5.5rem
     body.component .card { margin: 0; padding: .36rem .6rem; }
     body.component .card h3 { margin-bottom: .25rem; }
 }
+#panel-viewport { display: flow-root; }
 #panel-viewport[data-fit="true"] { overflow: clip; }
+/* Let the footer and notice take their actual height before sizing the embedded canvas. */
+body.fit-editor {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 0;
+}
+body.fit-editor #cockpit-footer { position: static; }
+body.fit-editor #cockpit {
+    display: grid;
+    height: 100%;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+body.fit-editor #editor-page {
+    grid-row: 2;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
 .panel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; }
 h2 { font-size: clamp(1.34rem, 2.6vw, 1.84rem); font-weight: 650; }
 .panel-header, .identity { min-width: 0; max-width: 100%; }
@@ -400,28 +426,45 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
     padding: .45rem;
 }
 .annunciator-key .annunciator-face {
-    --lens: #88959e;
+    --lens: #909294;
     background: url("/annunciator-cover.svg") center / 100% 100%,
-                url("/annunciator-diffuse.svg") center / 100% 100%, var(--lens);
+                var(--surface, url("/annunciator-unlit.svg")) center / 100% 100%, var(--lens);
     border: 3px solid #0a1014;
     border-radius: .36rem;
     box-shadow: inset 0 0 8px #0006;
     transition: transform 90ms, background-color 140ms;
 }
+.annunciator-key:is([data-lamp="on"], [data-lamp="transit"], [data-lamp="warning"], [data-lamp="fault"]) .annunciator-face,
+.annunciator-key:is([data-control-id="v_toggle_landing_system"], [data-control-id="v_vtol_toggle"], [data-control-id="v_transform_cycle"])[data-lamp="off"] .annunciator-face {
+    --surface: url("/annunciator-lit.svg");
+}
 .annunciator-key[data-lamp="on"] .annunciator-face { --lens: #62efac; }
 .annunciator-key:is([data-lamp="warning"], [data-lamp="transit"]) .annunciator-face { --lens: #ffad24; }
-.annunciator-key:is([data-control-id="v_toggle_landing_system"], [data-control-id="v_vtol_toggle"])[data-lamp="off"] .annunciator-face {
+.annunciator-key:is([data-control-id="v_toggle_landing_system"], [data-control-id="v_vtol_toggle"], [data-control-id="v_transform_cycle"])[data-lamp="off"] .annunciator-face {
     --lens: #429cff;
+}
+.annunciator-key[data-control-id="v_ifcs_vector_decoupling_toggle"][data-lamp="off"] .annunciator-face {
+    --lens: #ffad24;
+    --surface: url("/annunciator-lit.svg");
+    animation: decoupled .667s steps(1) infinite;
+}
+@keyframes decoupled {
+    50% { background-color: #909294; background-image: url("/annunciator-cover.svg"), url("/annunciator-unlit.svg"); }
 }
 .deployment-light[data-state="off"][data-lit="true"] { filter: hue-rotate(85deg); }
 .annunciator-key[data-lamp="fault"] .annunciator-face { --lens: #ff7068; }
 .annunciator-key:active:not(:disabled) .annunciator-face { transform: translateY(2px) scale(.96); }
 @media (prefers-reduced-motion: no-preference) {
     .annunciator-key[data-lamp="transit"] .annunciator-face { animation: deploying .667s steps(1) infinite; }
-    @keyframes deploying { 50% { background-color: #88959e; } }
+    @keyframes deploying { 50% { background-color: #909294; } }
 }
 .annunciator-key:has(.key-icon) { min-height: 4.25rem; gap: .12rem; }
 .annunciator-key .key-icon { filter: brightness(.15); width: 1.85rem; height: 1.85rem; }
+.control-key.annunciator-key.flight-symbol {
+    display: flex; align-items: center; justify-content: center; gap: .45rem;
+}
+.flight-symbol .key-icon { flex: none; max-width: 32%; }
+.flight-symbol .key-label { min-width: 0; overflow-wrap: anywhere; }
 .gear-state { font-weight: 700; }
 .annunciator-key .key-label { text-transform: uppercase; font-weight: 800; }
 .annunciator-key:disabled { cursor: default; }
@@ -498,7 +541,8 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
     position: fixed;
     z-index: 3;
     inset: auto 0 0;
-    height: var(--footer-height);
+    min-height: var(--footer-height);
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: .5rem;
@@ -507,6 +551,8 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
     border-top: 1px solid var(--line);
     background: #0b1722;
 }
+#cockpit-footer .connection { margin: 0; flex: 1; min-width: 6rem; overflow-wrap: anywhere; }
+#cockpit-footer select { font-size: .8rem; }
 .cockpit-versions { color: var(--muted); font-size: .75rem; }
 #cockpit-footer .gex-watermark { position: static; flex: 0 0 auto; margin-inline-start: auto; opacity: 1; }
 
@@ -524,9 +570,6 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
 }
 @media (min-width: 960px) and (min-aspect-ratio: 4/3) {
     :root { font-size: clamp(12px, .91vw, 18px); --footer-height: 2.45rem; }
-    .masthead, nav, main { max-width: none; padding-inline: 1.1rem; }
-    .masthead { padding-block: .32rem; }
-    .masthead label { display: flex; align-items: center; gap: .55rem; }
     h1, h2 { font-size: 1.23rem; }
     nav a { min-height: 2.8rem; }
     .station-icon { width: 1.65rem; height: 1.65rem; }
@@ -583,6 +626,16 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
     nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .15rem; }
     nav a { min-height: 2.95rem; font-size: clamp(.53rem, 2.05vw, .64rem); }
     .station-icon { width: 1.72rem; height: 1.72rem; }
-    .header-controls { gap: .4rem .59rem; }
+    .cockpit-versions, #cockpit-footer label span { display: none; }
+    #cockpit-footer { gap: .25rem; padding-inline: .35rem; }
+    #cockpit-footer .gex-watermark { width: 4.5rem; }
+    #cockpit-footer select { min-width: 0; max-width: 6.5rem; }
+    #cockpit-footer .connection { font-size: .68rem; }
+    .view-controls button { padding-inline: .35rem; }
+}
+@media (max-width: 30rem) {
+    #cockpit-footer .connection { flex-basis: 60%; }
+    #cockpit-footer .view-controls { order: 1; }
+    #cockpit-footer .gex-watermark { order: 2; }
 }
 

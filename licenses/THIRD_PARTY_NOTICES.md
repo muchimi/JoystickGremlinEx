@@ -156,6 +156,16 @@ Legacy third-party references currently listed in the project:
 Modern UI Icons, PyQt5, PyWin32, Qt5, ReportLab, vJoy.
 See about/third_party_licenses.html for the existing list.
 
+## HIDAPI and Virpil LED support
+
+The Windows package includes [HIDAPI 0.15.0](https://github.com/libusb/hidapi/releases/tag/hidapi-0.15.0)
+(`hidapi.dll`) and the [cython-hidapi Python binding](https://pypi.org/project/hidapi/).
+The BSD terms for these components are included in [HIDAPI-BSD.txt](HIDAPI-BSD.txt)
+and [cython-hidapi-BSD.txt](cython-hidapi-BSD.txt), respectively.
+
+GEX provides its own Virpil LED control module. The optional VPC_LED_Control.exe
+fallback uses a user-provided installation and is not included in the package.
+
 ## Switch sounds
 
 GEX includes a distribution of the UI SFX set by Kenney Vleugels (www.kenney.nl)  

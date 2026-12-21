@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="94" viewBox="0 0 200 94" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="frost" x2="0" y2="1">
+      <stop stop-color="#101418" stop-opacity=".34"/>
+      <stop offset=".37" stop-color="#101418" stop-opacity=".07"/>
+      <stop offset=".79" stop-color="white" stop-opacity=".07"/>
+      <stop offset="1" stop-color="white" stop-opacity=".13"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="94" fill="url(#frost)"/>
+</svg>

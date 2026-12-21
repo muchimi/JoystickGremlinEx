@@ -19,7 +19,7 @@
 import logging
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from copy import copy
 from inspect import cleandoc
 from math import isfinite
@@ -50,6 +50,7 @@ from gremlin.input_types import InputType
 from gremlin.module_conditions import ModuleConditionRegistry
 from gremlin.osc_triggers import normalize_trigger_address
 from gremlin.plugin_manager import clone_xml_for_paste
+from gremlin.telemetry import PluginTelemetrySource, TelemetryChangeHandler, TelemetryCommand, TelemetryModule
 from gremlin.types import DeviceCategory, DeviceType, PluginVariableType
 from gremlin.ui.keyboard_input import KeyboardInputWidget
 from gremlin.ui.ui_common import (
@@ -1767,9 +1768,11 @@ class AbstractPluginModule:
         self.panels = {}
         self.web_panels = []
         self._web_events = None
+        self._telemetry_host = None
         self._telemetry_sources = {}
         self._telemetry_events = None
         self._inputs = {}
+        self._input_handlers = {}
         self._input_device = dinput.DeviceSummary()
         self._input_device.device_guid = self._input_device_guid()
         self._input_device.device_type = DeviceType.PluginDevice
@@ -1810,25 +1813,72 @@ class AbstractPluginModule:
     def register_telemetry(self):
         """Override to declare telemetry points after profile settings have been restored."""
 
-    def registerTelemetrySource(self, module, *, commands, module_name=None, max_age=2.0):
+    @property
+    def telemetry_module(self) -> TelemetryModule | None:
+        return self._telemetry_host.handler if self._telemetry_host else None
+
+    @property
+    def telemetry_module_path(self) -> str:
+        return self._telemetry_host.path if self._telemetry_host else ""
+
+    @property
+    def telemetry_module_error(self) -> str:
+        return self._telemetry_host.error if self._telemetry_host else ""
+
+    def registerTelemetryModule(self, path: str | os.PathLike | None) -> TelemetryModule | None:
+        """Select a trusted local Python handler, or pass None to remove it."""
+        from gremlin.telemetry.module import TelemetryModuleHost
+
+        if shared_state.is_running and self.profile is shared_state.current_profile:
+            raise RuntimeError("Stop the profile before changing its telemetry module.")
+        host = None
+        if path:
+            filename = os.path.abspath(os.path.expanduser(os.fspath(path)))
+            node = etree.Element(TelemetryModuleHost.TAG)
+            if self._telemetry_host and filename == self.telemetry_module_path:
+                node = self._telemetry_host.serialize()
+            node.set("file-name", filename)
+            host = TelemetryModuleHost(self, node)
+            host.load(selected=True, data=self.profile)
+        if self._telemetry_host:
+            self._telemetry_host.stop()
+        self._telemetry_host = host
+        return self.telemetry_module
+
+    def registerTelemetrySource(
+        self,
+        module: str,
+        *,
+        commands: Iterable[TelemetryCommand],
+        module_name: str | None = None,
+        max_age: float = 2.0,
+        on_change: TelemetryChangeHandler | None = None,
+    ) -> PluginTelemetrySource:
         """Register read-only telemetry points and return their publisher.
 
         Each command uses an address of the form /module/path. The catalog is
         available in design mode and is released when this plugin is unloaded.
+        on_change(command, old_args, new_args) runs on the publishing thread.
         """
-        from gremlin.telemetry import PluginTelemetrySource
-
         if module in self._telemetry_sources:
             raise ValueError(f"Plugin already registered telemetry namespace {module!r}")
-        source = PluginTelemetrySource(module, commands=commands, module_name=module_name, max_age=max_age)
+        source = PluginTelemetrySource(module, commands=commands, module_name=module_name, max_age=max_age, on_change=on_change)
         self._telemetry_sources[module] = source
         if self._telemetry_events is None:
             self._telemetry_events = event_handler.EventListener()
             self._telemetry_events.profile_unloaded.connect(self._close_telemetry_sources)
             self._telemetry_events.shutdown.connect(self._close_telemetry_sources)
+        if self._telemetry_host:
+            self._telemetry_host.attach(source)
         return source
 
+    def registerTelemetryHandler(self, module: str, callback: TelemetryChangeHandler) -> Callable[[], None]:
+        """Observe this instance's source until unsubscribed or the source closes."""
+        return self._telemetry_sources[module].register_change_handler(callback)
+
     def _close_telemetry_sources(self):
+        if self._telemetry_host:
+            self._telemetry_host.disconnect_sources()
         if self._telemetry_events is not None:
             self._telemetry_events.profile_unloaded.disconnect(self._close_telemetry_sources)
             self._telemetry_events.shutdown.disconnect(self._close_telemetry_sources)
@@ -1843,6 +1893,11 @@ class AbstractPluginModule:
     def registerCondition(self, condition_id: str, name: str, callback: Callable[[], bool], description: str = ""):
         """Register a plugin condition the profile can evaluate at runtime."""
         entry = self._module_conditions.register(condition_id, name, callback, description)
+        return self._publish_module_condition(entry)
+
+    def registerConditionInputs(self, condition_id, name, inputs, description=""):
+        """Register a callable returning the current inputs keyed by stable profile IDs."""
+        entry = self._module_conditions.register_inputs(condition_id, name, inputs, description)
         return self._publish_module_condition(entry)
 
     def registerPresenceCondition(self, condition_id: str, name: str, description: str = ""):
@@ -1907,7 +1962,7 @@ class AbstractPluginModule:
         *,
         input_type: InputType = InputType.JoystickButton,
         input_key: str | None = None,
-    ):
+    ) -> pluginInputItem:
         """Expose a mappable button or axis. Master applies in every mode.
 
         An optional stable input key separates the saved identifier from the display name.
@@ -1938,8 +1993,37 @@ class AbstractPluginModule:
         self.model.add(item)
         return item
 
+    def registerInputHandler(
+        self, callback: Callable[[pluginInputItem, event_handler.Event], None], *, input_key: str | None = None
+    ) -> Callable[[], None]:
+        """Observe (item, event) for active button edges and axis samples. Return an unsubscribe function."""
+        if not callable(callback):
+            raise TypeError("A plugin input handler must be callable")
+        item = self._inputs[input_key][0] if input_key is not None else None
+        token = object()
+        self._input_handlers[token] = (item, callback)
+
+        def unsubscribe() -> None:
+            self._input_handlers.pop(token, None)
+
+        return unsubscribe
+
+    def _emit_input_event(self, item: pluginInputItem, event: event_handler.Event) -> None:
+        for target, callback in tuple(self._input_handlers.values()):
+            if target is None or target is item:
+                try:
+                    callback(item, event)
+                except Exception:
+                    syslog.exception("Plugin %s input handler failed for %s", self.name, item.plugin_input_name)
+        event_handler.EventListener().virtual_event.emit(event)
+
     def _input_id(self, name):
         return uuid5(UUID(self.id), name).int
+
+    @property
+    def bitfocus(self):
+        """Access the current profile's shared Companion pages and feedback controller."""
+        return self.profile.bitfocus
 
     def registerPanelWidget(self, name: str | None, widget: QtWidgets.QWidget):
         """Add a configuration widget. Widgets may implement to_xml and from_xml."""
@@ -2064,12 +2148,16 @@ class AbstractPluginModule:
         try:
             self.start()
             self._mount_web_panels()
+            if self._telemetry_host:
+                self._telemetry_host.start()
         except Exception:
             syslog.exception("Could not start plugin %s", self.name)
             self._stop_runtime()
             self._unmount_web_panels()
 
     def _stop_runtime(self):
+        if self._telemetry_host:
+            self._telemetry_host.stop()
         try:
             self.stop()
         except Exception:
@@ -2114,17 +2202,16 @@ class AbstractPluginModule:
         return True
 
     def _emit_button_state(self, item, pressed, extra_data=None):
-        event_handler.EventListener().virtual_event.emit(
-            event_handler.Event(
-                event_type=item.input_type,
-                device_guid=item.device_guid,
-                identifier=item.input_id,
-                mode=item.profile_mode,
-                is_pressed=pressed,
-                value=pressed,
-                extra_data={**(extra_data or {}), "input_item": item},
-            )
+        event = event_handler.Event(
+            event_type=item.input_type,
+            device_guid=item.device_guid,
+            identifier=item.input_id,
+            mode=item.profile_mode,
+            is_pressed=pressed,
+            value=pressed,
+            extra_data={**(extra_data or {}), "input_item": item},
         )
+        self._emit_input_event(item, event)
 
     def setAxisInputValue(self, name: str, value: float) -> bool:
         """Emit a normalized axis sample to the input's mapped containers."""
@@ -2155,7 +2242,7 @@ class AbstractPluginModule:
         if preview:
             listener.joystick_event_ui.emit(event)
         if active:
-            listener.virtual_event.emit(event)
+            self._emit_input_event(item, event)
         return True
 
     def _input_is_active(self, item):
@@ -2167,6 +2254,8 @@ class AbstractPluginModule:
         return item.profile_mode in self.profile.get_mode_ancestors(runtime_mode, include_self=True)
 
     def register_runtime(self, handler):
+        if self._telemetry_host:
+            self._telemetry_host.register_runtime()
         osc_enabled = Configuration().startup_osc_enabled
         for trigger in self.triggers.values():
             binding = trigger.binding
@@ -2180,9 +2269,12 @@ class AbstractPluginModule:
 
     def detach(self):
         """Remove the instance's services, outputs, and module conditions."""
+        if self._telemetry_host:
+            self._telemetry_host.stop()
         for entry in self._module_conditions.entries():
             self.unregisterCondition(entry.id)
         self._module_conditions_attached = False
+        self._input_handlers.clear()
         self._close_telemetry_sources()
         self._unmount_web_panels()
         for item, _ in self._inputs.values():
@@ -2213,6 +2305,8 @@ class AbstractPluginModule:
                     if name is not None:
                         entry.set("name", name)
                     entry.append(payload)
+        if self._telemetry_host:
+            node.append(self._telemetry_host.serialize())
         if parent_node is not None:
             parent_node.append(node)
         return node
@@ -2258,3 +2352,16 @@ class AbstractPluginModule:
             deserialize = getattr(panel, "from_xml", None)
             if callable(deserialize) and len(entry):
                 deserialize(entry[0], data, extra_data)
+
+        custom = node.find("telemetry-module")
+        if custom is not None:
+            from gremlin.telemetry.module import TelemetryModuleHost
+
+            if self._telemetry_host:
+                self._telemetry_host.stop()
+            self._telemetry_host = TelemetryModuleHost(self, custom)
+            try:
+                self._telemetry_host.load(data=data, extra_data=extra_data)
+            except Exception as error:
+                self._telemetry_host.error = str(error)
+                syslog.warning("Cannot load telemetry module %s: %s", self.telemetry_module_path, error)

@@ -127,7 +127,9 @@ from .bindings import (
     widget_needs_xyz,
 )
 from .model import (
+    DEFAULT_ANNUNCIATOR_LENS,
     ANNUNCIATOR_BUTTON_MODES,
+    ANNUNCIATOR_COLORS,
     ANNUNCIATOR_LENSES,
     AXIS_CONDITION_KINDS,
     AXIS_CONDITION_OPERATORS,
@@ -2154,7 +2156,7 @@ class OverlayInspector(QtWidgets.QWidget):
                     )
                     look.addRow("Button mode", mode)
                     if widget_type == "gps_button":
-                        self._style_bool(look, item, "svg_annunciator", "Animated SVG on web panels")
+                        self._style_bool(look, item, "svg_annunciator", "Animated SVG on web panels", default=True)
                     self._style_bool(look, item, "annunciator_round", "Round face",
                                      tooltip="Center a circular face inside the widget. Clear for a square or rectangle.")
                     effect = QDataComboBox(parent=self._host)
@@ -2171,12 +2173,14 @@ class OverlayInspector(QtWidgets.QWidget):
                     hint = QtWidgets.QLabel("Clear Show label for an icon alone. With text, the icon sits above it.", self._host)
                     hint.setWordWrap(True)
                     look.addRow(hint)
-                    self._preset_color_field(look, item, "annunciator_lens", "Off lens color", {
-                        "Frosted gray": "#babfba", "Warm ivory": "#d4ccaf", "Smoke": "#7c858b",
+                    self._preset_color_field(look, item, "annunciator_lens", "Not-lit lens color", {
+                        "Frosted gray": DEFAULT_ANNUNCIATOR_LENS, "Warm ivory": "#d4ccaf", "Smoke": "#7c858b",
                     })
-                self._preset_color_field(look, item, "gps_indicator_color", "Light color", {
-                    "Gray": PUSH_BUTTON_COLOR_PRESETS["Gray plastic"], **LED_COLOR_PRESETS,
-                })
+                lamp_colors = {"Gray": PUSH_BUTTON_COLOR_PRESETS["Gray plastic"], **LED_COLOR_PRESETS}
+                if indicator == "annunciator":
+                    lamp_colors = {f"Lit {name}": color for name, color in ANNUNCIATOR_COLORS.items()}
+                    lamp_colors.update(Orange=LED_COLOR_PRESETS["Orange"], Gray=PUSH_BUTTON_COLOR_PRESETS["Gray plastic"])
+                self._preset_color_field(look, item, "gps_indicator_color", "Light color", lamp_colors)
                 status = item.get("binding_y") or {}
                 if indicator == "annunciator" or status.get("source") in MESSAGE_INPUT_SOURCES:
                     self._preset_color_field(look, item, "gps_transition_color", "Transition color", LED_COLOR_PRESETS)
@@ -6629,8 +6633,8 @@ class OverlayInspector(QtWidgets.QWidget):
             fields["show_label"] = True
         self._style(widget_id, rebuild=True, **fields)
 
-    def _style_bool(self, form, item, key, title, tooltip=None):
-        fallback = bool(default_style(item.get("type") or "button").get(key, False))
+    def _style_bool(self, form, item, key, title, tooltip=None, *, default=False):
+        fallback = bool(default_style(item.get("type") or "button").get(key, default))
         values = [bool((w.get("style") or {}).get(key, fallback)) for w in self.scene.selected_widgets()]
         if not values:
             values = [bool(item["style"].get(key, fallback))]

@@ -91,7 +91,11 @@ Use **Polling → Interval** on gauges, History, counters, segment displays, tap
 
 Open **Overlay/Web → Widgets → Cockpit** and choose **Annunciator Grid**. The default is five columns by three rows. Choose your own rows and columns, add the matching brushed metal backplate, or place a single **Annunciator Button**. Each cell is a separate widget you can move, resize, relabel, or layer. Use the existing grouping command to move a whole assembly together.
 
-Select a cell and set **Off lens color**, **Light color**, and **Transition color** in **Appearance**. Use **Input Bindings → Status light** to choose what illuminates the cell. For example, bind landing gear telemetry and enter `deploying, retracting` in **Transition values** for amber while the gear is moving. Set its action separately in **Output mappings** and enable **Interactive** on the page to use it as a touch button.
+Select a cell and set **Not-lit lens color**, **Light color**, and **Transition color** in **Appearance**. Choose lit green, amber, red, blue, or a custom tint. The standard button uses SVG lens and cover artwork on desktop and web panels. Clear **Animated SVG on web panels** to include the lamp in the web panel’s raster image.
+
+**Indicator only** is the default. Select **Spring-loaded (momentary)** for press and release travel or **Toggle** for a latching button. Without a separate status binding, the light follows the button. A status binding can hold the lamp on independently of the button position.
+
+Use **Input Bindings → Status light** to choose what illuminates the cell. For example, bind landing gear telemetry and enter `deploying, retracting` in **Transition values** for amber while the gear is moving. Set its action separately in **Output mappings** and enable **Interactive** on the page to use it as a touch button.
 
 Add a **Brushed Metal Panel** as a standalone background for annunciators, switches, gauges, and other widgets. Adjust the panel color and toggle flush screws, mounting holes, and metal rivets in **Appearance**. Both widgets work on desktop overlays and Web pages.
 

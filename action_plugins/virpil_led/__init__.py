@@ -26,6 +26,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, IntEnum
+from functools import cache
 from typing import ClassVar
 
 from lxml import etree as ElementTree
@@ -61,6 +62,23 @@ from gremlin.ui.ui_common import (
 from gremlin.util import delete_widget, safe_format, safe_read
 
 syslog = logging.getLogger("system")
+
+
+@cache
+def _warn_missing_executable(path: str) -> None:
+    syslog.warning("VIRPIL: LED update failed (HID unavailable and executable missing: %s)", path)
+
+
+@cache
+def _led_backend():
+    """Resolve the optional backend once, even when many LEDs initialize together."""
+    try:
+        from gremlin.virpil_led_hid import VirpilLedHid
+
+        return VirpilLedHid()
+    except (ImportError, OSError) as exc:
+        syslog.warning("VIRPIL HID: unavailable, using exe fallback: %s", exc)
+        return None
 
 VIRPIL_VENDOR_ID = 0x3344  # HID code for Virpil controllers
 
@@ -1146,9 +1164,9 @@ class VirpilActionFunctor(gremlin.base_profile.AbstractFunctor):
         if self._valid:
             self._apply_deactivation()
         try:
-            import gremlin.virpil_led_hid
-
-            gremlin.virpil_led_hid.VirpilLedHid().close_all()
+            backend = _led_backend()
+            if backend is not None:
+                backend.close_all()
         except Exception:
             pass
 
@@ -1350,9 +1368,8 @@ class VirpilAction(gremlin.input_item.AbstractAction):
 
         # Prefer direct HID (keeps device open) — fall back to VPC_LED_Control.exe
         try:
-            import gremlin.virpil_led_hid
-
-            if gremlin.virpil_led_hid.VirpilLedHid().set_led(
+            backend = _led_backend()
+            if backend is not None and backend.set_led(
                 self.device.vendor_id,
                 self.device.product_id,
                 led_id,
@@ -1365,13 +1382,12 @@ class VirpilAction(gremlin.input_item.AbstractAction):
             syslog.warning(f"VIRPIL HID: unavailable, using exe fallback: {exc}")
 
         if not os.path.isfile(self.virpil_executable):
-            syslog.warning("VIRPIL: LED update failed (HID unavailable and executable missing)")
+            _warn_missing_executable(self.virpil_executable)
             return
 
         rh = self._channel_to_virpil_hex(r)
         gh = self._channel_to_virpil_hex(g)
         bh = self._channel_to_virpil_hex(b)
-        syslog.info(f"VIRPIL: setting LED state via exe: r={rh}, g={gh}, b={bh}, led={led_id}")
 
         # LED tool expects hex VID/PID and intensity codes (00/40/80/FF), not 0..255 RGB
         args = [
@@ -1383,7 +1399,7 @@ class VirpilAction(gremlin.input_item.AbstractAction):
             gh,
             bh,
         ]
-        syslog.info(f"VIRPIL: {' '.join(args)}")
+        syslog.debug("VIRPIL: %s", " ".join(args))
         # for diagnostics window
         # subprocess.Popen(args, creationflags=subprocess.CREATE_NEW_CONSOLE)
 

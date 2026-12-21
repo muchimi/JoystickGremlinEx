@@ -189,18 +189,16 @@ def test_telemetry_connection(value, scope):
     channel = build.channel if build else None
     if scope and channel and scope != channel:
         return False, f"Star Citizen is running on {channel}. Select {channel} to test its passphrase."
-    legacy = build is not None and build.revision == BUILTIN_REVISION
-    if legacy:
-        value = ""
-    else:
+    if build is not None and build.revision == BUILTIN_REVISION:
+        return False, "Star Citizen 4.10 telemetry is retired. Use a 5.x build."
+    value = _normalize_passphrase(value)
+    if not value:
+        # Match the fallback used after clearing this scope in the dialog.
+        if scope:
+            value = _game_environment(f"{PASSPHRASE_ENVIRONMENT}_{scope}") or _telemetry_passphrase()
+        else:
+            value = _game_environment(PASSPHRASE_ENVIRONMENT) or ""
         value = _normalize_passphrase(value)
-        if not value:
-            # Match the fallback used after clearing this scope in the dialog.
-            if scope:
-                value = _game_environment(f"{PASSPHRASE_ENVIRONMENT}_{scope}") or _telemetry_passphrase()
-            else:
-                value = _game_environment(PASSPHRASE_ENVIRONMENT) or ""
-            value = _normalize_passphrase(value)
     metadata = (("authorization", f"Bearer {value}"),) if value else ()
     with grpc.insecure_channel(address, options=(("grpc.enable_http_proxy", 0),)) as probe:
         stream = probe.unary_stream(protocol.SERVICE + "TelemetryStream", response_deserializer=protocol.TelemetryFrame.FromString)
@@ -216,8 +214,6 @@ def test_telemetry_connection(value, scope):
             if error.code() in (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED):
                 return False, f"No telemetry at {address}. Check that Star Citizen is running and telemetry is enabled."
             return False, f"Telemetry test failed ({error.code().name})."
-    if legacy:
-        return False, "Connected to Star Citizen 4.10. This build does not use a passphrase."
     if not scope and channel and _channel_passphrase(channel).strip():
         return True, f"Test passed. The {channel} override takes precedence. Select {channel} to update the live connection."
     return True, f"Test passed. Received telemetry from {build.label if build else address}."
@@ -292,6 +288,37 @@ def _describe_state(field, values):
     return f"Expected values are {expected}. {detail}".rstrip()
 
 
+DISPLAY_UNITS = {"altitude": ("m", "ft"), "speed": ("m/s", "kph", "mph")}
+INSTRUMENT_ROOT = "vehicle/flight/instruments/"
+DISPLAY_COMMANDS = (
+    TelemetryCommand("altitude_display", "Altitude display", (TelemetryArgument("Altitude", "number"),)),
+    TelemetryCommand("altitude_units", "Altitude units", (TelemetryArgument("Units", "text"),)),
+    TelemetryCommand("speed_display", "Speed display", (TelemetryArgument("Speed", "number"),),
+                     description="Read with speed_display_units. High speeds are shown as a percentage of light speed."),
+    TelemetryCommand("speed_units", "Selected speed units", (TelemetryArgument("Units", "text"),)),
+    TelemetryCommand("speed_display_units", "Speed readout units", (TelemetryArgument("Units", "text"),)),
+)
+
+
+def display_units() -> dict[str, str]:
+    saved = gremlin.config.Configuration().star_citizen_display_units
+    return {key: saved[key] if saved.get(key) in choices else choices[0] for key, choices in DISPLAY_UNITS.items()}
+
+
+def instrument_values(key: str, raw: float | None, unit: str) -> dict[str, tuple]:
+    """Convert game meters and meters per second without fabricating missing samples."""
+    values = {key + "_units": (unit,)}
+    if key == "speed":
+        # Keep the nine-cell instrument readable during quantum travel.
+        if raw is not None and abs(raw) >= 100_000:
+            unit = "% c"
+        values["speed_display_units"] = (unit,)
+    if raw is not None:
+        factor = {"m": 1, "ft": 1 / 0.3048, "m/s": 1, "kph": 3.6, "mph": 1 / 0.44704, "% c": 100 / 299_792_458}
+        values[key + "_display"] = (raw * factor[unit],)
+    return values
+
+
 TELEMETRY_COMMANDS = (
     TelemetryCommand("vehicle/display-name", "Vehicle display name", (TelemetryArgument("Name", "text"),),
                      description="Human-readable ship name from the Star Citizen catalog."),
@@ -325,7 +352,12 @@ _inputs_by_state = {
 }
 INPUTS = {key: item for key, item in _inputs_by_state.items() if key[1] != "state"}
 HELD_INPUTS = {field: item for (field, value), item in _inputs_by_state.items() if value == "state"}
+# Reserve stable IDs above the sequential built-ins and below schema-generated IDs (>= 2**30).
+TELEMETRY_CONNECTED = TelemetryInput(10000, "telemetry_connected", "/star-citizen/telemetry_connected", "telemetry_connected")
+TELEMETRY_DISCONNECT = TelemetryInput(10001, "telemetry_disconnect", "/star-citizen/telemetry_disconnect", "telemetry_disconnect")
+CONNECTION_BUTTONS = {item.button: item for item in (TELEMETRY_CONNECTED, TELEMETRY_DISCONNECT)}
 BUTTONS = {item.button: item for item in _inputs_by_state.values()}
+BUTTONS.update(CONNECTION_BUTTONS)
 
 
 @lru_cache(maxsize=16)
@@ -374,7 +406,7 @@ def schema_revisions():
         if schemas and len(revision.split(".")) == 2
         and all(part.isascii() and part.isdecimal() for part in revision.split("."))
     }
-    return sorted(revisions | {BUILTIN_REVISION}, key=lambda revision: tuple(map(int, revision.split("."))))
+    return sorted(revisions - {BUILTIN_REVISION}, key=lambda revision: tuple(map(int, revision.split("."))))
 
 
 def mapping_catalog(revision):
@@ -387,7 +419,7 @@ def mapping_catalog(revision):
 
 def mapping_buttons(revision):
     catalog = mapping_catalog(revision)
-    return _catalog_buttons(catalog) if revision == BUILTIN_REVISION or catalog is not None else {}
+    return _catalog_buttons(catalog) if revision == BUILTIN_REVISION or catalog is not None else CONNECTION_BUTTONS
 
 
 def schema_supports_actions(revision, catalog):
@@ -416,7 +448,7 @@ def known_buttons(catalog=None):
 
 
 def known_commands(catalog=None):
-    commands = {command.path: command for command in TELEMETRY_COMMANDS}
+    commands = {command.path: command for command in (*TELEMETRY_COMMANDS, *DISPLAY_COMMANDS)}
     for version in _versioned_catalogs():
         commands.update((command.path, command) for command in version.commands)
     for version in (_saved_catalog(), catalog):
@@ -532,6 +564,16 @@ class StateChanges:
     def held_buttons(self):
         return frozenset(self._held_buttons)
 
+    def initial_transitions(self):
+        """Seed both pulse mappings from this frame only, without retained or inferred prior values."""
+        if self.current_snapshot is None:
+            return []
+        return [
+            (self._inputs[field, kind], None, value)
+            for field, value in self.current_snapshot[1].items()
+            for kind in ("changed", value)
+        ]
+
     def update(self, frame, now, enabled=None):
         if enabled != self._enabled:
             self._enabled = enabled
@@ -602,12 +644,14 @@ class StarCitizenClient(QtCore.QObject):
     snapshot_changed = QtCore.Signal(object)
     input_preview_changed = QtCore.Signal(object, object)
     input_event = QtCore.Signal(object)
+    units_changed = QtCore.Signal(str, str)
     actions_changed = QtCore.Signal()
     catalog_changed = QtCore.Signal()
     build_status_changed = QtCore.Signal(str)
     _build_ready = QtCore.Signal(object, object, object, str)
     _actions_discovered = QtCore.Signal(str, object)
     _transition = QtCore.Signal(object, object, object)
+    _refresh_requested = QtCore.Signal(object, object)
     _snapshot_ready = QtCore.Signal(object)
     _frame_ready = QtCore.Signal(object)
 
@@ -642,6 +686,9 @@ class StarCitizenClient(QtCore.QObject):
         self._listener = EventListener()
         self._activation = None
         self._lock = threading.RLock()
+        self._instrument_lock = threading.RLock()
+        self._instrument_sample = {}
+        self._instrument_time = 0.0
         self._closed = threading.Event()
         self._channel = None
         self._cockpit_frame = None
@@ -653,6 +700,8 @@ class StarCitizenClient(QtCore.QObject):
         self._worker = None
         self._plugin_users = 0
         self._legacy_user = False
+        self._refreshing = False
+        self._refresh_requested.connect(self._replay_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
         self._transition.connect(self._handle_telemetry_inputs, QtCore.Qt.ConnectionType.QueuedConnection)
         self._snapshot_ready.connect(self._set_snapshot, QtCore.Qt.ConnectionType.QueuedConnection)
         self._frame_ready.connect(self._emit_frame_changed, QtCore.Qt.ConnectionType.QueuedConnection)
@@ -715,7 +764,7 @@ class StarCitizenClient(QtCore.QObject):
         return self._catalog
 
     def supports_input(self, button):
-        return not self._build_error and button in self.buttons
+        return button in CONNECTION_BUTTONS or (not self._build_error and button in self.buttons)
 
     def set_input_catalog(self, catalog):
         """Select the manual fallback without replacing a detected running schema."""
@@ -730,6 +779,8 @@ class StarCitizenClient(QtCore.QObject):
             return self._selected_catalog, None, ""
         if not build.version:
             return None, None, "Could not read the running Star Citizen executable version."
+        if build.revision == BUILTIN_REVISION:
+            return None, None, "Star Citizen 4.10 telemetry is retired. Use a 5.x build."
         if build.revision not in schema_revisions():
             return None, None, f"Import a telemetry schema for Star Citizen {build.revision}."
         previous = self._last_build_catalog
@@ -741,8 +792,6 @@ class StarCitizenClient(QtCore.QObject):
             try:
                 schema, catalog = read_telemetry_schema(build.executable)
             except (OSError, ValueError, TypeError, KeyError, DecodeError) as error:
-                if build.revision == BUILTIN_REVISION:
-                    return None, None, ""
                 return None, None, str(error)
         self._last_build_catalog = (build, catalog)
         return catalog, schema, ""
@@ -753,7 +802,8 @@ class StarCitizenClient(QtCore.QObject):
             return
         if build is not None and schema is not None:
             _remember_build_schema(build, schema)
-        import_needed = bool(build is not None and build.version and build.revision not in schema_revisions())
+        import_needed = bool(build is not None and build.version and build.revision != BUILTIN_REVISION
+                             and build.revision not in schema_revisions())
         changed = (build, catalog, error, import_needed) != self._announced_schema
         self._announced_schema = (build, catalog, error, import_needed)
         self.build = build
@@ -784,6 +834,8 @@ class StarCitizenClient(QtCore.QObject):
             self.build_status_changed.emit(message)
 
     def supports_output(self, path):
+        if any(command.path == path for command in DISPLAY_COMMANDS):
+            return True
         if self._build_error:
             return False
         catalog = self._catalog
@@ -816,7 +868,47 @@ class StarCitizenClient(QtCore.QObject):
 
     def _profile_started(self):
         with self._lock:
+            if self._activation is not None:
+                return
             self._activation = object()
+            current = self._input_frame()
+            if current is not None:
+                initial = self._current_inputs(current)
+                self._transition.emit(self._activation, initial.initial_transitions(), initial.held_buttons)
+
+    def _input_frame(self) -> CockpitFrame | None:
+        current = self.cockpit_frame()
+        return current if self.connected and current is not None and current.catalog is self._catalog else None
+
+    def _current_inputs(self, current: CockpitFrame) -> StateChanges:
+        # Decode independently so omitted fields never come from an earlier frame.
+        initial = StateChanges(current.catalog)
+        initial.update(current.frame, current.received_at, self._enabled_fields(current.catalog))
+        return initial
+
+    def refresh_telemetry(self) -> bool:
+        """Request a replay for the active profile and current game session."""
+        with self._lock:
+            current = self._input_frame()
+            if self._refreshing or self._activation is None or current is None:
+                return False
+            self._refresh_requested.emit(self._activation, current.session)
+            return True
+
+    @QtCore.Slot(object, object)
+    def _replay_inputs(self, activation: object, session: str) -> None:
+        with self._lock:
+            current = self._input_frame()
+            if activation is not self._activation or current is None or current.session != session:
+                return
+            initial = self._current_inputs(current)
+        # A replay pulses changed/state mappings without releasing held controls
+        # omitted from a partial frame or synthesizing a connection event.
+        self._refreshing = True
+        try:
+            self._handle_telemetry_inputs(activation, initial.initial_transitions(), self.preview_held_buttons)
+        finally:
+            self._refreshing = False
 
     def _profile_stopping(self):
         with self._lock:
@@ -849,6 +941,26 @@ class StarCitizenClient(QtCore.QObject):
             self._worker.join(timeout=1.25)
         self._publish_vehicle_telemetry(None)
 
+    def set_display_unit(self, key: str, unit: str | None = None) -> bool:
+        """Cycle or set a preference and replay only that instrument, even at zero."""
+        choices = DISPLAY_UNITS[key]
+        with self._instrument_lock:
+            units = display_units()
+            if unit is None:
+                unit = choices[(choices.index(units[key]) + 1) % len(choices)]
+            if unit not in choices or unit == units[key]:
+                return False
+            units[key] = unit
+            gremlin.config.Configuration().star_citizen_display_units = units
+            source = self._live_telemetry_source()
+            if source is not None:
+                raw = self._instrument_sample.get(key) if time.monotonic() - self._instrument_time < 3 else None
+                values = instrument_values(key, raw, unit)
+                enabled = source.enabled_paths()
+                source.publish_frame({k: v for k, v in values.items() if k in enabled}, complete=False, force=True)
+        self.units_changed.emit(key, unit)
+        return True
+
     def _publish_vehicle_telemetry(self, snapshot, catalog=None, input_frame=None):
         source = self._live_telemetry_source()
         if source is None:
@@ -860,7 +972,9 @@ class StarCitizenClient(QtCore.QObject):
             identity, states = snapshot
             frame.update((field, (value,)) for field, value in states.items() if field in enabled)
         if catalog is not None:
-            frame.update(catalog.output_values(input_frame, enabled))
+            # Derived outputs can be enabled independently of the raw OSC addresses.
+            readings = catalog.output_values(input_frame, enabled | {INSTRUMENT_ROOT + key for key in DISPLAY_UNITS})
+            frame.update((k, v) for k, v in readings.items() if k in enabled)
             identity = catalog.vehicle_identity(input_frame)
         if identity is not None:
             for path, value in zip(("vehicle/name", "vehicle/class"), identity, strict=True):
@@ -872,7 +986,17 @@ class StarCitizenClient(QtCore.QObject):
                 name = ship_name(identity[1], identity[0], gremlin.config.Configuration().star_citizen_ship_names)
                 if name:
                     frame["vehicle/display-name"] = (name,)
-        source.publish_frame(frame)
+        with self._instrument_lock:
+            self._instrument_sample = {}
+            if catalog is not None or snapshot is not None:
+                self._instrument_time = time.monotonic()
+                for key, unit in display_units().items():
+                    args = readings.get(INSTRUMENT_ROOT + key) if catalog is not None else None
+                    if args:
+                        self._instrument_sample[key] = args[0]
+                    values = instrument_values(key, args[0] if args else None, unit)
+                    frame.update((k, v) for k, v in values.items() if k in enabled)
+            source.publish_frame(frame)
         return frame
 
     def _telemetry_frames(self, channel, responses):
@@ -904,6 +1028,7 @@ class StarCitizenClient(QtCore.QObject):
 
         while not self._closed.is_set():
             previous_snapshot = None
+            received_frame = False
             address = telemetry_address()
             with self._lock:
                 if self._closed.is_set():
@@ -932,8 +1057,7 @@ class StarCitizenClient(QtCore.QObject):
                     self._build_ready.emit(build, catalog, schema, schema_error)
                     continue
                 try:
-                    if build is None or build.revision != BUILTIN_REVISION:
-                        metadata = _telemetry_metadata(build.channel if build is not None else None)
+                    metadata = _telemetry_metadata(build.channel if build is not None else None)
                 except ValueError:
                     self._set_status("The telemetry passphrase must contain only printable ASCII characters.")
                     continue
@@ -953,7 +1077,6 @@ class StarCitizenClient(QtCore.QObject):
                 session = uuid4().hex
                 catalog = self._catalog
                 changes = StateChanges(catalog)
-                previous_activation = None
                 previous_held_buttons = frozenset()
                 self._set_status(f"Waiting for Star Citizen telemetry at {address}")
                 responses = stream(b"", metadata=metadata)  # @IgnoreException
@@ -967,8 +1090,6 @@ class StarCitizenClient(QtCore.QObject):
                         self._set_connected_status()
                         if verbose:
                             syslog.info("STAR CITIZEN: receiving telemetry frames")
-                    with self._lock:
-                        activation = self._activation
                     catalog_changed = self._catalog is not catalog
                     if catalog_changed:
                         catalog = self._catalog
@@ -980,6 +1101,9 @@ class StarCitizenClient(QtCore.QObject):
                     output_snapshot = snapshot if catalog is None else changes.current_snapshot
                     values = self._publish_vehicle_telemetry(output_snapshot, catalog, input_frame)
                     with self._lock:
+                        # Profile start either replays this frame or precedes its
+                        # delivery to the new activation, never both.
+                        activation = self._activation
                         self._cockpit_frame = CockpitFrame(
                             session, build.revision if build is not None else None,
                             catalog, input_frame, values, received_at,
@@ -990,9 +1114,14 @@ class StarCitizenClient(QtCore.QObject):
                         self._snapshot_ready.emit(snapshot)
                         previous_snapshot = snapshot
                     held_buttons = changes.held_buttons
-                    if catalog_changed or transitions or held_buttons != previous_held_buttons or activation is not previous_activation:
+                    if not received_frame:
+                        # Publish the initial readings before running any connection mappings.
+                        received_frame = True
+                        transitions.append((TELEMETRY_CONNECTED, "disconnected", "connected"))
+                        if activation is not None:
+                            transitions.extend(changes.initial_transitions())
+                    if catalog_changed or transitions or held_buttons != previous_held_buttons:
                         self._transition.emit(activation, transitions, held_buttons)
-                    previous_activation = activation
                     previous_held_buttons = held_buttons
                     if frame_number == 1 or frame != previous_frame:
                         previous_frame.CopyFrom(frame)
@@ -1034,7 +1163,9 @@ class StarCitizenClient(QtCore.QObject):
                     if previous_snapshot is not None and verbose:
                         syslog.info("STAR CITIZEN: telemetry stream ended")
                     self._snapshot_ready.emit(None)
-                    self._transition.emit(activation, [], frozenset())
+                    # Failed attempts before the first frame have no matching disconnect.
+                    transitions = [(TELEMETRY_DISCONNECT, "connected", "disconnected")] if received_frame else []
+                    self._transition.emit(activation, transitions, frozenset())
                 if not reconnect_requested:
                     self._closed.wait(2)
 
@@ -1370,6 +1501,8 @@ def read_telemetry_schema(path):
 def save_telemetry_schema(path, schema, catalog):
     """Remember the installed game descriptor while preserving labels for old mappings."""
     build = read_build(path)
+    if build.revision == BUILTIN_REVISION:
+        raise ValueError("Star Citizen 4.10 telemetry is retired. Select a 5.x build.")
     if not build.version:
         raise ValueError("The game version could not be read from the selected executable.")
     config = gremlin.config.Configuration()

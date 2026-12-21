@@ -32,3 +32,148 @@ The example also receives return messages on Companion UDP port `8001`. To repro
 | GEX sees both values but the game does nothing | Check that the profile is active in the mapped mode and that the key or chord matches the in-game binding. |
 
 For faders, additional SC Ex mappings, and the `/switch_sc` message sent back to Companion on profile start, see the [OSC Device User Guide](../use_cases_and_solutions.md#bitfocus-companion-example).
+
+## Design Companion pages from GEX
+
+With the profile stopped, open **Tools → Bitfocus manager...**. The title shows the current
+GEX profile. Each profile owns its drafts, published page references and feedback bindings.
+**Remove from profile** removes only the local copy and bindings. Save the profile to keep changes.
+The Windows credential is shared across profiles. Companion itself keeps its published pages
+when you switch GEX profiles.
+
+The manager works with any profile, including profiles with no plugins. Older Star Citizen layouts
+load automatically and move to profile-level storage on the next save.
+The designer connects to Companion 5.1 or 5.2 on `127.0.0.1:8010`. It uses Companion's admin page export,
+import and surface subscriptions, plus the HTTP location API for feedback. The admin protocol
+can change between versions. Keep the Companion admin interface local.
+
+On Companion 5.2, enable the REST API and create a token with **read** and **connections** access
+to use REST discovery and the image library. Paste it into **REST API token** in the designer.
+Choose **Save token** to keep it in Windows Credential Manager for your Windows account on this PC.
+The designer loads it masked the next time you open it. Edit and save again to replace it.
+**Forget token** removes the stored credential. GEX falls back to the `GEX_COMPANION_TOKEN`
+environment variable if set. Unsaved edits apply only to the current dialog. Clear the field
+to use local admin discovery for this session. The token is never saved in profile XML.
+Page exports on 5.2 use a one-time download token. GEX imports existing OSC connections by
+reference and checks the connection list before publishing.
+
+1. Choose **Load from Companion...** to search the live page list by name or number. Pick the
+   target panel and select **Load page**. You can use a layout preset while a device is offline.
+   The designer opens an editable draft. **Save draft** adds it to **Profile pages**. Save the
+   GEX profile to keep it. Publishing creates a new Companion page and leaves the source intact.
+   Layered buttons retain their action sequences. The inspector edits the first step. Embedded
+   and library PNGs become local files. Back up the artwork folder with the profile because
+   paths are absolute. For a blank grid, use **Connect**, select a surface and choose **New**.
+2. Select a key and choose its released and pressed artwork. Use **Library** beside either image to choose Companion artwork or **…** for a local file. Enter a label, position, pixel size
+   and color. Use `\n` for a line break. **Preview pressed / maximum** shows the alternate state.
+   The Loupedeck Live uses Companion's logical 8 × 4 grid. The outer columns of the first three
+   rows contain dial inputs. Configure the push command and the two rotation commands separately.
+   Existing encoder action sequences are preserved until you replace that gesture.
+3. **Suggest two-way OSC** pairs the command and feedback addresses. A new push command sends
+   float 1 on press and 0 on release. A newly configured dial sends 1 followed by 0 on the chosen direction's
+   address. Choose a separate feedback address when a game reports actual state independently.
+   The first OSC argument drives the display by default. A nonzero number, `on`, or `deployed` lights the key.
+   A green outline indicates activity when no alternate image is set.
+4. Choose **Readout**, **Ring** or **Bar** for numeric data. Set the bounds and use a label
+   such as `ALT {value} ft` or `{value}%`. **Keys across** renders a single image or label across
+   adjacent empty keys. GEX clips the result into tiles. Hardware gaps remain visible.
+5. **Save draft** keeps a local version. **Publish new page** appends a uniquely named GEX
+   page. To revise a published page, rename the revision before publishing. Earlier pages remain
+   available. **Go to page** creates an internal page switch for the selected group.
+6. **Publish navigation** adds a separate page with jump keys for published layouts. Select a
+   published layout and click **Show on device** to run its verified jump key. Publish another
+   uniquely named navigation page after adding more layouts. Save the GEX profile after editing.
+   Activate it to start feedback. Keep Companion open. GEX samples values every 125 ms and
+   combines pending updates. Very short pulses can fall between samples.
+
+### Star Citizen demo
+
+Open `sc ex - GEX Companion.xml` and choose **GEX Navigation SC** in Companion. Its first
+three keys select **GEX SC_SD**, **GEX SC_LD** and **GEX SC_SD_2** on their respective groups.
+The original HOME actions still return to the original home pages. The existing profile's
+OSC mappings and startup behavior are preserved. GEX reads `/star-citizen/gear`,
+`/star-citizen/vtol`, `/star-citizen/wings`, `/star-citizen/main-power` and related paths
+directly from its telemetry hub. Enable the relevant Star Citizen telemetry
+fields. Power adjustment keys show subsystem power state, not the number of allocated pips.
+
+For another installation with the same source page names and devices, run
+`python -m tools.bitfocus_star_citizen --profile "path/to/sc ex.xml"` to check inputs and extract
+artwork. Add `--publish` once to append the demo pages and write a sibling profile.
+The script refuses duplicate page names or an existing output profile.
+
+### Flight controls and live instruments
+
+Load `sc ex - GEX Flight Decks.xml` for both surfaces or `sc ex - GEX Loupedeck.xml` for
+the Loupedeck alone. Enable OSC and Star Citizen telemetry, start the profile and select the
+new page on the appropriate surface. **GEX Navigation Flight** has jump keys for the four layouts.
+GEX leaves Companion's startup page and the original SC profiles alone.
+
+| Page | Controls |
+|---|---|
+| GEX Flight XL | Speed, altitude, heading, radar altitude, vertical speed, G force, deployment indicators and power |
+| GEX Systems XL | StarDeck state images, power allocation, MFD, shield distribution and flight readouts |
+| GEX Flight Live | Speed, altitude and eight interactive annunciators |
+| GEX Instruments Live | Radar altitude, vertical speed, heading, G force and StarDeck deployment images |
+
+![GEX Flight XL preview with simulated readings](../assets/bitfocus_flight_xl.png)
+
+The stock Companion Loupedeck surface module 1.0.2 treats the two narrow side displays as
+full-height color faders. It does not draw text or images on them. **Show dial labels on
+adjacent touch keys** adds directional captions to the outside keys of the central screen.
+Edit the labels in columns 1 and 6, or leave them empty to use the dial labels in columns
+0 and 7. Disable the option for a surface module that supports separate strip buttons.
+
+![Dial captions on the Flight Live and Instruments Live touch keys](../assets/bitfocus_live_dials.png)
+
+On either Live layout, turn the upper-left dial to adjust the speed limit. Push it or press the
+first bottom key to switch layouts. The speed readout shows actual flight speed. The two
+new OSC inputs, `/gex/flight/speed/down` and `/gex/flight/speed/up`, pulse buttons 23 and 24 on
+the left VPC stick through **Map to Trigger**. This reuses the existing Default mode's stepped
+Maestro axis, including its smoothing. Other modes can reassign those inputs, including mining
+mode. The remaining left dials adjust engine power and volume. The right dials adjust shields,
+weapons and MFD selection. Press the volume dial to mute or the MFD dial for communications.
+
+**Bind a button to an action.** In the designer, enter an existing OSC address or use
+**Suggest two-way OSC**. Select **Actions...** beside the press, left or right gesture.
+The editor opens the matching OSC device input in the active edit mode or its nearest ancestor.
+If the address is new, confirm creation of a button mapping. All controls using the same input
+share its containers. Action edits affect the profile immediately, even if the page draft is discarded.
+
+**Bind a display.** Choose **Telemetry...** beside Feedback and filter by module, label or address.
+Pick an argument from any registered source, including MSFS or a user plugin. GEX reads the
+latest sample directly from TelemetryHub. A missing or expired numeric value displays a dash.
+Registered fields never fall back to stale OSC messages. For an ordinary OSC address, the
+selected argument comes from GEX's OSC listener. Argument indexes start at zero. Use
+**Decimal places** to reduce unnecessary updates. Instrument values use the source's native units.
+
+**Show a deployment.** Choose **Annunciator**, set the label to GEAR and bind
+`/star-citizen/gear`. Use `/gear_toggle` as its press command. Deployed is green, retracted
+is blue, and moving is flashing amber. Unknown readings use an unlit lens. In **Button** mode,
+enter a state in the preview field and choose **Set image for preview state...** to assign
+separate artwork for `deploying`, `retracting`, `deployed`, `retracted` or a custom text value.
+The demo uses the local StarDeck PNGs on the systems and instrument pages.
+
+To check another installation, run `python -m tools.bitfocus_flight_decks --package "path/to/file.streamDeckPlugin"`.
+The builder expects the SC Ex OSC mappings, the paired VPC wheel and both connected surfaces.
+Add `--publish` once to append the layouts and save new profiles. The package is read as an
+archive. No installer is executed.
+
+### User module API
+
+Inside any `TelemetryModule`, use the profile's shared controller. Page numbers start
+at one. Rows and columns start at zero. Set a value on the leftmost key of a multi-key display.
+Use the page number shown by the designer and leave automatic feedback blank for script-owned readouts.
+
+```python
+panel = self.plugin.profile.bitfocus
+panel.set_button(8, 1, 3, True)       # light the gear indicator without sending a command
+panel.set_button(8, 1, 3, False)
+panel.set_value(12, 0, 3, 14500)      # leftmost key of the Flight XL altitude readout
+panel.set_value(12, 1, 0, "deploying")  # animate the gear annunciator
+panel.show_page(9)                    # requires a published navigation key
+```
+
+Indicator updates are queued while the profile runs. Call the synchronous page switch from
+the Qt UI thread. The framework verifies the published page name and ID before writing.
+Reordered or replaced pages require a fresh publication. The page designer handles static
+artwork and live numeric changes. It does not play animated image files.

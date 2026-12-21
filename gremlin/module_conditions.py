@@ -34,14 +34,24 @@ def _plugin_present():
 
 
 @dataclass(frozen=True, slots=True)
+class ModuleConditionInput:
+    """One selectable reading. None means no sample is available."""
+
+    label: str
+    read: Callable[[], bool | int | float | None]
+    numeric: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ModuleConditionRegistration:
-    """module condition registrationentry"""
+    """A predicate or a provider of individually testable inputs."""
 
     id: str  # unique ID of the module condition
     name: str  # name of the module condition
-    callback: Callable[[], bool]  # callback - returns a boolean value indicating the condition's result when the condition is evaluated
+    callback: Callable[[], bool] | None
     description: str = ""  # optional description of the module condition
     shared: bool = False
+    inputs: Callable[[], dict[str, ModuleConditionInput]] | None = None
 
 
 class ModuleConditionRegistry:
@@ -59,14 +69,18 @@ class ModuleConditionRegistry:
         """Register a unique GUID and return its registration."""
         return self._register(condition_id, name, callback, description)
 
-    def _register(self, condition_id, name, callback, description, *, shared=False):
+    def register_inputs(self, condition_id, name, inputs, description=""):
+        """Resolve the current catalog on demand so schema changes are visible."""
+        return self._register(condition_id, name, None, description, inputs=inputs)
+
+    def _register(self, condition_id, name, callback, description, *, shared=False, inputs=None):
         if not isinstance(condition_id, str):
             raise TypeError("A module condition ID must be a GUID string")
         if not name or not name.strip():
             raise ValueError("A module condition requires a name")
-        if not callable(callback):
+        if not callable(inputs if inputs is not None else callback):
             raise TypeError("A module condition requires a callable")
-        entry = ModuleConditionRegistration(str(UUID(condition_id)), name, callback, description or "", shared)
+        entry = ModuleConditionRegistration(str(UUID(condition_id)), name, callback, description or "", shared, inputs)
         self.add_entries((entry,))
         return entry
 
@@ -147,10 +161,10 @@ def available_module_conditions(profile=None):
 
 
 def evaluate_module_condition(condition_id, profile=None) -> bool:
-    """Read the latest predicate. None indicates a missing or failed predicate."""
+    """Evaluate a simple boolean registration."""
     entry = get_module_condition(condition_id, profile)
-    if entry is None:
-        return False  # missing module condition is treated as False (failure)
+    if entry is None or entry.callback is None:
+        return False
     try:
         return bool(entry.callback())
     except Exception:

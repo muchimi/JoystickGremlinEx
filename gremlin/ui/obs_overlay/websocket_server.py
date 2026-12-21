@@ -51,6 +51,7 @@ from gremlin.version import APPLICATION_VERSION
 from .blink import OverlayBlinkTracker, blink_is_armed, normalize_blink
 from .gauges import NEEDLE_FRAME_MS
 from .model import (
+    DEFAULT_ANNUNCIATOR_LENS,
     SCENE_VERSION,
     SVG_CONTROL_TYPES,
     annunciator_button_mode,
@@ -189,6 +190,14 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, directory: str | None = None, **kwargs):
         super().__init__(*args, directory=directory or WEB_ROOT, **kwargs)
 
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A browser can leave during headers or body, including a partial response.
+            # Never attempt a second response on the disconnected socket.
+            self.close_connection = True
+
     def translate_path(self, path):
         if urlparse(path).path == "/made-with-gex.png":
             return str(WATERMARK_PATH)
@@ -219,7 +228,8 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         else:
             self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        self.wfile.write(body)
+        if body and not self.server._closing.is_set():
+            self.wfile.write(body)
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -331,11 +341,8 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("X-Gex-Web-Revision", str(info.get("web_revision", 0)))
             self.send_header("X-Gex-Design-Mode", "1" if info.get("design_mode") else "0")
             self.end_headers()
-            try:
+            if not self.server._closing.is_set():
                 self.wfile.write(jpeg)  # @IgnoreException
-            except ConnectionError:
-                # A browser can leave this page while a frame is being sent.
-                pass
             return
         if path in ("/", "/index.html"):
             self.path = "/index.html"
@@ -426,6 +433,10 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         self._send_bytes(code, body, content_type, extension=True)
 
     def end_headers(self):
+        # server_close shuts down accepted sockets while frame polls may still run.
+        if self.server._closing.is_set():
+            self.close_connection = True
+            return
         if not getattr(self, "_extension_request", False):
             self.send_header("Access-Control-Allow-Origin", "*")
         # Keep the shell fresh so Home Screen / Safari pick up Apple meta + manifest.
@@ -438,6 +449,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             "/index.html",
             "/manifest.webmanifest",
             "/branding.css",
+            "/annunciator-cover.svg",
             "/styles.css",
             "/app.js",
             "/sc-shields.js",
@@ -484,7 +496,7 @@ class _OverlayHttpServer(ThreadingHTTPServer):
                     if remaining <= 0:
                         break
                     request.settimeout(remaining)
-                    if not request.recv(4096):
+                    if not request.recv(4096): # @IgnoreException
                         return
             except TimeoutError:
                 pass
@@ -701,7 +713,7 @@ def _lamp_legend(item, previous):
     key = (w, h, _label_text(item), tuple((k, v) for k, v in style.items()
                                         if k.startswith("font_") or k in ("image_path", "show_label", "auto_scale_font",
                                                                          "annunciator_round", "annunciator_effect",
-                                                                         "annunciator_icon_scale")))
+                                                                         "annunciator_icon_scale", "annunciator_icon_position")))
     if previous and previous[0] == key:
         return previous
     inset = min(w, h) * .075
@@ -1032,7 +1044,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         control_art, controls = {}, []
         now = time.monotonic()
         for item in widgets:
-            lamp = (item.get("type") == "gps_button" and item["style"].get("svg_annunciator")
+            lamp = (item.get("type") == "gps_button" and item["style"].get("svg_annunciator", True)
                     and annunciator_button_mode(item))
             control = (item.get("style", {}).get("web_svg") and item.get("type") in SVG_CONTROL_TYPES
                        and not annunciator_button_mode(item))
@@ -1065,7 +1077,7 @@ class OverlayWebsocketSession(QtCore.QObject):
                 extra = dict(lamp=len(lamps), mode=lamp, bezel=qcolor(style.get("fill"), "#272622").name(),
                              legend_url="/api/widget.svg?" + urlencode({"page": self.page_id, "v": digest}),
                              circular=bool(style.get("annunciator_round")), effect=style.get("annunciator_effect", "classic"),
-                             off_color=qcolor(style.get("annunciator_lens"), "#babfba").name(),
+                             off_color=qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS).name(),
                              flash_hz=normalize_blink(item.get("blink"))["hz"], opacity=_opacity(style))
                 side = min(item["w"], item["h"])
                 w, h = (side, side) if extra["circular"] else (item["w"], item["h"])
@@ -1407,7 +1419,7 @@ class OverlayWebsocketSession(QtCore.QObject):
                 style = item["style"]
                 flashing = blink_is_armed(item.get("blink")) and OverlayBlinkTracker().is_active(item, value)
                 color = (_push_button_light_color(style, light) if light or flashing
-                         else qcolor(style.get("annunciator_lens"), "#babfba"))
+                         else qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS))
                 enabled = widget_is_enabled(item)
                 mode = annunciator_button_mode(item)
                 flags = int(bool(down) and mode != "indicator") | (2 if light else 0) | (0 if enabled else 4)

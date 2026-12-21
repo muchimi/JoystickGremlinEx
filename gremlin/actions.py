@@ -173,13 +173,47 @@ class KeyboardCondition(AbstractCondition):
         return self.condition_name()
 
 
-class ModuleCondition(AbstractCondition):
-    """Evaluate a module predicate by GUID each time the mapping runs."""
+class NumericCondition(AbstractCondition):
+    """Base for conditions comparing a finite reading against one or two thresholds."""
 
     def __init__(self, condition, target=None):
         super().__init__(condition.comparison, target=target)
-        self.module_condition_id = condition.module_condition_id
+        self.minimum = condition.minimum
+        self.maximum = condition.maximum
         self.valid = condition.is_valid()
+
+    def matches_number(self, reading):
+        from math import isfinite
+
+        if not self.valid or type(reading) not in (int, float) or not isfinite(reading):
+            return False
+        match self.comparison:
+            case "equal":
+                return reading == self.minimum
+            case "not_equal":
+                return reading != self.minimum
+            case "inside":
+                return self.minimum <= reading <= self.maximum
+            case "outside":
+                return reading < self.minimum or reading > self.maximum
+            case "less":
+                return reading < self.minimum
+            case "greater":
+                return reading > self.minimum
+            case "less_equal":
+                return reading <= self.minimum
+            case "greater_equal":
+                return reading >= self.minimum
+        return False
+
+
+class ModuleCondition(NumericCondition):
+    """Evaluate a module predicate by GUID each time the mapping runs."""
+
+    def __init__(self, condition, target=None):
+        super().__init__(condition, target=target)
+        self.module_condition_id = condition.module_condition_id
+        self.input_key = condition.input_key
 
     def __call__(self, event, value, extra_data=None):
         return self.process_event(event, value, extra_data)
@@ -187,12 +221,30 @@ class ModuleCondition(AbstractCondition):
     def process_event(self, event, value, extra_data=None):
         if not self.valid:
             return False
-        result = evaluate_module_condition(self.module_condition_id, gremlin.shared_state.current_profile)
+        profile = gremlin.shared_state.current_profile
+        if self.input_key:
+            entry = get_module_condition(self.module_condition_id, profile)
+            if entry is None or entry.inputs is None:
+                return False
+            try:
+                item = entry.inputs().get(self.input_key)
+                if item is None:
+                    return False
+                reading = item.read()
+            except Exception:
+                syslog.exception("Failed to read %s input %s", entry.name, self.input_key)
+                return False
+            if item.numeric:
+                return self.matches_number(reading)
+            return self.comparison in ("true", "false") and reading is (self.comparison == "true")
+        result = evaluate_module_condition(self.module_condition_id, profile)
         return result is (self.comparison == "true")
 
     def condition_name(self):
         entry = get_module_condition(self.module_condition_id, gremlin.shared_state.current_profile)
         name = entry.name if entry else self.module_condition_id
+        if self.input_key:
+            name = f"{name} {self.input_key}"
         return f"Module condition {name} is {self.comparison}"
 
 

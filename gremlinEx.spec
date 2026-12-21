@@ -205,6 +205,8 @@ a = Analysis(
         'lxml',
         'pyttsx3',
         'hid',
+        # Action plugins ship as data, so Analysis cannot see their lazy imports.
+        'gremlin.virpil_led_hid',
         "psygnal",
         "graphviz",
         "numpy",
@@ -241,7 +243,6 @@ a = Analysis(
         "rapidfuzz",
         "sympy",
         "qtawesome",
-        "OdenGraphQt",
         # "pygraphviz",
         # "networkx",
         "gremlin.ui.obs_overlay",
@@ -308,6 +309,9 @@ a = Analysis(
     optimize=1,
 )
 
+if not any(name == "gremlin.virpil_led_hid" for name, *_ in a.pure):
+    raise RuntimeError("Virpil LED HID support is missing from the executable")
+
 pyz = PYZ(
     a.pure,
     a.zipped_data,
@@ -344,6 +348,8 @@ coll = COLLECT(
 # Shipped user plugins are files beside the executable so portable and installed
 # copies use the same paths. Use an allowlist to keep examples out.
 package_dir = Path(CONF["distpath"]) / "gremlinEx"
+# Include redistribution notices even when building directly from the spec.
+shutil.copytree(Path(SPECPATH) / "licenses", package_dir / "licenses", dirs_exist_ok=True)
 plugin_manifest = "plugins/delivered.txt"
 plugin_entries = (Path(SPECPATH) / plugin_manifest).read_text(encoding="utf-8").splitlines()
 plugin_data = [
@@ -365,8 +371,10 @@ plugin_data = [
     "plugins/starcitizen/panels/SC Flight Operations.gexoverlay",
     "plugins/starcitizen/panels/SC Cockpit.gexoverlay",
     "plugins/starcitizen/panels/lamp.png",
+    *(str(p.relative_to(SPECPATH)) for p in (Path(SPECPATH) / "plugins/starcitizen/panels/icons").glob("*.svg")),
     "plugins/starcitizen/panels/cockpit.html",
     "plugins/starcitizen/panels/cockpit.css",
+    "plugins/starcitizen/panels/cockpit-background.jpg",
     "plugins/starcitizen/panels/cockpit.js",
     "plugins/starcitizen/panels/star-citizen.svg",
     "plugins/starcitizen/panels/star_citizen_panel.xml",

@@ -533,6 +533,40 @@ class PluginPaneTests(unittest.TestCase):
                     handler.dispatch_plugin_osc(trigger.osc_address, (0,))
                     self.assertEqual(triggered, ["Scoped trigger"] if eligible else [])
 
+    def test_plugin_input_handlers_observe_only_emitted_events(self):
+        with (
+            patch.object(joystick_handling, "_joystick_initialized", True),
+            patch.object(shared_state, "current_profile", None),
+            patch.object(shared_state, "is_running", True),
+        ):
+            joystick_handling.registerSpecialDevices()
+            profile = shared_state.current_profile = base_profile.Profile()
+            profile.build_inheritance_tree()
+            plugin = AbstractPluginModule(profile)
+            seen = []
+            plugin.registerInputHandler(lambda item, event: seen.append((item, event.value)))
+            button = plugin.registerInputItem("Display name", input_key="button")
+            axis = plugin.registerInputItem("Axis", input_type=InputType.JoystickAxis)
+            plugin.registerInputItem("Cancelled", callback=lambda name: False)
+            scoped = Mock()
+            unsubscribe = plugin.registerInputHandler(scoped, input_key="button")
+            self.assertFalse(plugin.triggerInputItem("Cancelled"))
+            self.assertTrue(plugin.triggerInputItem("button"))
+            self.assertTrue(plugin.setAxisInputValue("Axis", 0.25))
+            self.assertEqual(seen, [(button, True), (button, False), (axis, 0.25)])
+            self.assertEqual(scoped.call_count, 2)
+            unsubscribe()
+            unsubscribe()
+            plugin.setButtonInputState("button", True)
+            plugin.setButtonInputState("button", False)
+            self.assertEqual(seen[-2:], [(button, True), (button, False)])
+            self.assertEqual(scoped.call_count, 2)
+            shared_state.is_running = False
+            plugin.setAxisInputValue("Axis", 0.5)
+            self.assertEqual(len(seen), 5)
+            plugin.detach()
+            self.assertFalse(plugin._input_handlers)
+
     def test_plugins_can_register_publish_and_release_telemetry_points(self):
         from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
 
@@ -549,7 +583,11 @@ class PluginPaneTests(unittest.TestCase):
             name = "Flight monitor"
 
             def register_telemetry(self):
-                self.source = self.registerTelemetrySource(module_name, commands=(reading, status), module_name=self.name)
+                self.changes = []
+                self.source = self.registerTelemetrySource(
+                    module_name, commands=(reading, status), module_name=self.name,
+                    on_change=lambda *change: self.changes.append(change),
+                )
 
         with (
             patch.object(joystick_handling, "_joystick_initialized", True),
@@ -569,7 +607,14 @@ class PluginPaneTests(unittest.TestCase):
             hub = TelemetryHub()
             self.assertEqual(hub.command(address), reading)
             self.assertEqual(hub.modules()[module_name], "Flight monitor")
+            extra = Mock()
+            unsubscribe = plugin.registerTelemetryHandler(module_name, extra)
             plugin.source.publish_frame({"airspeed": (125,), "status": ("flying",)})
+            plugin.source.send_message(address, 125)
+            self.assertEqual(plugin.changes, [(reading, None, (125,)), (status, None, ("flying",))])
+            self.assertEqual(other.changes, plugin.changes)
+            self.assertEqual(extra.call_count, 2)
+            unsubscribe()
             self.assertEqual(hub.latest(address), (125,))
             self.assertEqual(hub.latest(f"/{module_name}/status"), ("flying",))
 
@@ -581,14 +626,53 @@ class PluginPaneTests(unittest.TestCase):
 
             plugin.source.publish_frame({"airspeed": (130,)})
             self.assertIsNone(hub.latest(f"/{module_name}/status"))
+            self.assertEqual(plugin.changes[-2:], [(status, ("flying",), None), (reading, (125,), (130,))])
+            self.assertEqual(extra.call_count, 2)
             other_instance.unload_plugin_module()
             self.assertEqual(hub.latest(address), (130,))
+            plugin.source.clear()
+            self.assertEqual(plugin.changes[-1], (reading, (130,), None))
+            self.assertEqual(other.changes, plugin.changes[:-1])
+            plugin.source.send_message(address, 135)
+            self.assertEqual(plugin.changes[-1], (reading, None, (135,)))
             event_handler.EventListener().profile_unloaded.emit()
             self.assertNotIn(module_name, hub.modules())
             self.assertIsNone(hub.command(address))
             self.assertIsNone(hub.latest(address))
             plugin.source.send_message(address, 140)
             self.assertIsNone(hub.latest(address))
+
+    def test_hub_change_handlers_receive_ordered_values_and_isolate_errors(self):
+        from gremlin.telemetry import PluginTelemetrySource, TelemetryArgument, TelemetryCommand, TelemetryHub
+
+        module = "plugin-handler-test"
+        address = f"/{module}/position"
+        point = TelemetryCommand("position", "Position", (TelemetryArgument("X", "number"), TelemetryArgument("Y", "number")))
+        hub = TelemetryHub()
+        source = PluginTelemetrySource(module, commands=(point,))
+        self.addCleanup(source.close)
+        stop = hub.register_change_handler(module, Mock(side_effect=RuntimeError("failed handler")))
+        self.addCleanup(stop)
+        changes = []
+        unsubscribe = hub.register_change_handler(module, lambda *args: changes.append((*args, hub.latest(address))))
+        self.addCleanup(unsubscribe)
+        with self.assertLogs("system", level="ERROR"):
+            source.send_message(address, 1, 2)
+        stop()
+        source.publish_frame({"position": (1, 3)}, complete=False)
+        with patch("gremlin.telemetry.monotonic", return_value=monotonic() + 10):
+            source.send_message(address, 1, 3)
+        with patch.object(TelemetryHub, "_disabled", frozenset({address})):
+            source.channel._discard({address})
+            source.send_message(address, 2, 3)
+        unsubscribe()
+        source.send_message(address, 4, 5)
+        self.assertEqual(changes, [
+            (point, None, (1, 2), (1, 2)),
+            (point, (1, 2), (1, 3), (1, 3)),
+            (point, None, (1, 3), (1, 3)),
+            (point, (1, 3), None, None),
+        ])
 
     def test_screenshot_reveal_opens_the_selected_folder(self):
         with (

@@ -39,6 +39,7 @@ from .custom_button import iter_button_bindings
 from .gauges import CLOCK_SOURCES, NEEDLE_FRAME_MS, GaugeNeedleMotion, GaugeReading, gauge_values
 from .model import (
     AIRBUS_ROTARY_TYPES,
+    ANNUNCIATOR_COLORS,
     AXIS_CONDITION_KINDS,
     BUTTON_WIDGET_TYPES,
     LATCHED_SWITCH_TYPES,
@@ -1871,8 +1872,7 @@ def push_button_feedback(item, pressed=None):
 
 def _push_button_state(item, pressed=None):
     annunciator_mode = annunciator_button_mode(item)
-    from_binding = pressed is None
-    if from_binding:
+    if pressed is None:
         if annunciator_mode == "toggle":
             from .touch import annunciator_is_latched
 
@@ -1884,13 +1884,13 @@ def _push_button_state(item, pressed=None):
         return pressed
     status = item.get("binding_y") or {}
     unbound_light = pressed
-    if annunciator_mode == "indicator" or (annunciator_mode == "momentary" and from_binding):
+    if annunciator_mode == "indicator":
         pressed = False
     if not binding_is_configured(status):
         return pressed, unbound_light
     transitions = status.get("transition_values")
     colors = item["style"].get("annunciator_state_colors") if annunciator_mode else None
-    if status.get("source") in VALUE_INPUT_SOURCES and (colors or (isinstance(transitions, str) and transitions.strip())):
+    if status.get("source") in VALUE_INPUT_SOURCES and (annunciator_mode or (isinstance(transitions, str) and transitions.strip())):
         value = _message_argument(status)
         if value is None:
             return pressed, False
@@ -1899,6 +1899,11 @@ def _push_button_state(item, pressed=None):
             return pressed, PUSH_BUTTON_TRANSITION
         if isinstance(colors, dict) and state in colors and isinstance(colors[state], str):
             return pressed, colors[state]
+        if annunciator_mode and not status.get(f"{status['source']}_match") and not status.get("invert"):
+            # Named lamp states supplement ordinary on/off and numeric bindings.
+            name = state.replace("_", " ").replace("-", " ").removeprefix("lit ")
+            if name in ANNUNCIATOR_COLORS:
+                return pressed, ANNUNCIATOR_COLORS[name]
         return pressed, _match_message_button(status, value) != bool(status.get("invert"))
     return pressed, bool(_read_led_input(status))
 

@@ -41,6 +41,8 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from PySide6 import QtCore
 
@@ -56,6 +58,28 @@ from dinput import DILL, GUID_Invalid
 from . import error
 
 syslog = logging.getLogger("system")
+
+
+_pending_decorators = ContextVar("pending_gex_decorators", default=None)
+
+
+@contextmanager
+def collect_decorators():
+    """Keep decorators local while loading an optional plugin handler for editing."""
+    registrations = []
+    token = _pending_decorators.set(registrations)
+    try:
+        yield registrations
+    finally:
+        _pending_decorators.reset(token)
+
+
+def _register_decorator(registry, callback, *args):
+    pending = _pending_decorators.get()
+    if pending is None:
+        registry.add(callback, *args)
+    else:
+        pending.append((registry, callback, args))
 
 
 class CallbackRegistry:
@@ -329,6 +353,9 @@ class StateChangeRegistry:
         """Clears the registry."""
         self._registry = {}
 
+    def remove(self, callback):
+        self._registry.pop(callback, None)
+
     def _install_plugins(self, callback):
         """Installs the current plugins into the given callback.
 
@@ -378,7 +405,7 @@ def register_callback(callback, device, input_type, input_id):
         Index of the input on which to execute the callback
     """
     event = gremlin.event_handler.Event(event_type=input_type, device_guid=device.device_guid, identifier=input_id)
-    callback_registry.add(callback, event, device.mode, False)
+    _register_decorator(callback_registry, callback, event, device.mode, False)
 
 
 class JoystickWrapper:
@@ -777,7 +804,7 @@ def _osc(message, mode="Default", always_execute=False):
             event_type=gremlin.input_types.InputType.OpenSoundControl, device_guid=gremlin.shared_state.osc_tab_guid, identifier=input_item
         )
 
-        callback_registry.add(wrapper_fn, event, mode, always_execute)
+        _register_decorator(callback_registry, wrapper_fn, event, mode, always_execute)
 
         return wrapper_fn
 
@@ -1032,7 +1059,7 @@ def _button(button_id, device_guid, mode, always_execute=False):
             callback(*args, **kwargs)
 
         event = gremlin.event_handler.Event(event_type=gremlin.input_types.InputType.JoystickButton, device_guid=device_guid, identifier=button_id)
-        callback_registry.add(wrapper_fn, event, mode, always_execute)
+        _register_decorator(callback_registry, wrapper_fn, event, mode, always_execute)
 
         return wrapper_fn
 
@@ -1056,7 +1083,7 @@ def _hat(hat_id, device_guid, mode, always_execute=False):
             callback(*args, **kwargs)
 
         event = gremlin.event_handler.Event(event_type=gremlin.input_types.InputType.JoystickHat, device_guid=device_guid, identifier=hat_id)
-        callback_registry.add(wrapper_fn, event, mode, always_execute)
+        _register_decorator(callback_registry, wrapper_fn, event, mode, always_execute)
 
         return wrapper_fn
 
@@ -1080,7 +1107,7 @@ def _axis(axis_id, device_guid, mode, always_execute=False):
             callback(*args, **kwargs)
 
         event = gremlin.event_handler.Event(event_type=gremlin.input_types.InputType.JoystickAxis, device_guid=device_guid, identifier=axis_id)
-        callback_registry.add(wrapper_fn, event, mode, always_execute)
+        _register_decorator(callback_registry, wrapper_fn, event, mode, always_execute)
 
         return wrapper_fn
 
@@ -1107,7 +1134,7 @@ def keyboard(key_name, mode, always_execute=False):
 
         key = gremlin.keyboard.key_from_name(key_name)
         event = gremlin.event_handler.Event.from_key(key)
-        callback_registry.add(wrapper_fn, event, mode, always_execute)
+        _register_decorator(callback_registry, wrapper_fn, event, mode, always_execute)
 
         return wrapper_fn
 
@@ -1129,7 +1156,7 @@ def periodic(interval):
         def wrapper_fn(*args, **kwargs):
             callback(*args, **kwargs)
 
-        periodic_registry.add(wrapper_fn, interval)
+        _register_decorator(periodic_registry, wrapper_fn, interval)
 
         return wrapper_fn
 
@@ -1149,7 +1176,7 @@ def gremlin_start():
             callback(*args, **kwargs)
 
         _vjoy = gremlin.joystick_handling.VJoyProxy()
-        start_registry.add(wrapper_fn)
+        _register_decorator(start_registry, wrapper_fn)
 
         return wrapper_fn
 
@@ -1168,7 +1195,7 @@ def gremlin_stop():
         def wrapper_fn(*args, **kwargs):
             callback(*args, **kwargs)
 
-        stop_registry.add(wrapper_fn)
+        _register_decorator(stop_registry, wrapper_fn)
 
         return wrapper_fn
 
@@ -1186,7 +1213,7 @@ def gremlin_mode():
         def wrapper_fn(*args, **kwargs):
             callback(*args, **kwargs)
 
-        mode_registry.add(wrapper_fn)
+        _register_decorator(mode_registry, wrapper_fn)
 
         return wrapper_fn
 
@@ -1204,7 +1231,7 @@ def gremlin_state():
         def wrapper_fn(*args, **kwargs):
             callback(*args, **kwargs)
 
-        state_registry.add(wrapper_fn)
+        _register_decorator(state_registry, wrapper_fn)
 
         return wrapper_fn
 

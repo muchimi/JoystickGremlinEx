@@ -402,9 +402,11 @@ def _cockpit_toggle_preset(title, count, finish, *, ring="", cap="#e8e1cb", spri
     }
 
 
+DEFAULT_ANNUNCIATOR_LENS = "#909294"
+
 _ANNUNCIATOR_STYLE = {
     "gps_indicator": "annunciator", "gps_indicator_color": "#ff423a", "gps_transition_color": "#ffb52a",
-    "annunciator_button_mode": "indicator", "fill": "#272622", "annunciator_lens": "#babfba",
+    "annunciator_button_mode": "indicator", "fill": "#272622", "annunciator_lens": DEFAULT_ANNUNCIATOR_LENS,
     "font_color": "#181712", "font_size": 14, "font_bold": True, "font_shadow": False,
 }
 
@@ -638,6 +640,7 @@ LED_COLOR_PRESETS = {
     "Green": "#40f87a",
     "Blue": "#389bff",
 }
+ANNUNCIATOR_COLORS = {name.lower(): LED_COLOR_PRESETS[name] for name in ("Green", "Amber", "Red", "Blue")}
 PUSH_BUTTON_COLOR_PRESETS = {"Gray plastic": "#858b93", **LED_COLOR_PRESETS}
 GPS_BUTTON_COLOR_PRESETS = {"Black plastic": "#272a2f", "Gray plastic": "#595e65", **LED_COLOR_PRESETS}
 PUSH_BUTTON_TRANSITION = 2
@@ -3897,6 +3900,9 @@ class OverlayScene(QtCore.QObject):
         )
         style = default_style(widget_type)
         style.update(raw.get("style") or {})
+        # Earlier profiles serialized the frosted gray preset as a literal color.
+        if style.get("gps_indicator") == "annunciator" and style.get("annunciator_lens") == "#babfba":
+            style["annunciator_lens"] = DEFAULT_ANNUNCIATOR_LENS
         if widget_type == "custom_gauge":
             from .gauges import normalize_gauge
 

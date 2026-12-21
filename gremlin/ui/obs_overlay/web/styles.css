@@ -281,6 +281,18 @@ body.embedded :is(#toolbar, #gex-web-versions, .gex-watermark) { display: none; 
   z-index: 5;
 }
 
+#toolbar #gex-web-versions {
+  position: static;
+  max-width: none;
+  background: transparent;
+}
+@media (max-width: 760px) {
+  #toolbar #gex-web-versions { display: none; }
+  #toolbar { gap: 4px; padding-inline-start: 4px; }
+  #toolbar button { padding-inline: 6px; font-size: 12px; }
+  #toolbar .badge { font-size: 12px; }
+}
+
 #toolbar button,
 #toolbar select {
   appearance: none;
@@ -361,7 +373,7 @@ body.immersive #toolbar {
   height: 100%;
   border-radius: 2% / 4%;
   overflow: hidden;
-  background: var(--lamp, #babfba);
+  background: var(--off-lens, #909294);
   box-shadow: 0 0 0 1px #0b0908, 0 2px 2px #000b;
   transition: transform 95ms ease-out, background-color 80ms, box-shadow 80ms;
 }
@@ -369,7 +381,8 @@ body.immersive #toolbar {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(#0005, #0001 37%, #ffffff12 79%, #fff2);
+  background: url("/annunciator-unlit.svg") center / 100% 100%;
+  transition: opacity 85ms;
 }
 .gex-annunciator .lamp-lens img {
   position: absolute;
@@ -378,9 +391,14 @@ body.immersive #toolbar {
   height: 100%;
   pointer-events: none;
 }
-.gex-annunciator .lamp-lens img:first-child { opacity: 0; transition: opacity 85ms; }
+.gex-annunciator .lamp-lens .lamp-diffuser {
+  background-color: var(--lamp);
+  opacity: 0;
+  transition: opacity 85ms, background-color 85ms;
+}
+.gex-annunciator[data-lens="edge"].lit .lamp-lens { background-color: var(--lamp); }
 .gex-annunciator.lit .lamp-lens::before { opacity: 0; }
-.gex-annunciator.lit .lamp-lens img:first-child { opacity: 1; }
+.gex-annunciator.lit .lamp-lens .lamp-diffuser { opacity: 1; }
 .gex-annunciator.lit .lamp-lens {
   box-shadow: 0 0 0 1px #140c09, 0 0 5px var(--lamp);
 }
@@ -395,7 +413,7 @@ body.immersive #toolbar {
   box-shadow: inset 0 3px 5px #0006;
 }
 @media (prefers-reduced-motion: reduce) {
-  .gex-annunciator .lamp-lens, .gex-annunciator .lamp-lens img:first-child { transition: none; }
+  .gex-annunciator .lamp-lens, .gex-annunciator .lamp-lens::before, .gex-annunciator .lamp-lens .lamp-diffuser { transition: none; }
 }
 
 /* Only the diffuser flashes. Keep the cover, lettering and touch state steady. */
@@ -404,8 +422,7 @@ body.immersive #toolbar {
   box-shadow: 0 0 0 1px #0b0908;
 }
 .gex-annunciator.flashing .lamp-lens::before { opacity: 1; }
-.gex-annunciator.flashing .lamp-lens img:first-child {
-  background: var(--lamp);
+.gex-annunciator.flashing .lamp-lens .lamp-diffuser {
   animation: gex-lamp-flash var(--flash-period) steps(1, end) infinite;
 }
 @keyframes gex-lamp-flash {
@@ -447,7 +464,7 @@ body.immersive #toolbar {
 .gex-annunciator.windowed .lamp-lens img:last-child,
 .gex-annunciator[data-lens="edge"] .lamp-lens img:last-child { opacity: .3; }
 .gex-annunciator.windowed svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.gex-annunciator.windowed rect { fill: var(--off-lens); stroke: #090b0e; stroke-width: 1.5; }
+.gex-annunciator.windowed rect { transition: fill 85ms; fill: var(--off-lens); stroke: #090b0e; stroke-width: 1.5; }
 .gex-annunciator.windowed.lit rect { fill: var(--lamp); filter: drop-shadow(0 0 2px var(--lamp)); }
 .gex-annunciator.windowed.flashing rect { animation: gex-window-flash var(--flash-period) steps(1, end) infinite; }
 .gex-annunciator[data-lens="edge"].flashing .lamp-lens {

@@ -40,7 +40,7 @@ class HardwareTelemetryTests(unittest.TestCase):
 
     def test_standalone_demo_counter_and_history_read_live_hardware_fps(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
-        generated, _ = read_package(examples / "Hardware Monitor.gexoverlay")
+        generated, _ = read_package(examples / "hardware monitor" / "Hardware Monitor.gexoverlay")
         adapt_package_page(generated["pages"][0], DemoControls())
         bundled = json.loads((examples / "Overlay Demo Profile" / "Overlay Demo.json").read_bytes())["obs_overlay"]
         source = HardwareTelemetry()

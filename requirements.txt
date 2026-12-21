@@ -12,8 +12,8 @@ anytree >=2.13.0
 # open a command line, change to the path of the CL compiler x64 (c:\program files\microsoft visual studio\xx\Community\VC\Tools\MSVC\xx\bin\Hostx64\x64)
 # run pip install python-rtmidi
 python-rtmidi >= 1.5.8
-hidapi >= 0.15.0 # requires hidapi.dll
-hid >= 1.0.9 # requires hidapi
+hidapi >= 0.15.0 # compiled hid.device binding used by the Windows build
+hid >= 1.0.9 # hid.Device binding used by Octavi
 psygnal >= 0.16.1
 lxml >= 6.1.3
 msgpack >= 1.2.3
@@ -34,7 +34,6 @@ pycountry >= 26.2.16
 ctranslate2
 huggingface_hub
 faster_whisper
-hidapi
 onnxruntime >= 1.31.0
 rapidocr >= 3.10.0
 opencv-python >= 5.0.0.93
@@ -57,6 +56,8 @@ frozendict>=2.4.7
 rapidfuzz >= 3.14.6
 sympy >= 1.14.0
 pycaw >= 20260927
+# OdenGraphQt imports distutils.version, removed from Python 3.12.
+setuptools >= 60
 OdenGraphQt >= 0.7.4
 grpcio >= 1.76
 protobuf >= 6.31

@@ -42,7 +42,7 @@ class OverlayHardwareControlTests(unittest.TestCase):
             item["containers"] = {touch.PRIMARY: [Mock()]}
             point = widgets.widget_rect(item).center()
             with patch.object(touch, "dispatch_widget_output", return_value=True) as dispatch, \
-                    patch.object(bindings, "_read_led_input", return_value=False) as lamp:
+                    patch.object(bindings, "_message_argument", return_value=False) as lamp:
                 self.assertTrue(self.handler.press(index, point))
                 self.view.bus.poke.assert_called_with(item["id"], (True, False), lock=True)
                 lamp.return_value = True
@@ -272,11 +272,52 @@ class OverlayHardwareControlTests(unittest.TestCase):
             self.assertTrue(self.handler.release(1))
             self.view.bus.poke.assert_called_with(item["id"], (False, model.PUSH_BUTTON_TRANSITION), lock=True)
 
+        # Sample the lens without a glyph covering the test pixel.
+        item["style"]["show_label"] = False
         off = self.render(item, (False, False)).pixelColor(18, 20)
         on = self.render(item, (False, True)).pixelColor(18, 20)
         amber = self.render(item, (False, model.PUSH_BUTTON_TRANSITION)).pixelColor(18, 20)
         self.assertGreater(on.red(), off.red())
         self.assertGreater(amber.green(), on.green())
+
+    def test_annunciator_svg_states_and_press_travel(self):
+        from gremlin.ui.obs_overlay import images, overlay_window
+
+        item = self.scene.add_widget("annunciator_button", 0, 0)
+        item["style"].update(show_label=False, annunciator_button_mode="momentary")
+        item["binding_y"].update(source="telemetry", telemetry_address="/demo/lamp")
+        with patch.object(images, "render_svg", wraps=images.render_svg) as render_svg:
+            for state in ("not-lit", "lit green", "lit amber", "lit red", "lit blue"):
+                with self.subTest(state=state), patch.object(bindings, "_message_argument", return_value=state):
+                    expected = model.ANNUNCIATOR_COLORS.get(state.split()[-1], False)
+                    for pressed in (True, False):
+                        value = bindings.push_button_feedback(item, pressed)
+                        self.assertEqual(value, (pressed, expected))
+                        render_svg.reset_mock()
+                        image = self.render(item, value)
+                        self.assertEqual([Path(call.args[1]).name for call in render_svg.call_args_list], [
+                            "annunciator-lit.svg" if expected else "annunciator-unlit.svg", "annunciator-cover.svg",
+                        ])
+                        center = image.pixelColor(42, 20)
+                        if expected:
+                            self.assertLess(abs(center.hue() - QtGui.QColor(expected).hue()), 8)
+                        else:
+                            self.assertLess(center.saturation(), 20)
+
+        view = overlay_window.OverlayView(self.scene)
+        self.addCleanup(view.close)
+        with patch.object(overlay_window.time, "monotonic", return_value=0) as clock:
+            def position(now, down):
+                clock.return_value = now
+                return view._lamp_pose(item, (down, True))["_lamp_travel"]
+
+            self.assertEqual(position(0, False), 0)
+            self.assertEqual(position(1, True), 0)
+            self.assertAlmostEqual(position(1.0225, True), .5)
+            self.assertEqual(position(1.050, True), 1)
+            self.assertEqual(position(2, False), 1)
+            self.assertAlmostEqual(position(2.0475, False), .5)
+            self.assertEqual(position(2.100, False), 0)
 
     def test_deployment_flashes_only_in_transit(self):
         from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker
@@ -304,7 +345,10 @@ class OverlayHardwareControlTests(unittest.TestCase):
             self.assertTrue(icon.save(path))
             item["style"]["image_path"] = path
             image = self.render(item, (False, False))
-            self.assertEqual(image.pixelColor(50, 23).name(), "#ff00ff")
+            # The transparent cover adds a small white highlight over the icon.
+            sample = image.pixelColor(50, 23)
+            self.assertGreaterEqual(min(sample.red(), sample.blue()), 245)
+            self.assertLess(sample.green(), 24)
             self.assertTrue(any(image.pixelColor(x, y).lightness() < 60
                                 for x in range(30, 70) for y in range(41, 60)))
 

@@ -96,30 +96,92 @@ _STATION_LAYOUTS = {
 }
 
 
+# Main before the enlarged flight controls, both packaged and installed (native navigation).
+_FLIGHT_LAYOUTS = {"main": ("68a242e21ff53405", ("81c8adc327419d45", "806a46215a4a651f"))}
+
+
+def _upgrade_main_light(page, template):
+    # Use a new input ID so the old native night-vision keyboard mapping cannot
+    # override the exterior-lights command when GEX restores profile containers.
+    if page["id"] != COCKPIT_IDS["main"]:
+        return False
+    for index, old in enumerate(page["widgets"]):
+        if (old["id"] == "034177d3-0340-52d6-889c-fd332ec156f0"
+                and old["style"].get("web_component") == "control:v_light_amplification_toggle"
+                and old["binding_y"].get("telemetry_address") == "/star-citizen/vehicle/flight/settings/flight-light-amplification"):
+            new = next(w for w in template["widgets"] if w["style"].get("web_component") == "control:v_lights")
+            page["widgets"][index] = {**new, **{field: old[field] for field in ("x", "y", "w", "h", "z")}}
+            return True
+    return False
+
+
 def _upgrade_lamps(page, template):
     station = PAGES[page["id"]][1]
     if station not in _LANDSCAPE_LAYOUTS or page["canvas"]["height"] != 1080:
         return False
-    items = sorted((w["id"], *(int(w[k]) for k in ("x", "y", "w", "h"))) for w in page["widgets"])
-    signature = sha256(repr(items).encode()).hexdigest()[:16]
-    for layouts in (_STATION_LAYOUTS, _SVG_LAYOUTS, _LANDSCAPE_LAYOUTS):
-        if station in layouts and signature == layouts[station][0]:
-            retired = layouts[station][1]
-            break
+    # The old night-vision button has a different ID from the exterior light.
+    # Normalize it before comparing geometry, even on the first profile load.
+    light_updated = _upgrade_main_light(page, template)
+    items = []
+    for widget in page["widgets"]:
+        x, y, width, height = (int(widget[k]) for k in ("x", "y", "w", "h"))
+        # Some Main layouts used half-height status lamps. Accept that variant
+        # only when the rest of the geometry still matches a known layout.
+        if station == "main" and (y, width, height) == (354, 190, 67) and x in (30, 224, 418):
+            height = 134
+        items.append((widget["id"], x, y, width, height))
+    signature = sha256(repr(sorted(items)).encode()).hexdigest()[:16]
+    # Stock layouts before the Flight Ready button was retired.
+    if (station == "main" and signature in ("27c8652665648f44", "9c33fa6d443412ba", "f551a944bbf429a9", "6985dd9cec1ada79")
+            or station == "flight" and signature == "77c848437d35f6c6"):
+        retired = None
     else:
-        return False
+        for layouts in (_FLIGHT_LAYOUTS, _STATION_LAYOUTS, _SVG_LAYOUTS, _LANDSCAPE_LAYOUTS):
+            if station in layouts and signature == layouts[station][0]:
+                retired = layouts[station][1]
+                break
+        else:
+            return light_updated
     previous = {w["id"]: w for w in page["widgets"]}
     ids = {w["id"] for w in template["widgets"]}
+    # The watermark ID used to depend on the number of controls on the page.
+    if station == "main" and retired is None:
+        backdrop = next(w for w in template["widgets"] if w["name"] == "Cockpit watermark")
+        for item in page["widgets"]:
+            if item["name"] == "Cockpit watermark" and item["type"] == "image":
+                previous.pop(item["id"])
+                previous[backdrop["id"]] = item
+                break
+    if station in ("main", "flight"):
+        ids.update(("81237058-f916-5037-aecb-27969d6e55c5", "8efc95f2-74eb-5101-96d1-fa08d8c4786b"))
+    # Earlier retirement digests predate removal of the redundant status lamp.
+    indicator = previous.get("71498ede-6b68-5f5d-94d2-39745a1b1644")
+    if (station == "main" and indicator and indicator["label"] == "LIGHTS"
+            and indicator["style"].get("annunciator_button_mode") == "indicator"
+            and indicator["binding_y"].get("telemetry_address") == "/star-citizen/lights"
+            and not indicator.get("containers") and not indicator["style"].get("image_path")):
+        ids.add(indicator["id"])
     # Native containers vary per profile and stay in the profile's Overlay device.
     removed = [{k: v for k, v in widget.items() if k != "containers"}
                for ident, widget in previous.items() if ident not in ids]
     if removed:
         digest = sha256(json.dumps(removed, sort_keys=True).encode()).hexdigest()[:16]
         if digest not in (retired if isinstance(retired, tuple) else (retired,)):
-            return False
+            return light_updated
     widgets = []
     for new in template["widgets"]:
         widget = previous.get(new["id"], new)
+        if station == "main" and new["style"].get("annunciator_button_mode") == "momentary" and new["y"] > 120:
+            if widget["style"].get("annunciator_button_mode") == "indicator":
+                widget["style"].update(annunciator_button_mode="momentary",
+                                       web_component=new["style"]["web_component"],
+                                       cockpit_sound=new["style"]["cockpit_sound"])
+                if not widget.get("containers"):
+                    widget["containers"] = new["containers"]
+                if widget["label"] == widget["name"].upper():
+                    widget["label"] = new["label"]
+        if station == "main" and widget["style"].get("font_size") in (14, 16, 17, 18):
+            widget["style"]["font_size"] = new["style"].get("font_size", widget["style"]["font_size"])
         if widget["type"] == "button" and new["style"].get("cockpit_sound") == "navigation":
             # Keep the profile's page-switch mapping when replacing the flat cap.
             widget.update(type=new["type"], binding=new["binding"])
@@ -155,7 +217,7 @@ def _upgrade_geometry(page, template):
     items = sorted((w["id"], *(int(w[k]) for k in geometry)) for w in page["widgets"])
     if sha256(repr(items).encode()).hexdigest()[:16] != _ORIGINAL_GEOMETRY[station]:
         return False
-    replacements = {w["id"]: w for w in template["widgets"]}
+    replacements = {w["id"]: w for w in template["widgets"] if w["name"] != "Cockpit watermark"}
     if replacements.keys() != {w["id"] for w in page["widgets"]}:
         return False
     for field in ("width", "height", "capture_width", "capture_height"):
@@ -185,6 +247,88 @@ def open_page(prefix, page, path):
     return 200, body.encode("utf-8"), "text/html; charset=utf-8"
 
 
+def configure_instruments(page: dict) -> bool:
+    """Upgrade stock readouts in place without moving widgets or replacing user bindings."""
+    if page["id"] not in (COCKPIT_IDS["main"], COCKPIT_IDS["flight"]):
+        return False
+    station = PAGES[page["id"]][1]
+    changed = False
+    for key in ("speed", "altitude"):
+        path = "vehicle/flight/instruments/" + key
+        for widget in page["widgets"]:
+            if widget["type"] != "segment_display" or widget["style"].get("web_component") != "reading:" + path:
+                continue
+            binding = widget["binding"]
+            if binding.get("source") != "telemetry" or binding.get("telemetry_address") != "/star-citizen/" + path:
+                continue
+            label = key.upper() if station == "main" else key.title()
+            caption = next((item for item in page["widgets"] if item["type"] == "label"
+                            and item["name"] == label + " caption" and item["label"] == label
+                            and not item["style"].get("web_component")), None)
+            if caption is not None:
+                binding["telemetry_address"] = f"/star-citizen/{key}_display"
+                caption["style"]["web_component"] = f"sc:{station}:{key}-units"
+                changed = True
+    return changed
+
+
+# Replace only the bundled v9 artwork, preserving user-selected images.
+_OLD_ICONS = {
+    "control:v_power_toggle": "1f0f384005d59967f838abd516aaf9591cc392ee02ee5b3cc64bdcc3ec67a9ab.svg",
+    "control:v_toggle_all_doors": "da55b5c0e77567079b2c849859d6d68faeaeaf3347fa681505eb402552951716.svg",
+    "control:v_toggle_all_doorlocks": "4fa7eefefa0f024bc8ddd87f33e8a80296bc7c3e83c283d8676cf277307449e6.svg",
+    "control:v_lights": "75987065e56bff0526b45d3b064de47e74b9814184c2c0014ec7a699394a0e2b.svg",
+    "control:v_toggle_landing_system": "73254c7666ad5274a5f80ff3fb4fc4b2cfa6811b4697befcd8c9656edfc0afc6.svg",
+    "control:v_vtol_toggle": "7b0cd70e913fe1be85441899144a4ecfd2478729c6d3e46eac15a746bd503e66.svg",
+    "control:v_transform_cycle": "5d17356667a1caadca8d9968bcea6c60d7d3d39382e5a279987a2480d401284e.svg",
+    "control:v_ifcs_vector_decoupling_toggle": "9230d9558e0610ec66249aaea7f82f22178260ac6f9df883460cab1a54fdd99c.svg",
+}
+
+
+def _upgrade_surfaces(page, template):
+    """Retain existing positions, bindings and custom artwork on earlier 16:9 stations."""
+    if (page["canvas"]["width"], page["canvas"]["height"]) != (1920, 1080):
+        return False
+    changed = False
+    defaults = {item["id"]: item for item in template["widgets"]}
+    for widget in page["widgets"]:
+        new = defaults.get(widget["id"])
+        if not new:
+            continue
+        style = widget["style"]
+        image = style.get("image_path")
+        if new["style"].get("annunciator_icon_position") == "left" and (
+                not image or Path(image).name == _OLD_ICONS.get(style.get("web_component"))
+                or (style.get("web_component") == "control:v_toggle_all_doors"
+                    and Path(image).name == "26e35b2b851463fba8ebf5e374cb644e877b2b906446fbb903e225cbff675364.svg")):
+            style.update(image_path=new["style"]["image_path"], annunciator_icon_position="left")
+            if new["binding_y"].get("transition_values") == "off" and not widget["blink"]["enabled"]:
+                widget["binding_y"].update(transition_values="off", telemetry_match="on")
+                style.update(blink_transition_only=True, gps_transition_color="#ffad24")
+                widget["blink"] = new["blink"]
+            changed = True
+        if style.get("svg_annunciator") and new["style"].get("annunciator_effect") == "classic":
+            if style.get("annunciator_lens") in ("#a6bbb9", "#85949d", "#41494f"):
+                style["annunciator_lens"] = new["style"]["annunciator_lens"]
+                changed = True
+            if style.get("annunciator_effect") in ("diffuse", "wide_bar"):
+                style["annunciator_effect"] = "classic"
+                for field in ("fill", "font_color"):
+                    style[field] = new["style"][field]
+                changed = True
+        if style.get("fill") == "#172a38" and new["style"].get("fill") == "#99172a38":
+            style["fill"] = "#99172a38"
+            changed = True
+    backdrop = next((item for item in template["widgets"] if item["name"] == "Cockpit watermark"), None)
+    if backdrop and not any(item["id"] == backdrop["id"] or item["type"] == "image" and
+                            item["w"] >= 1920 and item["h"] >= 1080 for item in page["widgets"]):
+        for widget in page["widgets"]:
+            widget["z"] += 1
+        page["widgets"].insert(0, backdrop)
+        changed = True
+    return changed
+
+
 def install_panels(profile):
     """Append missing bundled pages and keep existing page edits and mappings."""
     if profile is not shared_state.current_profile:
@@ -206,7 +350,10 @@ def install_panels(profile):
                     if not current:
                         continue
                     upgrade = _upgrade_geometry if current["canvas"]["width"] == 1560 else _upgrade_lamps
-                    if current["canvas"]["width"] in (1560, 1920) and upgrade(current, scene._normalize_page(template)):
+                    normalized = scene._normalize_page(template)
+                    updated = current["canvas"]["width"] in (1560, 1920) and upgrade(current, normalized)
+                    updated |= _upgrade_surfaces(current, normalized)
+                    if configure_instruments(current) or updated:
                         upgraded.append(current)
                 if upgraded:
                     restore_overlay_mappings_from_widgets(scene, pages=upgraded, profile=profile, prefer_native=True)

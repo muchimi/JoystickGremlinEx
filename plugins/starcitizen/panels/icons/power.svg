@@ -1,0 +1,15 @@
+<!-- Star Citizen / Cloud Imperium Games, StarDeck 1.0.0: v_power_toggle__icon_common_power_status.svg (recolored) -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 40" fill="#171b1e" color="#171b1e"><g id="Black_BG" display="none">
+	<rect x="-3885.3" y="-3115.7" display="inline" width="7152" height="6096"/>
+</g>
+<g id="HUD_modes_x5F_icon">
+</g>
+<g id="Main_Layer">
+	<g id="Zone_control_icons">
+	</g>
+	<g>
+		<rect x="18.2" y="3.2" width="4.3" height="12.2"/>
+		<path d="M34.3,20c0,7.9-6.4,14.3-14.3,14.3c-7.9,0-14.3-6.4-14.3-14.3c0-5.7,3.3-10.5,8.1-12.9v5.4
+			c-2.2,1.8-3.5,4.5-3.5,7.5c0,5.4,4.4,9.7,9.7,9.7c5.4,0,9.7-4.4,9.7-9.7c0-3-1.4-5.7-3.5-7.5V7.1C31,9.4,34.3,14.3,34.3,20z"/>
+	</g>
+</g></svg>

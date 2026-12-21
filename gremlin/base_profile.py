@@ -2654,6 +2654,7 @@ class Profile:
         from gremlin.ui.loopback import Loopback
 
         self.loopback = Loopback()
+        self._bitfocus = None
         self._start_state = {}  # profile startup output state - index by [device_id (str)][buttons/axis (str)][id (int)] = value (float or bool)
         self._removed_devices = []  # list of removed devices from the profile, list of device_id (str)
         self._save_config_enabled = False  # true if profile config saving is enabled
@@ -2681,6 +2682,14 @@ class Profile:
         # ensure the profile config data is persisted
         config = gremlin.config.Configuration()
         config.save_profile_settings()
+
+    @property
+    def bitfocus(self):
+        """One Companion controller shared by the tools menu and plugins in this profile."""
+        if self._bitfocus is None:
+            from gremlin.bitfocus import Bitfocus
+            self._bitfocus = Bitfocus()
+        return self._bitfocus
 
     def _handle_device_node_changed(self, data_map, key, old_value: ProfileDeviceNode, new_value: ProfileDeviceNode):
         # def stub(node: ProfileDeviceNode) -> str:
@@ -4665,6 +4674,16 @@ class Profile:
 
         # settings data
         self.settings.from_xml(root.find("settings"), data, extra_data)
+        # Older Companion layouts were stored inside the Star Citizen plugin.
+        legacy_layout = root.find("plugins/plugin/instance/PLUGIN[@name='Star Citizen']/bitfocus")
+        if legacy_layout is not None:
+            # Unloaded plugins retain their original XML. Migrate before that XML is cached.
+            legacy_layout.getparent().remove(legacy_layout)
+            if root.find("bitfocus") is None:
+                root.append(legacy_layout)
+        if root.find("bitfocus") is not None or self._bitfocus is not None:
+            self.bitfocus.stop()
+            self.bitfocus.from_xml(root)
 
         # state data - read first because states can be referenced by nodes
         state_nodes = root.xpath("//states[not(ancestor::template-snapshot)]")
@@ -5111,6 +5130,8 @@ class Profile:
 
         # Settings data
         root.append(self.settings.to_xml())
+        if self._bitfocus is not None:
+            self._bitfocus.to_xml(root)
 
         # User plugins
         plugins = etree.Element("plugins")
@@ -5226,6 +5247,8 @@ class Profile:
         :return True if the profile is empty, False otherwise
         """
         is_empty = not any(self.loopback.controls.values())
+        if self._bitfocus is not None and self._bitfocus.pages:
+            return False
         is_empty &= len(self.merge_axes) == 0
 
         # Enumerate all input devices

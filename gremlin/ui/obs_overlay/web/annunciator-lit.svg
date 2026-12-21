@@ -7,10 +7,10 @@
       <stop offset="1" stop-color="#320606" stop-opacity=".32"/>
     </linearGradient>
     <radialGradient id="bulb">
-      <stop stop-color="#fff7bc"/>
-      <stop offset=".22" stop-color="#fff7bc" stop-opacity=".72"/>
-      <stop offset=".54" stop-color="#ffce80" stop-opacity=".33"/>
-      <stop offset="1" stop-color="#ffce80" stop-opacity="0"/>
+      <stop stop-color="white" stop-opacity=".78"/>
+      <stop offset=".22" stop-color="white" stop-opacity=".46"/>
+      <stop offset=".54" stop-color="white" stop-opacity=".15"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="200" height="94" fill="url(#diffuser)"/>

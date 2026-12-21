@@ -55,6 +55,7 @@ class CodeRunner:
 
     def __init__(self):
         """Creates a new code runner instance."""
+        self._bitfocus = None
         self.event_handler: gremlin.event_handler.EventHandler = gremlin.event_handler.EventHandler()
         self.event_handler.add_plugin(gremlin.input_devices.JoystickPlugin())
         self.event_handler.add_plugin(gremlin.input_devices.VJoyPlugin())
@@ -753,6 +754,9 @@ class CodeRunner:
 
             # tell GremlinEx the profile started
             # this will also apply default start data and override prior data
+            if profile.bitfocus.pages:
+                self._bitfocus = profile.bitfocus
+                self._bitfocus.start()
             el.profile_start.emit()
             load_state = gremlin.shared_state.profile_state
             if load_state:
@@ -771,9 +775,12 @@ class CodeRunner:
             if load_state and config.startup_loopback_enabled:
                 profile.loopback.start()
 
+            if not load_state:
+                self._stop_bitfocus()
             return load_state
 
         except Exception:
+            self._stop_bitfocus()
             tb_msg = traceback.format_exc()
             # re-enable tabs
             el.profile_stopped.emit()
@@ -861,6 +868,11 @@ class CodeRunner:
             except (KeyError, TypeError, ValueError):
                 syslog.exception("Unable to register an incomplete merged-axis mapping")
 
+    def _stop_bitfocus(self):
+        if self._bitfocus is not None:
+            self._bitfocus.stop()
+            self._bitfocus = None
+
     def stop(self):
         """Stops listening to events and unloads all callbacks."""
 
@@ -891,6 +903,7 @@ class CodeRunner:
         el.profile_stopping.emit()  # about to stop
         checkpoint("profile stop mappings")
         el.profile_stop.emit()  # stop
+        self._stop_bitfocus()
 
         # multimode functor stop
         for functor in self._multimode_functors:

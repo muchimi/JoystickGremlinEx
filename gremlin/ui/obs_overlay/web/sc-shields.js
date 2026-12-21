@@ -56,11 +56,15 @@ class ShipShields extends HTMLElement {
         this.center.dataset.level = levelOf(hull);
         this.center.dataset.reinforce = collection.balance || "";
         this.center.disabled = !collection.balance || !this.reinforce || this.center.pending;
-        this.hull.textContent = "HULL " + (hull === null ? "—" : Math.round(100 * hull) + "%");
-        this.center.title = this.hull.textContent + (collection.balance ? " · Balance shields" : "");
+        this.center.title = collection.balance ? "Balance shields" : "Ship";
         this.center.setAttribute("aria-label", this.center.title);
-        this.hullMeter.style.strokeDashoffset = 100 - (hull || 0) * 100;
-        this.hullMeter.dataset.level = levelOf(hull);
+        for (const {key, gauge, meter, value} of this.gauges) {
+            gauge.hidden = key !== "hull" && !(key in collection);
+            const ratio = Number.isFinite(collection[key]) ? Math.max(0, Math.min(1, collection[key])) : null;
+            gauge.dataset.level = levelOf(ratio);
+            value.textContent = ratio === null ? "—" : Math.round(ratio * 100) + "%";
+            meter.style.strokeDashoffset = 100 - (ratio || 0) * 100;
+        }
         this.targets.forEach(({button, value, arc}, i) => {
             const face = faces[i];
             const ratio = Number.isFinite(face.value) ? Math.min(1, Math.max(0, face.value)) : null;
@@ -115,14 +119,26 @@ class ShipShields extends HTMLElement {
         ship.draggable = false;
         this.center = node("button", undefined, "hull-target");
         this.center.type = "button";
-        this.hull = node("span");
-        this.center.append(this.hull);
         this.bindCommand(this.center);
-        this.hullMeter = svg("circle");
-        for (const [name, value] of Object.entries({cx: 160, cy: 160, r: 76, pathLength: 100,
-                class: "hull-meter", transform: "rotate(-90 160 160)"})) this.hullMeter.setAttribute(name, value);
-        ring.append(this.hullMeter);
         dial.append(ship, ring, this.center);
+        this.gauges = [["hull", "Hull"], ["vehicleHealth", "Vehicle"]].map(([key, label]) => {
+            const gauge = node("div", undefined, "health-gauge");
+            gauge.dataset.reading = key;
+            const graphic = svg("svg");
+            graphic.setAttribute("viewBox", "0 0 100 100");
+            graphic.setAttribute("aria-hidden", "true");
+            const meter = svg("circle");
+            for (const [name, attr] of Object.entries({cx: 50, cy: 50, r: 44, pathLength: 100,
+                    transform: "rotate(-90 50 50)"})) meter.setAttribute(name, attr);
+            const track = meter.cloneNode();
+            track.setAttribute("class", "track");
+            meter.setAttribute("class", "charge");
+            graphic.append(track, meter);
+            const value = node("strong");
+            gauge.append(graphic, node("span", label), value);
+            dial.append(gauge);
+            return {key, gauge, meter, value};
+        });
         const extra = node("div", undefined, "shield-extra");
         const count = faces.length;
         const angles = {Bubble: -90, Front: -90, Aft: 90, Port: 180, Starboard: 0};
@@ -137,12 +153,13 @@ class ShipShields extends HTMLElement {
             if (Object.hasOwn(angles, face.label)) {
                 const angle = angles[face.label];
                 const span = count === 1 ? 360 : count === 2 ? 176 : 86;
+                const radius = 132;
                 const point = degrees => {
                     const radians = degrees * Math.PI / 180;
-                    return [160 + 112 * Math.cos(radians), 160 + 112 * Math.sin(radians)].join(" ");
+                    return [160 + radius * Math.cos(radians), 160 + radius * Math.sin(radians)].join(" ");
                 };
-                const path = "M " + point(angle - span / 2) + " A 112 112 0 0 1 " + point(angle) +
-                    " A 112 112 0 0 1 " + point(angle + span / 2);
+                const arcTo = " A " + radius + " " + radius + " 0 0 1 ";
+                const path = "M " + point(angle - span / 2) + arcTo + point(angle) + arcTo + point(angle + span / 2);
                 arc = svg("g");
                 for (const layer of ["track", "charge", "pulse", "hit"]) {
                     const stroke = svg("path");

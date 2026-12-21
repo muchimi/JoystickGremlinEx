@@ -66,6 +66,12 @@ Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **S
 * Shields, charts, limiters, equipment lists and discovered game controls are Web components. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is `sc:main:shields`. Use `sc-shields-demo` for a standalone simulator.
 * To customize feedback lamps and resource bars, open the page's [JavaScript and CSS editors](../web_overlay_user_guide.md#customize-a-web-page-with-javascript-and-css). If you change a telemetry binding, update its **Web component** name to match, for example `reading:vehicle/health`.
 
+## Run a custom telemetry handler
+
+With the profile stopped, open **Plugins → Star Citizen → Settings → Telemetry module → Browse**. Select a trusted Python file defining a `TelemetryModule` subclass and save the profile. **Clear** removes the handler from this plugin instance. Other mappings continue to work without a handler.
+
+Try the [gear monitor example](../../examples/star_citizen_telemetry_handler.py) with OSC output enabled. It sends the current gear state to `/cockpit/gear` at startup if available, then sends each change. See the [telemetry module API](../user_plugin_api.md#optional-telemetry-modules) for events, output helpers and saved settings.
+
 ## Choose the right input
 
 For OSC triggers, conditions, and Counter bindings, see [Use game telemetry](../telemetry_user_guide.md).

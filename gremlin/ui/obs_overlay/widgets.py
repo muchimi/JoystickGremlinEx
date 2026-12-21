@@ -29,6 +29,7 @@ from PySide6 import QtCore, QtGui
 from .custom_button import paint_custom_button
 from .gauges import GaugeReading, paint_gauge
 from .model import (
+    DEFAULT_ANNUNCIATOR_LENS,
     AIRBUS_ROTARY_TYPES,
     BOEING_ROTARY_TYPES,
     DEFAULT_WEB_BACKGROUND,
@@ -2777,8 +2778,9 @@ def _paint_annunciator_face(painter, item, rect, value):
     effect = style.get("annunciator_effect", "classic")
     bezel = qcolor(style.get("fill"), "#272622")
     lens = rect.adjusted(side * .075, side * .065, -side * .075, -side * .09)
-    if pressed:
-        lens.adjust(side * .025, side * .035, -side * .025, -side * .012)
+    travel = side * item.get("_lamp_travel", float(bool(pressed)))
+    if travel:
+        lens.adjust(travel * .025, travel * .035, -travel * .025, -travel * .012)
     radius = side * .5 if circular else side * .055
     lens_radius = radius if circular else radius * .45
     painter.setOpacity(painter.opacity() * _opacity(style))
@@ -2789,21 +2791,20 @@ def _paint_annunciator_face(painter, item, rect, value):
     painter.setBrush(qcolor("#100e0b"))
     painter.drawRoundedRect(lens.adjusted(-1, -1, 1, 1), lens_radius, lens_radius)
 
-    if status:
-        light = _push_button_light_color(style, status)
-        glow = QtGui.QRadialGradient(QtCore.QPointF(.5, .45), .67)
-        glow.setCoordinateMode(QtGui.QGradient.CoordinateMode.ObjectMode)
-        if effect == "led":
-            glow.setStops([(0, light.lighter(245)), (.22, light.lighter(147)), (.50, light), (.78, light.darker(255))])
-        elif effect == "diffuse":
-            glow.setStops([(0, light.lighter(132)), (.62, light), (1, light.darker(130))])
-        else:
-            glow.setStops([(0, light.lighter(195)), (.48, light.lighter(129)), (.78, light), (1, light.darker(165))])
-        painter.setBrush(glow)
-    else:
-        tint = qcolor(style.get("annunciator_lens"), "#babfba")
-        painter.setBrush(_hardware_gradient(lens, [(0, tint.darker(142)), (.26, tint), (1, tint.lighter(109))]))
+    from .images import render_svg
+
+    # The SVGs supply optical detail over a configurable tint, as on web panels.
+    art = os.path.join(os.path.dirname(__file__), "web")
+    tint = _push_button_light_color(style, status) if status else qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS)
+    painter.setBrush(tint)
     painter.drawRoundedRect(lens, lens_radius, lens_radius)
+    painter.save()
+    clip = QtGui.QPainterPath()
+    clip.addRoundedRect(lens, lens_radius, lens_radius)
+    painter.setClipPath(clip, QtCore.Qt.ClipOperation.IntersectClip)
+    if effect not in ("stacked", "wide_bar", "window", "edge"):
+        diffuser = {"led": "led", "diffuse": "diffuse"}.get(effect, "lit") if status else "unlit"
+        render_svg(painter, os.path.join(art, f"annunciator-{diffuser}.svg"), lens, keep_aspect=False)
     if effect in ("stacked", "wide_bar", "window"):
         painter.setBrush(_hardware_gradient(lens, [(0, bezel.lighter(155)), (.46, bezel), (1, bezel.darker(150))]))
         painter.drawRoundedRect(lens, lens_radius, lens_radius)
@@ -2821,7 +2822,12 @@ def _paint_annunciator_face(painter, item, rect, value):
     painter.setPen(_pen("#45ffffff" if status else "#30ffffff", max(.5, side * .016)))
     painter.drawRoundedRect(lens.adjusted(.55, .55, -.55, -.55), lens_radius, lens_radius)
 
+    # Screen printing sits below the clear cap, as in the browser renderer.
     paint_annunciator_legend(painter, item, lens)
+    if effect in ("stacked", "wide_bar", "window", "edge") or circular:
+        painter.setOpacity(painter.opacity() * (.4 if circular else .3))
+    render_svg(painter, os.path.join(art, "annunciator-cover.svg"), lens, keep_aspect=False)
+    painter.restore()
 
 
 def annunciator_windows(effect, lens):
@@ -2851,7 +2857,17 @@ def paint_annunciator_legend(painter, item, lens, *, outlines=False):
         text_rect.setBottom(windows[0].top() - .035 * side)
     if path := style.get("image_path"):
         icon_rect = QtCore.QRectF(text_rect)
-        if text:
+        if text and style.get("annunciator_icon_position") == "left":
+            metrics = QtGui.QFontMetricsF(_font(style, item))
+            width = max(metrics.horizontalAdvance(line) for line in text.splitlines())
+            size = min(text_rect.height() * .65, text_rect.width() * .30)
+            gap = size * .20
+            pair_width = min(text_rect.width(), size + gap + width + 4)
+            left = text_rect.center().x() - pair_width / 2
+            icon_rect = QtCore.QRectF(left, text_rect.center().y() - size / 2, size, size)
+            text_rect.setLeft(icon_rect.right() + gap)
+            text_rect.setRight(left + pair_width)
+        elif text:
             icon_rect.setHeight(text_rect.height() * .55)
             text_rect.setTop(icon_rect.bottom() + side * .025)
         painter.save()
@@ -2872,7 +2888,7 @@ def paint_annunciator_legend(painter, item, lens, *, outlines=False):
         height = len(lines) * metrics.lineSpacing()
         scale = min(1.0, text_rect.width() / max(1, width), text_rect.height() / max(1, height))
         if scale < 1:
-            font.setPixelSize(max(1, round(metrics.height() * scale * .85)))
+            font.setPixelSize(max(1, int(font.pixelSize() * scale)))
         if outlines:
             metrics = QtGui.QFontMetricsF(font)
             path = QtGui.QPainterPath()

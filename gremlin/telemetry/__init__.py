@@ -19,12 +19,19 @@
 
 """In-process telemetry using OSC addresses and ordered arguments."""
 
+import logging
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from threading import Lock, RLock
 from time import monotonic
+from typing import TYPE_CHECKING, ClassVar
 
+from lxml import etree
 from PySide6 import QtCore
+
+if TYPE_CHECKING:
+    from gremlin.ui.user_plugin_management import AbstractPluginModule
 
 _plugin_source_lock = RLock()
 
@@ -43,6 +50,10 @@ class TelemetryCommand:
     arguments: tuple[TelemetryArgument, ...]
     repeated_argument: bool = False
     description: str = ""
+
+
+TelemetryArgs = tuple[bool | int | float | str, ...]
+TelemetryChangeHandler = Callable[[TelemetryCommand, TelemetryArgs | None, TelemetryArgs | None], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +76,10 @@ class MsfsTelemetryPoint:
         if self.kind not in ("number", "boolean"):
             raise ValueError("Choose a number or a boolean.")
         if self.kind == "number" and (
-            not re.fullmatch(r"[ -~]+", self.unit) or not self.unit.strip()
-            or self.unit.casefold().startswith("string") or self.unit.casefold() in {"bool", "boolean"}
+            not re.fullmatch(r"[ -~]+", self.unit)
+            or not self.unit.strip()
+            or self.unit.casefold().startswith("string")
+            or self.unit.casefold() in {"bool", "boolean"}
         ):
             raise ValueError("Enter a numeric SimVar unit, such as Knots, Percent, or Number.")
         if self.kind == "boolean" and self.unit != "Bool":
@@ -84,7 +97,9 @@ class MsfsTelemetryPoint:
     def command(self):
         unit = self.unit if self.kind == "number" else ""
         return TelemetryCommand(
-            self.path, self.label, (TelemetryArgument(self.label, self.kind, unit),),
+            self.path,
+            self.label,
+            (TelemetryArgument(self.label, self.kind, unit),),
             description=f"SimVar {self.simvar}",
         )
 
@@ -117,6 +132,7 @@ class TelemetryChannel(QtCore.QObject):
         super().__init__()
         self._lock = Lock()
         self._messages = {}
+        self._handlers: dict[object, TelemetryChangeHandler] = {}
 
     def latest(self, address):
         """Return the OSC argument tuple, or None if the reading is unavailable."""
@@ -130,7 +146,22 @@ class TelemetryChannel(QtCore.QObject):
                     return args
         return None
 
-    def _publish(self, messages, max_age, *, complete):
+    def _subscribe(self, callback: TelemetryChangeHandler) -> Callable[[], None]:
+        token = object()
+        with self._lock:
+            self._handlers[token] = callback
+
+        def unsubscribe() -> None:
+            with self._lock:
+                self._handlers.pop(token, None)
+
+        return unsubscribe
+
+    def _remove(self, addresses):
+        """Called with the channel locked."""
+        return {address: self._messages.pop(address)[0] for address in addresses}
+
+    def _update(self, messages, max_age, *, complete, force=False):
         now = monotonic()
         changed = []
         hub = TelemetryHub()
@@ -138,40 +169,58 @@ class TelemetryChannel(QtCore.QObject):
             disabled = hub.disabled_addresses()
             if disabled:
                 messages = {address: args for address, args in messages.items() if address not in disabled}
-            removed = self._messages.keys() - messages.keys() if complete else ()
-            for address in removed:
-                del self._messages[address]
+            removed = self._remove(self._messages.keys() - messages.keys()) if complete else {}
             for address, args in messages.items():
                 previous = self._messages.get(address)
-                if previous is None or previous[0] != args or previous[1] <= now:
-                    changed.append((address, args))
+                if force or previous is None or previous[0] != args or previous[1] <= now:
+                    old = previous[0] if previous is not None and previous[1] > now else None
+                    changed.append((address, old, args))
                 self._messages[address] = (args, now + max_age)
+            return removed, changed, tuple(self._handlers)
+
+    def _notify(self, removed, changed, handlers):
+        """Dispatch only after committing the entire frame and releasing the locks."""
+        hub = TelemetryHub()
         for address in sorted(removed):
+            self._notify_change(handlers, address, removed[address], None)
             self.address_cleared.emit(address)
-            TelemetryHub.events().address_cleared.emit(address)
-        for address, args in changed:
+            hub.events().address_cleared.emit(address)
+        for address, old, args in changed:
             if hub.is_enabled(address):
+                self._notify_change(handlers, address, old, args)
                 self.message_received.emit(address, args)
                 hub.events().message_received.emit(address, args)
 
+    def _notify_change(self, handlers: tuple[object, ...], address: str, old: TelemetryArgs | None, new: TelemetryArgs | None) -> None:
+        if not handlers:
+            return
+        command = TelemetryHub().command(address)
+        if command is None:
+            return
+        for token in handlers:
+            with self._lock:
+                callback = self._handlers.get(token)
+            if callback is not None:
+                try:
+                    callback(command, old, new)
+                except Exception:
+                    logging.getLogger("system").exception("Telemetry handler failed for %s", address)
+
     def _discard(self, addresses):
         with self._lock:
-            removed = self._messages.keys() & addresses
-            for address in removed:
-                del self._messages[address]
-        for address in sorted(removed):
-            self.address_cleared.emit(address)
-            TelemetryHub.events().address_cleared.emit(address)
+            removed = self._remove(self._messages.keys() & addresses)
+            handlers = tuple(self._handlers)
+        self._notify(removed, (), handlers)
 
 
 class TelemetryHub:
     """Provides a shared channel for each game, independent of its transport."""
 
     _lock = Lock()
-    _channels = {}
-    _commands = {}
-    _module_names = {}
-    _plugin_modules = {}
+    _channels: ClassVar[dict[str, TelemetryChannel]] = {}
+    _commands: ClassVar[dict[str, TelemetryCommand]] = {}
+    _module_names: ClassVar[dict[str, str]] = {}
+    _plugin_modules: ClassVar[dict[str, tuple[dict[str, TelemetryCommand], int]]] = {}
     _events = None
     _disabled = frozenset()
     _msfs_points = ()
@@ -191,6 +240,16 @@ class TelemetryHub:
             if game not in self._channels:
                 self._channels[game] = TelemetryChannel()
             return self._channels[game]
+
+    def register_change_handler(self, module: str, callback: TelemetryChangeHandler) -> Callable[[], None]:
+        """Subscribe to (TelemetryCommand, old_args, new_args) and return an unsubscribe function.
+
+        Arguments are tuples, or None for an unavailable reading. Runs synchronously
+        on the thread publishing or clearing the data, including profile changes.
+        """
+        if not callable(callback):
+            raise TypeError("A telemetry change handler must be callable")
+        return self.channel(module)._subscribe(callback)
 
     def latest(self, address):
         """Read a full OSC address such as /msfs/airspeed/indicated-kt."""
@@ -356,12 +415,15 @@ class TelemetrySource:
         _check_address(address)
         if not address.startswith(self._prefix):
             raise ValueError(f"Telemetry address must start with {self._prefix}")
-        self.channel._publish({address: args}, self._max_age, complete=False)
+        self._publish({address: args}, complete=False)
 
-    def publish_frame(self, messages, *, complete=True):
-        """Publish a snapshot, removing absent addresses when the snapshot is complete."""
+    def publish_frame(self, messages, *, complete=True, force: bool = False):
+        """Remove absent points in complete snapshots. Force also notifies unchanged readings."""
         frame = {self._address(path): tuple(args) for path, args in messages.items()}
-        self.channel._publish(frame, self._max_age, complete=complete)
+        self._publish(frame, complete=complete, force=force)
+
+    def _publish(self, frame, *, complete, force=False):
+        self.channel._notify(*self.channel._update(frame, self._max_age, complete=complete, force=force))
 
     def clear(self):
         self.publish_frame({})
@@ -370,39 +432,126 @@ class TelemetrySource:
 class PluginTelemetrySource(TelemetrySource):
     """A declared telemetry namespace whose registration follows a plugin instance."""
 
-    def __init__(self, module, *, commands, module_name=None, max_age=2.0):
+    def __init__(
+        self,
+        module: str,
+        *,
+        commands: Iterable[TelemetryCommand],
+        module_name: str | None = None,
+        max_age: float = 2.0,
+        on_change: TelemetryChangeHandler | None = None,
+    ) -> None:
+        if on_change is not None and not callable(on_change):
+            raise TypeError("A telemetry change handler must be callable")
         super().__init__(module, max_age=max_age)
         commands = tuple(commands)
         self._module = module
         self._paths = {command.path: self._address(command.path) for command in commands}
         self._closed = False
+        self._addresses = frozenset(self._paths.values())
+        self._subscriptions: set[Callable[[], None]] = set()
         with _plugin_source_lock:
             TelemetryHub()._register_plugin_module(module, commands, module_name)
+            if on_change is not None:
+                self.register_change_handler(on_change)
 
     @property
     def closed(self):
         return self._closed
 
-    def send_message(self, address, *args):
+    def register_change_handler(self, callback: TelemetryChangeHandler) -> Callable[[], None]:
+        """Tie a hub subscription to this source's lifetime."""
         with _plugin_source_lock:
             if self._closed:
-                return
-            if address not in self._paths.values():
-                raise ValueError(f"Undeclared plugin telemetry point {address!r}")
-            super().send_message(address, *args)
+                raise RuntimeError("Telemetry source is closed")
+            remove = TelemetryHub().register_change_handler(self._module, callback)
+            self._subscriptions.add(remove)
 
-    def publish_frame(self, messages, *, complete=True):
+        def unsubscribe() -> None:
+            with _plugin_source_lock:
+                self._subscriptions.discard(remove)
+                remove()
+
+        return unsubscribe
+
+    def subscribe_with_snapshot(self, callback: TelemetryChangeHandler) -> tuple[Callable[[], None], list[tuple[TelemetryCommand, TelemetryArgs]]]:
+        """Subscribe and capture live points before another plugin frame can be committed."""
+        with _plugin_source_lock:
+            unsubscribe = self.register_change_handler(callback)
+            hub = TelemetryHub()
+            readings = [
+                (command, args)
+                for address in self._paths.values()
+                if (command := hub.command(address)) is not None and (args := self.channel.latest(address)) is not None
+            ]
+        return unsubscribe, readings
+
+    def _publish(self, frame, *, complete, force=False):
         with _plugin_source_lock:
             if self._closed:
                 return
-            undeclared = messages.keys() - self._paths.keys()
+            undeclared = frame.keys() - self._addresses
             if undeclared:
                 raise ValueError(f"Undeclared plugin telemetry point {min(undeclared)!r}")
-            super().publish_frame(messages, complete=complete)
+            updates = self.channel._update(frame, self._max_age, complete=complete, force=force)
+        self.channel._notify(*updates)
 
     def close(self):
         """Release this registration and clear its telemetry when the final owner leaves."""
         with _plugin_source_lock:
             if not self._closed:
                 self._closed = True
+                for unsubscribe in self._subscriptions:
+                    unsubscribe()
+                self._subscriptions.clear()
                 TelemetryHub()._release_plugin_module(self._module)
+
+
+class TelemetryModule:
+    """Optional Python handler hosted by one AbstractPluginModule instance."""
+
+    def __init__(self, name: str = "") -> None:
+        self._name = name or type(self).__name__
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def plugin(self) -> AbstractPluginModule:
+        """The owner exposes its profile, input mappings, triggers and plugin-specific API."""
+        return self._plugin
+
+    @property
+    def sources(self) -> tuple[PluginTelemetrySource, ...]:
+        """The current publishers, including replacements after a schema refresh."""
+        return tuple(self.plugin._telemetry_sources.values())
+
+    def trigger_input(self, input_key: str) -> bool:
+        """Pulse a mappable button registered on the owning plugin."""
+        return self.plugin.triggerInputItem(input_key)
+
+    def trigger_output(self, name: str) -> bool:
+        """Execute a named plugin trigger, such as a configured game command."""
+        return self.plugin.triggers[name].execute()
+
+    def send_osc(self, address: str, value: float | str | bool, second_value: float | str | bool | None = None) -> None:
+        """Send OSC through the configured GEX output client."""
+        from gremlin.ui.osc_device import OscInterface
+
+        OscInterface().send(address, value, second_value)
+
+    def profile_start(self) -> None:
+        """Called before the first available readings of each activation."""
+
+    def profile_stop(self) -> None:
+        """Called after disconnecting telemetry callbacks."""
+
+    def telemetry_changed(self, command: TelemetryCommand, args: TelemetryArgs | None) -> None:
+        """Receive initial and changed argument tuples, or None when a point clears."""
+
+    def from_xml(self, node: etree._Element, data=None, extra_data=None) -> None:
+        """Restore custom settings from the parent telemetry-module element."""
+
+    def to_xml(self, parent_node: etree._Element) -> etree._Element | None:
+        """Write custom settings to parent_node or return a child to append."""

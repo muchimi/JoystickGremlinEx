@@ -80,7 +80,7 @@ from gremlin.base_classes import (
 )
 from gremlin.clipboard import Clipboard, EncoderType, ObjectEncoder
 from gremlin.input_types import InputType
-from gremlin.module_conditions import available_module_conditions
+from gremlin.module_conditions import available_module_conditions, get_module_condition
 from gremlin.plugin_manager import ActionPlugins, ContainerPlugins
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ActivationRule, ContainerViewTypes, DeviceType, EventSourceType, Interactions, SendType
@@ -6964,12 +6964,60 @@ class ABCMetaQObject(ABCMeta, type(QtCore.QObject)):
     pass
 
 
-class BaseModuleCondition(BaseAbstractCondition):
-    """Saved reference to a dynamically registered module conditions """
+class BaseNumericCondition(BaseAbstractCondition):
+    """Shared profile representation of single-value and inclusive range tests."""
+
+    tests = {
+        "equal": "Equal to",
+        "inside": "Within range (inclusive)",
+        "outside": "Outside range",
+        "less": "Less than",
+        "greater": "Greater than",
+        "less_equal": "Less than or equal to",
+        "greater_equal": "Greater than or equal to",
+        "not_equal": "Not equal to",
+    }
+    ranges = ("inside", "outside")
+
+    def __init__(self, extra_data=None, target=None):
+        super().__init__(extra_data, target)
+        self.comparison = "equal"
+        self.minimum = 0.0
+        self.maximum = 1.0
+
+    def from_xml(self, node, data=None, extra_data=None):
+        super().from_xml(node, data, extra_data)
+        self.comparison = node.get("comparison", self.comparison)
+        if self.comparison in self.tests:
+            self.minimum = safe_read(node, "minimum", float, float("nan"))
+            self.maximum = safe_read(node, "maximum", float, float("nan") if self.comparison in self.ranges else 1.0)
+
+    def to_xml(self):
+        node = super().to_xml()
+        node.set("comparison", self.comparison)
+        if self.comparison in self.tests:
+            node.set("minimum", str(self.minimum))
+            if self.comparison in self.ranges:
+                node.set("maximum", str(self.maximum))
+        return node
+
+    def is_valid(self):
+        from math import isfinite
+
+        return (
+            self.comparison in self.tests
+            and isfinite(self.minimum)
+            and (self.comparison not in self.ranges or (isfinite(self.maximum) and self.minimum <= self.maximum))
+        )
+
+
+class BaseModuleCondition(BaseNumericCondition):
+    """Saved module predicate or selected boolean or numeric input."""
 
     def __init__(self, extra_data=None, target=None):
         super().__init__(extra_data, target)
         self.module_condition_id = ""
+        self.input_key = ""
         self.comparison = "true"
 
     def from_xml(self, node, data=None, extra_data=None):
@@ -6979,21 +7027,27 @@ class BaseModuleCondition(BaseAbstractCondition):
             self.module_condition_id = str(uuid.UUID(self.module_condition_id))
         except ValueError:
             pass  # Preserve the saved reference for editing.
-        self.comparison = safe_read(node, "comparison", str, "true")
+        self.input_key = node.get("module-input", "")
 
     def to_xml(self):
         node = super().to_xml()
         node.set("condition-type", "module")
         node.set("module-condition-id", self.module_condition_id)
-        node.set("comparison", self.comparison)
+        if self.input_key:
+            node.set("module-input", self.input_key)
         return node
 
     def is_valid(self):
         # A missing registration may appear after the execution graph is built.
-        return bool(self.module_condition_id) and self.comparison in ("true", "false")
+        if not self.module_condition_id:
+            return False
+        entry = get_module_condition(self.module_condition_id, gremlin.shared_state.current_profile)
+        if entry and entry.inputs and not self.input_key:
+            return False
+        return self.comparison in ("true", "false") or (bool(self.input_key) and super().is_valid())
 
     def __str__(self):
-        return f"Module condition {self.module_condition_id or '(unselected)'} is {self.comparison}"
+        return f"Module condition {self.module_condition_id or '(unselected)'} {self.input_key} is {self.comparison}"
 
 
 class BaseTelemetryCondition(BaseAbstractCondition):
@@ -11753,6 +11807,16 @@ class ModuleConditionPicker(QDataComboBox):
         self.setToolTip(self.itemData(self.currentIndex(), Qt.ItemDataRole.ToolTipRole) or "")
 
 
+class ModuleInputPicker(QDataComboBox):
+    """Refresh schema-dependent inputs even while the editor stays open."""
+
+    opening = Signal()
+
+    def showPopup(self):
+        self.opening.emit()
+        super().showPopup()
+
+
 class ModuleConditionWidget(AbstractConditionWidget):
     """Select a registered module predicate and the result required to pass."""
 
@@ -11763,14 +11827,68 @@ class ModuleConditionWidget(AbstractConditionWidget):
         form = QtWidgets.QFormLayout()
         self.main_layout.addLayout(form)
         picker = ModuleConditionPicker(self.condition, self)
-        comparison = QDataComboBox(source=[("Is true", "true"), ("Is false", "false")], value=self.condition.comparison)
-
-        def update_comparison():
-            self.condition.comparison = comparison.currentData()
-
-        comparison.currentIndexChanged.connect(update_comparison)
+        condition = self.condition
+        inputs = ModuleInputPicker()
+        comparison = QDataComboBox()
+        lower = QtWidgets.QDoubleSpinBox()
+        upper = QtWidgets.QDoubleSpinBox()
+        for spin, value in ((lower, condition.minimum), (upper, condition.maximum)):
+            spin.setDecimals(10)
+            spin.setRange(-1e100, 1e100)
+            spin.setValue(value)
         form.addRow("Condition", picker)
+        form.addRow("Input", inputs)
         form.addRow("Test", comparison)
+        form.addRow("Value", lower)
+        form.addRow("Maximum", upper)
+
+        def update_test():
+            condition.comparison = comparison.currentData()
+            numeric = condition.comparison in condition.tests
+            ranged = condition.comparison in condition.ranges
+            form.labelForField(lower).setText("Minimum" if ranged else "Value")
+            form.setRowVisible(lower, numeric)
+            form.setRowVisible(upper, ranged)
+
+        def update_input():
+            condition.input_key = inputs.currentData() or ""
+            entry = get_module_condition(condition.module_condition_id, gremlin.shared_state.current_profile)
+            item = entry.inputs().get(condition.input_key) if entry and entry.inputs else None
+            numeric = item.numeric if item else condition.comparison in condition.tests and bool(condition.input_key)
+            tests = condition.tests if numeric else {"true": "Is true", "false": "Is false"}
+            with QtCore.QSignalBlocker(comparison):
+                comparison.clear()
+                for key, label in tests.items():
+                    comparison.addItem(label, key)
+                comparison.setCurrentIndex(max(0, comparison.findData(condition.comparison)))
+            update_test()
+
+        def update_provider(reset=False):
+            if reset:
+                condition.input_key = ""
+            entry = get_module_condition(condition.module_condition_id, gremlin.shared_state.current_profile)
+            catalog = entry.inputs() if entry and entry.inputs else {}
+            with QtCore.QSignalBlocker(inputs):
+                inputs.clear()
+                inputs.addItem("Select an input", "")
+                for key, item in sorted(catalog.items(), key=lambda pair: pair[1].label.casefold()):
+                    inputs.addItem(item.label, key)
+                    inputs.setItemData(inputs.count() - 1, key, Qt.ItemDataRole.ToolTipRole)
+                index = inputs.findData(condition.input_key)
+                if index == -1:
+                    inputs.addItem(f"Unavailable ({condition.input_key})", condition.input_key)
+                    index = inputs.count() - 1
+                inputs.setCurrentIndex(index)
+            form.setRowVisible(inputs, bool(catalog or condition.input_key))
+            update_input()
+
+        picker.currentIndexChanged.connect(lambda: update_provider(True))
+        inputs.opening.connect(update_provider)
+        inputs.currentIndexChanged.connect(update_input)
+        comparison.currentIndexChanged.connect(update_test)
+        lower.valueChanged.connect(lambda value: setattr(condition, "minimum", value))
+        upper.valueChanged.connect(lambda value: setattr(condition, "maximum", value))
+        update_provider()
 
 
 class TelemetryConditionWidget(AbstractConditionWidget):

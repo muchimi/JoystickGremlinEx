@@ -36,6 +36,7 @@ Register panels, triggers, and inputs in `__init__` so GEX can display them whil
 | `registerPanelWidget(name, widget)` | Adds a Qt widget to the instance configuration pane. The name is shown above the widget. |
 | `registerTrigger(trigger_name, description=None, tooltip=None, callback=...)` | Adds a binding under **Configure Triggers**. The callback receives the registered name and returns whether it handled the request. Users can bind a keyboard key, a joystick or gamepad button, or a configured OSC or MIDI trigger input. They can also scope the binding to a profile mode. |
 | `registerInputItem(name, mode="master", description=None, tooltip=None, callback=None, *, input_type=InputType.JoystickButton, input_key=None)` | Creates a mappable button or axis under **Map Plugin Inputs**. Pass `InputType.JoystickAxis` for an axis. The default `"master"` makes an input available in all modes. A named mode applies in that mode and its descendants. Set an optional stable input key when a display name can change. |
+| `registerInputHandler(callback, *, input_key=None)` | Calls `callback(item, event)` for each active button press, release, or axis sample from this instance. Pass a registered key to observe only that input. A pulse produces two calls. Canceled pulses and preview-only samples produce none. Call the returned function to unsubscribe. |
 | `setButtonInputState(name, pressed)` | Emits a single button edge for inputs that remain pressed until the source reports a release. |
 | `triggerInputItem(name)` | Emits a button press and release while the profile is running in an eligible mode. If the button has an optional callback, GEX passes it the input name and emits the pulse when it returns true. |
 | `setAxisInputValue(name, value)` | Emits a normalized axis sample from −1 to +1 while the profile is running in an eligible mode. |
@@ -47,14 +48,27 @@ Set the optional class attribute `description` to customize the device tab toolt
 
 Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.
 
+### Input handlers
+
+```python
+from gremlin.event_handler import Event
+from gremlin.ui.user_plugin_management import pluginInputItem
+
+
+def on_input(item: pluginInputItem, event: Event) -> None:
+    print(item.plugin_input_name, event.value)
+```
+
+Pass `on_input` to `self.registerInputHandler(on_input)`. The event value is a `bool` for a button edge or a normalized `float` for an axis sample.
+
 ### Telemetry
 
-Override `register_telemetry()` to declare points after GEX restores the plugin instance’s settings. Call `registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0)` with a single OSC namespace and one or more `TelemetryCommand` definitions. Each definition declares a relative path, display label, and ordered arguments with types such as `number`, `boolean`, or `text`.
+Override `register_telemetry()` to declare points after GEX restores the plugin instance’s settings. Call `registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0, on_change=None)` with a single OSC namespace and one or more `TelemetryCommand` definitions. Each definition declares a relative path, display label, and ordered arguments with types such as `number`, `boolean`, or `text`.
 
 The returned source publishes read-only telemetry to GEX. Registered points appear in the telemetry picker for mappings, conditions, and overlays while the plugin is loaded.
 
 ```python
-from gremlin.telemetry import TelemetryArgument, TelemetryCommand
+from gremlin.telemetry import TelemetryArgs, TelemetryArgument, TelemetryCommand
 from gremlin.ui.user_plugin_management import AbstractPluginModule
 
 
@@ -65,6 +79,7 @@ class FlightMonitor(AbstractPluginModule):
         self.telemetry = self.registerTelemetrySource(
             "flight-monitor",
             module_name=self.name,
+            on_change=self.telemetry_changed,
             commands=(
                 TelemetryCommand(
                     "airspeed",
@@ -74,7 +89,13 @@ class FlightMonitor(AbstractPluginModule):
             ),
         )
 
-    def report_airspeed(self, knots):
+    def telemetry_changed(
+        self, command: TelemetryCommand, old_args: TelemetryArgs | None, new_args: TelemetryArgs | None
+    ) -> None:
+        if command.path == "airspeed":
+            self.airspeed = new_args[0] if new_args is not None else None
+
+    def report_airspeed(self, knots: float) -> None:
         self.telemetry.publish_frame({"airspeed": (knots,)})
 
 
@@ -82,6 +103,31 @@ plugin_class = FlightMonitor
 ```
 
 Use `send_message("/flight-monitor/airspeed", knots)` for an individual update, or `publish_frame(..., complete=False)` to update several points while retaining earlier readings. A complete frame clears absent points. Call `clear()` when the data source goes offline. Readings expire after `max_age` seconds without an update. GEX removes the catalog and cached readings when the final instance using that namespace unloads.
+
+`TelemetryArgs` is `tuple[bool | int | float | str, ...]`. The handler receives the registered `TelemetryCommand` and two ordered argument tuples, matching `TelemetryHub.latest()`. The first reading or a reading after expiration has `old_args=None`. Clearing a point, disabling it, or leaving it out of a complete frame gives `new_args=None`. Repeating an unexpired value produces no call. Expiration alone does not schedule a callback.
+
+To subscribe after registering a source, use `self.registerTelemetryHandler(module, callback)`. Each subscribing instance sees updates from all publishers in that namespace. Closing the source removes its handlers. Code outside the plugin can use `TelemetryHub().register_change_handler(module, callback)`. Both registration methods return a function you can call to unsubscribe.
+
+Input and telemetry handlers run synchronously on the thread that emits the event or updates the reading. Keep them short and use a queued Qt signal for UI updates. GEX logs handler exceptions and continues dispatching.
+
+### Optional telemetry modules
+
+A plugin can let the user select a Python file with `self.registerTelemetryModule(path)` while the profile is stopped. Pass `None` to clear the selection. The method returns the handler, also available as `self.telemetry_module`. The path and any load error are available as `self.telemetry_module_path` and `self.telemetry_module_error`. An unconfigured plugin has no handler or extra XML.
+
+Select only trusted files. GEX imports the file to inspect its classes, so top-level Python executes at selection and profile load. GEX remembers locally selected paths separately from the profile. When moving the profile to another machine, select the file there before use.
+
+Define one subclass of `gremlin.telemetry.TelemetryModule` in the file. If the file defines several, export the desired class as `telemetry_class`. See the [Star Citizen gear monitor](../examples/star_citizen_telemetry_handler.py) for a runnable example.
+
+| Hook | When GEX calls it |
+| --- | --- |
+| `from_xml(self, node, data=None, extra_data=None)` | On restore, with the plugin’s `<telemetry-module>` element containing the saved attributes and children. |
+| `to_xml(self, parent_node)` | On save, write attributes or children directly into the same kind of element. GEX owns `file-name`. A zero-argument hook can also return a child element. |
+| `profile_start(self)` | Once per activation, before the initial readings. |
+| `telemetry_changed(self, command, args)` | Once for each live reading already present at startup, then on new or changed readings and clears. Use `command.path` to identify the point. `args` is a `TelemetryArgs` tuple or `None` on clear. |
+| `telemetry_changed(self, command, old_args, new_args)` | Alternative signature for comparing values. The first reading has `old_args=None`. |
+| `profile_stop(self)` | Once after disconnecting the telemetry callbacks. |
+
+The handler runs on the plugin’s Qt thread. Keep the hooks short. Use `self.plugin` to access the owner and its profile, and `self.sources` for current telemetry publishers. Call `self.trigger_input(key)` to pulse an existing mapped button, `self.trigger_output(name)` to execute a registered trigger, or `self.send_osc(address, value)` to send a value through the configured OSC client. The normal GEX imports, relative imports, and decorators from `gremlin.input_devices` work in the file. Use decorators on module functions or instance methods. GEX installs them when the profile runs.
 
 ### Module conditions
 

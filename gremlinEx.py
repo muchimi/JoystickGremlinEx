@@ -1162,6 +1162,7 @@ class GremlinUi(QRememberMainWindow):
 
     def add_custom_tools_menu(self, menuTools, profile_visualization_action):
         """adds custom tools to the menu"""
+        from gremlin.bitfocus import manager_available
         from gremlin.hidhide import is_installed as hidhide_installed
 
         self._ationTabCopyAssignments = QtGui.QAction("Copy to device...", self, triggered=self._tab_copy_cb)
@@ -1189,6 +1190,18 @@ class GremlinUi(QRememberMainWindow):
         menuTools.addAction(self._ationTabCopyAssignments)
         menuTools.addAction(self._actionTabClearMap)
         menuTools.addAction(self._actionMaestro)
+        bitfocus_action = menuTools.addAction("Bitfocus manager...", self._show_bitfocus_manager)
+        bitfocus_action.setObjectName("actionBitfocusManager")
+
+        def refresh_bitfocus_action():
+            available = manager_available()
+            bitfocus_action.setEnabled(available)
+            bitfocus_action.setToolTip("Configure Companion and edit pages for the current profile" if available
+                                       else "Requires Bitfocus Companion 5.2 or newer on this computer")
+
+        refresh_bitfocus_action()
+        menuTools.aboutToShow.connect(refresh_bitfocus_action)
+
         hidhide_action = menuTools.addAction("HidHide...", self._show_hidhide)
         hidhide_action.setVisible(hidhide_installed())
         menuTools.aboutToShow.connect(lambda: hidhide_action.setVisible(hidhide_installed()))
@@ -1265,6 +1278,11 @@ class GremlinUi(QRememberMainWindow):
             extra_data={"reveal_input": True, "completion_callback": reveal_action},
         )
         return True
+
+    def _show_bitfocus_manager(self):
+        profile = gremlin.shared_state.current_profile
+        if profile is not None and not self.isProfileLoading():
+            profile.bitfocus.design(self, profile_file=profile.profile_file)
 
     def _show_profile_statistics(self):
         profile = gremlin.shared_state.current_profile

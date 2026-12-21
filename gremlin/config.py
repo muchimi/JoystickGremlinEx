@@ -4971,6 +4971,14 @@ class Configuration(QtCore.QObject):
         self._set_data("star_citizen_click_sounds", value)
 
     @property
+    def star_citizen_display_units(self) -> dict[str, str]:
+        return self._get_data("star_citizen_display_units", {})
+
+    @star_citizen_display_units.setter
+    def star_citizen_display_units(self, units: dict[str, str]):
+        self._set_data("star_citizen_display_units", dict(units))
+
+    @property
     def star_citizen_cockpit_sounds(self) -> bool:
         return self._get_data("star_citizen_cockpit_sounds", True)
 

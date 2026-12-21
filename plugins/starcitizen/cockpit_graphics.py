@@ -21,7 +21,7 @@
 import base64
 import math
 import time
-from concurrent.futures import Future, TimeoutError
+from concurrent.futures import Future, wait
 from functools import lru_cache
 from threading import Lock
 from unicodedata import normalize
@@ -281,6 +281,9 @@ def _history(label, index, current, samples):
     return _data_url(_widget_png(item, HistoryReading(current, samples)))
 
 
+GUI_WAIT_SECONDS = 1.5
+
+
 class CockpitGraphics(QtCore.QObject):
     """Render on Qt's GUI thread, including the GEX font and icon resources."""
 
@@ -289,6 +292,7 @@ class CockpitGraphics(QtCore.QObject):
     def __init__(self, parent):
         super().__init__(parent)
         self._render.connect(self._run, QtCore.Qt.ConnectionType.QueuedConnection)
+        self._artwork = {}
         self._history_lock = Lock()
         self._fps_session = None
         self._fps_samples = {}
@@ -309,17 +313,33 @@ class CockpitGraphics(QtCore.QObject):
             return render(*args)
         future = Future()
         self._render.emit(future, render, args)
-        try:
-            return future.result(timeout=1.5)
-        except TimeoutError:
+        # A busy GUI is expected during profile changes. Do not raise a timeout
+        # in the HTTP worker or mistake an exception from the renderer for one.
+        done, _ = wait((future,), timeout=GUI_WAIT_SECONDS)
+        if not done:
             future.cancel()
             return None
+        return future.result()
 
     def ship_display(self, name):
         return self._on_gui(_ship_display, name) if name else None
 
     def art(self, name):
-        return self._on_gui(_art, name) if name in ART else None
+        if name not in ART:
+            return None
+        # These use only geometry on a private QImage, without fonts or QPixmaps.
+        if name in ("ship-schematic", "screw"):
+            return _art(name)
+        # Serve immutable PNGs directly to the HTTP workers. Only the first
+        # render of a widget or icon needs access to Qt's GUI resources.
+        if name not in self._artwork:
+            return self._on_gui(self._cache_art, name)
+        return self._artwork[name]
+
+    def _cache_art(self, name):
+        png = _art(name)
+        self._artwork[name] = png
+        return png
 
     def instruments(self, readings):
         values = tuple((path, value) for path, value in readings if type(value) in (float, int) and math.isfinite(value))

@@ -21,7 +21,7 @@
 
 from functools import partial
 from threading import Thread
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
 from lxml import etree
 from PySide6 import QtCore, QtWidgets
@@ -29,16 +29,17 @@ from PySide6 import QtCore, QtWidgets
 from gremlin import shared_state
 from gremlin.config import Configuration
 from gremlin.event_handler import EventHandler, EventListener
+from gremlin.module_conditions import ModuleConditionInput
 from gremlin.telemetry import TelemetryHub
 from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton
 from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
 from gremlin.util import read_bool, safe_read
 
 from . import starcitizen_telemetry
+from .cockpit import MIME, StarCitizenCockpit
 from .configuration import ConnectionStatus, SchemaRefresh, StarCitizenConfigurationDialog
 from .mapping import choose_default_mapping
 from .starcitizen_commands import CommandDialog, add_default_mapping
-from .cockpit import MIME, StarCitizenCockpit
 from .starcitizen_panels import ASSET_DIR, LEGACY_LINKS, PAGES, install_panels, open_page
 from .starcitizen_telemetry import (
     acquire_client,
@@ -96,6 +97,26 @@ class StarCitizenPanel(pluginPanelWidget):
         form = QtWidgets.QFormLayout()
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.main_layout.addLayout(form)
+        self._module_file = QtWidgets.QLineEdit()
+        self._module_file.setReadOnly(True)
+        self._module_file.setPlaceholderText("Optional Python handler")
+        self._browse_module = QtWidgets.QToolButton()
+        self._browse_module.setText("Browse…")
+        self._browse_module.clicked.connect(self._choose_module)
+        self._clear_module = QtWidgets.QToolButton()
+        self._clear_module.setText("Clear")
+        self._clear_module.clicked.connect(self._remove_module)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(self._module_file, 1)
+        row.addWidget(self._browse_module)
+        row.addWidget(self._clear_module)
+        form.addRow(QtWidgets.QLabel("Telemetry module (optional)"))
+        form.addRow(row)
+        self._module_error = QtWidgets.QLabel()
+        self._module_error.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self._module_error.setWordWrap(True)
+        form.addRow(self._module_error)
+        self._refresh_module()
         self._mapping_schema = QDataComboBox(auto_adjust=False)
         self._mapping_schema.setToolTip("Schema for editing this profile. Runtime uses the connected game revision.")
         self._mapping_schema.currentIndexChanged.connect(self._choose_mapping_schema)
@@ -115,8 +136,36 @@ class StarCitizenPanel(pluginPanelWidget):
         self._update_mapping_choices()
         listener = EventListener()
         listener.profile_modes_changed.connect(self._update_mapping_choices)
+        listener.profile_started.connect(self._refresh_module)
+        listener.profile_stopped.connect(self._refresh_module)
         self._profile_stopped.connect(self._sync_catalog, QtCore.Qt.ConnectionType.QueuedConnection)
         listener.profile_stopped.connect(self._profile_stopped.emit)
+
+    @QtCore.Slot()
+    def _refresh_module(self):
+        path = self._plugin.telemetry_module_path
+        self._module_file.setText(path)
+        self._module_file.setToolTip(path or "Choose a trusted .py file defining a TelemetryModule subclass.")
+        self._browse_module.setEnabled(not shared_state.is_running)
+        self._clear_module.setEnabled(bool(path) and not shared_state.is_running)
+        self._module_error.setText(self._plugin.telemetry_module_error)
+        self._module_error.setVisible(bool(self._plugin.telemetry_module_error))
+
+    def _choose_module(self):
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Select a trusted telemetry module", self._plugin.telemetry_module_path, "Python modules (*.py)"
+        )
+        if path:
+            try:
+                self._plugin.registerTelemetryModule(path)
+            except Exception as error:
+                QtWidgets.QMessageBox.warning(self, "Cannot load telemetry module", str(error))
+                return
+            self._refresh_module()
+
+    def _remove_module(self):
+        self._plugin.registerTelemetryModule(None)
+        self._refresh_module()
 
     def _update_build_status(self, *_):
         plugin = self._plugin
@@ -159,8 +208,7 @@ class StarCitizenPanel(pluginPanelWidget):
         with QtCore.QSignalBlocker(self._mapping_schema):
             self._mapping_schema.clear()
             for item in starcitizen_telemetry.schema_revisions():
-                label = "4.10 (includes 4.10.3 Live)" if item == starcitizen_telemetry.BUILTIN_REVISION else item
-                self._mapping_schema.addItem(label, item)
+                self._mapping_schema.addItem(item, item)
             index = self._mapping_schema.findData(revision)
             if index < 0:
                 self._mapping_schema.addItem(f"{revision} (import required)", revision)
@@ -352,6 +400,7 @@ class StarCitizenPanel(pluginPanelWidget):
         changed = False
         buttons = starcitizen_telemetry.known_buttons(catalog)
         for module in modules:
+            module._refresh_condition_inputs(buttons, commands)
             if not shared_state.is_running:
                 before = len(module._inputs)
                 module.register_telemetry_inputs(buttons)
@@ -378,7 +427,13 @@ class StarCitizenPlugin(AbstractPluginModule):
         self._telemetry_inputs = {}
         self._pressed = {}
         self.game_commands = {}
-        self.mapping_schema = starcitizen_telemetry.BUILTIN_REVISION
+        revisions = starcitizen_telemetry.schema_revisions()
+        self.mapping_schema = revisions[-1] if revisions else "5.0"
+        self.registerTrigger("refresh_telemetry", description="Replay current Star Citizen telemetry inputs",
+                             callback=self._refresh_telemetry)
+        for key in starcitizen_telemetry.DISPLAY_UNITS:
+            self.registerTrigger(f"switch_{key}_units", description=f"Switch {key} display units",
+                                 callback=partial(self._switch_units, key))
         self._listening = False
         self._panels_installed = False
         self._waiting_for_profile = False
@@ -409,6 +464,13 @@ class StarCitizenPlugin(AbstractPluginModule):
             "2224bd98-cf82-4beb-9710-000000000006",
             "Star Citizen installed",
             "The Star Citizen plugin is present in this profile.",
+        )
+        self._refresh_condition_inputs(starcitizen_telemetry.known_buttons(), starcitizen_telemetry.known_commands())
+        self.registerConditionInputs(
+            str(uuid5(UUID(self.id), "gex.star-citizen.telemetry")),
+            "Star Citizen telemetry",
+            lambda: self._condition_inputs,
+            "Test a momentary or held input, or compare a numeric telemetry reading.",
         )
         # Let profile loading restore the active Overlay/Web scene first.
         QtCore.QTimer.singleShot(0, self._settings_panel, self._install_web_panels)
@@ -444,6 +506,12 @@ class StarCitizenPlugin(AbstractPluginModule):
             release_client(self.service)
             self.service = None
 
+    def _refresh_telemetry(self, name: str) -> bool:
+        return self.service is not None and self.service.refresh_telemetry()
+
+    def _switch_units(self, key: str, name: str) -> bool:
+        return self.service is not None and self.service.set_display_unit(key)
+
     def set_game_command(self, name, action, hold_ms=0):
         action = action.strip()
         if not action:
@@ -472,7 +540,7 @@ class StarCitizenPlugin(AbstractPluginModule):
             commands = starcitizen_telemetry.TELEMETRY_COMMANDS if self.mapping_schema == starcitizen_telemetry.BUILTIN_REVISION else ()
         else:
             commands = (command for command in catalog.commands if catalog.supports_reading(command.path))
-        return {f"/star-citizen/{command.path}": command for command in commands}
+        return {f"/star-citizen/{command.path}": command for command in (*commands, *starcitizen_telemetry.DISPLAY_COMMANDS)}
 
     def send_game_command(self, action, hold_ms=0):
         return bool(self.service is not None and self.service.trigger(action, hold_ms))
@@ -485,12 +553,34 @@ class StarCitizenPlugin(AbstractPluginModule):
         node.set("mapping-schema", self.mapping_schema)
         if self._panels_installed:
             node.set("panels-installed", "True")
-            node.set("cockpit-layout-version", "5")
+            node.set("cockpit-layout-version", "13")
         if self.game_commands:
             commands = etree.SubElement(node, "game-commands")
             for name, (action, hold) in self.game_commands.items():
                 etree.SubElement(commands, "command", name=name, action=action, hold=str(hold))
         return node
+
+    def _refresh_condition_inputs(self, buttons, commands):
+        inputs = {
+            item.address: ModuleConditionInput(item.label, partial(self._button_state, button))
+            for button, item in buttons.items()
+        }
+        for command in commands:
+            if len(command.arguments) == 1 and command.arguments[0].kind == "number":
+                address = f"/star-citizen/{command.path}"
+                inputs[address] = ModuleConditionInput(command.label, partial(self._number, address), numeric=True)
+        self._condition_inputs = inputs
+
+    def _button_state(self, button):
+        item = self.service.buttons.get(button) if self.service is not None else None
+        if item is None or not TelemetryHub().is_enabled(f"/star-citizen/{item.field}"):
+            return None
+        return self.service.is_pressed(button)
+
+    @staticmethod
+    def _number(address):
+        sample = TelemetryHub().latest(address)
+        return sample[0] if sample else None
 
     def register_telemetry(self, catalog=None):
         registered = TelemetryHub().commands("star-citizen")
@@ -534,11 +624,11 @@ class StarCitizenPlugin(AbstractPluginModule):
 
     def from_xml(self, node, data=None, extra_data=None):
         revision = node.get("mapping-schema", "")
-        if len(revision.split(".")) == 2 and all(part.isascii() and part.isdecimal() for part in revision.split(".")):
+        if revision != starcitizen_telemetry.BUILTIN_REVISION and len(revision.split(".")) == 2 and all(part.isascii() and part.isdecimal() for part in revision.split(".")):
             self.mapping_schema = revision
         self._settings_panel._update_mapping_choices()
         # Update untouched first-generation stations once, retaining user-edited pages.
-        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "5"
+        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "13"
         for entry in node.findall("game-commands/command"):
             name, action = entry.get("name"), entry.get("action", "").strip()
             if name and action:
@@ -552,6 +642,7 @@ class StarCitizenPlugin(AbstractPluginModule):
                 if mode == shared_state.master_mode or self.profile.get_mode_object(mode) is not None:
                     self._register_telemetry_input(int(button), key, mode)
         super().from_xml(node, data, extra_data)
+        self._settings_panel._refresh_module()
 
     def start(self):
         if self.service is not None and not self._listening:

@@ -3,33 +3,45 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
     position: relative;
     width: min(100%, 21rem);
     aspect-ratio: 1;
+    container-type: size;
     margin: auto;
     background: radial-gradient(circle, #16303c77 25%, transparent 70%);
 }
-.ship-schematic { position: absolute; width: 71%; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.ship-schematic { position: absolute; width: 86%; width: 86cqmin; top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .shield-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
 .shield-display [data-level="normal"] { --signal: #69e1ce; }
 .shield-display [data-level="low"] { --signal: #ffc065; }
 .shield-display [data-level="critical"] { --signal: #ff817b; }
 .shield-display [data-level="unknown"] { --signal: #91a2ae; }
 .shield-display .track { stroke: var(--signal); stroke-opacity: .24; stroke-width: 11; }
-.shield-display .charge, .shield-dial .hull-meter {
+.shield-display .charge {
     stroke: var(--signal); stroke-width: 7; stroke-dasharray: 100 100; stroke-dashoffset: 100;
     pointer-events: none;
 }
-.shield-dial .hull-meter { stroke-width: 2; stroke-opacity: .7; }
+.health-gauge {
+    position: absolute; bottom: 0; width: 19%; width: 19cqmin; aspect-ratio: 1; border-radius: 50%;
+    background: #07151ed9; container-type: inline-size; color: var(--signal);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+.health-gauge[hidden] { display: none; }
+.health-gauge[data-reading="hull"] { left: 0; }
+.health-gauge[data-reading="vehicleHealth"] { right: 0; }
+.health-gauge span { font-size: 13cqw; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.health-gauge strong { font-size: 25cqw; line-height: 1.2; }
+.health-gauge .track { stroke-width: 7; }
+.health-gauge .charge { stroke-linecap: round; }
 .shield-display .pulse { pointer-events: none; opacity: 0; }
 .hull-target {
-    position: absolute; inset: 27%; padding: 0; width: 46%; height: 46%; border-radius: 50%;
+    position: absolute; inset: 0; margin: auto; padding: 0; width: 50%; height: 50%;
+    width: 50cqmin; height: 50cqmin; border-radius: 50%;
     display: grid; place-items: end center; background: transparent; color: var(--signal);
     border: none; opacity: 1; touch-action: manipulation;
 }
-.hull-target span { margin-bottom: 13%; background: #06151dea; padding: .18em .4em; border-radius: .2em;
-    font: bold clamp(10px, 3.6vw, 14px) Consolas, monospace; }
 .hull-target:enabled { cursor: pointer; }
 .hull-target:enabled:is(:hover, :focus-visible, :active) { box-shadow: inset 0 0 18px var(--signal); }
 @media (prefers-reduced-motion: no-preference) {
-    .shield-display :is(.charge, .hull-meter) { transition: stroke-dashoffset .42s ease-out, stroke .25s; }
+    .shield-display .charge { transition: stroke-dashoffset .42s ease-out, stroke .25s; }
     .shield-face { transition: background-size .42s ease-out, color .25s; }
 }
 .shield-dial .hit { stroke: transparent; stroke-width: 46; pointer-events: stroke; }
@@ -45,11 +57,11 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
 .shield-face:disabled { opacity: 1; cursor: default; }
 .shield-face:enabled { cursor: pointer; border-color: var(--signal); }
 .shield-face:enabled:is(:hover, :active) { box-shadow: inset 0 0 12px #85f5f73b; }
-.shield-dial .shield-face { position: absolute; width: 23%; min-width: 3.3rem; }
+.shield-dial .shield-face { position: absolute; width: 20%; width: 20cqmin; min-width: 3.3rem; }
 .shield-face:is([data-face="Bubble"], [data-face="Front"]) { top: 0; left: 50%; transform: translateX(-50%); }
 .shield-face[data-face="Aft"] { bottom: 0; left: 50%; transform: translateX(-50%); }
-.shield-face[data-face="Port"] { left: 0; top: 50%; transform: translateY(-50%); }
-.shield-face[data-face="Starboard"] { right: 0; top: 50%; transform: translateY(-50%); }
+.shield-face[data-face="Port"] { left: 0; left: max(0px, 50% - 62cqmin); top: 50%; transform: translateY(-50%); }
+.shield-face[data-face="Starboard"] { right: 0; right: max(0px, 50% - 62cqmin); top: 50%; transform: translateY(-50%); }
 .shield-extra { display: grid; gap: .4rem; grid-template-columns: repeat(2, 1fr); max-width: 21rem; margin: .35rem auto; }
 .shield-extra:empty { display: none; }
 .shield-extra .shield-face { position: relative; background-image: none; }

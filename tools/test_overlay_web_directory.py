@@ -1,6 +1,7 @@
 """Check that browser URLs survive design-time overlay profile switches."""
 
 import importlib.util
+import io
 import json
 import socket
 import sys
@@ -71,6 +72,40 @@ def session_info(port, page_id=None):
     query = f"?page={page_id}" if page_id else ""
     with urlopen(f"http://127.0.0.1:{port}/api/session{query}", timeout=2) as response:
         return json.load(response)
+
+
+class OverlayHttpDisconnectTests(unittest.TestCase):
+    def request(self, *, closing=False, failure=None, path="/frame.jpg"):
+        server = SimpleNamespace(_closing=threading.Event())
+        if closing:
+            server._closing.set()
+        client = Mock()
+        client.makefile.return_value = io.BytesIO(f"GET {path} HTTP/1.0\r\n\r\n".encode())
+        client.sendall.side_effect = failure
+
+        class Handler(websocket_server._OverlayHttpHandler):
+            listener = Mock(id="test-listener")
+            listener.page_session.return_value = None
+            listener.session_info.return_value = {}
+
+            def log_message(self, *args):
+                pass
+
+        Handler(client, ("127.0.0.1", 12345), server)
+        return client.sendall
+
+    def test_hidden_frame_skips_writes_during_shutdown(self):
+        self.request(closing=True).assert_not_called()
+        send = self.request()
+        send.assert_called_once()
+        self.assertIn(b"204 No Content", send.call_args.args[0])
+
+    def test_disconnect_during_headers_or_body_ends_request(self):
+        self.request(failure=BrokenPipeError(10058, "socket shut down")).assert_called_once()
+        send = self.request(path="/api/session", failure=[None, ConnectionResetError()])
+        self.assertEqual(send.call_count, 2)
+        with self.assertRaises(OSError):
+            self.request(failure=OSError("unexpected I/O failure"))
 
 
 class OverlayWebDirectoryTests(unittest.TestCase):
@@ -197,8 +232,35 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         view.bus.poke(lamps[0]["id"], (False, PUSH_BUTTON_TRANSITION))
         session._refresh_session_info()
         session._update_lamps(float("inf"))
-        self.assertEqual(session._lamp_states[:14], "2bb55000babfba")
+        self.assertEqual(session._lamp_states[:14], "2bb55000909294")
         self.assertEqual(session.session_info["web_revision"], info["web_revision"])
+
+    def test_standard_annunciator_uses_svg_and_follows_press_and_release(self):
+        from gremlin.ui.obs_overlay.model import ANNUNCIATOR_COLORS
+
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        scene.canvas["interactive"] = True
+        lamp = scene.add_widget("annunciator_button", 0, 0)
+        lamp["style"]["annunciator_button_mode"] = "momentary"
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        session._view = OverlayView(scene, page_id=page["id"], touch_output=True)
+        session._on_frame_tick()
+        component, = session.session_info["components"]
+        self.assertEqual(component["component"], "svg-annunciator")
+        for asset in ("lit", "unlit", "cover"):
+            with urlopen(f"http://127.0.0.1:{self.port}/annunciator-{asset}.svg", timeout=2) as res:
+                self.assertEqual(res.headers.get_content_type(), "image/svg+xml")
+                self.assertIn(b"<svg", res.read())
+        for color in ANNUNCIATOR_COLORS.values():
+            lamp["style"]["gps_indicator_color"] = color
+            session._handle_input(None, dict(event="down", x=42, y=21))
+            self.assertEqual(session._lamp_states, "3" + color[1:])
+            session._handle_input(None, dict(event="up", x=42, y=21))
+            session._update_lamps(float("inf"))
+            self.assertEqual(session._lamp_states, "0909294")
 
     def test_svg_annunciator_flashes_the_lamp_independently_of_travel(self):
         from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker, blink_paint_item
@@ -218,8 +280,8 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         session._on_frame_tick()
         revision = session.session_info["web_revision"]
         self.assertEqual(session.session_info["components"][0]["flash_hz"], 1.5)
-        for value, expected in (((True, False), "1babfba"), ((False, PUSH_BUTTON_TRANSITION), "a778899"),
-                                ((True, "#33aaff"), "b33aaff"), ((False, False), "0babfba")):
+        for value, expected in (((True, False), "1909294"), ((False, PUSH_BUTTON_TRANSITION), "a778899"),
+                                ((True, "#33aaff"), "b33aaff"), ((False, False), "0909294")):
             view.bus.poke(lamp["id"], value)
             session._refresh_session_info()
             self.assertEqual(session._lamp_states, expected)
@@ -298,7 +360,8 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         top["style"]["image_path"] = str(art)
         scene.add_widgets(annunciator_grid_items(1, 1, backplate=False))
         button = scene.widgets[-1]
-        button["style"]["annunciator_button_mode"] = "momentary"
+        # Exercise a raster layer between two web SVGs.
+        button["style"].update(annunciator_button_mode="momentary", svg_annunciator=False)
         session = websocket_server.OverlayWebsocketSession(scene, page["id"])
         self.addCleanup(session.stop)
         self.assertTrue(session.start(self.port, visible=False))
@@ -358,6 +421,8 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         page = scene.add_page(output_mode="web")
         scene.add_widgets(annunciator_grid_items(1, 2, 12, 12))
         _, first, second = scene.widgets
+        for lamp in (first, second):
+            lamp["style"]["svg_annunciator"] = False  # Explicit JPEG fallback.
         view = OverlayView(scene, page_id=page["id"])
         self.addCleanup(view.close)
         session = websocket_server.OverlayWebsocketSession(scene, page["id"])

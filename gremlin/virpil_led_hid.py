@@ -25,10 +25,8 @@ from __future__ import annotations
 import logging
 import threading
 
-import hid
-
-# Ensure hidapi.dll is loaded before importing hid (same as gremlin.hid)
-import gremlin.hid
+# gremlin.hid loads the bundled hidapi.dll before importing the Python binding.
+from gremlin.hid import hid
 from gremlin.singleton_decorator import SingletonDecorator
 
 syslog = logging.getLogger("system")

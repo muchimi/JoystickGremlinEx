@@ -31,6 +31,35 @@ if (["shields", "actions", "limiters", "charts", "collections", "countermeasure-
     document.body.classList.add("component");
     document.body.append(byId(component));
 }
+const instrument = /^(speed|altitude)-units$/.exec(component)?.[1];
+function makeUnitButton(instrument) {
+    const unitButton = document.createElement("button");
+    unitButton.className = "unit-selector";
+    unitButton.title = "Switch " + instrument + " units";
+    unitButton.textContent = instrument.toUpperCase();
+    unitButton.onclick = async () => {
+        unitButton.disabled = true;
+        try {
+            const response = await fetch("units", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({instrument}),
+            });
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            unitButton.textContent = instrument.toUpperCase() + " · " + result.unit;
+        } catch {
+            unitButton.textContent = "Retry " + instrument;
+        } finally {
+            unitButton.disabled = false;
+        }
+    };
+    return unitButton;
+}
+const unitButton = instrument && makeUnitButton(instrument);
+if (unitButton) {
+    document.body.classList.add("component");
+    document.body.append(unitButton);
+}
 const panelViewport = byId("panel-viewport");
 const footer = byId("cockpit-footer");
 const fitButton = byId("fit-panel");
@@ -240,6 +269,11 @@ function appendReadings(element, group) {
         const row = node("div", undefined, reading.lamp ? "annunciator" : "readout");
         const name = shortLabels[reading.label] || reading.label;
         const label = node("dt", name);
+        if (reading.unitControl) {
+            const button = makeUnitButton(reading.unitControl);
+            button.textContent = name + " · " + reading.unit;
+            label.replaceChildren(button);
+        }
         const value = node("dd");
         row.title = reading.label + " · " + description;
         row.dataset.state = reading.state;
@@ -339,7 +373,10 @@ function renderActions(group) {
             button.classList.add("annunciator-key");
             button.append(node("span", undefined, "annunciator-face"));
         }
-        if (action.icon) button.append(graphic("art/icon-" + action.icon + ".png", "key-icon"));
+        if (action.symbol) {
+            button.classList.add("flight-symbol");
+            button.append(graphic("icons/" + action.symbol + ".svg", "key-icon"));
+        } else if (action.icon) button.append(graphic("art/icon-" + action.icon + ".png", "key-icon"));
         const adjustment = power ? action.label.match(/^(.*) [−+]$/) : null;
         if (!adjustment) {
             const label = node("span", shortLabels[short] || short, "key-label");
@@ -606,6 +643,10 @@ async function sendAction(action, holdMs) {
 }
 
 function renderComponent(data) {
+    if (instrument) {
+        unitButton.textContent = instrument.toUpperCase() + " · " + data.displayUnits[instrument];
+        return;
+    }
     connection = data.session;
     if (component === "shields") {
         const shields = byId("shields");
@@ -613,7 +654,7 @@ function renderComponent(data) {
         shields.unavailable = unavailable;
         shields.update(data.collections.find(item => item.title === "Shield faces"));
     } else if (component === "actions") {
-        const dynamic = data.actions.filter(group => ["Components", "IFCS modes", "Emotes", "Other game actions"].includes(group.title));
+        const dynamic = data.actions.filter(group => ["Ship power", "IFCS modes", "Emotes", "Other game actions"].includes(group.title));
         if (!dynamic.length && !data.switches?.length) {
             dynamic.push({title: "Game actions", controls: []});
         }
@@ -710,19 +751,23 @@ function render(data, view) {
 function resizePanel() {
     if (component) return;
     const fit = fitOverride ?? landscape.matches;
+    const fitEditor = fit && !editorPage.hidden;
+    document.body.classList.toggle("fit-editor", fitEditor);
+    document.body.style.paddingBottom = fitEditor ? "" : footer.getBoundingClientRect().height + "px";
     fitButton.setAttribute("aria-pressed", String(fit));
     panelViewport.dataset.fit = String(fit);
-    if (!fit) {
+    if (!fit || fitEditor) {
         panel.style.transform = "";
         panelViewport.style.height = "";
         return;
     }
-    const height = panel.offsetHeight;
+    // The fallback HTML view has no embedded canvas to perform its own scaling.
+    const height = parseFloat(getComputedStyle(panel).height);
     const top = panelViewport.getBoundingClientRect().top + window.scrollY;
-    const available = document.documentElement.clientHeight - top - footer.offsetHeight - 2;
+    const available = Math.floor(footer.getBoundingClientRect().top - top);
     const scale = available > 0 ? Math.min(1, available / height) : 1;
     panel.style.transform = `scale(${scale})`;
-    panelViewport.style.height = `${height * scale}px`;
+    panelViewport.style.height = Math.ceil(height * scale) + "px";
 }
 
 fitButton.addEventListener("click", () => {
@@ -756,7 +801,7 @@ document.addEventListener("fullscreenchange", fullscreenChanged);
 document.addEventListener("webkitfullscreenchange", fullscreenChanged);
 window.addEventListener("resize", resizePanel);
 const panelResizeObserver = new ResizeObserver(() => requestAnimationFrame(resizePanel));
-for (const element of [panel, navigation, footer, document.querySelector(".masthead")]) {
+for (const element of [panel, navigation, footer]) {
     panelResizeObserver.observe(element);
 }
 
@@ -830,6 +875,7 @@ function switchView() {
     navigation.hidden = false;
     editorPage.hidden = true;
     editorPage.removeAttribute("src");
+    resizePanel();
     currentView = {page: activePage(), schema: selectedSchema()};
     clearTimeout(refreshTimer);
     request?.abort();

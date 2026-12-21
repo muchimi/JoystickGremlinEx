@@ -1,20 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="94" viewBox="0 0 200 94" preserveAspectRatio="none">
   <defs>
-    <linearGradient id="reflection" x1="0" y1="0" x2=".09" y2="1">
-      <stop stop-color="white" stop-opacity=".30"/>
-      <stop offset=".35" stop-color="white" stop-opacity=".05"/>
-      <stop offset=".36" stop-color="white" stop-opacity="0"/>
-      <stop offset=".86" stop-color="white" stop-opacity=".03"/>
-      <stop offset="1" stop-color="white" stop-opacity=".23"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity="0.59"/>
+      <stop offset=".05" stop-color="#f3faff" stop-opacity="0.31"/>
+      <stop offset=".42" stop-color="#dae5ef" stop-opacity="0.1"/>
+      <stop offset=".94" stop-color="#09141b" stop-opacity="0.33"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.26"/>
     </linearGradient>
-    <linearGradient id="rim" x2="0" y2="1">
-      <stop stop-color="white" stop-opacity=".78"/>
-      <stop offset=".25" stop-color="white" stop-opacity=".19"/>
-      <stop offset=".83" stop-color="#080707" stop-opacity=".14"/>
-      <stop offset="1" stop-color="#080707" stop-opacity=".5"/>
+    <linearGradient id="sides">
+      <stop stop-color="#11151a" stop-opacity="0.32"/>
+      <stop offset=".018" stop-color="#fff" stop-opacity="0.3"/>
+      <stop offset=".044" stop-color="#fff" stop-opacity="0.0"/>
+      <stop offset=".947" stop-color="#09131c" stop-opacity="0.0"/>
+      <stop offset=".98" stop-color="#09131c" stop-opacity="0.14"/>
+      <stop offset=".991" stop-color="#fff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#090e12" stop-opacity="0.36"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2=".02" y2="1">
+      <stop stop-color="#fff" stop-opacity="0.28"/>
+      <stop offset=".12" stop-color="#fff" stop-opacity="0.07"/>
+      <stop offset=".40" stop-color="#fff" stop-opacity="0.0"/>
+      <stop offset=".77" stop-color="#fff" stop-opacity="0.0"/>
+      <stop offset=".91" stop-color="#fff" stop-opacity="0.12"/>
+      <stop offset=".965" stop-color="#16181b" stop-opacity="0.17"/>
+      <stop offset="1" stop-color="#0c1014" stop-opacity="0.27"/>
+    </linearGradient>
+    <linearGradient id="reflection" gradientUnits="userSpaceOnUse" x1="94" y1="1" x2="97" y2="33">
+      <stop stop-color="#fff" stop-opacity=".16"/>
+      <stop offset=".58" stop-color="#f2faff" stop-opacity=".095"/>
+      <stop offset=".79" stop-color="#e6f4ff" stop-opacity=".065"/>
+      <stop offset="1" stop-color="#e6f4ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="glint">
+      <stop stop-color="#fff" stop-opacity="0.0"/>
+      <stop offset=".16" stop-color="#fff" stop-opacity="0.45"/>
+      <stop offset=".56" stop-color="#fff" stop-opacity="0.23"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.0"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="198" height="92" rx="4" fill="url(#reflection)" stroke="url(#rim)" stroke-width="2"/>
-  <path d="M3 79V7Q3 3 7 3H187" fill="none" stroke="white" stroke-opacity=".38" stroke-width="1.4"/>
-  <path d="M6 90H193Q197 90 197 86V8" fill="none" stroke="#191514" stroke-opacity=".2" stroke-width="2"/>
+  <rect x="1" y="1" width="198" height="92" rx="5" fill="url(#face)" stroke="url(#rim)" stroke-width="2"/>
+  <rect x="1" y="1" width="198" height="92" rx="5" fill="url(#sides)"/>
+  <path d="M5 10Q5 5 10 5H190Q195 5 195 10V27L5 44Z" fill="url(#reflection)"/>
+  <path d="M4 75V10Q4 4 10 4H192" fill="none" stroke="#fff" stroke-opacity=".19" stroke-width="1.2"/>
+  <path d="M5 6Q80 3 186 5" fill="none" stroke="url(#glint)" stroke-width="2.5"/>
+  <path d="M6 88Q92 91 194 88" fill="none" stroke="url(#glint)" stroke-width="1.7"/>
+  <path d="M5 90H191Q197 90 197 84V7" fill="none" stroke="#10171b" stroke-opacity=".17" stroke-width="1.5"/>
 </svg>

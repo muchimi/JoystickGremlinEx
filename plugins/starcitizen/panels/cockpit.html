@@ -12,22 +12,6 @@
     <script defer src="cockpit.js"></script>
 </head>
 <body>
-    <header class="masthead">
-        <div>
-            <h1>Star Citizen Cockpit <small>Unofficial · GremlinEx</small></h1>
-        </div>
-        <div class="header-controls">
-            <p id="status" class="connection">Connecting to GremlinEx…</p>
-            <label for="schema">Telemetry schema
-                <select id="schema"><option value="auto">Automatic</option></select>
-            </label>
-            <div class="view-controls" role="group" aria-label="Web page controls">
-                <a href="/?index=1">Index</a>
-                <button type="button" id="fit-panel" aria-pressed="false">Fit to screen</button>
-                <button type="button" id="panel-fullscreen" aria-pressed="false">Fullscreen</button>
-            </div>
-        </div>
-    </header>
     <nav id="navigation" aria-label="Cockpit panels"><a href="#main">Main</a></nav>
     <div id="panel-viewport">
         <main id="cockpit">
@@ -52,6 +36,14 @@
     </div>
     <p id="feedback" role="status" aria-live="polite" hidden></p>
     <footer id="cockpit-footer">
+        <p id="status" class="connection">Connecting to GremlinEx…</p>
+        <label for="schema"><span>Telemetry schema</span>
+            <select id="schema"><option value="auto">Automatic</option></select>
+        </label>
+        <div class="view-controls" role="group" aria-label="Web page controls">
+            <button type="button" id="fit-panel" aria-pressed="false">Fit to screen</button>
+            <button type="button" id="panel-fullscreen" aria-pressed="false">Fullscreen</button>
+        </div>
         <div class="cockpit-versions" id="cockpit-versions" hidden></div>
         <a class="gex-watermark" href="/?index=1" aria-label="Made with GEX. Open the Web pages index.">
             <img src="/made-with-gex.png" alt="Made with GEX" width="360" height="144" draggable="false">

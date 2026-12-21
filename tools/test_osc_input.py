@@ -296,6 +296,7 @@ class OscInputTests(unittest.TestCase):
         with patch.dict(NSPACE, {"ExecutionContext": lambda: NS(execute_node=execute)}):
             with patch.object(SERVICES, "actions", NS(Value=lambda value: NS(current=value)), create=True):
                 callback = Callback()
+                callback._physical_button = None  # The test loads only __call__ for this OSC binding.
                 callback.first_run = False
                 callback.container_node = NS(ExecutionPoint=lambda: "action")
                 callback(self.events[1])

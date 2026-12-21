@@ -128,7 +128,8 @@
       box.classList.toggle("depressed", Boolean(flags & 1));
       box.classList.toggle("lit", Boolean(flags & 2));
       box.classList.toggle("disabled", Boolean(flags & 4));
-      box.style.setProperty("--lamp", "#" + state.slice(1));
+      // Keep the last lit tint while the diffuser fades out on release.
+      if (flags & 10) box.style.setProperty("--lamp", "#" + state.slice(1));
     });
   }
 
@@ -164,8 +165,13 @@
       center.className = "lamp-center";
       lens.append(center);
     } else {
-      urls.unshift(item.effect === "led" ? "/annunciator-led.svg" :
-        item.effect === "diffuse" ? "/annunciator-diffuse.svg" : "/annunciator-lit.svg");
+      const diffuser = document.createElement("img");
+      diffuser.className = "lamp-diffuser";
+      diffuser.alt = "";
+      diffuser.draggable = false;
+      diffuser.src = item.effect === "led" ? "/annunciator-led.svg" :
+        item.effect === "diffuse" ? "/annunciator-diffuse.svg" : "/annunciator-lit.svg";
+      lens.append(diffuser);
     }
     for (const src of urls) {
       const image = document.createElement("img");
@@ -215,7 +221,7 @@
       Object.assign(box.style, {position: "absolute", overflow: "hidden",
         left: item.x + "px", top: item.y + "px", width: item.w + "px", height: item.h + "px",
         transform: "rotate(" + item.rotation + "deg)", zIndex: item.z});
-      const match = /^sc:([a-z]+):(shields|actions|limiters|charts|collections|countermeasure-counts|readings)$/.exec(item.component);
+      const match = /^sc:([a-z]+):(shields|actions|limiters|charts|collections|countermeasure-counts|readings|speed-units|altitude-units)$/.exec(item.component);
       let src = "";
       if (item.control !== undefined) mountControl(box, item);
       else if (item.lamp !== undefined) mountLamp(box, item);
@@ -272,7 +278,6 @@
   const statusEl = document.getElementById("status");
   const btnFs = document.getElementById("btn-fs");
   const btnFit = document.getElementById("btn-fit");
-  const btnPages = document.getElementById("btn-pages");
   const chooser = document.getElementById("chooser");
   const chooserStatus = document.getElementById("chooser-status");
   const chooserPages = document.getElementById("chooser-pages");
@@ -363,6 +368,8 @@
   }
 
   function applyFit() {
+    // The cockpit owns the available rectangle. Never crop its canvas or hit targets.
+    if (embedded) fitMode = "contain";
     frameEl.style.objectFit = fitMode === "stretch" ? "fill" : fitMode;
     btnFit.textContent = "Fit: " + fitMode;
     layoutHit();
@@ -1038,12 +1045,6 @@
     toggleFullscreen();
   });
   btnFit.addEventListener("click", cycleFit);
-  btnPages.addEventListener("click", () => {
-    requestedPage = null;
-    browsePages = true;
-    chooserError.hidden = true;
-    boot();
-  });
   const onFsChange = () => {
     updateFsLabel();
     syncVisualViewport();

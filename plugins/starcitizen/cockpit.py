@@ -41,9 +41,10 @@ from . import starcitizen_telemetry as telemetry
 from .cockpit_graphics import ART, CockpitGraphics
 from .ship_names import ship_name
 from .cockpit_layout import (
+    ANNUNCIATOR_ICONS,
     CHARTS,
     COLLECTIONS,
-    COMPONENT_INDICATORS,
+    COUPLED_MODE,
     IFCS_PANELS,
     LIMITERS,
     PAGES,
@@ -56,10 +57,12 @@ from .cockpit_layout import (
 from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.7"
+COCKPIT_VERSION = "1.9"
 
 MIME = {
+    **{f"icons/{name}.svg": (f"icons/{name}.svg", "image/svg+xml") for name in ANNUNCIATOR_ICONS.values()},
     "": ("cockpit.html", "text/html; charset=utf-8"),
+    "cockpit-background.jpg": ("cockpit-background.jpg", "image/jpeg"),
     "cockpit.css": ("cockpit.css", "text/css; charset=utf-8"),
     "cockpit.js": ("cockpit.js", "text/javascript; charset=utf-8"),
     "star-citizen.svg": ("star-citizen.svg", "image/svg+xml"),
@@ -148,6 +151,7 @@ STATION_ICONS = {"mining": "mining", "scanning": "radar", "salvage": "salvage", 
 SHIELD_ICONS = {"Top": "vertical", "Front": "up", "Bottom": "down", "Port": "left",
                 "Balance": "reset", "Starboard": "right", "Aft": "down"}
 CONTROL_FEEDBACK = {
+    COUPLED_MODE.toggle: ("vehicle/flight/settings/ifcs-coupled/enabled", "vehicle/flight/settings/ifcs-coupled/active"),
     "v_flightready": ("flight-ready",),
     "v_toggle_landing_system": ("gear",),
     "v_vtol_toggle": ("vtol",),
@@ -473,6 +477,7 @@ class StarCitizenCockpit(QtCore.QObject):
         ):
             reason = "Waiting for the game to report this IFCS mode."
         return control, {
+            "symbol": ANNUNCIATOR_ICONS.get(mode.id),
             "id": mode.id, "label": mode.name, "source": source, "reason": reason,
             "holdable": holdable, "lamp": lamp, "annunciator": True,
             "statusAvailable": reading["state"] != "not-in-schema",
@@ -488,7 +493,7 @@ class StarCitizenCockpit(QtCore.QObject):
                     "v_lights" in switch.replaces and buttons["v_lights"]["source"]
                 ):
                     button = buttons[switch.replaces[0]]
-                    button["annunciator"] = switch.annunciator and page != "main"
+                    button["annunciator"] = switch.annunciator or bool(switch.feedback)
                     button["gear"] = button["id"] == "v_toggle_landing_system"
                     # Prefer the native toggle or profile mapping. On setter-only
                     # builds the displayed button sends the opposite known position.
@@ -537,8 +542,18 @@ class StarCitizenCockpit(QtCore.QObject):
         descriptor = selection.catalog.frame_class.DESCRIPTOR if selection.catalog is not None else None
         data = _collection("Shield faces", descriptor, live.frame if live else None, disabled)
         count = len(data["rows"])
-        hull = _reading(("Hull", "vehicle/health"), selection, live, disabled)["value"]
-        data["hull"] = hull if type(hull) in (float, int) and 0 <= hull <= 1 else None
+        # 5.0 exposes just vehicle/health. Never use actor health for the second gauge.
+        hull_paths = ("vehicle/hull/health", "vehicle/hull/integrity", "vehicle/hull-health", "vehicle/hull-state")
+        separate = any(_supports(selection.catalog, selection.revision, path) for path in hull_paths)
+
+        def health(*paths):
+            value = _reading(("Health", *paths), selection, live, disabled)["value"]
+            return value if type(value) in (float, int) and 0 <= value <= 1 else None
+
+        vehicle = health("vehicle/health")
+        data["hull"] = health(*hull_paths) if separate else vehicle
+        if separate and _supports(selection.catalog, selection.revision, "vehicle/health"):
+            data["vehicleHealth"] = vehicle
         data["faces"] = []
         for index, value in data["rows"]:
             label = SHIELD_DIRECTIONS[index - 1] if count in (2, 4, 6) else "Bubble" if count == 1 else f"Face {index}"
@@ -574,6 +589,21 @@ class StarCitizenCockpit(QtCore.QObject):
             for name, rows in telemetry_groups
         ]
         rows = [reading for group in groups for reading in group["readings"]]
+        units = telemetry.display_units()
+        for key, unit in units.items():
+            path = telemetry.INSTRUMENT_ROOT + key
+            raw = live.values.get(path, (None,))[0] if live else None
+            converted = telemetry.instrument_values(key, raw, unit)
+            if key == "speed":
+                units[key] = converted["speed_display_units"][0] if raw is not None else (
+                    live.values.get("speed_display_units", (unit,))[0] if live else unit
+                )
+            for reading in rows:
+                if reading["path"] == path:
+                    reading["unitControl"] = key
+                    reading["unit"] = units[key]
+                    if reading["state"] == "live":
+                        reading["value"] = converted[key + "_display"][0]
         values = {reading["path"]: reading["value"] for reading in rows}
         instruments = self.graphics.instruments(
             (reading["path"], reading["value"]) for reading in rows if reading["path"] in INSTRUMENT_PATHS
@@ -594,6 +624,7 @@ class StarCitizenCockpit(QtCore.QObject):
                 buttons.append({
                     "id": _control_id(control), "label": control.label, "source": source, "reason": reason,
                     "holdable": holdable, "lamp": lamp, "icon": _control_icon(page, name, control),
+                    "annunciator": bool(feedback), "symbol": ANNUNCIATOR_ICONS.get(control.action),
                     "deployment": page == "flight" and control.action in DEPLOYMENT_CONTROLS,
                 })
             if buttons or page != "ifcs":
@@ -602,7 +633,9 @@ class StarCitizenCockpit(QtCore.QObject):
             self._ifcs_mode(mode, selection, client, live, disabled)[1]
             for mode in IFCS_PANELS.get(page, ())
         ]
-        if modes := [button for button in ifcs if button["statusAvailable"] or button["source"]]:
+        if page == "main":
+            next(group for group in actions if group["title"] == "Flight controls")["controls"].extend(ifcs)
+        elif modes := [button for button in ifcs if button["statusAvailable"] or button["source"]]:
             actions.insert(1 if page == "combat" else 0, {"title": "IFCS modes", "controls": modes})
         switches, replaced = self._switch_panels(
             page, selection, client, live, disabled,
@@ -616,16 +649,6 @@ class StarCitizenCockpit(QtCore.QObject):
                 {"title": group["title"], "controls": filtered} for group in actions
                 if (filtered := [button for button in group["controls"] if button["id"] not in replaced])
             ]
-        if page == "main":
-            indicators = [_reading(row, selection, live, disabled) for row in COMPONENT_INDICATORS]
-            # Keep shield fault reporting separate when the button shows shield power.
-            if _reading(("Shields", "shields"), selection, live, disabled)["state"] == "live":
-                status = _reading(("Shield status", "shield-status"), selection, live, disabled)
-                if status["state"] == "live":
-                    indicators.insert(1, status)
-            for reading in indicators:
-                _reading_graphics(reading, values)
-            actions[0]["indicators"] = indicators
         descriptor = selection.catalog.frame_class.DESCRIPTOR if selection.catalog is not None else None
         charts = [_reading(row, selection, live, disabled) for row in CHARTS] if page == "debug" else []
         if charts:
@@ -643,7 +666,7 @@ class StarCitizenCockpit(QtCore.QObject):
         )
         return {
             "title": title, "navigation": PAGE_LINKS, "revisions": selection.revisions,
-            "overlayPages": COCKPIT_IDS,
+            "overlayPages": COCKPIT_IDS, "displayUnits": units,
             "vehicle": vehicle, "vehicleImage": self.graphics.ship_display(vehicle),
             "axes": axes,
             "countermeasures": _collection("Countermeasures", descriptor, live.frame if live else None, disabled)
@@ -696,6 +719,14 @@ class StarCitizenCockpit(QtCore.QObject):
             emit_overlay_event(item, value)
 
     def post(self, path, payload):
+        if path == "units":
+            key = payload.get("instrument")
+            if not isinstance(key, str) or key not in telemetry.DISPLAY_UNITS:
+                return _json(400, {"error": "Unknown instrument."})
+            if self.plugin.service is None:
+                return _json(409, {"error": "Telemetry service unavailable."})
+            self.plugin.service.set_display_unit(key)
+            return _json(200, {"unit": telemetry.display_units()[key]})
         if path not in ("action", "axis"):
             return _json(404, {"error": "Unknown cockpit route."})
         page, requested, action = (payload.get(key) for key in ("page", "schema", "action"))

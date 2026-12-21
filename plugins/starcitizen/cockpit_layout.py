@@ -73,7 +73,7 @@ FLIGHT_SWITCHES = (
     ), ("vehicle/doors/open-state",), ("v_toggle_all_doors",)),
 )
 SWITCH_GROUPS = {
-    "main": (("Components", POWER_SWITCHES),),
+    "main": (("Ship power", POWER_SWITCHES), ("Flight controls", FLIGHT_SWITCHES[:3])),
     "flight": (("Flight switches", FLIGHT_SWITCHES), ("Power switches", POWER_SWITCHES)),
     "combat": (("Power switches", POWER_SWITCHES),),
     "ship": (("Power switches", POWER_SWITCHES),),
@@ -99,9 +99,7 @@ COMPONENTS = readings("",
     ("Life support", "life-support"), ("Gravity generators", "gravity-generators"),
     ("Sensors", "sensors"), ("Quantum drive", "quantum-drive"),
 )
-COMPONENT_INDICATORS = tuple(
-    row for row in COMPONENTS if row[1] not in {"main-power", "engines", "weapons-power", "shield-status"}
-)
+
 @dataclass(frozen=True)
 class IfcsMode:
     name: str
@@ -137,7 +135,8 @@ IFCS_MODES = (
     IfcsMode("Cruise mode", "cruise-mode"),
     IfcsMode("Landing proximity assist", "proximity-assist-landing"),
 )
-IFCS_PANELS = {"ifcs": IFCS_MODES, "flight": IFCS_MODES[:5], "combat": IFCS_MODES[:5]}
+COUPLED_MODE = next(mode for mode in IFCS_MODES if mode.path == "coupled")
+IFCS_PANELS = {"main": (COUPLED_MODE,), "ifcs": IFCS_MODES, "flight": IFCS_MODES[:5], "combat": IFCS_MODES[:5]}
 IFCS_DIAGNOSTICS = readings("vehicle/flight/settings/",
     ("G-safe disabled by boost", "ifcs-g-safe-disabled-by-boost"),
     ("Space brake enables boost", "ifcs-spacebreak-enables-boost"),
@@ -176,7 +175,6 @@ POWER_ALLOCATION = controls(
     ("Quantum drive +", "", "2a2c6ee7-bed5-4e00-8388-d5ce4ad86ea3"),
 )
 FLIGHT_CONTROLS = controls(
-    ("Flight ready", "v_flightready", "0f027c8a-b08c-45d5-9de4-4f334e8d5296"),
     ("Toggle landing gear", "v_toggle_landing_system", "60df6ccf-a32f-4e6c-af87-5cb948cd6f4e"),
     ("Toggle VTOL", "v_vtol_toggle", "2e875b4b-a6a1-43a7-ba9e-f89f8ff23673"),
     ("Transform", "v_transform_cycle", "30460f92-2cbb-4311-8ff5-25d4b8e65170"),
@@ -326,16 +324,31 @@ COLLECTIONS = {
 }
 
 # A single page description drives navigation, telemetry and the action allowlist.
-# The schema calls the guns mode "combat" and the scan mode "scanning".
-OPERATOR_STATIONS = {
-    "Guns": ("combat", "combat"), "Missile": ("missile", "combat"),
-    "Salvage": ("salvage", "salvage"), "Scan": ("scanning", "scanning"),
-    "Mining": ("mining", "mining"),
+ANNUNCIATOR_ICONS = {
+    "v_toggle_landing_system": "gear",
+    "v_vtol_toggle": "vtol",
+    "v_transform_cycle": "transform",
+    "v_lights": "lights",
+    "v_toggle_all_doors": "doors",
+    "v_toggle_all_doorlocks": "lock",
+    "v_power_toggle": "power",
+    "v_power_toggle_thrusters": "engines",
+    "v_power_toggle_shields": "shields",
+    "v_power_toggle_weapons": "weapons",
+    COUPLED_MODE.toggle: "coupled",
+    "v_toggle_qdrive_engagement": "quantum",
+    "v_atc_request": "landing",
+    "v_atc_loading_area_request": "loading",
 }
+MAIN_CONTROLS = tuple(control for control in FLIGHT_CONTROLS if control.action in {
+    "v_toggle_landing_system", "v_vtol_toggle", "v_transform_cycle", "v_toggle_all_doors",
+    "v_toggle_all_doorlocks", "v_atc_request", "v_atc_loading_area_request",
+}) + (Control("Toggle exterior lights", "v_lights"), Control("Quantum / Jump", "v_toggle_qdrive_engagement"))
 MASTER_MODES = {"NAV": "navigation", "SCM": "scm"}
 
 PAGES = {
-    "main": ("Main", (("Vehicle status", VEHICLE),), (("Components", POWER),), ("Shield faces",)),
+    "main": ("Main", (("Instruments", INSTRUMENTS[:3]),),
+             (("Ship power", POWER), ("Flight controls", MAIN_CONTROLS)), ("Shield faces",)),
     "flight": ("Flight", (
         ("Instruments", INSTRUMENTS + DEFENSE[:3] + (
             ("Landed", "landed"), ("Master mode", "master-mode"), ("Operator mode", "actor/state/operator-mode"),

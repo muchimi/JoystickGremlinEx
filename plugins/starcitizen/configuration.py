@@ -32,6 +32,8 @@ from gremlin.ui.ui_common import Buttons, Color, Icons, QDataLineEdit, QDataPush
 from .installation import choose_build_file
 from .ship_names import read_ship_names
 from .starcitizen_telemetry import (
+    DISPLAY_UNITS,
+    display_units,
     PASSPHRASE_CHANNELS,
     PASSPHRASE_ENVIRONMENT,
     read_telemetry_schema,
@@ -129,7 +131,7 @@ class StarCitizenConfigurationDialog(QShowAtCursorDialog):
         for channel in PASSPHRASE_CHANNELS:
             label = "Tech Preview" if channel == "TECH_PREVIEW" else channel
             self._passphrase_scope.addItem(label, channel)
-        self._passphrase_scope.setToolTip("Save different passphrases for each channel. Star Citizen 4.10 does not use one.")
+        self._passphrase_scope.setToolTip("Save different passphrases for each channel.")
         self._passphrase = QtWidgets.QLineEdit()
         self._show_passphrase = QtGui.QAction(self._passphrase)
         self._show_passphrase.setCheckable(True)
@@ -197,6 +199,17 @@ class StarCitizenConfigurationDialog(QShowAtCursorDialog):
         layout.addWidget(getHContainer([self._test_button, apply_passphrase], widget_only=True))
         layout.addWidget(self._passphrase_status)
         service = getattr(getattr(panel, "_plugin", None), "service", None)
+        self._unit_boxes = {}
+        if hasattr(service, "units_changed"):
+            units = display_units()
+            for key, choices in DISPLAY_UNITS.items():
+                box = QtWidgets.QComboBox()
+                box.addItems(choices)
+                box.setCurrentText(units[key])
+                box.textActivated.connect(lambda value, key=key: service.set_display_unit(key, value))
+                self._unit_boxes[key] = box
+                layout.addWidget(getHContainer([box], label=f"{key.title()} units", widget_only=True))
+            service.units_changed.connect(self._show_unit)
         self._connection_row = ConnectionStatus(service)
         self._connection_status = self._connection_row.label
         layout.addLayout(self._connection_row)
@@ -243,6 +256,10 @@ class StarCitizenConfigurationDialog(QShowAtCursorDialog):
                     if overflow > 0:
                         self.move(self.x(), self.y() - overflow)
         return super().eventFilter(watched, event)
+
+    @QtCore.Slot(str, str)
+    def _show_unit(self, key: str, unit: str):
+        self._unit_boxes[key].setCurrentText(unit)
 
     @QtCore.Slot(bool)
     def _set_cockpit_sounds(self, enabled):

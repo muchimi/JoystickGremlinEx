@@ -47,6 +47,7 @@ from .model import (
     OverlayScene,
     is_interactive_overlay,
     is_onscreen_mode,
+    is_websocket_mode,
     normalize_background_mode,
     overlay_window_title,
 )
@@ -388,6 +389,11 @@ class OverlayView(QtWidgets.QWidget):
         self._pending_full = False
         self._pending_rect = QtCore.QRect()
         self._last_flush_mono = 0.0
+        self._lamp_positions = {}
+        self._moving_lamps = set()
+        self._lamp_timer = QtCore.QTimer(self)
+        self._lamp_timer.setSingleShot(True)
+        self._lamp_timer.timeout.connect(self._advance_lamps)
         # Live HUD: static = bg+shadows; frame = full composite patched only for dirty widgets.
         self._static_pm: QtGui.QPixmap | None = None
         self._static_key = None
@@ -566,6 +572,32 @@ class OverlayView(QtWidgets.QWidget):
         self._bus_connected = False
         self.bus.detach(source=self)
 
+    def _lamp_pose(self, item, value):
+        """Animate desktop travel without delaying input events or changing the bound light."""
+        if item["style"].get("gps_indicator") != "annunciator" or is_websocket_mode(self.page_canvas):
+            return item
+        wid = item["id"]
+        target = float(bool(value[0])) if isinstance(value, tuple) and len(value) == 2 else 0.0
+        now = time.monotonic()
+        position, previous, last = self._lamp_positions.get(wid, (target, target, now))
+        if previous != target:
+            last = now
+        if position != target:
+            step = (now - last) / (.045 if target else .095)
+            position = min(1.0, position + step) if target else max(0.0, position - step)
+            if position != target:
+                self._moving_lamps.add(wid)
+                if not self._lamp_timer.isActive():
+                    self._lamp_timer.start(16)
+        self._lamp_positions[wid] = (position, target, now)
+        return {**item, "_lamp_travel": position}
+
+    def _advance_lamps(self):
+        moving = list(self._moving_lamps)
+        self._moving_lamps.clear()
+        if moving:
+            self._on_values_changed(moving)
+
     def _on_values_changed(self, widget_ids=None):
         if not Shiboken.isValid(self):
             return
@@ -593,7 +625,7 @@ class OverlayView(QtWidgets.QWidget):
 
         # Layered HWNDs must blit the full client (partial Qt updates smear), but
         # the expensive CPU work is only the dirty body patch into _frame_pm.
-        animating = self.bus.gauges_animating(
+        animating = bool(self._lamp_positions.keys() & (widget_ids or ())) or self.bus.gauges_animating(
             widget_id for widget_id in (widget_ids or ()) if self._view_widget(widget_id)
         )
         if live_window_is_layered(self.page_canvas, designer=False):
@@ -667,6 +699,7 @@ class OverlayView(QtWidgets.QWidget):
             QtCore.QTimer.singleShot(0, self, self._on_scene_changed)
             return
         self._scene_queued = False
+        self._lamp_positions.clear()
         if self._bus_connected:
             self.bus.set_widgets(self.page_widgets, source=self)
         self._grid_pm = None
@@ -927,7 +960,7 @@ class OverlayView(QtWidgets.QWidget):
                 if not widget_is_live_visible(item):
                     continue
                 value = self.bus.paint_value_for(item)
-                paint_widget(painter, item, value, draw_shadow=draw_shadow, enabled=widget_is_enabled(item))
+                paint_widget(painter, self._lamp_pose(item, value), value, draw_shadow=draw_shadow, enabled=widget_is_enabled(item))
         finally:
             set_live_fast_paint(False)
 
@@ -1099,6 +1132,7 @@ class OverlayView(QtWidgets.QWidget):
                     value = None
                 else:
                     value = self.bus.paint_value_for(item)
+                    item = self._lamp_pose(item, value)
                 crop_ghost = len(self.scene.selected_ids) == 1 and item.get("id") in self.scene.selected_ids and crop_is_active(item)
                 if self.interactive and not conditions_ok:
                     painter.save()

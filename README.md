@@ -66,6 +66,26 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T134)
+
+- New: API (Bitfocus): Direct support for editing Bitfocus panels for supported hardware.  This should greatly simplify programming of two way updates with telemetry.  Available via from the Tools menu.  Note: Bitfocus 5.2 or later needed as GEX uses the new API released this month which adds all the needed features.
+
+- New: (Bitfocus): Added demo Streamdeck and LoupeDeck panels to mimic the new Stardeck.  Loupedeck encoders are supported.  A custom LoupeDeck device driver for Bitfocus is used here to make the side touch sliders function like buttons.  This continues to be a work in progress.
+
+- New: API (Conditions):  Added a pair of new base conditions for numeric comparison adding equal, not equal, within range (2 values), outside of range (2 values), greater than, less than, greater or equal to, less or equal to.  
+
+- New: API (Star citizen plugin): defines a pair of new inputs:  
+
+1. telemetry_connected - fires when the game connects.
+2. telemetry_disconnected - fires when the game disconnects.  
+
+- New: API (Star citizen plugin): registers telemetry conditions for every reported telemetry data point.
+
+- Change: Web panels: continued polish on demo Star Citizen panels for browser clients.
+
+- Fix: Build: added dependency updates to requirements.txt and resolved a missing dll from the packaged version.
+
+
 ### (m77T133)
 
 - Change: API (DINPUT/XINPUT): **0.1.18** The xinput/dinput C++ interface adds additional spam filters for buttons, axes and hats.  The interfasce layer will also push diagnostics messages to GEX so they are part of the GEX log.
