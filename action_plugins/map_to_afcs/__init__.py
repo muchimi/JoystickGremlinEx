@@ -101,7 +101,7 @@ class MapToAfcsFunctor(gremlin.base_profile.AbstractFunctor):
 
     def _push_current(self):
         try:
-            import gremlin.joystick_handling
+            import gremlin.event_handler
             from gremlin.ui.afcs import AfcsManager
 
             item = self.action.get_input_item()
@@ -111,9 +111,16 @@ class MapToAfcsFunctor(gremlin.base_profile.AbstractFunctor):
             axis_id = int(getattr(item, "input_id", 0) or 0)
             if not guid or not axis_id:
                 return
-            current = gremlin.joystick_handling.get_axis(guid, axis_id)
+            data = gremlin.event_handler.AxisState().getAxisData(guid, axis_id)
+            if data is None:
+                return
+            current = getattr(data, "actual_value", None)
             if current is None:
-                current = 0.0
+                current = getattr(data, "curve_value", None)
+            if current is None:
+                current = getattr(data, "calibrated_value", None)
+            if current is None:
+                return
             AfcsManager().set_input(self.action.input_name, float(current))
         except Exception:
             pass

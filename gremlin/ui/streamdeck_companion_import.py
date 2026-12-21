@@ -227,9 +227,9 @@ def load_companion_plan(path: str) -> CompanionImportPlan:
 
 def companion_icons_dir() -> str:
     """``<profile>/streamdeck_icons/companion_import``."""
-    from gremlin.ui.streamdeck_designer import _profile_icons_dir
+    from gremlin.ui.streamdeck_surface import profile_icons_dir
 
-    dest = os.path.join(_profile_icons_dir(), "companion_import")
+    dest = os.path.join(profile_icons_dir(), "companion_import")
     os.makedirs(dest, exist_ok=True)
     return dest
 
@@ -306,8 +306,12 @@ def import_companion_pages(
         if btn.image_data_url:
             dest = icon_root / f"p{btn.page:02d}_r{btn.row}_c{btn.col}.png"
             if save_data_url(btn.image_data_url, dest):
-                item.image_path = str(dest).replace("\\", "/")
-                item.image = ""
+                from gremlin.ui.streamdeck_surface import icon_path_relative_for_xml, optimize_data_url
+
+                item.image_path = icon_path_relative_for_xml(str(dest)) or str(dest).replace("\\", "/")
+                # Keep the data-URL so a later version-folder copy still paints
+                # if the PNG is not copied with the XML.
+                item.image = optimize_data_url(btn.image_data_url) or btn.image_data_url
                 imported_icons += 1
         try:
             item.sync_pressed_style_from_released()

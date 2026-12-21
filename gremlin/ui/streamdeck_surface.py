@@ -19,11 +19,16 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import mimetypes
 import os
 import re
-from typing import Any
+import shutil
+import tempfile
+import uuid
+from contextlib import contextmanager
+from typing import Any, Optional
 
 from psygnal import Signal
 from PySide6 import QtCore
@@ -45,6 +50,444 @@ STEP_LATCH = "latch"
 _EMPTY_KEY_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAIAAADajyQQAAAAJklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAL4MPQgAAXnT8VwAAAAASUVORK5CYII="
 _EMPTY_KEY_DATA_URL = f"data:image/png;base64,{_EMPTY_KEY_PNG_B64}"
 _empty_image_cache: dict[tuple[int, int], str] = {}
+
+STREAMDECK_ICONS_DIRNAME = "streamdeck_icons"
+_ICON_MARKER = "/streamdeck_icons/"
+_ICON_FILE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"}
+# Basename -> first existing file, current profile folder first.
+_icon_basename_index: dict[str, str] | None = None
+_profile_dir_override: str | None = None
+
+
+@contextmanager
+def _profile_dir_override_ctx(path: str):
+    """Temporarily treat ``path`` as the open profile directory (Save As / new version)."""
+    global _profile_dir_override
+    previous = _profile_dir_override
+    _profile_dir_override = os.path.abspath(path) if path else None
+    try:
+        yield
+    finally:
+        _profile_dir_override = previous
+
+
+def _invalidate_icon_index():
+    global _icon_basename_index
+    _icon_basename_index = None
+
+
+def profile_file_dir() -> str:
+    """Directory of the open profile XML, else the versioned user data folder."""
+    if _profile_dir_override:
+        return _profile_dir_override
+    profile = gremlin.shared_state.current_profile
+    fname = None
+    if profile is not None:
+        fname = getattr(profile, "_profile_fname", None) or getattr(profile, "profile_file", None)
+    if fname:
+        return os.path.dirname(os.path.abspath(str(fname)))
+    try:
+        import gremlin.util as _gutil
+
+        return os.path.abspath(str(_gutil.userprofile_path()))
+    except Exception:
+        return os.path.abspath(os.getcwd())
+
+
+def profile_icons_dir() -> str:
+    """``<profile_dir>/streamdeck_icons`` next to the open profile XML."""
+    dest = os.path.join(profile_file_dir(), STREAMDECK_ICONS_DIRNAME)
+    os.makedirs(dest, exist_ok=True)
+    return dest
+
+
+def _streamdeck_rel_suffix(path: str) -> str:
+    """``streamdeck_icons/...`` suffix, or empty if the path is not under that folder."""
+    norm = (path or "").replace("\\", "/").strip()
+    if not norm:
+        return ""
+    idx = norm.lower().find(_ICON_MARKER)
+    if idx >= 0:
+        return norm[idx + 1 :]
+    if norm.lower() == STREAMDECK_ICONS_DIRNAME or norm.lower().startswith(STREAMDECK_ICONS_DIRNAME + "/"):
+        return norm
+    return ""
+
+
+def _ensure_icon_basename_index() -> dict[str, str]:
+    """Index ``streamdeck_icons`` files in the open profile and other version folders."""
+    global _icon_basename_index
+    if _icon_basename_index is not None:
+        return _icon_basename_index
+    index: dict[str, str] = {}
+    roots: list[str] = [os.path.join(profile_file_dir(), STREAMDECK_ICONS_DIRNAME)]
+    home = os.path.expanduser("~")
+    try:
+        for name in os.listdir(home):
+            if name.lower().startswith("joystick gremlin"):
+                roots.append(os.path.join(home, name, STREAMDECK_ICONS_DIRNAME))
+    except OSError:
+        pass
+    seen_roots: set[str] = set()
+    for root in roots:
+        try:
+            abs_root = os.path.abspath(root)
+        except Exception:
+            continue
+        key = abs_root.casefold()
+        if key in seen_roots or not os.path.isdir(abs_root):
+            continue
+        seen_roots.add(key)
+        for dirpath, _dirs, files in os.walk(abs_root):
+            for fname in files:
+                hit = fname.casefold()
+                if hit not in index:
+                    index[hit] = os.path.join(dirpath, fname)
+    _icon_basename_index = index
+    return index
+
+
+def _materialize_icon_into_profile(source: str, rel_suffix: str, name: str) -> str:
+    """Copy a recovered icon into the open profile's streamdeck_icons folder."""
+    if not source or not os.path.isfile(source):
+        return ""
+    prof = profile_file_dir()
+    if rel_suffix:
+        dest = os.path.join(prof, rel_suffix.replace("/", os.sep))
+    elif name:
+        dest = os.path.join(prof, STREAMDECK_ICONS_DIRNAME, name)
+    else:
+        return os.path.abspath(source)
+    dest_dir = os.path.dirname(dest)
+    try:
+        os.makedirs(dest_dir, exist_ok=True)
+        if os.path.abspath(source) != os.path.abspath(dest) and not os.path.isfile(dest):
+            shutil.copy2(source, dest)
+            _invalidate_icon_index()
+        if os.path.isfile(dest):
+            return os.path.abspath(dest)
+    except Exception as err:
+        syslog.warning(f"STREAMDECK: icon copy into profile folder failed: {err}")
+    return os.path.abspath(source)
+
+
+def resolve_icon_path(path: str) -> str:
+    """Return a readable file for a stored ``image-path``, or ``""``.
+
+    Profiles often keep absolute paths into an older versioned settings folder.
+    After that folder is deleted, look up the same ``streamdeck_icons/...``
+    suffix (and basename) next to the open profile, then in other JG Ex
+    version folders, and copy a hit into the current profile folder.
+    """
+    path = (path or "").strip().strip('"')
+    if not path or path.startswith("data:"):
+        return ""
+    if os.path.isfile(path):
+        return os.path.abspath(path)
+    alt = path.replace("/", os.sep)
+    if alt != path and os.path.isfile(alt):
+        return os.path.abspath(alt)
+
+    name = os.path.basename(path.replace("\\", "/"))
+    rel_suffix = _streamdeck_rel_suffix(path)
+    prof = profile_file_dir()
+    candidates = []
+    if rel_suffix:
+        candidates.append(os.path.join(prof, rel_suffix.replace("/", os.sep)))
+    if not os.path.isabs(path):
+        candidates.append(os.path.join(prof, path.replace("/", os.sep)))
+    if name:
+        candidates.append(os.path.join(prof, STREAMDECK_ICONS_DIRNAME, name))
+        candidates.append(os.path.join(prof, STREAMDECK_ICONS_DIRNAME, "companion_import", name))
+    for cand in candidates:
+        if cand and os.path.isfile(cand):
+            return os.path.abspath(cand)
+
+    found = ""
+    if rel_suffix:
+        home = os.path.expanduser("~")
+        try:
+            for folder in os.listdir(home):
+                if not folder.lower().startswith("joystick gremlin"):
+                    continue
+                cand = os.path.join(home, folder, rel_suffix.replace("/", os.sep))
+                if os.path.isfile(cand):
+                    found = cand
+                    break
+        except OSError:
+            found = ""
+    if not found and name:
+        found = _ensure_icon_basename_index().get(name.casefold(), "")
+    if found and os.path.isfile(found):
+        return _materialize_icon_into_profile(found, rel_suffix, name)
+    return ""
+
+
+def icon_path_relative_for_xml(path: str) -> str:
+    """Store ``streamdeck_icons/...`` relative to the profile when possible."""
+    path = (path or "").replace("\\", "/").strip()
+    if not path:
+        return ""
+    resolved = resolve_icon_path(path)
+    suffix = _streamdeck_rel_suffix(resolved or path)
+    if suffix:
+        return suffix
+    if resolved and os.path.isfile(resolved):
+        try:
+            rel = os.path.relpath(resolved, profile_file_dir())
+        except ValueError:
+            return resolved.replace("\\", "/")
+        if rel and not rel.startswith(".."):
+            return rel.replace("\\", "/")
+        return resolved.replace("\\", "/")
+    return path
+
+
+def is_ephemeral_icon_path(path: str) -> bool:
+    """True for temp picker renders that should not be stored as the original file."""
+    path = os.path.abspath(path or "")
+    if not path:
+        return True
+    if os.path.basename(path).startswith("jgex_sd_icon_"):
+        return True
+    try:
+        tmp = os.path.abspath(tempfile.gettempdir())
+        return path.casefold().startswith(tmp.casefold() + os.sep)
+    except Exception:
+        return False
+
+
+def _path_under_dir(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([os.path.abspath(path), os.path.abspath(folder)]) == os.path.abspath(folder)
+    except ValueError:
+        return False
+
+
+def _rasterize_if_svg(source_path: str) -> str:
+    if not source_path or not os.path.isfile(source_path):
+        return ""
+    if not source_path.lower().endswith(".svg"):
+        return source_path
+    try:
+        from gremlin.ui.streamdeck_icon_picker import render_icon_to_png
+
+        rendered = render_icon_to_png(source_path)
+        return os.path.abspath(rendered) if rendered else ""
+    except Exception as err:
+        syslog.warning(f"STREAMDECK: SVG render failed: {err}")
+        return ""
+
+
+def copy_icon_into_profile(source_path: str) -> str:
+    """Copy an image into the profile ``streamdeck_icons`` folder; return a relative path."""
+    source_path = os.path.abspath(os.path.normpath(source_path or ""))
+    if not source_path or not os.path.isfile(source_path):
+        return ""
+    source_path = _rasterize_if_svg(source_path)
+    if not source_path or not os.path.isfile(source_path):
+        return ""
+    icons_dir = os.path.abspath(profile_icons_dir())
+    if _path_under_dir(source_path, icons_dir):
+        return icon_path_relative_for_xml(source_path) or source_path.replace("\\", "/")
+
+    ext = os.path.splitext(source_path)[1].lower() or ".png"
+    if ext not in _ICON_FILE_EXTS:
+        ext = ".png"
+    try:
+        digest = hashlib.sha1()
+        with open(source_path, "rb") as hdl:
+            while True:
+                chunk = hdl.read(1024 * 256)
+                if not chunk:
+                    break
+                digest.update(chunk)
+        stem = digest.hexdigest()[:12]
+    except Exception:
+        stem = uuid.uuid4().hex[:12]
+    base = os.path.splitext(os.path.basename(source_path))[0]
+    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in base)[:40].strip("_") or "icon"
+    dest_path = os.path.join(icons_dir, f"{stem}_{safe}{ext}")
+    if not os.path.isfile(dest_path):
+        try:
+            shutil.copy2(source_path, dest_path)
+            _invalidate_icon_index()
+        except Exception as err:
+            syslog.error(f"STREAMDECK: icon import failed: {err}")
+            return ""
+    return icon_path_relative_for_xml(dest_path) or dest_path.replace("\\", "/")
+
+
+def ensure_icon_in_profile(source_file: str, preferred_path: str = "") -> str:
+    """Place ``source_file`` in the current profile icons folder, keeping a known relative name."""
+    if not source_file or not os.path.isfile(source_file):
+        return ""
+    source_file = _rasterize_if_svg(source_file)
+    if not source_file or not os.path.isfile(source_file):
+        return ""
+    icons_dir = os.path.abspath(profile_icons_dir())
+    if _path_under_dir(source_file, icons_dir):
+        return icon_path_relative_for_xml(source_file) or source_file.replace("\\", "/")
+    suffix = _streamdeck_rel_suffix(preferred_path or source_file)
+    if suffix:
+        dest = os.path.join(profile_file_dir(), suffix.replace("/", os.sep))
+        dest_dir = os.path.dirname(dest)
+        try:
+            os.makedirs(dest_dir, exist_ok=True)
+            if os.path.abspath(source_file) != os.path.abspath(dest) and not os.path.isfile(dest):
+                shutil.copy2(source_file, dest)
+                _invalidate_icon_index()
+            if os.path.isfile(dest):
+                return icon_path_relative_for_xml(dest) or dest.replace("\\", "/")
+        except Exception as err:
+            syslog.warning(f"STREAMDECK: icon copy into profile folder failed: {err}")
+    return copy_icon_into_profile(source_file)
+
+
+def write_data_url_file(data_url: str, dest: str) -> bool:
+    if not data_url or not str(data_url).startswith("data:") or "," not in data_url:
+        return False
+    try:
+        raw = base64.b64decode(str(data_url).split(",", 1)[1])
+        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+        with open(dest, "wb") as fh:
+            fh.write(raw)
+        _invalidate_icon_index()
+        return True
+    except Exception as err:
+        syslog.warning(f"STREAMDECK: write embedded icon failed: {err}")
+        return False
+
+
+def _resolve_with_source(path: str, source: str) -> str:
+    found = resolve_icon_path(path or "")
+    if found:
+        return found
+    src = (source or "").strip().strip('"')
+    if not src:
+        return ""
+    found = resolve_icon_path(src)
+    if found:
+        return found
+    if os.path.isfile(src):
+        return os.path.abspath(src)
+    return ""
+
+
+def resolve_item_icon_file(item, pressed: bool = False) -> str:
+    """Readable icon file for a key, including the original chosen file as fallback."""
+    if item is None:
+        return ""
+    if pressed:
+        found = _resolve_with_source(
+            getattr(item, "image_pressed_path", "") or "",
+            getattr(item, "image_pressed_source", "") or "",
+        )
+        if found:
+            return found
+    return _resolve_with_source(
+        getattr(item, "image_path", "") or "",
+        getattr(item, "image_source", "") or "",
+    )
+
+
+def _materialize_slot(item, path_attr: str, source_attr: str, image_attr: str) -> None:
+    path = getattr(item, path_attr, "") or ""
+    source = getattr(item, source_attr, "") or ""
+    image = getattr(item, image_attr, "") or ""
+    if not path and not source and not image:
+        return
+    found = _resolve_with_source(path, source)
+    if found:
+        rel = ensure_icon_in_profile(found, path)
+        if rel:
+            try:
+                setattr(item, path_attr, rel)
+            except Exception:
+                pass
+        if not image:
+            url = file_to_data_url(rel or found)
+            if url:
+                try:
+                    setattr(item, image_attr, url)
+                except Exception:
+                    pass
+        return
+    if image and str(image).startswith("data:"):
+        suffix = _streamdeck_rel_suffix(path)
+        if suffix:
+            dest = os.path.join(profile_file_dir(), suffix.replace("/", os.sep))
+        else:
+            name = os.path.basename(str(path).replace("\\", "/")) if path else ""
+            if os.path.splitext(name)[1].lower() not in _ICON_FILE_EXTS:
+                name = f"embedded_{uuid.uuid4().hex[:10]}.png"
+            dest = os.path.join(profile_icons_dir(), name)
+        if write_data_url_file(image, dest):
+            rel = icon_path_relative_for_xml(dest)
+            if rel:
+                try:
+                    setattr(item, path_attr, rel)
+                except Exception:
+                    pass
+
+
+def materialize_item_icons(item) -> None:
+    """Copy this key's icons into the current profile folder and refresh paths."""
+    if item is None:
+        return
+    _materialize_slot(item, "image_path", "image_source", "image")
+    _materialize_slot(item, "image_pressed_path", "image_pressed_source", "image_pressed")
+
+
+def _iter_streamdeck_items(profile):
+    from gremlin.input_types import InputType
+    from gremlin.ui.streamdeck_device import StreamDeckInputItem
+
+    devices = getattr(profile, "devices", None)
+    if not devices:
+        return
+    for device in list(devices.values()):
+        modes = getattr(device, "modes", None) or {}
+        for mode in list(modes.values()):
+            try:
+                config = mode.getConfig(InputType.StreamDeck) or {}
+            except Exception:
+                continue
+            for entry in list(config.values()):
+                if isinstance(entry, StreamDeckInputItem):
+                    yield entry
+
+
+def materialize_profile_icons(profile=None, profile_dir: str | None = None) -> int:
+    """Copy every Stream Deck icon into ``profile_dir`` (or the open profile folder).
+
+    Called on profile load and save so version-based config folders keep a local
+    ``streamdeck_icons`` tree and XML paths stay relative to that folder.
+    """
+    if profile is None:
+        profile = gremlin.shared_state.current_profile
+    if profile is None:
+        return 0
+
+    def _run() -> int:
+        n = 0
+        for item in _iter_streamdeck_items(profile):
+            materialize_item_icons(item)
+            n += 1
+        return n
+
+    try:
+        if profile_dir:
+            with _profile_dir_override_ctx(profile_dir):
+                count = _run()
+        else:
+            count = _run()
+    except Exception as err:
+        syslog.warning(f"STREAMDECK: icon materialize failed: {err}")
+        return 0
+    if count:
+        syslog.info(f"STREAMDECK: materialized icons for {count} key(s) under {profile_file_dir()}")
+    return count
 
 
 def empty_key_image(width: int = 144, height: int = 144) -> str:
@@ -87,9 +530,10 @@ def file_to_data_url(path: str) -> str:
         return ""
     if str(path).startswith("data:"):
         return optimize_data_url(str(path))
-    if not os.path.isfile(path):
+    resolved = resolve_icon_path(path)
+    if not resolved or not os.path.isfile(resolved):
         return ""
-    return optimize_image_file(path)
+    return optimize_image_file(resolved)
 
 
 def optimize_image_file(path: str, max_px: int = 144) -> str:
@@ -155,9 +599,15 @@ def _pixmap_to_data_url(pm, max_px: int = 144) -> str:
 
 def resolve_paint_image(item) -> str:
     """Prefer re-encoding from image_path; else optimize stored data-URL."""
-    path = getattr(item, "image_path", None) or ""
+    path = resolve_item_icon_file(item, pressed=False)
     if path and os.path.isfile(path):
-        return optimize_image_file(path)
+        url = optimize_image_file(path)
+        if url and not (getattr(item, "image", None) or ""):
+            try:
+                item.image = url
+            except Exception:
+                pass
+        return url
     img = getattr(item, "image", None) or ""
     if not img:
         return ""
@@ -517,14 +967,14 @@ def compose_key_pixmap(item, size: int = 144, pressed: bool = False, width: int 
 
     # Icon layer (pressed icon if set, else released)
     icon_pm = QtGui.QPixmap()
-    if pressed and (getattr(item, "image_pressed_path", "") or getattr(item, "image_pressed", "")):
-        path = getattr(item, "image_pressed_path", "") or ""
-        raw = getattr(item, "image_pressed", "") or ""
+    if pressed and (getattr(item, "image_pressed_path", "") or getattr(item, "image_pressed", "") or getattr(item, "image_pressed_source", "")):
+        resolved_path = resolve_item_icon_file(item, pressed=True)
+        raw = getattr(item, "image_pressed", "") or getattr(item, "image", "") or ""
     else:
-        path = getattr(item, "image_path", "") or ""
+        resolved_path = resolve_item_icon_file(item, pressed=False)
         raw = getattr(item, "image", "") or ""
-    if path and os.path.isfile(path):
-        icon_pm = QtGui.QPixmap(path)
+    if resolved_path and os.path.isfile(resolved_path):
+        icon_pm = QtGui.QPixmap(resolved_path)
     elif raw.startswith("data:") and "," in raw:
         try:
             data = base64.b64decode(raw.split(",", 1)[1])
@@ -537,8 +987,10 @@ def compose_key_pixmap(item, size: int = 144, pressed: bool = False, width: int 
             if resolved.startswith("data:"):
                 data = base64.b64decode(resolved.split(",", 1)[1])
                 icon_pm.loadFromData(data)
-            elif resolved and os.path.isfile(resolved):
-                icon_pm = QtGui.QPixmap(resolved)
+            else:
+                expr_path = resolve_icon_path(resolved) if resolved else ""
+                if expr_path and os.path.isfile(expr_path):
+                    icon_pm = QtGui.QPixmap(expr_path)
         except Exception:
             pass
 
@@ -642,9 +1094,11 @@ def resolve_paint_image_pressed(item) -> str:
     raw = getattr(item, "image_pressed", "") or ""
     if raw.startswith("data:"):
         return raw
-    path = getattr(item, "image_pressed_path", "") or ""
-    if path and os.path.isfile(path):
-        return file_to_data_url(path) or ""
+    path = resolve_item_icon_file(item, pressed=True)
+    if path:
+        url = file_to_data_url(path) or ""
+        if url:
+            return url
     return resolve_paint_image(item)
 
 

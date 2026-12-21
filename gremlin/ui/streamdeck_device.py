@@ -442,10 +442,12 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         self._title = ""
         self._title_expr = ""  # optional $(var:x) / $(state:y) expression for paint
         self._image = ""  # data-URL for setImage paint
-        self._image_path = ""  # source file path (for UI)
+        self._image_path = ""  # copy under profile streamdeck_icons (relative)
+        self._image_source = ""  # original file the user chose (absolute)
         self._image_expr = ""
         self._image_pressed = ""  # optional pressed-state image data-URL
         self._image_pressed_path = ""
+        self._image_pressed_source = ""
         # Companion-style appearance
         self._text_line2 = ""
         self._text_line3 = ""
@@ -620,6 +622,14 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         self._image_path = value or ""
 
     @property
+    def image_source(self) -> str:
+        return self._image_source
+
+    @image_source.setter
+    def image_source(self, value: str):
+        self._image_source = value or ""
+
+    @property
     def title_expr(self) -> str:
         return self._title_expr
 
@@ -650,6 +660,14 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
     @image_pressed_path.setter
     def image_pressed_path(self, value: str):
         self._image_pressed_path = value or ""
+
+    @property
+    def image_pressed_source(self) -> str:
+        return self._image_pressed_source
+
+    @image_pressed_source.setter
+    def image_pressed_source(self, value: str):
+        self._image_pressed_source = value or ""
 
     @property
     def text_line2(self) -> str:
@@ -924,9 +942,11 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
             "text_line3_pressed": self.text_line3_pressed,
             "image": self.image,
             "image_path": self.image_path,
+            "image_source": self.image_source,
             "image_expr": self.image_expr,
             "image_pressed": self.image_pressed,
             "image_pressed_path": self.image_pressed_path,
+            "image_pressed_source": self.image_pressed_source,
             "font_family": self.font_family,
             "font_size": self.font_size,
             "font_color": self.font_color,
@@ -1045,9 +1065,11 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         self._title_expr = ""
         self._image = safe_read(node, "image", str, "")
         self._image_path = safe_read(node, "image-path", str, "")
+        self._image_source = safe_read(node, "image-source", str, "")
         self._image_expr = safe_read(node, "image-expr", str, "")
         self._image_pressed = safe_read(node, "image-pressed", str, "")
         self._image_pressed_path = safe_read(node, "image-pressed-path", str, "")
+        self._image_pressed_source = safe_read(node, "image-pressed-source", str, "")
         self._text_line2 = safe_read(node, "text-line2", str, "")
         self._text_line3 = safe_read(node, "text-line3", str, "")
         self._title_pressed = safe_read(node, "title-pressed", str, "")
@@ -1114,13 +1136,24 @@ class StreamDeckInputItem(gremlin.input_item.InputItem):
         if self._image:
             node.set("image", self._image)
         if self._image_path:
-            node.set("image-path", self._image_path)
+            from gremlin.ui.streamdeck_surface import icon_path_relative_for_xml
+
+            node.set("image-path", icon_path_relative_for_xml(self._image_path) or self._image_path)
         if self._image_expr:
             node.set("image-expr", self._image_expr)
         if self._image_pressed:
             node.set("image-pressed", self._image_pressed)
         if self._image_pressed_path:
-            node.set("image-pressed-path", self._image_pressed_path)
+            from gremlin.ui.streamdeck_surface import icon_path_relative_for_xml
+
+            node.set(
+                "image-pressed-path",
+                icon_path_relative_for_xml(self._image_pressed_path) or self._image_pressed_path,
+            )
+        if self._image_source:
+            node.set("image-source", self._image_source.replace("\\", "/"))
+        if self._image_pressed_source:
+            node.set("image-pressed-source", self._image_pressed_source.replace("\\", "/"))
         if self._text_line2:
             node.set("text-line2", self._text_line2)
         if self._text_line3:

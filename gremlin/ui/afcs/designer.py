@@ -1200,9 +1200,7 @@ class AfcsDesignerWidget(QtWidgets.QWidget):
         super().showEvent(event)
         QtCore.QTimer.singleShot(0, self._maybe_show_intro)
         if gremlin.shared_state.is_running:
-            timer = getattr(self.manager.runtime, "_timer", None)
-            if timer is not None and timer.isActive():
-                self.resume_live()
+            self.resume_live()
             return
         self.manager.runtime.start_preview()
         self.resume_live()
@@ -1391,7 +1389,9 @@ class AfcsDesignerWidget(QtWidgets.QWidget):
             pass
         if not gremlin.shared_state.is_running:
             try:
-                self.manager.runtime.stop()
+                # Tab rebuild is not a profile stop. Zeroing vJoy here acquires
+                # the AFCS output devices while the UI is still creating them.
+                self.manager.runtime.halt()
             except Exception:
                 pass
         if getattr(self.manager, "designer", None) is self:
@@ -3114,9 +3114,13 @@ class AfcsDesignerWidget(QtWidgets.QWidget):
             return
         live = self._should_show_live()
         if live:
-            self.manager.runtime.evaluate(write_outputs=False)
-        values = self.manager.runtime.last_values if live else {}
-        gains = getattr(self.manager.runtime, "last_gains", {}) or {} if live else {}
+            snapshot = getattr(self.manager.runtime, "snapshot_values", None)
+            values = snapshot() if callable(snapshot) else dict(self.manager.runtime.last_values)
+            gain_snapshot = getattr(self.manager.runtime, "snapshot_gains", None)
+            gains = gain_snapshot() if callable(gain_snapshot) else (getattr(self.manager.runtime, "last_gains", {}) or {})
+        else:
+            values = {}
+            gains = {}
         for graph_node in self._graph_nodes():
             afcs_id = str(graph_node.get_property("afcs_id") or "")
             meter = graph_node.get_widget("live_meter")

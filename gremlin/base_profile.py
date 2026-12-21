@@ -4942,6 +4942,15 @@ class Profile:
                 self.dumpTree()
             syslog.info(f"XML: profile loaded: {gremlin.util.toUrl(fname)}")
 
+        if not fname_is_xml:
+            try:
+                from gremlin.ui.streamdeck_surface import materialize_profile_icons
+
+                dest = os.path.dirname(os.path.abspath(self._profile_fname or fname))
+                materialize_profile_icons(self, profile_dir=dest)
+            except Exception as err:
+                syslog.warning(f"STREAMDECK: icon copy on load failed: {err}")
+
         # clear used memory
         import_data.used_ids = {}  # reset used list
 
@@ -4960,6 +4969,14 @@ class Profile:
 
         # ensure registry and model are synchronized before saving
         self.sync()
+
+        if fname:
+            try:
+                from gremlin.ui.streamdeck_surface import materialize_profile_icons
+
+                materialize_profile_icons(self, profile_dir=os.path.dirname(os.path.abspath(fname)))
+            except Exception as err:
+                syslog.warning(f"STREAMDECK: icon copy on save failed: {err}")
 
         # Generate XML document
         root = etree.Element("profile")
@@ -5626,7 +5643,9 @@ class Profile:
                     case InputType.ModeControl:
                         assert device.device_guid == gremlin.shared_state.mode_tab_guid
                     case InputType.StreamDeck:
-                        assert device.device_guid == gremlin.shared_state.streamdeck_tab_guid
+                        # One special device per physical deck (uuid5 of Elgato deviceId).
+                        # The legacy tab GUID is only the old single "Stream Deck" tab.
+                        assert device is not None and device.device_type == DeviceType.StreamDeck
                     case InputType.Keyboard | InputType.KeyboardLatched:
                         assert device.device_guid == gremlin.shared_state.keyboard_tab_guid
                     case InputType.Voice:
@@ -5765,7 +5784,7 @@ class Profile:
                     case InputType.ModeControl:
                         current_device_guid = gremlin.shared_state.mode_tab_guid
                     case InputType.StreamDeck:
-                        current_device_guid = gremlin.shared_state.streamdeck_tab_guid
+                        current_device_guid = read_device_guid or gremlin.shared_state.streamdeck_tab_guid
                     case InputType.Keyboard | InputType.KeyboardLatched:
                         current_device_guid = gremlin.shared_state.keyboard_tab_guid
                     case InputType.Voice:
