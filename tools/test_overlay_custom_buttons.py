@@ -222,7 +222,8 @@ class CustomButtonTests(unittest.TestCase):
     def test_standalone_eject_uses_a_local_loopback_button(self):
         root = Path(__file__).resolve().parents[1] / "examples" / "Overlay Demo Profile"
         profile = ElementTree.parse(root / "Overlay Demo.xml")
-        self.assertEqual(profile.getroot().get("version"), "18")
+        from gremlin.profile import ProfileConverter
+        self.assertEqual(profile.getroot().get("version"), str(ProfileConverter.current_version))
         loopbacks = {int(node.get("id")): node.get("name") for node in profile.findall("./loopback/button")}
         scene = OverlayScene()
         source = SimpleNamespace(profile_file=str(root / "Overlay Demo.xml"), _readConfig=lambda **_: {})
@@ -306,7 +307,11 @@ class CustomButtonTests(unittest.TestCase):
             write.assert_not_called()
             tap()
             write.assert_called_once_with(output, True, target_hwnd=None)
-            QtTest.QTest.qWait(100)
+            for _ in range(100):
+                if not touch._held_button_pulses:
+                    break
+                QtTest.QTest.qWait(10)
+            self.assertFalse(touch._held_button_pulses)
             write.assert_called_with(output, False, target_hwnd=None)
             write.reset_mock()
             tap()

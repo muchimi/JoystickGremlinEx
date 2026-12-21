@@ -1036,6 +1036,7 @@ class Settings:
         self.startup_remote_output_mode = OutputMode.LocalOnly
         self.default_delay = 0.05
         self.input_visible_map.clear()
+        self.input_mutes = {}
         self.disabled_telemetry = frozenset()
         self.msfs_telemetry_points = ()
         self.star_citizen_mapping_schema = ""
@@ -1115,6 +1116,12 @@ class Settings:
                 vjoy_node.append(axis_node)
             node.append(vjoy_node)
 
+        # An empty list explicitly unmutes a device, even when muted globally.
+        if self.input_mutes:
+            mutes = etree.SubElement(node, "input-mutes")
+            for key, inputs in sorted(self.input_mutes.items()):
+                etree.SubElement(mutes, "device", guid=key, inputs=" ".join(inputs))
+
         # input visibility filters for the devices
         if self.input_visible_map:
             root_filter_node = etree.Element("input-filter")
@@ -1167,10 +1174,17 @@ class Settings:
         self.disabled_telemetry = frozenset()
         self.msfs_telemetry_points = ()
         self.star_citizen_mapping_schema = ""
+        self.input_mutes = {}
         if node is None:
             self.output_process = ""
             return
         self.output_process = node.findtext("output-process") or ""
+        from gremlin.input_mutes import validated_mutes
+
+        self.input_mutes = validated_mutes({
+            entry.get("guid"): entry.get("inputs", "").split()
+            for entry in node.findall("./input-mutes/device")
+        })
         self.star_citizen_mapping_schema = node.findtext("star-citizen-mapping-schema") or ""
 
         self.disabled_telemetry = frozenset(

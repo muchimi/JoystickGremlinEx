@@ -1516,10 +1516,8 @@ class JoystickFilterDialog(QRememberDialog):
 
             mapped_count_widget = QtWidgets.QLabel("")
 
-            widgets = [
-                "Input filter for:",
-                device.name,
-            ]
+            device_label = QIconLabel(text=device.name, stretch=False)
+            widgets = ["Input filter for:", device_label]
 
             header_widget = getHContainer(widgets, widget_only=True)
 
@@ -1629,7 +1627,26 @@ class JoystickFilterDialog(QRememberDialog):
             # scroll area
             self.scroll_area = QScrollableWidget(container_group)
             self.scroll_area.setMinimumHeight(200)
-            self.main_layout.addWidget(self.scroll_area)
+            from gremlin.ui.input_mutes import MuteEditor, MuteSettings, can_mute
+
+            self.mute_settings = None
+            tabs = None
+            if can_mute(device):
+                self.mute_settings = MuteSettings()
+                tabs = QtWidgets.QTabWidget()
+                tabs.addTab(self.scroll_area, "Input visibility")
+                original_icon = self.windowIcon()
+
+                def update_header(name, icon):
+                    device_label.setText(name)
+                    device_label.setIcon(None if icon.isNull() else icon)
+                    device_label.setStyleSheet(f"QLabel {{ color: {Color().blueColor()}; }}" if not icon.isNull() else "")
+                    self.setWindowIcon(icon if not icon.isNull() else original_icon)
+
+                tabs.addTab(MuteEditor(device, self.mute_settings, update_header), "Input muting")
+                self.main_layout.addWidget(tabs)
+            else:
+                self.main_layout.addWidget(self.scroll_area)
 
             widgets = []
 
@@ -1738,8 +1755,8 @@ class JoystickFilterDialog(QRememberDialog):
                 )
                 widgets.append(widget)
 
-            widget = getFlowContainer(widgets, widget_only=True)
-            self.main_layout.addWidget(widget)
+            visibility_shortcuts = getFlowContainer(widgets, widget_only=True)
+            self.main_layout.addWidget(visibility_shortcuts)
 
             msg = """Toggle visible inputs by clicking on them, or press one of the shortcut actions. Control-click on <b>Default</b>, <b>Mapped</b> and <b>Hide All</b> shortcuts to apply the filter to all devices.
     Shift-click makes the filter additive (existing visible inputs will not be removed).
@@ -1780,6 +1797,16 @@ class JoystickFilterDialog(QRememberDialog):
 
             widget = getHContainer(widgets, widget_only=True, auto_size=True)
             self.main_layout.addWidget(widget)
+
+            if tabs is not None:
+                visibility_controls = (visibility_shortcuts, info_widget, self.status_widget, self.save_default_widget)
+
+                def show_visibility_controls(index):
+                    for control in visibility_controls:
+                        control.setVisible(index == 0)
+                    self.delete_default_widget.setVisible(index == 0 and self.settings.isDefaultFiltered(self.device_guid))
+
+                tabs.currentChanged.connect(show_visibility_controls)
 
             if callback:
                 self.accepted.connect(callback)
@@ -2035,6 +2062,8 @@ class JoystickFilterDialog(QRememberDialog):
 
     @QtCore.Slot()
     def _ok_button_cb(self):
+        if self.mute_settings is not None:
+            self.mute_settings.save()
         self.accept()
 
     @QtCore.Slot()

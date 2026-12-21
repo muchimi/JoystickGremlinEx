@@ -391,6 +391,7 @@ class OverlayView(QtWidgets.QWidget):
         # Live HUD: static = bg+shadows; frame = full composite patched only for dirty widgets.
         self._static_pm: QtGui.QPixmap | None = None
         self._static_key = None
+        self.web_layer_ids = set()
         self._frame_pm: QtGui.QPixmap | None = None
         self._dirty_body_ids: set[str] | None = None  # None = rebuild all bodies
         self.destroyed.connect(self._on_view_destroyed)
@@ -414,6 +415,8 @@ class OverlayView(QtWidgets.QWidget):
         widgets = self.scene.sorted_widgets(self._page_id)
         if self.interactive:
             return widgets
+        if self.web_layer_ids:
+            widgets = [item for item in widgets if item["id"] not in self.web_layer_ids]
         return self.scene.live_widgets(widgets, self._page_id)
 
     def _view_widget(self, widget_id):
@@ -917,14 +920,14 @@ class OverlayView(QtWidgets.QWidget):
         painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
         self._paint_hit_pads(painter, canvas_rect)
 
-    def _paint_live_bodies(self, painter: QtGui.QPainter, items: list):
+    def _paint_live_bodies(self, painter: QtGui.QPainter, items: list, *, draw_shadow=False):
         set_live_fast_paint(True)
         try:
             for item in items:
                 if not widget_is_live_visible(item):
                     continue
                 value = self.bus.paint_value_for(item)
-                paint_widget(painter, item, value, draw_shadow=False, enabled=widget_is_enabled(item))
+                paint_widget(painter, item, value, draw_shadow=draw_shadow, enabled=widget_is_enabled(item))
         finally:
             set_live_fast_paint(False)
 

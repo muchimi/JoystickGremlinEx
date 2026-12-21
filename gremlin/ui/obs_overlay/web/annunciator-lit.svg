@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="94" viewBox="0 0 200 94" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="diffuser" x2="0" y2="1">
+      <stop stop-color="#320606" stop-opacity=".32"/>
+      <stop offset=".22" stop-color="white" stop-opacity="0"/>
+      <stop offset=".74" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="#320606" stop-opacity=".32"/>
+    </linearGradient>
+    <radialGradient id="bulb">
+      <stop stop-color="#fff7bc"/>
+      <stop offset=".22" stop-color="#fff7bc" stop-opacity=".72"/>
+      <stop offset=".54" stop-color="#ffce80" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#ffce80" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="200" height="94" fill="url(#diffuser)"/>
+  <ellipse cx="47" cy="49" rx="73" ry="53" fill="url(#bulb)"/>
+  <ellipse cx="153" cy="49" rx="73" ry="53" fill="url(#bulb)"/>
+</svg>

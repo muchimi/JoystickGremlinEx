@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from PySide6 import QtCore, QtTest, QtWidgets
 
+from gremlin import base_profile  # Initialize profile types before input_item.
 from gremlin.input_item import ConditionView
 from gremlin.input_types import InputType
 from gremlin.ui.joystick_device import BaseJoystickCondition

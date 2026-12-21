@@ -66,6 +66,22 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T133)
+
+- Change: API (DINPUT/XINPUT): **0.1.18** The xinput/dinput C++ interface adds additional spam filters for buttons, axes and hats.  The interfasce layer will also push diagnostics messages to GEX so they are part of the GEX log.
+
+- Change: API: GEX can now mute and un-mute specific devices, or at the input level.  This is done for a pair of reasons.  First, some devices report different capabilities based on what interface they use (XINPUT or DINPUT), and some report as multiple devices.  The default is no change, but GEX now lets you mute inputs you don't need and the C++ interface will mute at the C++ level.   Muting can be global or local to each profile and is managed via the Device Filter dialog (blue ellipsis button to the left of the device toolbar).
+ 
+This addresses the following situations: 
+
+1. Guards against devices that flood the XINPUT or DINPUT queues with unchanged information resulting in high CPU/memory usage.
+2. GEX can use devices that report different features based on which API they report through even if they are the same device.
+3. GEX controls which inputs or devices are ignored, which helps with performance.
+
+**IMPORTANT** Unmuted devices will be processed and use CPU/memory cycles even if they are duplicated.  Because GEX can enable duplicated information on different reporting interfaces can impact performance and from a practical standpoint, you should configure the device to use one of the reporting inputs.  The default settings are to favor DINPUT over XINPUT, unless XINPUT has additional buttons/hats not reported via DINPUT.
+
+- Change: UI (overlay widgets): added a few more realistic animated widgets to use on a web panel modeled after aircraft cockpit examples.  Work on this is not completed but focused on quality and interaction.  The widgets can be demoed live by loading the demo profile in examples, or adding the .gexoverlay to a new or existing profile.  The demo profile uses the loopback device so does not depend on any particular input or telemetry.
+
 ### (m77T132)
 
 - Change: API (DINPUT/XINPUT): **0.1.17** The EMA filter for axis input is moved to the C++ layer for performance reasons.  Adds necessary calls to modify EMA parameters and enable/disable.  The EMA filter is responsible for handling very noisy/chatty inputs and will only fire an axis update on meaningful change.  This feature is squarely aimed at Azeron, Wooting and other custom devices that report the same values at high frequency, and older devices not using HAL sensors that tend to flutter if using pots. 

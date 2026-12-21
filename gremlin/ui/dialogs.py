@@ -5207,6 +5207,7 @@ class DeviceInformationDialog(BaseDialogUi):
             "GUID",
             "Device name (nocase)",
             "Connected",
+            "Input muting",
         ]
 
         # table data
@@ -5214,6 +5215,7 @@ class DeviceInformationDialog(BaseDialogUi):
         self.table.setColumnCount(len(headers))
         self.table.setSizeAdjustPolicy(QtWidgets.QAbstractScrollArea.AdjustToContents)
         self.table.setHorizontalHeaderLabels(headers)
+        self.table.horizontalHeader().moveSection(10, 1)  # Keep mute controls beside the device name.
         self.table.verticalHeader().setVisible(False)
         self.table.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._context_menu_cb)
@@ -5318,6 +5320,7 @@ class DeviceInformationDialog(BaseDialogUi):
         self.table.setSortingEnabled(False)
         self.table.clearContents()
         self.table.setRowCount(len(self.devices))
+        from gremlin.ui.input_mutes import MuteButton, can_mute
 
         device: dinput.DeviceSummary
         for row, device in enumerate(self.devices):
@@ -5337,6 +5340,9 @@ class DeviceInformationDialog(BaseDialogUi):
             self.table.setItem(row, 7, QtWidgets.QTableWidgetItem(str(device.device_guid)))
             self.table.setItem(row, 8, QtWidgets.QTableWidgetItem(device.name.lower()))
             self.table.setItem(row, 9, QtWidgets.QTableWidgetItem(f"{'Y' if device.connected else 'N'}"))
+
+            if can_mute(device):
+                self.table.setCellWidget(row, 10, MuteButton(device, name_widget=self.table.item(row, 0)))
 
             # row color
             color = self._color(device.is_virtual, device.connected)
@@ -5952,6 +5958,9 @@ class DeviceDisplayDialog(QRememberDialog):
 
         device: TabData
         self.visible_map = dict(self.config.device_visible_map)
+        from gremlin.ui.input_mutes import MuteSettings
+
+        self.mute_settings = MuteSettings()
         self._space_mouse_filter = None
         if self.config.startup_space_mouse_enabled:
             self._space_mouse_filter = QDataCheckbox(
@@ -5985,7 +5994,7 @@ class DeviceDisplayDialog(QRememberDialog):
                     if not streamdeck_enabled:
                         continue
             device_id = device.device_id
-            visible = self.visible_map.get(device_id, True)
+            visible = self.visible_map.get(device_id, device.data.get("default_mute") != 1)
             tab_map[index] = (device, visible)
 
         self._list_widget = list_widget
@@ -6213,6 +6222,8 @@ class DeviceDisplayDialog(QRememberDialog):
 
     def _populate_list_widget(self, tab_map):
         """populates the list widget with the tab_map"""
+        from gremlin.ui.input_mutes import MuteButton, can_mute
+
         self._list_widget.clear()
         for device, visible in tab_map.values():
             if not isinstance(device, dinput.DeviceSummary):
@@ -6236,6 +6247,8 @@ class DeviceDisplayDialog(QRememberDialog):
                 visible_change_callback=self._handle_visible_changed,
                 data=device,
             )
+            if can_mute(device):
+                widget.layout().addWidget(MuteButton(device, self.mute_settings, widget.name_widget))
             item = QListWidgetItem(self._list_widget)
             item.setData(QtCore.Qt.UserRole, (device, visible))
             item.setSizeHint(widget.sizeHint())
@@ -6273,6 +6286,7 @@ class DeviceDisplayDialog(QRememberDialog):
         wm = gremlin.worker.WorkManager()
         try:
             wm.pushCursor()
+            self.mute_settings.save()
             self._update_tabs()
             self.accept()
             self.close()

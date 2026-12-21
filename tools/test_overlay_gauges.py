@@ -70,7 +70,9 @@ class CustomGaugeTests(unittest.TestCase):
     def test_altimeter_needle_draws_pointed_body_edge_center_line_and_hub(self):
         item = new_widget("custom_gauge", 0, 0)
         item.update(w=200, h=200)
-        gauge = normalize_gauge({"needles": [{"shape": "Altimeter", "angle_min": 0, "angle_max": 0}]})
+        # Keep font-dependent tick labels away from the needle silhouette sample.
+        gauge = normalize_gauge({"show_tick_labels": False,
+                                 "needles": [{"shape": "Altimeter", "angle_min": 0, "angle_max": 0}]})
         needle = gauge["needles"][0]
         self.assertEqual((needle["width"], needle["hub_diameter"]), (12, 16))
         needle.update(
@@ -385,6 +387,8 @@ class CustomGaugeTests(unittest.TestCase):
             warning.assert_not_called()
 
     def test_every_bundled_overlay_gauge_can_be_selected_from_its_package(self):
+        from gremlin.shared_state import loopback_tab_guid
+
         examples = Path(__file__).resolve().parents[1] / "examples"
         scene = OverlayScene()
         dialog = GaugeDesigner(scene)
@@ -408,6 +412,13 @@ class CustomGaugeTests(unittest.TestCase):
                         dialog.setResult(QtWidgets.QDialog.DialogCode.Rejected)
                         dialog._import_package()
                         expected = normalize_gauge(item["style"]["gauge"])
+                        # No profile is active here. Loopback inputs are resolved by name
+                        # during import and remain unassigned when the device is missing.
+                        for needle in expected["needles"]:
+                            binding = needle["binding"]
+                            if binding.get("device_guid") == str(loopback_tab_guid):
+                                binding.pop("package_loopback_name", None)
+                                binding["input_id"] = 0
                         loaded = dialog.result_widget()
                         self.assertEqual(loaded["name"], item["name"])
                         self.assertEqual((loaded["w"], loaded["h"]), (item["w"], item["h"]))

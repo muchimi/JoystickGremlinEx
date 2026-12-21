@@ -337,7 +337,7 @@ function renderActions(group) {
         button.className = "control-key";
         if (action.annunciator) {
             button.classList.add("annunciator-key");
-            button.append(graphic("art/annunciator-unknown.png", "annunciator-face"));
+            button.append(node("span", undefined, "annunciator-face"));
         }
         if (action.icon) button.append(graphic("art/icon-" + action.icon + ".png", "key-icon"));
         const adjustment = power ? action.label.match(/^(.*) [−+]$/) : null;
@@ -544,10 +544,8 @@ function renderActionPanel(groups, switches) {
                 gear.textContent = ({on: "Down", off: "Up", transit: "Transit"})[state] || "Unknown";
                 button.setAttribute("aria-label", "Landing gear · " + gear.textContent);
             }
-            const face = gear && state === "off" ? "fault" : state;
             if (indicator) updateDeploymentLights(indicator, state);
-            else button.querySelector(native ? ".annunciator-face" : ".lamp").src =
-                "art/" + (native ? "annunciator-" : "lamp-") + face + ".png";
+            else if (!native) button.querySelector(".lamp").src = "art/lamp-" + state + ".png";
         }
     }
     const detents = new Map(switches.flatMap((group) => group.switches.map((control) => [control.name, control])));

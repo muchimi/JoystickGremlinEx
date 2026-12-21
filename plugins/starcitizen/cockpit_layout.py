@@ -85,7 +85,7 @@ def readings(prefix, *rows):
 
 
 VEHICLE = readings("",
-    ("Vehicle", "vehicle/name"), ("Vehicle class", "vehicle/class"),
+    ("Vehicle", "vehicle/name"), ("Breathable air", "actor/environment/breathable-atmosphere"),
     ("Flight ready", "flight-ready"), ("Landed", "landed"), ("Landing gear", "gear"),
     ("VTOL", "vtol"), ("Wings / transformation", "wings"), ("Exterior lights", "lights"),
     ("Doors", "vehicle/doors/open-state"), ("Door locks", "vehicle/doors/lock-state"),
@@ -221,7 +221,7 @@ SHIELD_ALLOCATION = controls(
 # RSI documents front, back, left, right. Six-face builds are assumed to
 # append the dorsal and ventral faces, in that order.
 SHIELD_DIRECTIONS = ("Front", "Aft", "Port", "Starboard", "Top", "Bottom")
-SHIELD_CONTROLS = {control.label: control for control in SHIELD_ALLOCATION if control.label in SHIELD_DIRECTIONS}
+SHIELD_CONTROLS = {control.label: control for control in SHIELD_ALLOCATION if control.label in (*SHIELD_DIRECTIONS, "Balance")}
 WEAPON_CONTROLS = controls(
     ("Toggle gimbal lock", "v_weapon_gimbals_state_toggle", "5102ca73-51f8-48a7-b91d-43d4b9ce511f"),
     ("Toggle staggered fire", "v_weapon_staggered_fire_toggle"),
@@ -326,18 +326,26 @@ COLLECTIONS = {
 }
 
 # A single page description drives navigation, telemetry and the action allowlist.
+# The schema calls the guns mode "combat" and the scan mode "scanning".
+OPERATOR_STATIONS = {
+    "Guns": ("combat", "combat"), "Missile": ("missile", "combat"),
+    "Salvage": ("salvage", "salvage"), "Scan": ("scanning", "scanning"),
+    "Mining": ("mining", "mining"),
+}
+MASTER_MODES = {"NAV": "navigation", "SCM": "scm"}
+
 PAGES = {
     "main": ("Main", (("Vehicle status", VEHICLE),), (("Components", POWER),), ("Shield faces",)),
     "flight": ("Flight", (
         ("Instruments", INSTRUMENTS + DEFENSE[:3] + (
             ("Landed", "landed"), ("Master mode", "master-mode"), ("Operator mode", "actor/state/operator-mode"),
         )), ("Quantum travel", QUANTUM),
-    ), (("Flight controls", FLIGHT_CONTROLS), ("Power", POWER), ("Power distribution", POWER_ALLOCATION),
-        ("Shield allocation", SHIELD_ALLOCATION)), ("Shield faces",)),
+    ), (("Flight controls", FLIGHT_CONTROLS), ("Power", POWER), ("Power distribution", POWER_ALLOCATION)),
+        ("Shield faces",)),
     "combat": ("Combat", (
         ("Target", TARGET), ("Defense", DEFENSE), ("Weapons and turrets", WEAPONS),
         ("Crew and mode", OPERATOR),
-    ), (("Shield allocation", SHIELD_ALLOCATION), ("Target selection", TARGETS), ("Weapons", WEAPON_CONTROLS),
+    ), (("Target selection", TARGETS), ("Weapons", WEAPON_CONTROLS),
         ("Turrets", TURRETS), ("Power", POWER), ("Power distribution", POWER_ALLOCATION)),
         ("Shield faces", "Weapons")),
     "ship": ("Ship", (("Component status", COMPONENTS + (VEHICLE[-1],)),), (

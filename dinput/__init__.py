@@ -17,6 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
+import atexit
 import copy
 import ctypes
 import ctypes.wintypes as ctwt
@@ -392,6 +393,7 @@ class InputEvent:
         """
 
         input_type = InputType.from_ctype(data.input_type)
+        self.native_digital = input_type in (InputType.Button, InputType.Hat)
         self.ema_stage = data.ema_stage if DILL.supports_axis_ema and input_type == InputType.Axis else 0
         if input_type:
             self.device_guid = GUID(data.device_guid)
@@ -408,6 +410,7 @@ class InputEvent:
     def from_values(cls, device_guid, input_type, input_index, value):
         """Build an input sample from a joystick backend outside DirectInput."""
         event = cls.__new__(cls)
+        event.native_digital = False
         event.device_guid = device_guid
         event.input_type = input_type
         event.input_index = input_index
@@ -1126,6 +1129,12 @@ class DILL:
     initialized = False
     API_VERSION = 0x00020000
     supports_axis_ema = False
+    supports_input_mutes = False
+    _LogCallback = ctypes.CFUNCTYPE(None, ctwt.DWORD, ctypes.c_void_p, ctypes.c_size_t)
+    _log_callback = None
+
+    class _InputMute(ctypes.Structure):
+        _fields_ = [("device_guid", _GUID), ("type", ctwt.DWORD), ("index", ctwt.DWORD)]
     snapshot_generation = 0
     _lifecycle_lock = threading.RLock()
     _retired_callbacks = []  # keep ctypes trampolines alive until native threads have joined
@@ -1219,10 +1228,38 @@ class DILL:
             raise DILLError("Incompatible DILL structure layout: " + "; ".join(mismatches))
 
     @staticmethod
+    def _log_diagnostic(level, address, length):
+        """Receive an unformatted spdlog payload on DILL's diagnostic worker."""
+        import logging
+
+        levels = (logging.DEBUG, logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.CRITICAL)
+        try:
+            payload = ctypes.string_at(address, length)
+            try:
+                message = payload.decode("utf-8")
+            except UnicodeDecodeError:
+                # Some DirectInput device names still use the Windows ANSI code page.
+                message = payload.decode("mbcs", errors="replace")
+            syslog.log(levels[level] if level < len(levels) else logging.INFO, "DILL: %s", message)
+        except Exception:
+            # Logging failures must never escape a ctypes callback.
+            return
+
+    @staticmethod
     def _start_library(library):
         DILL._validate_abi(library)
         DILL.initialize_capi(library)
+        DILL._dll = library  # Worker-thread guard must work during startup callbacks.
+        # Install before init so errors during device discovery reach system.log.
+        if hasattr(library, "set_log_callback"):
+            callback = DILL._LogCallback(DILL._log_diagnostic)
+            if library.set_log_callback(callback):
+                DILL._log_callback = callback
+            else:
+                syslog.warning("DILL: log forwarding unavailable, using dill_debug.txt. %s", DILL._native_error(library))
         if not library.init():
+            # Native rollback joins the diagnostic worker before returning.
+            DILL._log_callback = None
             raise DILLError(DILL._native_error(library))
 
     @staticmethod
@@ -1234,8 +1271,11 @@ class DILL:
 
         DILL._ensure_owner_thread()
         with DILL._lifecycle_lock:
-            if DILL.initialized and DILL._dll.is_initialized():
-                return
+            if DILL.initialized:
+                if DILL._dll.is_initialized():
+                    return
+                # A worker requested a stop. Drain its pending diagnostics before restarting.
+                DILL.shutdown()
             library = DILL._dll
             if library is None:
                 dll_path = Path(__file__).parent / "dill.dll"
@@ -1249,7 +1289,6 @@ class DILL:
                 except OSError as error:
                     raise DILLError(f"Unable to load DirectInput library {dll_path}: {error}") from error
             DILL._start_library(library)
-            DILL._dll = library
             DILL.initialized = True
 
     @staticmethod
@@ -1261,6 +1300,7 @@ class DILL:
                 raise DILLError(DILL._native_error())
             DILL.initialized = False
             DILL.snapshot_generation = 0
+            DILL._log_callback = None
             DILL.input_event_callback_fn = None
             DILL.device_change_callback_fn = None
             DILL._retired_callbacks.clear()
@@ -1277,6 +1317,30 @@ class DILL:
         for index, device in enumerate(DILL.getDevices()):
             syslog.info(f"\tIndex: [{index}] {device!s}")
         syslog.info("DILL: end device detection summary")
+
+    @staticmethod
+    def set_input_mutes(rules):
+        """Replace the complete list of (device ID, native type, physical index) rules."""
+        if not DILL.initialized or not DILL.supports_input_mutes:
+            return False
+        rows = (DILL._InputMute * len(rules))(*(
+            DILL._InputMute(_GUID.from_uuid(key), kind, index) for key, kind, index in rules
+        ))
+        if not DILL._dll.set_input_mutes(rows, len(rows)):
+            raise DILLError(DILL._native_error())
+        return True
+
+    @staticmethod
+    def is_input_muted(guid, kind, index):
+        """Check synthesized inputs which do not pass through the native callback."""
+        return bool(DILL.initialized and DILL.supports_input_mutes and
+                    DILL._dll.is_input_muted(guid.ctypes, kind, index))
+
+    @staticmethod
+    def get_default_mute(guid):
+        if DILL.initialized and DILL.supports_input_mutes:
+            return DILL._dll.get_default_mute(guid.ctypes)
+        return 0
 
     @staticmethod
     def get_device_identities(device_guids):
@@ -1298,7 +1362,11 @@ class DILL:
                 if count.value > capacity:
                     raise DILLError("DILL returned an invalid snapshot count")
                 DILL.snapshot_generation = generation.value
-                return [DeviceSummary(rows[index]) for index in range(count.value)]
+                devices = [DeviceSummary(rows[index]) for index in range(count.value)]
+                if DILL.supports_input_mutes:
+                    for device in devices:
+                        device.data["default_mute"] = DILL.get_default_mute(device.device_guid)
+                return devices
             if DILL._dll.get_last_error_code() & 0xFFFFFFFF != 0x8007007A:
                 raise DILLError(DILL._native_error())
             capacity = max(capacity * 2, count.value)
@@ -1502,6 +1570,19 @@ class DILL:
     def initialize_capi(library=None):
         """Initializes the functions as class methods."""
         library = library if library is not None else DILL._dll
+        if hasattr(library, "set_log_callback"):
+            library.set_log_callback.argtypes = [DILL._LogCallback]
+            library.set_log_callback.restype = ctwt.BOOL
+        DILL.supports_input_mutes = all(hasattr(library, name) for name in (
+            "set_input_mutes", "get_default_mute", "is_input_muted"
+        ))
+        if DILL.supports_input_mutes:
+            library.set_input_mutes.argtypes = [ctypes.POINTER(DILL._InputMute), ctypes.c_size_t]
+            library.set_input_mutes.restype = ctwt.BOOL
+            library.get_default_mute.argtypes = [_GUID]
+            library.get_default_mute.restype = ctwt.DWORD
+            library.is_input_muted.argtypes = [_GUID, ctwt.DWORD, ctwt.DWORD]
+            library.is_input_muted.restype = ctwt.BOOL
         DILL.supports_axis_ema = all(hasattr(library, name) for name in (
             "set_axis_ema_parameters", "set_axis_ema_enabled", "reset_axis_ema"
         ))
@@ -1521,3 +1602,10 @@ class DILL:
                 dll_fn.argtypes = params["arguments"]
             if "returns" in params:
                 dll_fn.restype = params["returns"]
+
+
+@atexit.register
+def _shutdown_dill():
+    # Startup can end before EventListener takes ownership of the native threads.
+    if DILL.initialized:
+        DILL.shutdown()

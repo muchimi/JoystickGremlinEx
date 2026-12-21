@@ -189,6 +189,11 @@ class DeployVersionTests(unittest.TestCase):
         examples.mkdir(parents=True)
         files = {
             "Fenix A320 FCU.gexoverlay": b"bundled demo",
+            "plugins/starcitizen/SC Cockpit.gexoverlay": b"live cockpit",
+            "plugins/starcitizen/SC Flight Operations.gexoverlay": b"flight operations",
+            "plugins/starcitizen/SC Ex Example.gexoverlay": b"telemetry",
+            "plugins/starcitizen/star_citizen_panel.xml": b"Star Citizen demo",
+            "plugins/starcitizen/star_citizen_panel.json": b"Star Citizen sidecar",
             "a320_gear_lights_demo.py": b"backing file",
             "Overlay Demo Profile/Overlay Demo.xml": b"profile",
             "Overlay Demo Profile/Overlay Demo.json": b"sidecar",

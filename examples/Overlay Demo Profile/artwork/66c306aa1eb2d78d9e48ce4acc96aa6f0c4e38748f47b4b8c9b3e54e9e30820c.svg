@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="41" viewBox="0 0 84 41">
+  <title>Empty annunciator socket</title>
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#383736"/><stop offset=".16" stop-color="#201f1e"/><stop offset="1" stop-color="#11100f"/>
+    </linearGradient>
+    <linearGradient id="wall" x2="0" y2="1">
+      <stop stop-color="#050505"/><stop offset=".45" stop-color="#151412"/><stop offset="1" stop-color="#56524e"/>
+    </linearGradient>
+    <linearGradient id="inside" x2="0" y2="1">
+      <stop stop-color="#030303"/><stop offset=".62" stop-color="#111110"/><stop offset="1" stop-color="#1b1a19"/>
+    </linearGradient>
+  </defs>
+  <rect width="84" height="41" rx="2" fill="url(#rim)"/>
+  <rect x="3" y="3" width="78" height="35" rx="1.6" fill="url(#wall)"/>
+  <path d="M3 3L8 8H76L81 3Z" fill="#050505"/>
+  <rect x="8" y="8" width="68" height="26" fill="url(#inside)"/>
+  <path d="M3 38L8 34H76L81 38Z" fill="#34312f"/>
+  <path d="M5 37.5H79" stroke="#6c6762" stroke-opacity=".55" stroke-width=".65"/>
+</svg>

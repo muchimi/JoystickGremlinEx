@@ -267,6 +267,7 @@ WIDGET_TYPES = (
     "input_display",
     "shape",
     "image",
+    "svg",
     "application",
     "remote_view",
     "streamdeck",
@@ -329,6 +330,7 @@ PALETTE_TYPES = (
     "input_display",
     "shape",
     "image",
+    "svg",
     "application",
     "remote_view",
     "streamdeck",
@@ -400,14 +402,16 @@ def _cockpit_toggle_preset(title, count, finish, *, ring="", cap="#e8e1cb", spri
     }
 
 
+_ANNUNCIATOR_STYLE = {
+    "gps_indicator": "annunciator", "gps_indicator_color": "#ff423a", "gps_transition_color": "#ffb52a",
+    "annunciator_button_mode": "indicator", "fill": "#272622", "annunciator_lens": "#babfba",
+    "font_color": "#181712", "font_size": 14, "font_bold": True, "font_shadow": False,
+}
+
 COCKPIT_PRESETS = {
-    "annunciator_button": (
-        "Annunciator Button", "gps_button", (84, 41),
-        {"gps_indicator": "annunciator", "gps_indicator_color": "#ff423a", "gps_transition_color": "#ffb52a",
-         "annunciator_button_mode": "indicator",
-         "fill": "#272622", "annunciator_lens": "#babfba", "font_color": "#181712",
-         "font_size": 14, "font_bold": True, "font_shadow": False},
-    ),
+    "annunciator_button": ("Annunciator Button", "gps_button", (84, 41), _ANNUNCIATOR_STYLE),
+    "svg_annunciator": ("SVG Annunciator", "gps_button", (112, 56),
+                        dict(_ANNUNCIATOR_STYLE, svg_annunciator=True, font_size=18)),
     "brushed_metal_panel": (
         "Brushed Metal Panel", "cockpit_panel", (640, 250),
         {"hardware_style": "modern", "fill": "#292a2a", "panel_screw_style": "flush",
@@ -427,7 +431,61 @@ COCKPIT_PRESETS = {
         "Capped Toggle · Spring Return", 2, "plastic", cap="#ca3930", spring=("last",),
     ),
 }
-WIDGET_PRESETS = {**AIRCRAFT_CONTROL_PRESETS, **COCKPIT_PRESETS}
+ANNUNCIATOR_LENSES = {
+    "classic": "Twin lamp", "diffuse": "Diffuse", "led": "LED", "edge": "Edge light",
+    "stacked": "Two vertical dots", "wide_bar": "Wide bottom bar", "window": "Small rectangle",
+}
+
+
+def _svg_lamp(title, size, color, effect, *, mode="indicator", round_face=False):
+    style = dict(_ANNUNCIATOR_STYLE, svg_annunciator=True, annunciator_button_mode=mode,
+                 gps_indicator_color=color, annunciator_effect=effect, annunciator_round=round_face, font_size=18)
+    if effect in ("edge", "stacked", "wide_bar", "window"):
+        style.update(fill="#25292f", annunciator_lens="#41494f", font_color="#eef4f8")
+    if effect == "led":
+        style.update(annunciator_lens="#354047", show_label=False)
+    return title, "gps_button", size, style
+
+
+SVG_CONTROL_PRESETS = {
+    "svg_touch_button": ("SVG Touch Button", "push_button", (94, 94), {"web_svg": True}),
+    "svg_display_button": ("SVG Display Button", "display_button", (100, 100), {"web_svg": True}),
+    "svg_gps_button": ("SVG GPS Button", "gps_button", (96, 54), {"web_svg": True}),
+    "svg_rocker_3way": ("SVG Three-position Rocker", "rocker_3way", (66, 112), {"web_svg": True}),
+    "svg_toggle": ("SVG Toggle", "toggle", (110, 50), {"web_svg": True}),
+    "svg_capped": ("SVG Capped Switch", "custom_button", (82, 112),
+                   dict(COCKPIT_PRESETS["capped_toggle_3way"][3], web_svg=True)),
+    "svg_thumbwheel": ("SVG Thumbwheel", "thumbwheel", (68, 132), {"web_svg": True}),
+    "svg_encoder": ("SVG Encoder", "axis_encoder", (140, 140), {"web_svg": True}),
+    "svg_rocker": ("SVG Rocker", "rocker_2way", (66, 112), {"web_svg": True}),
+    "svg_flip": ("SVG Flip Switch", "metal_rocker", (68, 116), {"web_svg": True}),
+    "svg_paddle": ("SVG Paddle", "axis_paddle", (156, 156), {"web_svg": True}),
+    "svg_knob": ("SVG Rotary Knob", "rotary_knob", (126, 126), {"web_svg": True}),
+    "svg_dual_knob": ("SVG Dual-shaft Knob", "dual_shaft_knob", (146, 146), {"web_svg": True}),
+    "svg_selector": ("SVG Selector", "selector_knob", (150, 150), {"web_svg": True}),
+    "svg_boeing_ap": _svg_lamp("SVG Boeing MCP", (80, 92), "#63ff92", "stacked", mode="momentary"),
+    "svg_airbus_ap": _svg_lamp("SVG Airbus AP", (96, 88), "#60ff96", "window", mode="momentary"),
+    "svg_garmin_ap": _svg_lamp("SVG Garmin GPS", (112, 58), "#69ff94", "wide_bar", mode="momentary"),
+    "svg_master_caution": _svg_lamp("SVG Master Caution", (96, 96), "#ffae18", "diffuse", mode="momentary"),
+    "svg_master_warning": _svg_lamp("SVG Master Warning", (96, 96), "#ff3026", "diffuse", mode="momentary"),
+    "svg_round_lamp": _svg_lamp("SVG Round Lamp", (88, 88), "#42dd93", "diffuse", round_face=True),
+    "svg_round_button": _svg_lamp("SVG Round Button", (96, 96), "#419bff", "diffuse", mode="momentary", round_face=True),
+    "svg_led": _svg_lamp("SVG LED Lamp", (42, 42), "#40f87a", "led", round_face=True),
+    "svg_edge": _svg_lamp("SVG Edge Button", (132, 62), "#48baff", "edge", mode="toggle"),
+    "svg_power": _svg_lamp("SVG Power Button", (96, 96), "#47ff91", "edge", mode="toggle", round_face=True),
+}
+SVG_AIRCRAFT_PRESETS = {
+    "svg_" + kind: ("SVG " + title, kind, (size, size), {"web_svg": True})
+    for kind, title, size in (
+        ("fcu_speed_knob", "Airbus Speed", 132), ("fcu_altitude_knob", "Airbus Altitude", 152),
+        ("fcu_heading_knob", "Airbus Heading", 132), ("efis_baro_knob", "Airbus Baro", 152),
+        ("efis_range_knob", "Airbus Range", 152), ("boeing_course_knob", "Boeing Course", 112),
+        ("boeing_speed_knob", "Boeing IAS/Mach", 112), ("boeing_heading_knob", "Boeing Heading", 152),
+        ("boeing_altitude_knob", "Boeing Altitude", 124),
+    )
+}
+SVG_AIRCRAFT_PRESETS["svg_boeing_vs_wheel"] = ("SVG Boeing V/S Wheel", "boeing_vs_wheel", (72, 132), {"web_svg": True})
+WIDGET_PRESETS = {**AIRCRAFT_CONTROL_PRESETS, **COCKPIT_PRESETS, **SVG_CONTROL_PRESETS, **SVG_AIRCRAFT_PRESETS}
 
 PALETTE_GROUPS = (
     ("Buttons", ("custom_button", "button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
@@ -435,6 +493,9 @@ PALETTE_GROUPS = (
     ("Encoders", ("axis_encoder", "rotary_knob", "dual_shaft_knob", "thumbwheel")),
     ("Aircraft", tuple(AIRCRAFT_CONTROL_PRESETS)),
     ("Cockpit", ("annunciator_grid", *COCKPIT_PRESETS, "cockpit_panel")),
+    ("SVG controls", tuple(k for k, preset in SVG_CONTROL_PRESETS.items() if preset[3].get("web_svg"))),
+    ("SVG annunciators", tuple(k for k, preset in SVG_CONTROL_PRESETS.items() if preset[3].get("svg_annunciator"))),
+    ("SVG aircraft knobs", tuple(SVG_AIRCRAFT_PRESETS)),
     ("Single axis", ("axis_bar", "axis_radio", "axis_fader", "axis_radial", "axis_paddle")),
     ("Double axis", ("axis_stick_square", "axis_crosshair", "axis_stick_circle", "axis_mouse")),
     ("3 Axis", ("axis_xyz", "axis_polar", "axis_ternary", "axis_radar")),
@@ -442,7 +503,7 @@ PALETTE_GROUPS = (
     ("Special", ("fcu_speed_knob", "fcu_heading_knob", "fcu_altitude_knob", "efis_baro_knob", "efis_range_knob",
                  *BOEING_ROTARY_TYPES)),
     ("Other", ("axis_graph", "axis_bars", "label", "backlit_label", "input_display",
-               "shape", "image", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
+               "shape", "image", "svg", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
 )
 
 DEFAULT_SIZES = {
@@ -505,6 +566,7 @@ DEFAULT_SIZES = {
     "input_display": (560, 220),
     "shape": (280, 160),
     "image": (200, 120),
+    "svg": (240, 240),
     "application": (480, 270),
     "remote_view": (480, 270),
     "streamdeck": (320, 208),
@@ -558,6 +620,7 @@ DEFAULT_LABELS = {
     "input_display": "",
     "shape": "",
     "image": "",
+    "svg": "",
     "application": "",
     "remote_view": "Remote",
     "streamdeck": "",
@@ -1343,7 +1406,7 @@ def default_style(widget_type: str) -> dict[str, Any]:
                 "shape_closed": True,
             }
         )
-    elif widget_type == "image":
+    elif widget_type in ("image", "svg"):
         style.update(
             {
                 "fill": "#00000000",
@@ -1604,6 +1667,7 @@ NO_BINDING_WIDGET_TYPES = (
     "panel",
     "shape",
     "image",
+    "svg",
     "application",
     "remote_view",
     "streamdeck",
@@ -1641,6 +1705,7 @@ LATCHED_SWITCH_TYPES = ("toggle", *SELECTOR_KNOB_TYPES, *ROCKER_WIDGET_TYPES)
 AIRBUS_ROTARY_TYPES = ("fcu_speed_knob", "fcu_altitude_knob", "fcu_heading_knob", "efis_baro_knob")
 ROTARY_WIDGET_TYPES = ("rotary_knob", "dual_shaft_knob", "thumbwheel", *AIRBUS_ROTARY_TYPES, *BOEING_ROTARY_TYPES)
 SWITCH_WIDGET_TYPES = ("switch_4way", "switch_2way", "switch_3way", *ROTARY_WIDGET_TYPES, *LATCHED_SWITCH_TYPES)
+SVG_CONTROL_TYPES = (*BUTTON_WIDGET_TYPES, *SWITCH_WIDGET_TYPES, "custom_button", "axis_paddle", "axis_encoder")
 DEFAULT_SELECTOR_LABELS = ("1", "2", "3")
 ROTARY_DETENT = 15
 SWITCH_4WAY_POSITIONS = ("n", "e", "s", "w", "center")
@@ -2903,6 +2968,7 @@ def canonical_widget_type(widget_type: str) -> str:
 
 
 def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
+    preset_name = widget_type
     preset = WIDGET_PRESETS.get(widget_type)
     if preset:
         title, widget_type, size, style = preset
@@ -2943,7 +3009,14 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
         item.update(name=title, w=size[0], h=size[1])
         item["style"].update(style)
         if widget_type == "gps_button" and item["style"].get("gps_indicator") == "annunciator":
-            item["label"] = "STATUS"
+            item["label"] = {
+                "svg_master_caution": "MASTER\nCAUTION", "svg_master_warning": "MASTER\nWARNING",
+                "svg_boeing_ap": "AP", "svg_airbus_ap": "AP 1", "svg_garmin_ap": "AP",
+                "svg_round_button": "TEST", "svg_edge": "POWER", "svg_power": "POWER",
+            }.get(preset_name, "STATUS")
+            if preset_name == "svg_power":
+                item["style"].update(image_path=os.path.join(os.path.dirname(__file__), "web", "power.svg"),
+                                     show_label=False)
         elif widget_type == "custom_button":
             from .custom_button import normalize_custom_button
 
@@ -5080,6 +5153,8 @@ class OverlayScene(QtCore.QObject):
         if live:
             widgets = self.live_widgets(widgets, page_id)
         for item in reversed(widgets):
+            if live and item.get("type") == "svg":
+                continue
             if not (widget_is_live_visible(item) if live else item.get("visible", True)):
                 continue
             if widget_contains_point(item, x, y):

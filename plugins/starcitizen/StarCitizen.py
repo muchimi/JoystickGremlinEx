@@ -485,7 +485,7 @@ class StarCitizenPlugin(AbstractPluginModule):
         node.set("mapping-schema", self.mapping_schema)
         if self._panels_installed:
             node.set("panels-installed", "True")
-            node.set("cockpit-layout-version", "2")
+            node.set("cockpit-layout-version", "5")
         if self.game_commands:
             commands = etree.SubElement(node, "game-commands")
             for name, (action, hold) in self.game_commands.items():
@@ -538,7 +538,7 @@ class StarCitizenPlugin(AbstractPluginModule):
             self.mapping_schema = revision
         self._settings_panel._update_mapping_choices()
         # Update untouched first-generation stations once, retaining user-edited pages.
-        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "2"
+        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "5"
         for entry in node.findall("game-commands/command"):
             name, action = entry.get("name"), entry.get("action", "").strip()
             if name and action:

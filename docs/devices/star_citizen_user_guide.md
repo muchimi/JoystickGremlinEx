@@ -31,7 +31,15 @@ Enable **Web Services** under **Options → Overlay/Web**, then open **Star Citi
 
 The touchscreen cockpit uses GEX’s Overlay/Web widget library for status lamps, instrument readouts, and history charts. Green LEDs indicate an active system, dark LEDs indicate off, and pulsing amber indicates a reported transition such as landing gear deploying. A pale lamp indicates that the game has supplied no usable state. The game’s telemetry drives the LEDs, so they can update after a tap or after a change made in the game.
 
-Tap the illuminated buttons for power, engines, shields, weapons, landing gear, and VTOL to toggle each system. The gear button shows **Down** in green, **Transit** in amber, and **Up** in red. Gray indicates missing gear telemetry. The Flight page has separate ATC landing and loading buttons, a Doors button, and a LAMP night vision button with a status light. Combat places shield allocation above target selection.
+Tap the illuminated buttons for power, engines, shields, weapons, landing gear, and VTOL to toggle each system. The gear button shows **Down** in green, **Transit** in flashing amber, and **Up** in blue. Gray indicates missing gear telemetry. On **Main**, speed, altitude and heading appear above the shield display. The **Flight Ready** lamp follows ship power and engines. **Doors** and **Door Locks** toggle the ship doors and locks. Green means closed or locked, amber means open or unlocked, and gray means no usable telemetry. **LAMP** controls night vision. Use **ATC Landing** and **ATC Loading** for the two clearance requests. The green bar under a navigation button identifies the current station.
+
+The **Ship power** bank shows main power, engines, shields and weapons separately. Look at **Ship** for shield health and auxiliary power. **Flight configuration** groups gear, VTOL and wings. The SVG lenses show green when deployed, blue when stowed and flashing amber during deployment or retraction. Gray means the state is unavailable.
+
+On **Main**, the **Ship status** and **Ship mode** lamps show Landed, Breathable Air, Lights, NAV and SCM. They are read-only. The **Operator stations** buttons light up according to the current operator mode. **Guns** and **Missile** open Combat. **Scan**, **Mining**, **Salvage** and **Emotes** open their respective pages without changing the in-game mode. Every station includes a shield display and a navigation row with a **Main** button.
+
+**IFCS** groups flight control, limits and stability, and environmental assists. The active-state lamps are separate from the game controls.
+
+Tap a shield arc or its percentage to reinforce that face. Tap the ship to balance directional shields. The inner ring tracks hull health. Each outer arc animates as its strength changes. A white pulse indicates a gain and red indicates a loss. Available actions depend on the current shield layout and profile mappings. You can try these gestures without the game on **Star Citizen Telemetry** in the Loopback demo.
 
 All 12 stations use a 1920 × 1080 landscape canvas. **Fit to screen** is on by default on landscape displays at 4∶3 or wider. Flight has speed and acceleration limiters. Combat has turret speed, gimbal controls, shield allocation and countermeasure counts. Ship shows weapon and countermeasure details and the remaining game actions. Slider percentages represent the mapped axis position. The sliders require matching Overlay/Web axis mappings in the active profile.
 
@@ -43,13 +51,15 @@ Hull, shields, fuel, boost reserves, and suit resources show a percentage and a 
 
 Choose **Automatic** in the cockpit’s **Telemetry schema** selector to follow the detected game build. Before a build is detected, the cockpit uses the profile’s mapping schema. You can select any imported major/minor revision to view its capabilities. If the running version differs, common readings and advertised actions remain available. Fields can also show **No current data** when the game has yet to send them in the current vehicle, seat, or environment. The page selection is independent of the profile mapping schema.
 
+![Six directional shield faces with a hull meter and balance control](../assets/sc-shields-demo.png)
+
 Activate the profile to use controls. The cockpit uses the game’s advertised action where available and can use the current profile’s matching Overlay/Web mapping for controls such as power distribution, shield allocation, and target selection. This also makes mapped controls usable with 4.10.3 Live. The original Overlay/Web layouts remain editable and include keyboard and mouse mappings. Check those mappings against your in-game bindings in the Overlay/Web designer.
 
 The current 5.0 telemetry reports the tracked contract and its current objective plus completion counts, weapon readiness, and countermeasure counts. The cockpit indicates when the selected schema has no data for the full objective list, helmet state, gun ammo, or numeric convergence distance.
 
 ## Edit the live cockpit
 
-Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **SC ·** page. These 12 pages drive the live cockpit. The plugin adds them to older profiles once. Save your profile to keep your edits. The original package is `plugins/starcitizen/panels/SC Cockpit.gexoverlay`. Importing it again with **Append** creates additional copies.
+Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **SC ·** page. These 12 pages drive the live cockpit. The plugin adds them to older profiles once. Save your profile to keep your edits. Open **GremlinEx Examples** and browse to `plugins/starcitizen` for **SC Cockpit.gexoverlay**, **SC Flight Operations.gexoverlay**, **SC Ex Example.gexoverlay** and the standalone `star_citizen_panel.xml` profile. Keep the matching JSON beside the XML. The live plugin loads its own copy from `plugins/starcitizen/panels/SC Cockpit.gexoverlay`. Importing it again with **Append** creates additional copies.
 
 * Move and resize individual controls and change their mappings in the inspector. Buttons marked **Assign** need a local mapping. **Star Citizen Command** sends a command supported by the running game. Check keyboard mappings against your own game bindings.
 * The ship display uses `/star-citizen/vehicle/display-name`. **Telemetry Configuration… → Refresh Ship Names** updates the catalog independently of schema import.

@@ -59,6 +59,10 @@ added_files = [
     ("installer/dependencies.ps1", "installer"),
     ("installer/overlay-firewall.ps1", "installer"),
     ("examples/*.gexoverlay", "examples"),
+    # Keep the importable examples in sync with the live plugin's panel sources.
+    ("plugins/starcitizen/panels/*.gexoverlay", "examples/plugins/starcitizen"),
+    ("plugins/starcitizen/panels/star_citizen_panel.xml", "examples/plugins/starcitizen"),
+    ("plugins/starcitizen/panels/star_citizen_panel.json", "examples/plugins/starcitizen"),
     ("examples/*.py", "examples"),
     ("examples/Overlay Demo Profile", "examples/Overlay Demo Profile"),
     ("icons","icons"),
@@ -360,6 +364,7 @@ plugin_data = [
     "plugins/starcitizen/panels/SC Ex Example.gexoverlay",
     "plugins/starcitizen/panels/SC Flight Operations.gexoverlay",
     "plugins/starcitizen/panels/SC Cockpit.gexoverlay",
+    "plugins/starcitizen/panels/lamp.png",
     "plugins/starcitizen/panels/cockpit.html",
     "plugins/starcitizen/panels/cockpit.css",
     "plugins/starcitizen/panels/cockpit.js",

@@ -171,6 +171,7 @@ class OverlayModuleRuntime(QtCore.QObject):
         self._loaded = []
         self._telemetry = {}
         self._input = []
+        self._lamp_colors = {}
         self._clicks = {}
         self._changes = {}
         self._projected = {}
@@ -230,6 +231,17 @@ class OverlayModuleRuntime(QtCore.QObject):
                         self._telemetry.setdefault(filters[0], []).append(handler)
                     elif kind == "input":
                         self._input.append((filters, handler))
+                    elif kind == "annunciator_color":
+                        from .model import annunciator_button_mode
+
+                        lamps = [w for w in page["widgets"] if annunciator_button_mode(w)]
+                        try:
+                            target = _find(lamps, filters[0], "Annunciator")
+                        except LookupError as error:
+                            self.status[page_id] = str(error)
+                            log.warning("Overlay/Web lamp handler on %s: %s", page["name"], error)
+                        else:
+                            self._lamp_colors[page_id, target["id"]] = self._lamp_callback(context, function)
                     elif kind in ("widget_click", "widget_change"):
                         from .model import BUTTON_WIDGET_TYPES
 
@@ -269,6 +281,7 @@ class OverlayModuleRuntime(QtCore.QObject):
         self._loaded.clear()
         self._telemetry.clear()
         self._input.clear()
+        self._lamp_colors.clear()
         self._clicks.clear()
         self._changes.clear()
         self.values.clear()
@@ -315,6 +328,28 @@ class OverlayModuleRuntime(QtCore.QObject):
                     self.status[context.page.id] = message
                     log.exception("Overlay/Web module callback failed on %s", context.page.name)
 
+    def _lamp_callback(self, context, function):
+        from PySide6.QtGui import QColor
+
+        def color(state, pressed):
+            if not self.active:
+                return None
+            try:
+                result = function(context, state, pressed)
+                if result is None:
+                    return None
+                if isinstance(result, str) and QColor.isValidColorName(result):
+                    return QColor(result).name()
+                raise ValueError("Return a color such as #ffbb22 or None.")
+            except (Exception, SystemExit) as error:
+                message = f"{function.__name__}: {error}"
+                if self.status.get(context.page.id) != message:
+                    self.status[context.page.id] = message
+                    log.exception("Overlay/Web lamp callback failed on %s", context.page.name)
+                return None
+
+        return color
+
     def project(self, item, page_id):
         if item is None or not self.active:
             return item
@@ -327,7 +362,8 @@ class OverlayModuleRuntime(QtCore.QObject):
         custom = values is not None and any(self._is_custom(ref) for ref in _iter_widget_references(item))
         clickable = (page_id, item["id"]) in self._clicks
         value_control = (page_id, item["id"]) in self._changes
-        if patch is None and not custom and not clickable and not value_control:
+        lamp_color = self._lamp_colors.get((page_id, item["id"]))
+        if patch is None and not custom and not clickable and not value_control and not lamp_color:
             return item
         projected = dict(item)
         if patch is not None:
@@ -337,6 +373,8 @@ class OverlayModuleRuntime(QtCore.QObject):
         if values is not None:
             projected = copy.deepcopy(projected)
             self._attach_values(projected, values)
+        if lamp_color:
+            projected["_module_lamp_color"] = lamp_color
         if clickable:
             projected["_module_clickable"] = True
         if value_control:

@@ -28,6 +28,19 @@ function node(tag, text, className) {
 
 // Keep touch targets mounted across telemetry ticks. The host supplies the action handler.
 class ShipShields extends HTMLElement {
+    bindCommand(button) {
+        button.addEventListener("click", async () => {
+            if (!button.dataset.reinforce || button.pending || !this.reinforce) return;
+            button.pending = button.disabled = true;
+            try {
+                await this.reinforce(button.dataset.reinforce);
+            } finally {
+                button.pending = false;
+                button.disabled = !button.dataset.reinforce || !this.reinforce;
+            }
+        });
+    }
+
     update(collection) {
         const faces = collection?.faces || [];
         const layout = collection ? JSON.stringify([collection.state, faces.map(face => face.label)]) : null;
@@ -37,10 +50,21 @@ class ShipShields extends HTMLElement {
             this.targets = [];
             if (collection) this.build(collection.state, faces);
         }
+        if (!collection) return;
+        const levelOf = ratio => ratio === null ? "unknown" : ratio <= .15 ? "critical" : ratio <= .30 ? "low" : "normal";
+        const hull = Number.isFinite(collection.hull) ? collection.hull : null;
+        this.center.dataset.level = levelOf(hull);
+        this.center.dataset.reinforce = collection.balance || "";
+        this.center.disabled = !collection.balance || !this.reinforce || this.center.pending;
+        this.hull.textContent = "HULL " + (hull === null ? "—" : Math.round(100 * hull) + "%");
+        this.center.title = this.hull.textContent + (collection.balance ? " · Balance shields" : "");
+        this.center.setAttribute("aria-label", this.center.title);
+        this.hullMeter.style.strokeDashoffset = 100 - (hull || 0) * 100;
+        this.hullMeter.dataset.level = levelOf(hull);
         this.targets.forEach(({button, value, arc}, i) => {
             const face = faces[i];
             const ratio = Number.isFinite(face.value) ? Math.min(1, Math.max(0, face.value)) : null;
-            const level = ratio === null ? "unknown" : ratio <= .15 ? "critical" : ratio <= .30 ? "low" : "normal";
+            const level = levelOf(ratio);
             value.textContent = ratio === null ? "—" : Math.round(ratio * 100) + "%";
             button.dataset.level = level;
             button.dataset.reinforce = face.command || "";
@@ -52,11 +76,27 @@ class ShipShields extends HTMLElement {
             if (arc) {
                 arc.dataset.level = level;
                 arc.classList.toggle("enabled", !button.disabled);
-                arc.querySelector(".charge").setAttribute("stroke-dasharray", (ratio || 0) * 100 + " 100");
+                const target = this.targets[i];
+                if (target.ratio !== ratio) {
+                    const delta = (ratio || 0) - (target.ratio || 0);
+                    target.ratio = ratio;
+                    arc.querySelector(".charge").style.strokeDashoffset = 100 - (ratio || 0) * 100;
+                    if (delta && ratio !== null && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                        // Restart only this face. Identical telemetry never restarts the pulse.
+                        if (target.pulse?.playState === "running" && target.gaining === (delta > 0)) return;
+                        target.gaining = delta > 0;
+                        target.pulse?.cancel();
+                        target.pulse = arc.querySelector(".pulse").animate([
+                            {opacity: .58, strokeWidth: "8px", stroke: delta < 0 ? "#ff705a" : "white"},
+                            {opacity: 0, strokeWidth: "26px", stroke: "var(--signal)"}
+                        ], {duration: 630, easing: "ease-out"});
+                    }
+                }
             }
         });
         if (this.hint?.isConnected && faces.length > 1) {
-            this.hint.textContent = faces.some(face => face.command) ? "Tap a shield to reinforce" :
+            this.hint.textContent = collection.balance ? "Tap face to reinforce · tap ship to balance" :
+                faces.some(face => face.command) ? "Tap a shield to reinforce" :
                 faces.find(face => face.reason)?.reason || "Directional controls unavailable";
         }
     }
@@ -73,7 +113,16 @@ class ShipShields extends HTMLElement {
         ship.src = this.getAttribute("ship-src") || "art/ship-schematic.png";
         ship.alt = "";
         ship.draggable = false;
-        dial.append(ship, ring);
+        this.center = node("button", undefined, "hull-target");
+        this.center.type = "button";
+        this.hull = node("span");
+        this.center.append(this.hull);
+        this.bindCommand(this.center);
+        this.hullMeter = svg("circle");
+        for (const [name, value] of Object.entries({cx: 160, cy: 160, r: 76, pathLength: 100,
+                class: "hull-meter", transform: "rotate(-90 160 160)"})) this.hullMeter.setAttribute(name, value);
+        ring.append(this.hullMeter);
+        dial.append(ship, ring, this.center);
         const extra = node("div", undefined, "shield-extra");
         const count = faces.length;
         const angles = {Bubble: -90, Front: -90, Aft: 90, Port: 180, Starboard: 0};
@@ -83,16 +132,7 @@ class ShipShields extends HTMLElement {
             button.dataset.face = face.label;
             const value = node("strong");
             button.append(node("span", face.label === "Starboard" ? "Stbd" : face.label), value);
-            button.addEventListener("click", async () => {
-                if (!button.dataset.reinforce || button.pending || !this.reinforce) return;
-                button.pending = button.disabled = true;
-                try {
-                    await this.reinforce(button.dataset.reinforce);
-                } finally {
-                    button.pending = false;
-                    button.disabled = !button.dataset.reinforce || !this.reinforce;
-                }
-            });
+            this.bindCommand(button);
             let arc;
             if (Object.hasOwn(angles, face.label)) {
                 const angle = angles[face.label];
@@ -104,7 +144,7 @@ class ShipShields extends HTMLElement {
                 const path = "M " + point(angle - span / 2) + " A 112 112 0 0 1 " + point(angle) +
                     " A 112 112 0 0 1 " + point(angle + span / 2);
                 arc = svg("g");
-                for (const layer of ["track", "charge", "hit"]) {
+                for (const layer of ["track", "charge", "pulse", "hit"]) {
                     const stroke = svg("path");
                     stroke.setAttribute("d", path);
                     stroke.setAttribute("pathLength", "100");
@@ -115,6 +155,22 @@ class ShipShields extends HTMLElement {
                 ring.append(arc);
                 dial.append(button);
             } else {
+                // Dorsal and ventral faces have no unambiguous arc on a plan view.
+                // Mount a linear SVG meter inside the existing full-size button.
+                const meter = svg("svg");
+                meter.setAttribute("viewBox", "0 0 100 12");
+                meter.setAttribute("preserveAspectRatio", "none");
+                meter.setAttribute("aria-hidden", "true");
+                arc = svg("g");
+                for (const layer of ["track", "charge", "pulse"]) {
+                    const line = svg("path");
+                    line.setAttribute("d", "M0 6H100");
+                    line.setAttribute("pathLength", "100");
+                    line.setAttribute("class", layer);
+                    arc.append(line);
+                }
+                meter.append(arc);
+                button.append(meter);
                 extra.append(button);
             }
             this.targets.push({button, value, arc});

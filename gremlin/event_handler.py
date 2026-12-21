@@ -943,6 +943,11 @@ class EventListener(QtCore.QObject):
 
         self.joystick_event_ui.connect(self._fireUIJoystickEventCallbacks_ui, QtCore.Qt.ConnectionType.QueuedConnection)  # no wait signal for speed
 
+        from gremlin.input_mutes import apply_input_mutes
+
+        self.profile_loaded.connect(apply_input_mutes)
+        self.profile_unloaded.connect(apply_input_mutes)
+        self.profile_start.connect(apply_input_mutes)
         self.profile_unload.connect(self.reset)  # reset data on profile unload before a new profile is loaded
 
         self._handle_options_changed()  # load verbose modes
@@ -1219,7 +1224,7 @@ class EventListener(QtCore.QObject):
                 settled_raw = data.check_settling()
             except Exception:
                 return
-        if settled_raw is not None:
+        if settled_raw is not None and not dinput.DILL.is_input_muted(device_guid, 1, input_id):
             self._queue_settled_axis_event(device_guid, input_id, settled_raw, is_virtual)
 
     def _queue_settled_axis_event(self, device_guid, input_id: int, raw_axis_value: float, is_virtual: bool):
@@ -1368,6 +1373,8 @@ class EventListener(QtCore.QObject):
         event_list = []
         for device in device_list:
             for input_id in range(1, device.hat_count + 1):
+                if dinput.DILL.is_input_muted(device.device_guid, 3, input_id):
+                    continue
                 key = (device.device_id, input_id)
                 value = gremlin.joystick_handling.get_hat(device.device_guid, input_id)
                 if value in dill_hat_lookup:
@@ -1937,7 +1944,8 @@ class EventListener(QtCore.QObject):
         """Filter DirectInput axis, button, and hat events.
 
         Only raw axes reach this Python EMA fallback.
-        Button and hat events use time-based state-change debounce.
+        DILL already reports individual button and hat transitions. Timing
+        between Python callbacks cannot distinguish a short tap from bounce.
 
         :param device: The DirectInput device generating the event.
         :param event: The DirectInput event to be filtered.
@@ -1953,6 +1961,9 @@ class EventListener(QtCore.QObject):
         event_type = event.input_type
         input_id = event.input_index
         value = event.value
+
+        if getattr(event, "native_digital", False):
+            return False
 
         # Buffered SpaceMouse reports and virtual Rail writes already carry
         # button edges. Their dispatch times cannot be used to debounce them.
@@ -2004,8 +2015,7 @@ class EventListener(QtCore.QObject):
 
         data = self._debounce_map.get(key)
         if data is None:
-            self._debounce_map[key] = DInputData()
-            return False
+            data = self._debounce_map[key] = DInputData()
 
         if event_type in (
             dinput.InputType.Button,

@@ -49,7 +49,7 @@ class Ui_Gremlin:
         self.tab_content_layout.setSpacing(0)
 
         self.tab_filter_widget = Buttons.getTabFilterWidget(
-            callback=self._handle_tab_filter, tooltip="Device display Options"
+            callback=self._handle_tab_filter, tooltip="Device display and muting Options"
         )
 
         # tab header for the device selection

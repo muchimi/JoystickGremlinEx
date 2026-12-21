@@ -3618,7 +3618,8 @@ class GremlinUi(QRememberMainWindow):
             if device.device_type in (DeviceType.Settings, DeviceType.Plugins):
                 device.visible = True
             else:
-                device.visible = visible_map.get(gremlin.util.normalize_guid(device.device_id), device.visible)
+                default_visible = device.visible and device.data.get("default_mute") != 1
+                device.visible = visible_map.get(gremlin.util.normalize_guid(device.device_id), default_visible)
         invisible_list = [device for device in sorted_devices if not device.visible]
         sorted_device_tuples = [(device.device_id, device.name, device) for device in sorted_devices]
 
@@ -3842,7 +3843,7 @@ class GremlinUi(QRememberMainWindow):
                     continue
 
                 # check device visibility filter - this is a sparse matrix so if a device is not on that list, the default is visible.
-                visible = visible_map.get(device_id, True)
+                visible = visible_map.get(device_id, device.data.get("default_mute") != 1)
                 if not visible and not fixed_tab:
                     if verbose_l1:
                         syslog.info(f"\tdevice [{device_name}] is not visible according to the visible map - skipping tab")

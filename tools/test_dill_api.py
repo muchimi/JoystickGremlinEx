@@ -132,6 +132,46 @@ class BindingChecks(unittest.TestCase):
         self.dill.reset_axis_ema()
         self.library.reset_axis_ema.assert_called_once()
 
+    def test_native_logs_keep_severity_and_are_pinned_through_shutdown(self):
+        self.library.set_log_callback = Mock(return_value=True)
+
+        def emit(level, payload):
+            callback = self.library.set_log_callback.call_args.args[0]
+            self.assertIs(callback, self.dill._log_callback)
+            buffer = ctypes.create_string_buffer(payload)
+            callback(level, buffer, len(payload))
+
+        def start():
+            emit(2, "Controller \u00e9 100%".encode())
+            return self.start()
+
+        def stop():
+            emit(4, b"poll failed")
+            return self.stop()
+
+        self.library.init.side_effect = start
+        self.library.shutdown.side_effect = stop
+        with self.assertLogs(self.ns["syslog"], level="INFO") as logs:
+            self.dill.init()
+            self.dill.init()
+            self.library.set_log_callback.assert_called_once()
+            emit(3, b"high input callback rate")
+            self.dill.shutdown()
+        self.assertEqual([(record.levelno, record.getMessage()) for record in logs.records], [
+            (logging.INFO, "DILL: Controller \u00e9 100%"),
+            (logging.WARNING, "DILL: high input callback rate"),
+            (logging.ERROR, "DILL: poll failed"),
+        ])
+        self.assertIsNone(self.dill._log_callback)
+
+    def test_native_log_callback_released_after_startup_rollback(self):
+        self.library.set_log_callback = Mock(return_value=True)
+        self.library.init.side_effect = None
+        self.library.init.return_value = False
+        with self.assertRaises(self.error):
+            self.dill.init()
+        self.assertIsNone(self.dill._log_callback)
+
     def test_wrong_api_is_rejected_before_native_initialization(self):
         self.library.get_api_version.return_value = 0x00010000
         with self.assertRaisesRegex(self.error, "Incompatible DILL API"):

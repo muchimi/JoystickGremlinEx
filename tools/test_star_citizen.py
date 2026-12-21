@@ -423,7 +423,7 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.assertNotIn("v_open_all_doors", buttons)
         self.assertFalse(flight["switches"])
         combat = self.state("combat")
-        self.assertEqual(combat["actions"][0]["title"], "Shield allocation")
+        self.assertNotIn("Shield allocation", [group["title"] for group in combat["actions"]])
         self.assertFalse(combat["switches"])
 
     def test_flight_deployment_annunciators_follow_current_and_legacy_telemetry(self):
@@ -521,7 +521,7 @@ class StarCitizenCockpitTests(unittest.TestCase):
             self.assertEqual(display("ship"), [{"label": "Bubble", "value": 0}])
             for size in (2, 4, 6):
                 faces.extend([.5] * (size - len(faces)))
-                for page in ("main", "ship", "combat", "flight"):
+                for page in self.cockpit_module.PAGES:
                     result = display(page)
                     self.assertEqual([f["label"] for f in result], directions[:size])
                     for face in result:
@@ -529,12 +529,18 @@ class StarCitizenCockpitTests(unittest.TestCase):
                         self.assertEqual(self.cockpit.post("action", payload)[0], 202)
                         control = self.cockpit_module.SHIELD_CONTROLS[face["label"]]
                         press.assert_called_with(control.widget, "session", "push")
+            balance = {**request, "action": "balance-shields"}
+            self.assertEqual(self.cockpit.post("action", balance)[0], 202)
+            press.assert_called_with(self.cockpit_module.SHIELD_CONTROLS["Balance"].widget, "session", "push")
+            self.assertEqual(self.cockpit.post("action", {**balance, "session": "expired"})[0], 409)
             press.reset_mock()
             self.assertEqual(self.cockpit.post("action", {**request, "session": "expired"})[0], 409)
-            self.assertEqual(self.cockpit.post("action", {**request, "page": "mining"})[0], 404)
+            self.assertEqual(self.cockpit.post("action", {**request, "page": "mining"})[0], 202)
+            press.reset_mock()
             del faces[4:]
             self.assertEqual(self.cockpit.post("action", request)[0], 409)
             del faces[3:]
+            self.assertEqual(self.cockpit.post("action", balance)[0], 409)
             self.assertFalse(any("command" in face for face in display("main")))
             press.assert_not_called()
         faces.append(.5)
@@ -768,6 +774,37 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                 for item in page["widgets"]:
                     self.assertLessEqual(item["x"] + item["w"], page["canvas"]["width"], item["name"])
                     self.assertLessEqual(item["y"] + item["h"], page["canvas"]["height"], item["name"])
+                self.assertTrue(any(w["style"].get("web_component") == f"sc:{key}:shields" for w in page["widgets"]))
+                for destination in stations.values():
+                    self.assertTrue(any(w["style"].get("web_target_page_id") == destination
+                                        or destination in str(w.get("containers")) for w in page["widgets"]))
+            main = scene.page_by_id(stations["main"])
+            self.assertFalse(any(w["name"] == "Vehicle class" for w in main["widgets"]))
+            instruments = [w for w in main["widgets"] if w["name"] in ("Speed", "Altitude", "Heading")]
+            self.assertEqual(len(instruments), 3)
+            self.assertEqual(len({w["y"] for w in instruments}), 1)
+            for station in stations.values():
+                page = scene.page_by_id(station)
+                nav = [w for w in page["widgets"] if w["style"].get("cockpit_sound") == "navigation" and w["y"] == 64]
+                self.assertEqual(len(nav), len(stations))
+                self.assertEqual([w["label"] for w in nav if w["binding"]["invert"]], [page["name"].split()[-1]])
+                self.assertFalse(any(w["label"] == "SHIELD ALLOCATION" for w in page["widgets"]))
+            lamps = {w["name"]: w for w in main["widgets"] if w["type"] == "gps_button"}
+            self.assertEqual(lamps["Flight ready"]["binding_y"]["telemetry_match"], "on")
+            self.assertEqual(lamps["Toggle doors"]["binding_y"]["telemetry_match"], "closed")
+            self.assertEqual(lamps["Toggle door locks"]["binding_y"]["telemetry_match"], "locked")
+            lamp = next(w for w in main["widgets"] if w["label"] == "LAMP")
+            self.assertTrue(Path(lamp["style"]["image_path"]).is_file())
+            for item in (lamp, lamps["ATC landing"], lamps["ATC loading"], lamps["Toggle doors"], lamps["Toggle door locks"]):
+                self.assertTrue(find_overlay_input(item["id"], profile=profile).hasContainers)
+            for label in ("Landed", "Breathable air", "Lights", "NAV", "SCM", "Landing gear", "VTOL", "Wings / transform"):
+                self.assertEqual(lamps[label]["style"]["annunciator_button_mode"], "indicator")
+            for label, target in (("Guns", "combat"), ("Missile", "combat"), ("Emotes", "emotes"),
+                                  ("Mining", "mining"), ("Scan", "scanning"), ("Salvage", "salvage")):
+                widget = lamps[label]
+                self.assertEqual(widget["style"]["annunciator_button_mode"], "momentary")
+                self.assertTrue(widget["style"].get("web_target_page_id") == stations[target]
+                                or stations[target] in str(widget.get("containers")))
             flight = scene.page_by_id(stations["flight"])
             gear = next(w for w in flight["widgets"] if w["name"] == "Toggle landing gear")
             self.assertEqual(gear["style"]["annunciator_button_mode"], "momentary")

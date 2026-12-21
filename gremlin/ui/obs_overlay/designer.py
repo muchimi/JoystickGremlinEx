@@ -187,6 +187,7 @@ WIDGET_TITLES = {
     "input_display": "Keyboard / Mouse",
     "shape": "Shape",
     "image": "Image",
+    "svg": "SVG Widget",
     "application": "Application",
     "remote_view": "Remote View",
     "streamdeck": "Stream Deck",
@@ -225,6 +226,7 @@ WIDGET_TOOLTIPS = {
     "boeing_vs_wheel": "737-style vertical speed thumbwheel. Drag vertically to increase or decrease.",
     "selector_knob": "Rotary mode selector with configurable detents and labels.",
     "cockpit_panel": "Raised backplate with optional corner screws.",
+    "svg_annunciator": "Frosted plastic annunciator with animated SVG lighting and button travel on web panels.",
     "annunciator_grid": "Add a configurable grid of independently bindable annunciator buttons.",
     "annunciator_button": "Rectangular status light with optional spring-loaded or toggle button behavior.",
     "brushed_metal_panel": "Dark brushed backplate with flush screws and optional mounting details.",
@@ -256,6 +258,7 @@ WIDGET_TOOLTIPS = {
     "backlit_label": "Text label with a colored backlight that can follow an input.",
     "input_display": "On-screen keyboard / mouse key highlighter.",
     "shape": "Rectangle, circle, freeform, and other shapes.",
+    "svg": "Vector artwork with browser-side SVG animation on web panels.",
     "image": "Static image or SVG from a file, or a pasted screenshot. SVG stays sharp at any size.",
     "application": "Live capture of another application window.",
     "remote_view": "Video return from a remote GEX peer.",
@@ -352,18 +355,47 @@ def _set_palette_view_mode(mode: str):
     QtCore.QSettings(*_BANNER_SETTINGS).setValue(_PALETTE_VIEW_KEY, mode)
 
 
+_PALETTE_MIME = "application/x-gex-overlay-preset"
+
+
 class WidgetPaletteButton(QDataPushButton):
     def __init__(self, widget_type, title, description, icons_only, **kwargs):
         super().__init__("" if icons_only else title, tooltip=description, **kwargs)
         self._widget_type = widget_type
         self._title = title
         self._description = description
+        self._drag_origin = None
         self.setAccessibleName(title)
         self.setAccessibleDescription(description)
         if icons_only:
             self.setIcon(palette_icon(widget_type))
             self.setIconSize(QtCore.QSize(62, 40))
             self.setFixedSize(68, 48)
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.LeftButton and self._widget_type in WIDGET_PRESETS:
+            self._drag_origin = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (self._drag_origin is not None and event.buttons() & QtCore.Qt.LeftButton
+                and (event.position().toPoint() - self._drag_origin).manhattanLength() >= QtWidgets.QApplication.startDragDistance()):
+            self._drag_origin = None
+            self.setDown(False)
+            mime = QtCore.QMimeData()
+            mime.setData(_PALETTE_MIME, self._widget_type.encode("ascii"))
+            drag = QtGui.QDrag(self)
+            drag.setMimeData(mime)
+            preview = palette_icon(self._widget_type).pixmap(96, 68)
+            drag.setPixmap(preview)
+            drag.setHotSpot(preview.rect().center())
+            drag.exec(QtCore.Qt.CopyAction)
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_origin = None
+        super().mouseReleaseEvent(event)
 
     def event(self, event):
         if event.type() == QtCore.QEvent.Type.ToolTip:
@@ -412,7 +444,7 @@ def _banner_type_help(item: dict) -> list[str]:
         lines.append(
             "This button uses a shape outline. Off/On fill follow press. Bind it like any button. Right-click: Turn into shape, or Save as custom shape."
         )
-    elif widget_type == "image":
+    elif widget_type in ("image", "svg"):
         lines.append(
             "Inspector Image section: browse to a PNG, WebP, GIF, JPEG, or BMP, or Paste a screenshot from the clipboard "
             "(Windows Snipping Tool / Win+Shift+S). Ctrl+V on the canvas does the same. Formats with alpha keep transparency. "
@@ -1774,7 +1806,7 @@ class DesignerCanvas(OverlayView):
             event.ignore()
             return
         mime = event.mimeData()
-        if local_image_path_from_mime(mime) or qimage_from_mime(mime) is not None:
+        if mime.hasFormat(_PALETTE_MIME) or local_image_path_from_mime(mime) or qimage_from_mime(mime) is not None:
             event.acceptProposedAction()
             return
         event.ignore()
@@ -1791,6 +1823,16 @@ class DesignerCanvas(OverlayView):
             return
         mime = event.mimeData()
         scene_pos = self.map_to_scene(event.position())
+        if mime.hasFormat(_PALETTE_MIME):
+            kind = bytes(mime.data(_PALETTE_MIME)).decode("ascii", errors="replace")
+            if kind in WIDGET_PRESETS:
+                x, y = self._image_origin(*WIDGET_PRESETS[kind][2], scene_pos)
+                self.scene.add_widget(kind, x, y)
+                self.setFocus()
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+            return
         hit = self.scene.hit_test(scene_pos.x(), scene_pos.y())
         file_path = local_image_path_from_mime(mime)
         if file_path:
@@ -2718,6 +2760,10 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         preset = WIDGET_PRESETS.get(widget_type)
         title = preset[0] if preset else WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
+        if preset:
+            tip += "\n\nDrag onto the canvas or click to add. Configure actions in Output mappings."
+            if preset[3].get("svg_annunciator"):
+                tip = f"{title}. Bind the lamp under Input Bindings > Status light. Drag onto the canvas or click to add."
         if not preset and widget_type not in ("annunciator_grid", "cockpit_panel", "custom_gauge", "custom_button"):
             tip = f"{tip}\n\nClick to add. With a widget selected, click to change its type."
         return WidgetPaletteButton(

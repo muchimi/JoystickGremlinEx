@@ -32,6 +32,36 @@ class OverlayHardwareControlTests(unittest.TestCase):
         self.view.bus = Mock()
         self.handler = touch.OverlayTouchHandler(self.view)
 
+    def test_svg_autopilot_presets_have_independent_feedback_and_output_edges(self):
+        for index, (key, effect) in enumerate((("svg_boeing_ap", "stacked"), ("svg_airbus_ap", "window"),
+                                                ("svg_garmin_ap", "wide_bar"))):
+            item = self.scene.add_widget(key, index * 160, 0)
+            self.assertEqual(item["style"]["annunciator_effect"], effect)
+            self.assertEqual(model.annunciator_button_mode(item), "momentary")
+            item["binding_y"].update(source="custom", custom_name="active")
+            item["containers"] = {touch.PRIMARY: [Mock()]}
+            point = widgets.widget_rect(item).center()
+            with patch.object(touch, "dispatch_widget_output", return_value=True) as dispatch, \
+                    patch.object(bindings, "_read_led_input", return_value=False) as lamp:
+                self.assertTrue(self.handler.press(index, point))
+                self.view.bus.poke.assert_called_with(item["id"], (True, False), lock=True)
+                lamp.return_value = True
+                self.assertTrue(self.handler.release(index, point))
+                self.view.bus.poke.assert_called_with(item["id"], (False, True), lock=True)
+                self.assertEqual([call.args[2] for call in dispatch.call_args_list], [True, False])
+            item["containers"] = {}
+
+    def test_round_power_ring_hit_area_and_fixed_lamp(self):
+        item = self.scene.add_widget("svg_power", 0, 0)
+        item.update(w=160, h=96)
+        self.assertTrue(widgets.widget_contains_point(item, 80, 48))
+        self.assertFalse(widgets.widget_contains_point(item, 36, 4))
+        self.assertFalse(widgets.widget_contains_point(item, 10, 48))
+        self.assertTrue(Path(item["style"]["image_path"]).is_file())
+        self.assertFalse(item["style"]["show_label"])
+        self.assertFalse(bindings.widget_accepts_touch(model.new_widget("svg_led")))
+        self.assertTrue(bindings.widget_accepts_touch(item))
+
     def test_push_button_stays_square_and_depresses_until_release(self):
         item = self.scene.add_widget("push_button", 10, 10)
         self.assertEqual((item["w"], item["h"]), (72, 72))
@@ -247,6 +277,22 @@ class OverlayHardwareControlTests(unittest.TestCase):
         amber = self.render(item, (False, model.PUSH_BUTTON_TRANSITION)).pixelColor(18, 20)
         self.assertGreater(on.red(), off.red())
         self.assertGreater(amber.green(), on.green())
+
+    def test_deployment_flashes_only_in_transit(self):
+        from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker
+
+        item = self.scene.add_widget("svg_annunciator", 0, 0)
+        item["style"].update(annunciator_button_mode="indicator", blink_transition_only=True,
+                             annunciator_state_colors={"retracted": "#429cff"})
+        item["blink"].update(enabled=True, while_on=True)
+        item["binding_y"].update(source="telemetry", telemetry_address="/star-citizen/gear",
+                                 telemetry_match="deployed", transition_values="deploying,retracting")
+        for value, lit, flashing in (("deploying", 2, True), ("deployed", True, False),
+                                     ("retracting", 2, True), ("retracted", "#429cff", False), ("unknown", False, False), (None, False, False)):
+            with patch.object(bindings, "_message_argument", return_value=value):
+                result = bindings.read_widget_value(item)
+                self.assertEqual(result, (False, lit))
+                self.assertEqual(OverlayBlinkTracker().is_active(item, result), flashing)
 
     def test_annunciator_image_sits_above_the_label(self):
         item = self.scene.add_widget("annunciator_button", 0, 0)

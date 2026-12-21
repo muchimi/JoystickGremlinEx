@@ -19,6 +19,7 @@
 
 """Native Overlay/Web pages delivered with the Star Citizen plugin."""
 
+import json
 import logging
 from hashlib import sha256
 from html import escape
@@ -31,6 +32,9 @@ from gremlin import shared_state
 from gremlin.ui.obs_overlay import OverlayManager
 from gremlin.ui.obs_overlay.bindings import binding_is_configured
 from gremlin.ui.obs_overlay.overlay_package import PackageImport, read_package
+from gremlin.ui.obs_overlay.images import overlay_images_dir
+from gremlin.ui.obs_overlay.package_media import install_media
+from gremlin.ui.obs_overlay.overlay_input import restore_overlay_mappings_from_widgets
 
 syslog = logging.getLogger("system")
 ASSET_DIR = Path(__file__).resolve().parent / "panels"
@@ -55,6 +59,88 @@ _ORIGINAL_GEOMETRY = {
     "salvage": "f13c73cf6c84450b", "ifcs": "57bb3fdda9b80b4a", "emotes": "d4b775515df39a37",
     "environment": "dc6db64a232a4a3f", "contract": "5937933643dbafb6", "debug": "2768dc59f1082e19",
 }
+
+
+# Stock geometry from versions 2 through 4 and the normalized widgets retired by this update.
+# A changed readout, custom mapping or moved widget must never be discarded.
+_LANDSCAPE_LAYOUTS = {
+    "main": ("c4c5eeb4bbc8baa0", "5ff5f4fde552d497"),
+    "flight": ("74031937f167babe", "a00a69e7815ee591"),
+    "ship": ("0fdaa41038260495", "4c0d29117eff432d"),
+    "ifcs": ("1184c8e6eae8fe8e", "d5719d7e7eac1600"),
+    "combat": ("d9c96d1010dd0399", ("d8590d69cf4a24f5", "5b3b3128ebdbff0e")),
+    "mining": ("a8c8162e79e4da81", None),
+    "scanning": ("8c379fa401f7fbe9", None),
+    "salvage": ("d42827a872a4e9cf", None),
+    "emotes": ("510c3601b3ddb69d", None),
+    "environment": ("394e438d628a8324", None),
+    "contract": ("c5b07f94e522d96d", None),
+    "debug": ("d6c30834ad9ed082", None),
+}
+_SVG_LAYOUTS = {
+    "main": ("10d3008c617de7f3", "cad1e188a6798201"),
+    "flight": ("66ee4cc796051ead", "b83f7cbc0e400e1f"),
+    "ifcs": ("5f849a31ff582e38", None),
+}
+_STATION_LAYOUTS = {
+    "main": ("0259009ef4eb9da9", "27ed646dacf65a88"),
+    "ship": ("87f3e214652f34af", "cf2847929b73be83"),
+    "mining": ("86fbd494e3056af2", None),
+    "scanning": ("9e10fbdf93063b80", None),
+    "salvage": ("37d318b79dec8c1c", None),
+    "ifcs": ("f9e841a4d4eae5b1", None),
+    "emotes": ("880e86592d73b876", None),
+    "environment": ("6255245c14ab7789", None),
+    "contract": ("a1f2ef063132053e", None),
+    "debug": ("af66772d3943e135", None),
+}
+
+
+def _upgrade_lamps(page, template):
+    station = PAGES[page["id"]][1]
+    if station not in _LANDSCAPE_LAYOUTS or page["canvas"]["height"] != 1080:
+        return False
+    items = sorted((w["id"], *(int(w[k]) for k in ("x", "y", "w", "h"))) for w in page["widgets"])
+    signature = sha256(repr(items).encode()).hexdigest()[:16]
+    for layouts in (_STATION_LAYOUTS, _SVG_LAYOUTS, _LANDSCAPE_LAYOUTS):
+        if station in layouts and signature == layouts[station][0]:
+            retired = layouts[station][1]
+            break
+    else:
+        return False
+    previous = {w["id"]: w for w in page["widgets"]}
+    ids = {w["id"] for w in template["widgets"]}
+    # Native containers vary per profile and stay in the profile's Overlay device.
+    removed = [{k: v for k, v in widget.items() if k != "containers"}
+               for ident, widget in previous.items() if ident not in ids]
+    if removed:
+        digest = sha256(json.dumps(removed, sort_keys=True).encode()).hexdigest()[:16]
+        if digest not in (retired if isinstance(retired, tuple) else (retired,)):
+            return False
+    widgets = []
+    for new in template["widgets"]:
+        widget = previous.get(new["id"], new)
+        if widget["type"] == "button" and new["style"].get("cockpit_sound") == "navigation":
+            # Keep the profile's page-switch mapping when replacing the flat cap.
+            widget.update(type=new["type"], binding=new["binding"])
+            widget["style"] = dict(new["style"])
+            if widget.get("containers"):
+                widget["style"].pop("web_target_page_id", None)
+        if new["style"].get("web_component") in ("control:v_toggle_all_doors", "control:v_toggle_all_doorlocks"):
+            widget["style"]["annunciator_state_colors"] = new["style"]["annunciator_state_colors"]
+            widget["binding_y"]["telemetry_match"] = new["binding_y"]["telemetry_match"]
+        widget.update({field: new[field] for field in ("x", "y", "w", "h", "z")})
+        if widget is not new and new["style"].get("svg_annunciator") and widget["type"] == "gps_button":
+            for field in ("svg_annunciator", "annunciator_effect"):
+                widget["style"].setdefault(field, new["style"][field])
+            if colors := new["style"].get("annunciator_state_colors"):
+                widget["style"].setdefault("annunciator_state_colors", colors)
+            if new["style"].get("blink_transition_only") and not widget["blink"]["enabled"]:
+                widget["style"]["blink_transition_only"] = True
+                widget["blink"] = new["blink"]
+        widgets.append(widget)
+    page["widgets"] = widgets
+    return True
 
 
 def _upgrade_geometry(page, template):
@@ -111,12 +197,19 @@ def install_panels(profile):
         for filename in PACKAGES:
             layout, assets = read_package(ASSET_DIR / filename)
             if filename == "SC Cockpit.gexoverlay":
-                upgraded = False
+                if assets:
+                    install_media(layout, assets, Path(overlay_images_dir(scene)))
+                    assets = {}
+                upgraded = []
                 for template in layout["pages"]:
                     current = scene.page_by_id(template["id"])
-                    if current and current["canvas"]["width"] == 1560:
-                        upgraded |= _upgrade_geometry(current, scene._normalize_page(template))
+                    if not current:
+                        continue
+                    upgrade = _upgrade_geometry if current["canvas"]["width"] == 1560 else _upgrade_lamps
+                    if current["canvas"]["width"] in (1560, 1920) and upgrade(current, scene._normalize_page(template)):
+                        upgraded.append(current)
                 if upgraded:
+                    restore_overlay_mappings_from_widgets(scene, pages=upgraded, profile=profile, prefer_native=True)
                     scene._dirty = True
                     scene._emit()
             layout["pages"] = [page for page in layout["pages"] if page["id"] not in existing]

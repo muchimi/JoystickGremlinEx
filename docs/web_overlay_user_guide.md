@@ -9,9 +9,19 @@ Turn a phone, tablet, or another computer into an interactive cockpit panel, a f
 
 ## Load and try the Overlay Demo profile { #loopback-demo-profile }
 
-To edit the 21 demo pages in an existing profile, use **Import Overlay/Web** and select `examples/Overlay Demo.gexoverlay`. Append the pages to keep your existing layout. The package includes the artwork. For the original Loopback devices, startup values and profile actions, open `examples/Overlay Demo Profile/Overlay Demo.xml`. An import into a different profile may require you to match or reassign missing inputs.
+To edit the 26 demo pages in an existing profile, use **Import Overlay/Web** and select `examples/Overlay Demo.gexoverlay`. Append the pages to keep your existing layout. The package includes the artwork. For the original Loopback devices, startup values and profile actions, open `examples/Overlay Demo Profile/Overlay Demo.xml`. An import into a different profile may require you to match or reassign missing inputs.
 
 [See Load and try the Overlay Demo profile in Use Cases and Solutions](use_cases_and_solutions.md#loopback-demo-profile).
+
+Activate the Loopback profile to hear the button and switch sounds. Open **SVG Flight Controls**, **SVG Lamps and Autopilot**, **SVG Annunciators**, **SVG Aircraft Knob Gallery** or **SVG Ship Systems Gallery** from Demo Home. Hold **RADAR TEST** over the moving sweep to light a contact. On **Star Citizen Telemetry**, tap a shield arc to reinforce it or tap the ship to balance all faces. Select **Power up** to see each face charge from zero. The simulator redistributes charge locally.
+
+![Loopback controls above a moving radar sweep](assets/svg-ship-systems.png)
+
+## Live Star Citizen cockpit
+
+**Main** groups ship power and flight configuration. **Ship** separates shield power from shield health. **IFCS** groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to **Main** or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable **Blink while on** and select **Blink on transition only**.
+
+The outer arcs follow the shield faces. The inner ring shows hull health. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
 
 ## Add the Star Citizen button panel demo { #try-the-star-citizen-example }
 
@@ -43,6 +53,64 @@ For an end-to-end example, follow the [Web panel walkthrough](use_cases_and_solu
 On the GremlinEx computer, the **Connection** field shows whether the page chooser is ready or how many streaming clients are connected. **Hide Overlay/Web** closes the panel and returns its browser to the chooser while the profile runs. The server uses plain HTTP without a sign-in or PIN. Use a trusted local network and keep the ports off the public internet.
 
 ![Annotated Overlay/Web editor showing the page list, canvas, widget tools, and selected widget inspector.](assets/overlay-editor-workspace.png)
+
+## Animate and stack SVG widgets
+
+1. Add **Other > SVG Widget** to a Web page. In the SVG section, choose a self-contained SVG file up to 4 MiB. Try `examples/Radar Sweep.svg` from the source tree.
+2. Open the page in a browser. The radar sweep and pulse run in the browser using SVG animation. The designer and desktop overlay use Qt for the preview, so animation and effects can differ.
+3. Add another SVG Widget and select its own file. Right-click a widget and use **Bring forward** or **Send backward** to change the stacking order. Transparent areas reveal the artwork underneath.
+4. Place a button over the artwork and enable interaction for the page. SVG images pass touches through to controls. Press the button to see its state change while the artwork keeps moving.
+
+Each file loads as an isolated SVG image. Use a `viewBox`, embed resources, and use declarative SVG or CSS animations. Scripts inside the file cannot run. Page JavaScript can animate the widget container through `gexOverlay.components`. It cannot directly edit individual paths inside the image. Saving a changed SVG file refreshes the panel automatically.
+
+The browser combines the base JPEG, SVG images and transparent layers for controls above the artwork. A client displaying only `/frame.jpg` sees just the base. For a static graphic that needs to appear in that stream, use **Image**.
+
+## SVG flight controls
+
+Import **examples/SVG Flight Controls.gexoverlay** to try two pages with no hardware outputs. On **SVG Flight Controls**, drag the inner and outer rings of the dual-shaft knob independently. Try the switches, selector and paddle. **SVG Lamps and Autopilot** shows square warning buttons, status lights, AP buttons and illuminated rings.
+
+![Animated control presets on a web panel](assets/svg-flight-controls.png)
+
+Drag a preset from the toolbox onto the Web canvas, or click it to add it. Enable **Interactive** on the page to use its touch controls. Each preset includes its artwork and motion. You can also select **Animated SVG on web panels** on an existing control to keep its current bindings and appearance.
+
+| Toolbox group | Presets |
+| --- | --- |
+| SVG controls | Touch, display and GPS buttons, rockers, metal and capped switches, toggle, paddle, encoder, thumbwheel, rotary, dual-shaft and selector knobs |
+| SVG aircraft knobs | Airbus speed, altitude, heading, barometric pressure and range controls, plus Boeing course, speed, heading, altitude and vertical speed |
+| SVG annunciators | Master Warning, Master Caution, Boeing MCP, Airbus AP, Garmin GPS, round button, fixed round lamp, LED, edge light and power ring |
+
+![AP buttons, square warning buttons, power rings and status lights](assets/svg-autopilot.png)
+
+### Wire an AP button
+
+1. Drop **SVG Boeing MCP** for two vertical dots, **SVG Airbus AP** for a rectangular window, or **SVG Garmin GPS** for a wide bottom bar. The three presets use momentary button travel.
+2. Open **Output mappings** to assign the button action. The control sends the press and release edges to GEX. For a latching control, select **Toggle** under **Button mode**. **Indicator only** disables touch.
+3. Under **Input Bindings > Status light**, select the simulator feedback that indicates engagement. This lets the light stay on after you release the button. Without separate feedback, the light follows the button.
+4. Set the light and transition colors in **Appearance**. To override them in a backing module, use the optional lamp callback below with the widget's unique name or ID.
+
+### Choose the face and icon
+
+Set equal width and height for a square, or enable **Round face** for a centered circle. The circle uses the smaller dimension. Choose **Lens effect** for twin bulbs, diffuse lighting, an LED, an illuminated edge or the AP light arrangements. **SVG Power Button** includes a power icon and a green ring. **SVG Edge Button** lights a rectangular border. Both toggle by default.
+
+Browse for an SVG or bitmap under **Icon**. Clear **Show label** for an icon by itself, or enable it to put the label below the icon. Clear the image for text alone. The browser uses the supplied artwork and animates feedback locally. Raster source images retain their original resolution.
+
+## SVG annunciators
+
+![Annunciators with red, green, amber and blue indicators and an empty socket at the bottom right](assets/svg-annunciator-demo.png)
+
+Import **examples/SVG Annunciators.gexoverlay** to try the three modes. The top row includes a flashing red **OVER TEMP**, green **GEAR DOWN** and blue **NAV LIGHTS**. Hold a middle-row button to light it. The bottom row toggles on each press. Try the violet **BEACON** and flashing **OVER TORQUE**. The bottom-right socket is an empty, noninteractive SVG. The demo has no hardware outputs.
+
+To flash a lamp, open **Input Bindings > Blinking**, turn blinking on and select **While on**. Set **Frequency (Hz)** to the number of flashes per second. For a short burst, choose **Off → On** and **Temporary** instead of **While on**. Only the light flashes. The button, legend and click sounds keep their normal behavior.
+
+Add **Cockpit > SVG Annunciator**, or enable **Animated SVG on web panels** on an existing rectangular annunciator. Select **Indicator only**, **Spring-loaded (momentary)** or **Toggle**. Enable interaction on the Web page for the two button modes. An independent status binding can light the lamp even when the plastic cover is up.
+
+Set **Off lens color**, **Light color** and **Transition color** in the inspector. A value binding can specify which values count as transitions. The browser animates the lens using the live state from GEX. The designer and desktop overlay use the regular Qt annunciator.
+
+While the profile runs, GEX plays **switch6.wav** for press or toggle on and **click5.wav** for release or toggle off. **Button sounds** lets you replace or silence either sound. Indicator-only lamps and changes from a status binding are silent.
+
+### Optional backing module
+
+Choose **examples/annunciator_colors.py** as the demo page's Python module in the Canvas inspector and start the profile. Press **PITOT HEAT** to see the custom green light. The decorator matches the widget name or ID. Its callback receives the page context, the state (`off`, `on` or `transition`), and a Boolean for cover depression. Return a color such as `#36de92` to illuminate the lamp, or `None` to use the inspector settings. GEX evaluates the callback while polling inputs, so keep it quick and free of side effects.
 
 ## Customize a Web page with JavaScript and CSS
 

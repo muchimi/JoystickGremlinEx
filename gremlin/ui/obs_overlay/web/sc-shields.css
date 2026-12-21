@@ -12,8 +12,26 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
 .shield-display [data-level="low"] { --signal: #ffc065; }
 .shield-display [data-level="critical"] { --signal: #ff817b; }
 .shield-display [data-level="unknown"] { --signal: #91a2ae; }
-.shield-dial .track { stroke: var(--signal); stroke-opacity: .24; stroke-width: 11; }
-.shield-dial .charge { stroke: var(--signal); stroke-width: 7; }
+.shield-display .track { stroke: var(--signal); stroke-opacity: .24; stroke-width: 11; }
+.shield-display .charge, .shield-dial .hull-meter {
+    stroke: var(--signal); stroke-width: 7; stroke-dasharray: 100 100; stroke-dashoffset: 100;
+    pointer-events: none;
+}
+.shield-dial .hull-meter { stroke-width: 2; stroke-opacity: .7; }
+.shield-display .pulse { pointer-events: none; opacity: 0; }
+.hull-target {
+    position: absolute; inset: 27%; padding: 0; width: 46%; height: 46%; border-radius: 50%;
+    display: grid; place-items: end center; background: transparent; color: var(--signal);
+    border: none; opacity: 1; touch-action: manipulation;
+}
+.hull-target span { margin-bottom: 13%; background: #06151dea; padding: .18em .4em; border-radius: .2em;
+    font: bold clamp(10px, 3.6vw, 14px) Consolas, monospace; }
+.hull-target:enabled { cursor: pointer; }
+.hull-target:enabled:is(:hover, :focus-visible, :active) { box-shadow: inset 0 0 18px var(--signal); }
+@media (prefers-reduced-motion: no-preference) {
+    .shield-display :is(.charge, .hull-meter) { transition: stroke-dashoffset .42s ease-out, stroke .25s; }
+    .shield-face { transition: background-size .42s ease-out, color .25s; }
+}
 .shield-dial .hit { stroke: transparent; stroke-width: 46; pointer-events: stroke; }
 .shield-dial .enabled { cursor: pointer; }
 .shield-dial .enabled:hover .charge { stroke-width: 11; }
@@ -34,4 +52,6 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
 .shield-face[data-face="Starboard"] { right: 0; top: 50%; transform: translateY(-50%); }
 .shield-extra { display: grid; gap: .4rem; grid-template-columns: repeat(2, 1fr); max-width: 21rem; margin: .35rem auto; }
 .shield-extra:empty { display: none; }
+.shield-extra .shield-face { position: relative; background-image: none; }
+.shield-extra svg { position: absolute; inset: auto 0 0; width: 100%; height: 5px; pointer-events: none; }
 .shield-display p { text-align: center; margin: .4rem 0 0; }

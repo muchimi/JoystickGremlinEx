@@ -114,6 +114,18 @@ def value_is_on(value) -> bool:
     return False
 
 
+def _blink_value(item, value):
+    # An annunciator reports (button travel, lamp status) independently.
+    if (item.get("style", {}).get("gps_indicator") == "annunciator"
+            and isinstance(value, tuple) and len(value) == 2):
+        if item["style"].get("blink_transition_only"):
+            from .model import PUSH_BUTTON_TRANSITION
+
+            return value[1] == PUSH_BUTTON_TRANSITION
+        return value_is_on(value[1])
+    return value_is_on(value)
+
+
 def _gex_state_on(blink: dict[str, Any]) -> bool:
     from .bindings import find_overlay_state
 
@@ -172,7 +184,7 @@ class OverlayBlinkTracker:
                 self.forget(widget_id)
             return False
         now = time.monotonic()
-        on = value_is_on(value)
+        on = _blink_value(item, value)
         previous = self._last_on.get(widget_id)
         if previous is None:
             self._last_on[widget_id] = on
@@ -212,7 +224,7 @@ class OverlayBlinkTracker:
                 return True
         return False
 
-    def should_swap(self, item: dict[str, Any] | None, value) -> bool:
+    def is_active(self, item: dict[str, Any] | None, value) -> bool:
         if not item:
             return False
         widget_id = str(item.get("id") or "")
@@ -220,12 +232,12 @@ class OverlayBlinkTracker:
         if not widget_id or not blink_is_armed(blink):
             return False
         now = time.monotonic()
-        on = value_is_on(value)
-        if widget_id not in self._last_on:
-            self._last_on[widget_id] = on
-        if not self._is_active(widget_id, blink, on, now):
-            return False
-        return blink_phase_on(float(blink.get("hz") or 2.0), now)
+        on = _blink_value(item, value)
+        self._last_on.setdefault(widget_id, on)
+        return self._is_active(widget_id, blink, on, now)
+
+    def should_swap(self, item: dict[str, Any] | None, value) -> bool:
+        return self.is_active(item, value) and blink_phase_on(normalize_blink(item["blink"])["hz"])
 
 
 def blink_paint_item(item: dict[str, Any] | None, value) -> dict[str, Any] | None:
@@ -233,5 +245,7 @@ def blink_paint_item(item: dict[str, Any] | None, value) -> dict[str, Any] | Non
     if not item:
         return item
     if OverlayBlinkTracker().should_swap(item, value):
+        if item.get("style", {}).get("gps_indicator") == "annunciator":
+            return {**item, "_flash_lamp": True}
         return _swap_appearance(item)
     return item

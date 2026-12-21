@@ -105,6 +105,226 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.manager.scene.next_pages = list(pages)
         self.manager._load_current_profile_scene()
 
+    def test_svg_is_served_once_per_version_outside_the_jpeg(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(folder) / "radar.svg"
+        data = (ROOT / "examples" / "Radar Sweep.svg").read_bytes()
+        path.write_bytes(data)
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        item = scene.add_widget("svg", 10, 10)
+        item["style"].update(image_path=str(path), opacity=0.75)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=page["id"])
+        session._on_frame_tick()
+        info = session_info(self.port, page["id"])
+        component, = info["components"]
+        self.assertEqual(component["opacity"], 0.75)
+        self.assertNotIn(folder, json.dumps(info))
+        self.assertEqual(view._sorted_widgets(), [])
+        self.assertTrue(session.latest_jpeg())
+        url = f"http://127.0.0.1:{self.port}" + component["svg_url"]
+        with urlopen(url, timeout=2) as response:
+            self.assertEqual(response.headers.get_content_type(), "image/svg+xml")
+            self.assertIn("sandbox", response.headers["Content-Security-Policy"])
+            self.assertEqual(response.read(), data)
+        with patch("builtins.open", side_effect=AssertionError("reopened unchanged SVG")):
+            session._refresh_session_info()
+        self.assertEqual(session.session_info["web_revision"], info["web_revision"])
+        path.write_bytes(data.replace(b"4s", b"12s"))
+        with patch.object(websocket_server.time, "monotonic", return_value=1e15):
+            session._refresh_session_info()
+        self.assertGreater(session.session_info["web_revision"], info["web_revision"])
+        with self.assertRaises(HTTPError) as error:
+            urlopen(url, timeout=2)
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
+        item["visible"] = False
+        session._refresh_session_info()
+        self.assertNotIn("components", session.session_info)
+
+    def test_svg_annunciator_feedback_and_profile_sounds(self):
+        from gremlin.ui.obs_overlay.model import PUSH_BUTTON_TRANSITION
+        from gremlin.ui.obs_overlay import button_sounds
+
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        scene.canvas["interactive"] = True
+        lamps = []
+        for i, mode in enumerate(("indicator", "momentary", "toggle")):
+            lamp = scene.add_widget("svg_annunciator", i * 150, 20)
+            lamp["style"].update(annunciator_button_mode=mode, gps_transition_color="#bb5500")
+            lamps.append(lamp)
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=page["id"], touch_output=True)
+        session._on_frame_tick()
+        info = session.session_info
+        self.assertEqual([i["mode"] for i in info["components"]], ["indicator", "momentary", "toggle"])
+        self.assertEqual(view._sorted_widgets(), [])
+        with urlopen(f"http://127.0.0.1:{self.port}" + info["components"][0]["legend_url"], timeout=2) as res:
+            self.assertIn(b"<svg", res.read())
+
+        def pointer(index, event):
+            session._handle_input(None, dict(event=event, x=index * 150 + 50, y=40))
+            return view.bus.value_for(lamps[index])
+
+        sound = self.enterContext(patch("gremlin.sound.Sound")).return_value
+        self.enterContext(patch.object(gremlin.shared_state, "root_path", str(ROOT)))
+        self.enterContext(patch.object(gremlin.shared_state, "is_running", False))
+        pointer(1, "down")
+        pointer(1, "up")
+        sound.queueAction.assert_not_called()
+        with patch.object(gremlin.shared_state, "is_running", True):
+            self.assertEqual(pointer(0, "down"), (False, False))
+            pointer(0, "up")
+            sound.queueAction.assert_not_called()
+            self.assertEqual(pointer(1, "down"), (True, True))
+            self.assertEqual(session._lamp_states[7:14], "3ff423a")
+            self.assertEqual(pointer(1, "up"), (False, False))
+            self.assertEqual(pointer(2, "down"), (True, True))
+            self.assertEqual(pointer(2, "up"), (True, True))
+            self.assertEqual(pointer(2, "down"), (False, False))
+            pointer(2, "up")
+            samples = [Path(call.args[0].data.sound_file).name for call in sound.queueAction.call_args_list]
+            self.assertEqual(samples, ["switch6.wav", "click5.wav"] * 2)
+            lamps[1]["style"]["sound_pressed"] = ""
+            button_sounds.play_state(lamps[1], "pressed")
+            self.assertEqual(sound.queueAction.call_count, 4)
+        view.bus.poke(lamps[0]["id"], (False, PUSH_BUTTON_TRANSITION))
+        session._refresh_session_info()
+        session._update_lamps(float("inf"))
+        self.assertEqual(session._lamp_states[:14], "2bb55000babfba")
+        self.assertEqual(session.session_info["web_revision"], info["web_revision"])
+
+    def test_svg_annunciator_flashes_the_lamp_independently_of_travel(self):
+        from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker, blink_paint_item
+        from gremlin.ui.obs_overlay.model import PUSH_BUTTON_TRANSITION
+
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        lamp = scene.add_widget("svg_annunciator")
+        lamp["style"].update(annunciator_button_mode="toggle", gps_transition_color="#778899")
+        lamp["blink"].update(enabled=True, while_on=True, hz=1.5)
+        tracker = OverlayBlinkTracker()
+        self.addCleanup(tracker.forget, lamp["id"])
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=page["id"])
+        session._on_frame_tick()
+        revision = session.session_info["web_revision"]
+        self.assertEqual(session.session_info["components"][0]["flash_hz"], 1.5)
+        for value, expected in (((True, False), "1babfba"), ((False, PUSH_BUTTON_TRANSITION), "a778899"),
+                                ((True, "#33aaff"), "b33aaff"), ((False, False), "0babfba")):
+            view.bus.poke(lamp["id"], value)
+            session._refresh_session_info()
+            self.assertEqual(session._lamp_states, expected)
+            self.assertEqual(session.session_info["web_revision"], revision)
+        lamp["blink"].update(while_on=False, off_to_on=True, mode="temporary", duration_s=1)
+        with patch("gremlin.ui.obs_overlay.blink.time.monotonic", return_value=10) as clock:
+            tracker.observe(lamp, (True, False))
+            tracker.observe(lamp, (True, True))
+            self.assertTrue(blink_paint_item(lamp, (True, True))["_flash_lamp"])
+            clock.return_value = 12
+            self.assertFalse(tracker.is_active(lamp, (True, True)))
+
+    def test_svg_annunciator_example_includes_an_empty_socket(self):
+        from gremlin.ui.obs_overlay.overlay_package import read_package
+        from gremlin.ui.obs_overlay.package_media import install_media
+
+        layout, assets = read_package(ROOT / "examples" / "SVG Annunciators.gexoverlay")
+        install_media(layout, assets, Path(self.enterContext(tempfile.TemporaryDirectory())))
+        scene = OverlayScene()
+        scene.from_dict(layout)
+        lamps = [item for item in scene.widgets if item["style"].get("svg_annunciator")]
+        self.assertEqual(len(lamps), 14)
+        self.assertTrue({"#40f87a", "#389bff"} <= {item["style"]["gps_indicator_color"] for item in lamps})
+        slot, = [item for item in scene.widgets if item["type"] == "svg"]
+        self.assertTrue(Path(slot["style"]["image_path"]).is_file())
+        self.assertNotEqual((scene.hit_test(slot["x"] + 42, slot["y"] + 20, live=True) or {}).get("id"), slot["id"])
+
+    def test_svg_controls_send_only_pose_and_angles_when_feedback_changes(self):
+        from gremlin.ui.obs_overlay import web_controls
+        from gremlin.ui.obs_overlay.overlay_package import read_package
+        from gremlin.ui.obs_overlay.package_media import install_media
+
+        layout, assets = read_package(ROOT / "examples" / "SVG Flight Controls.gexoverlay")
+        install_media(layout, assets, Path(self.enterContext(tempfile.TemporaryDirectory())))
+        scene = OverlayScene()
+        scene.from_dict(layout)
+        session = websocket_server.OverlayWebsocketSession(scene, scene.active_page_id)
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=scene.active_page_id, touch_output=True)
+        session._on_frame_tick()
+        info = session.session_info
+        controls = [c for c in info["components"] if "control" in c]
+        self.assertEqual(len(controls), 10)
+        for control in controls:
+            for digest in control["frames"]:
+                self.assertIn(b"<svg", session._svg_assets[digest])
+        with patch.object(web_controls, "_artwork", side_effect=AssertionError("redrew a control")):
+            for item, art in session._controls:
+                if item["type"] == "dual_shaft_knob":
+                    view.bus.poke(item["id"], (345, 30, True, "inner"))
+                elif item["type"] == "axis_paddle":
+                    view.bus.poke(item["id"], 1.0)
+                elif item["type"] == "rocker_2way":
+                    view.bus.poke(item["id"], "on")
+            session._refresh_session_info()
+        self.assertEqual(session.session_info["web_revision"], info["web_revision"])
+        states = json.loads(session._control_states)
+        by_type = {item["type"]: state for (item, _), state in zip(session._controls, states)}
+        self.assertEqual(by_type["dual_shaft_knob"][1:3], [345, 30])
+        self.assertEqual(by_type["axis_paddle"][1], 65)
+        self.assertEqual(by_type["rocker_2way"][0], 1)
+        with urlopen(f"http://127.0.0.1:{self.port}/frame.jpg?page={scene.active_page_id}", timeout=2) as res:
+            self.assertEqual(json.loads(res.headers["X-Gex-Controls"]), states)
+
+    def test_svg_order_and_touch_through_layers(self):
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        scene.canvas["interactive"] = True
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        art = Path(folder) / "ring.svg"
+        art.write_text('<svg xmlns="http://www.w3.org/2000/svg"><circle r="10"/></svg>')
+        bottom = scene.add_widget("svg", 0, 0)
+        bottom["style"]["image_path"] = str(ROOT / "examples" / "Radar Sweep.svg")
+        top = scene.add_widget("svg", 0, 0)
+        top["style"]["image_path"] = str(art)
+        scene.add_widgets(annunciator_grid_items(1, 1, backplate=False))
+        button = scene.widgets[-1]
+        button["style"]["annunciator_button_mode"] = "momentary"
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=page["id"], touch_output=True)
+        session._on_frame_tick()
+        first, second, foreground = session.session_info["components"]
+        self.assertEqual([first["id"], second["id"]], [bottom["id"], top["id"]])
+        self.assertNotEqual(first["svg_url"], second["svg_url"])
+        self.assertEqual(foreground["layer"], 0)
+        pos = dict(x=button["x"] + 42, y=button["y"] + 21)
+        for order in (["svg", "svg", "layer"], ["svg", "layer", "svg"]):
+            self.assertEqual([c.get("component", "layer") for c in session.session_info["components"]], order)
+            before = session._layer_images["0"][1]
+            session._handle_input(None, dict(pos, event="down"))
+            self.assertEqual(view.bus.value_for(button), (True, True))
+            view._dirty_body_ids = {button["id"]}
+            base_seq = session._frame_seq
+            session._on_frame_tick()
+            self.assertEqual(session._frame_seq, base_seq)
+            self.assertNotEqual(before, session._layer_images["0"][1])
+            session._handle_input(None, dict(pos, event="up"))
+            self.assertEqual(view.bus.value_for(button), (False, False))
+            scene.selected_ids = [button["id"]]
+            scene.send_backward()
+            session._on_frame_tick(force=True)
+
     def test_web_page_uses_its_own_solid_background_in_the_jpeg(self):
         scene = OverlayScene()
         windowed = scene.active_page()

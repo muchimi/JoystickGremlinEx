@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="250" viewBox="0 0 640 250">
+  <title>Brushed graphite cockpit panel - Slotted flat-head</title>
+  <defs>
+    <linearGradient id="paint" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#404141"/>
+      <stop offset="24%" stop-color="#252626"/>
+      <stop offset="48%" stop-color="#303131"/>
+      <stop offset="75%" stop-color="#373838"/>
+      <stop offset="100%" stop-color="#1d1e1e"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stop-color="#f5f6f2"/>
+      <stop offset="24%" stop-color="#b7c1c6"/>
+      <stop offset="52%" stop-color="#858e93"/>
+      <stop offset="80%" stop-color="#59646c"/>
+      <stop offset="100%" stop-color="#39434a"/>
+    </linearGradient>
+    <linearGradient id="well" x1="0%" y1="0%" x2="14%" y2="100%">
+      <stop offset="0%" stop-color="#080e13"/>
+      <stop offset="32%" stop-color="#19232b"/>
+      <stop offset="74%" stop-color="#414f58"/>
+      <stop offset="100%" stop-color="#a2acb1"/>
+    </linearGradient>
+    <linearGradient id="lip" x1="0%" y1="0%" x2="18%" y2="100%">
+      <stop offset="0%" stop-color="#c3cdd2"/>
+      <stop offset="25%" stop-color="#75828a"/>
+      <stop offset="78%" stop-color="#404c55"/>
+      <stop offset="100%" stop-color="#20292f"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#cbd4db"/>
+      <stop offset="10%" stop-color="#6b7880"/>
+      <stop offset="65%" stop-color="#253036"/>
+      <stop offset="100%" stop-color="#11161a"/>
+    </linearGradient>
+    <linearGradient id="bore" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#575854"/>
+      <stop offset="33%" stop-color="#20211f"/>
+      <stop offset="74%" stop-color="#aaa89e"/>
+      <stop offset="100%" stop-color="#58564e"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c3c3bc"/>
+      <stop offset="55%" stop-color="#797975"/>
+      <stop offset="100%" stop-color="#484947"/>
+    </linearGradient>
+    <g id="hole"><circle cx="0" cy="0" r="14.5" fill="#171817"/><circle cx="0" cy="0" r="14" fill="url(#bore)"/><circle cx="0" cy="1" r="10" fill="#080908"/></g>
+    <g id="plug"><circle cx="0" cy="0.7" r="10.5" fill="#191a1b"/><circle cx="0" cy="0" r="9.7" fill="url(#cap)"/></g>
+    <g id="fastener"><circle cx="0" cy="0" r="15.1" fill="#13191c"/><circle cx="0" cy="0" r="14.85" fill="url(#lip)"/><circle cx="0" cy="0" r="13" fill="url(#well)"/><circle cx="0" cy="0" r="10.45" fill="#141d23"/><circle cx="0" cy="0" r="9.85" fill="url(#steel)"/></g>
+    <g id="drive"><path d="M-7.9 -1.4H7.9V1.4H-7.9Z" fill="#ced6d8" opacity=".68" transform="translate(0 .7)"/><path d="M-7.9 -1.4H7.9V1.4H-7.9Z" fill="#151c21" stroke="#343e45" stroke-width=".5"/></g>
+  </defs>
+  <g id="faceplate">
+    <rect width="640" height="250" rx="9" fill="#11161b"/>
+    <rect x="1" y="1" width="637" height="246" rx="8" fill="url(#edge)"/>
+    <rect x="2" y="2" width="634" height="242" rx="8" fill="#1b2228"/>
+    <rect x="4" y="3" width="628" height="237" rx="7" fill="url(#paint)" stroke="url(#edge)" stroke-width="1.3"/>
+    <path d="M5 10.46H631M5 14.63H631M5 14.97H631M5 15.70H631M5 19.31H631M5 26.95H631M5 28.56H631M5 29.87H631M5 30.76H631M5 31.73H631M5 43.98H631M5 53.74H631M5 56.14H631M5 58.19H631M5 58.60H631M5 59.22H631M5 60.28H631M5 61.38H631M5 69.07H631M5 70.88H631M5 71.54H631M5 74.11H631M5 84.73H631M5 85.56H631M5 91.09H631M5 92.29H631M5 94.17H631M5 103.93H631M5 122.70H631M5 129.65H631M5 131.61H631M5 133.21H631M5 138.90H631M5 141.58H631M5 144.84H631M5 148.17H631M5 152.03H631M5 152.87H631M5 155.22H631M5 161.26H631M5 166.08H631M5 167.53H631M5 173.19H631M5 174.71H631M5 190.31H631M5 190.60H631M5 191.12H631M5 195.62H631M5 199.69H631M5 202.88H631M5 209.74H631M5 219.75H631M5 224.37H631M5 227.95H631" fill="none" stroke="#000000" stroke-opacity=".095" stroke-width=".34"/>
+    <path d="M5 11.58H631M5 16.22H631M5 19.60H631M5 23.29H631M5 29.45H631M5 33.67H631M5 34.10H631M5 45.77H631M5 47.51H631M5 56.47H631M5 58.35H631M5 60.54H631M5 64.49H631M5 68.12H631M5 68.60H631M5 69.04H631M5 69.24H631M5 79.80H631M5 79.98H631M5 94.38H631M5 94.86H631M5 98.02H631M5 98.87H631M5 103.99H631M5 106.82H631M5 112.24H631M5 123.64H631M5 128.05H631M5 129.82H631M5 134.31H631M5 135.31H631M5 140.53H631M5 146.05H631M5 150.18H631M5 153.00H631M5 153.22H631M5 154.81H631M5 156.47H631M5 162.38H631M5 163.04H631M5 171.16H631M5 173.05H631M5 183.60H631M5 187.22H631M5 198.64H631M5 202.68H631M5 206.18H631M5 211.01H631M5 214.77H631M5 221.15H631M5 227.49H631M5 231.64H631M5 233.13H631M5 233.45H631" fill="none" stroke="#ffffff" stroke-opacity=".067" stroke-width=".34"/>
+    <path d="M5 9.13H631M5 13.38H631M5 22.03H631M5 24.57H631M5 24.97H631M5 28.27H631M5 36.23H631M5 37.89H631M5 43.39H631M5 49.20H631M5 54.26H631M5 56.65H631M5 58.55H631M5 59.56H631M5 60.78H631M5 68.26H631M5 68.64H631M5 76.15H631M5 78.19H631M5 79.14H631M5 81.94H631M5 85.07H631M5 104.21H631M5 107.57H631M5 111.09H631M5 115.94H631M5 118.35H631M5 121.63H631M5 125.45H631M5 128.33H631M5 130.34H631M5 130.36H631M5 132.71H631M5 141.37H631M5 146.02H631M5 151.00H631M5 152.76H631M5 155.22H631M5 173.23H631M5 180.14H631M5 180.56H631M5 181.31H631M5 184.19H631M5 196.12H631M5 204.87H631M5 205.30H631M5 206.07H631M5 206.55H631M5 206.71H631M5 214.34H631M5 218.05H631M5 222.06H631M5 223.61H631M5 232.91H631" fill="none" stroke="#070707" stroke-opacity=".11" stroke-width=".34"/>
+    <use xlink:href="#hole" x="37" y="67"/>
+    <use xlink:href="#hole" x="37" y="176"/>
+    <use xlink:href="#hole" x="599" y="67"/>
+    <use xlink:href="#hole" x="599" y="176"/>
+    <use xlink:href="#plug" x="174" y="34"/>
+    <use xlink:href="#plug" x="174" y="209"/>
+    <use xlink:href="#plug" x="462" y="34"/>
+    <use xlink:href="#plug" x="462" y="209"/>
+  </g>
+  <g id="hardware">
+    <g transform="translate(24 22) scale(0.8)"><use xlink:href="#fastener"/><use xlink:href="#drive" transform="rotate(44)"/></g>
+    <g transform="translate(612 22) scale(0.8)"><use xlink:href="#fastener"/><use xlink:href="#drive" transform="rotate(75)"/></g>
+    <g transform="translate(612 221) scale(0.8)"><use xlink:href="#fastener"/><use xlink:href="#drive" transform="rotate(106)"/></g>
+    <g transform="translate(24 221) scale(0.8)"><use xlink:href="#fastener"/><use xlink:href="#drive" transform="rotate(137)"/></g>
+  </g>
+</svg>

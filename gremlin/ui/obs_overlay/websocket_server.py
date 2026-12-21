@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import logging
 import math
@@ -47,9 +48,12 @@ import gremlin.util
 from gremlin.config import OVERLAY_WEB_DEFAULT_PORT
 from gremlin.version import APPLICATION_VERSION
 
+from .blink import OverlayBlinkTracker, blink_is_armed, normalize_blink
 from .gauges import NEEDLE_FRAME_MS
 from .model import (
     SCENE_VERSION,
+    SVG_CONTROL_TYPES,
+    annunciator_button_mode,
     WS_RESERVED_PORTS,
     is_interactive_overlay,
     normalize_ws_fit_mode,
@@ -57,7 +61,10 @@ from .model import (
 )
 from .overlay_window import OverlayView
 from .widget_outputs import browser_navigation
-from .widgets import canvas_fill_color
+from .web_controls import WebControl
+from .widgets import (annunciator_windows, canvas_fill_color, widget_dirty_rect, paint_annunciator_legend,
+                      _label_text, _opacity, _push_button_light_color, qcolor)
+from .bindings import widget_is_live_visible, widget_is_enabled
 
 syslog = logging.getLogger("system")
 
@@ -241,6 +248,27 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         page_id = qs.get("page", [None])[0]
         owner = self.listener.page_session(page_id)
         info = self.listener.session_info(owner)
+        if path == "/api/layer.png":
+            layer = owner._layer_images.get(qs.get("layer", [""])[0]) if owner and owner.visible else None
+            if not layer:
+                self.send_error(404)
+                return
+            self._send_bytes(200, layer[1], "image/png", extension=True)
+            return
+        if path == "/api/widget.svg":
+            data = owner._svg_assets.get(qs.get("v", [""])[0]) if owner else None
+            if data is None:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path in ("/api/session", "/api/session/"):
             mounted_pages = [
                 {"id": f"mount:{prefix}", "name": name, "href": prefix}
@@ -294,6 +322,12 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", "*")
             seq = getattr(owner, "_frame_seq", 0) if owner is not None else 0
             self.send_header("X-Gex-Frame-Seq", str(seq))
+            if owner._control_states:
+                self.send_header("X-Gex-Controls", owner._control_states)
+            if owner._lamp_states:
+                self.send_header("X-Gex-Lamps", owner._lamp_states)
+            if owner._layer_images:
+                self.send_header("X-Gex-Layers", ",".join(str(v) for v, _ in owner._layer_images.values()))
             self.send_header("X-Gex-Web-Revision", str(info.get("web_revision", 0)))
             self.send_header("X-Gex-Design-Mode", "1" if info.get("design_mode") else "0")
             self.end_headers()
@@ -628,6 +662,62 @@ class OverlayWebListener:
                 sock.deleteLater()
 
 
+def _web_svg(path, previous, now):
+    """Cache immutable image bytes on the Qt thread. HTTP clients never supply a path."""
+    if previous and now < previous[0]:
+        return previous
+    stamp = asset = None
+    limit = 4 * 1024 * 1024
+    try:
+        stat = os.stat(path)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if previous and previous[1] == stamp:
+            return now + 1, stamp, previous[2]
+        if stat.st_size > limit:
+            raise ValueError("SVG exceeds 4 MiB")
+        with open(path, "rb") as stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("SVG exceeds 4 MiB")
+        from lxml import etree
+        root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True))
+        if root.tag != "{http://www.w3.org/2000/svg}svg":
+            raise ValueError("Expected an SVG root with the SVG namespace")
+        asset = (hashlib.sha256(data).hexdigest(), data)
+    except (OSError, ValueError, SyntaxError) as error:
+        if not previous or previous[1] != stamp:
+            syslog.warning("WEB: cannot serve SVG %s: %s", path, error)
+    return now + 1, stamp, asset
+
+
+def _lamp_legend(item, previous):
+    """Outline the GEX font once so tablets need no matching font installation."""
+    from PySide6.QtSvg import QSvgGenerator
+
+    w, h = max(1, int(item["w"])), max(1, int(item["h"]))
+    style = item["style"]
+    if style.get("annunciator_round"):
+        w = h = min(w, h)
+    key = (w, h, _label_text(item), tuple((k, v) for k, v in style.items()
+                                        if k.startswith("font_") or k in ("image_path", "show_label", "auto_scale_font",
+                                                                         "annunciator_round", "annunciator_effect",
+                                                                         "annunciator_icon_scale")))
+    if previous and previous[0] == key:
+        return previous
+    inset = min(w, h) * .075
+    lens = QtCore.QRectF(0, 0, w - 2 * inset, h - 2 * inset)
+    buffer = QtCore.QBuffer()
+    buffer.open(QtCore.QIODevice.WriteOnly)
+    svg = QSvgGenerator()
+    svg.setOutputDevice(buffer)
+    svg.setSize(lens.size().toSize())
+    svg.setViewBox(lens)
+    with QtGui.QPainter(svg) as painter:
+        paint_annunciator_legend(painter, item, lens, outlines=True)
+    data = bytes(buffer.data())
+    return key, hashlib.sha256(data).hexdigest(), data
+
+
 class OverlayWebsocketSession(QtCore.QObject):
     """Offscreen rendering, browser clients and input for one Web server page."""
 
@@ -643,6 +733,18 @@ class OverlayWebsocketSession(QtCore.QObject):
         self.session_info: dict[str, Any] = {"pages": []}
         self._web_revision = 0
         self._web_layout = None
+        self._svg_cache = {}
+        self._svg_assets = {}
+        self._layer_groups = []
+        self._layer_images = {}
+        self._layer_seq = 0
+        self._legends = {}
+        self._control_art = {}
+        self._controls = []
+        self._control_states = ""
+        self._lamps = []
+        self._lamp_states = ""
+        self._lamp_holds = {}
         self._clients: list[QtWebSockets.QWebSocket] = []
         self._view: OverlayView | None = None
         self._http_port = 0
@@ -925,15 +1027,119 @@ class OverlayWebsocketSession(QtCore.QObject):
             "urls": self.urls,
         }
         components = []
+        cache, assets, svg_ids = {}, {}, set()
+        legends, lamps = {}, []
+        control_art, controls = {}, []
+        now = time.monotonic()
         for item in widgets:
-            name = item.get("style", {}).get("web_component")
-            if not isinstance(name, str) or not name or not item.get("visible", True):
+            lamp = (item.get("type") == "gps_button" and item["style"].get("svg_annunciator")
+                    and annunciator_button_mode(item))
+            control = (item.get("style", {}).get("web_svg") and item.get("type") in SVG_CONTROL_TYPES
+                       and not annunciator_button_mode(item))
+            if control or lamp or item.get("type") == "svg":
+                if not widget_is_live_visible(item):
+                    continue
+            elif not item.get("visible", True):
+                continue
+            style = item.get("style", {})
+            name = style.get("web_component")
+            extra = {}
+            if control:
+                wid = item["id"]
+                art = self._control_art.get(wid)
+                if art is None or not art.matches(item):
+                    art = WebControl(item)
+                control_art[wid] = art
+                assets.update(art.assets)
+                svg_ids.add(wid)
+                name = name or "svg-control"
+                extra = dict(control=len(controls), **art.description)
+                controls.append((item, art))
+            elif lamp:
+                wid = item["id"]
+                legends[wid] = _lamp_legend(item, self._legends.get(wid))
+                _, digest, data = legends[wid]
+                assets[digest] = data
+                svg_ids.add(wid)
+                name = name or "svg-annunciator"
+                extra = dict(lamp=len(lamps), mode=lamp, bezel=qcolor(style.get("fill"), "#272622").name(),
+                             legend_url="/api/widget.svg?" + urlencode({"page": self.page_id, "v": digest}),
+                             circular=bool(style.get("annunciator_round")), effect=style.get("annunciator_effect", "classic"),
+                             off_color=qcolor(style.get("annunciator_lens"), "#babfba").name(),
+                             flash_hz=normalize_blink(item.get("blink"))["hz"], opacity=_opacity(style))
+                side = min(item["w"], item["h"])
+                w, h = (side, side) if extra["circular"] else (item["w"], item["h"])
+                lens = QtCore.QRectF(0, 0, w - side * .15, h - side * .15)
+                extra["windows"] = [rect.getRect() for rect in annunciator_windows(extra["effect"], lens)]
+                lamps.append(item)
+            elif item.get("type") == "svg":
+                path = str(style.get("image_path") or "")
+                if not path.lower().endswith(".svg"):
+                    continue
+                if path not in cache:
+                    cache[path] = _web_svg(path, self._svg_cache.get(path), now)
+                asset = cache[path][2]
+                if not asset:
+                    continue
+                digest, data = asset
+                assets[digest] = data
+                svg_ids.add(item["id"])
+                name = name or "svg"
+                extra = dict(svg_url="/api/widget.svg?" + urlencode({"page": self.page_id, "v": digest}),
+                             opacity=style.get("opacity", 1), keep_aspect=style.get("image_keep_aspect", True))
+            elif not isinstance(name, str) or not name:
                 continue
             rect = {key: item[key] for key in ("x", "y", "w", "h")}
+            if lamp and extra["circular"]:
+                side = min(rect["w"], rect["h"])
+                rect.update(x=rect["x"] + (rect["w"] - side) / 2, y=rect["y"] + (rect["h"] - side) / 2,
+                            w=side, h=side)
             if name == "sc-shields-demo":
                 info.setdefault("shield_demo", rect)
             components.append(dict(rect, component=name, id=item["id"], label=item.get("label", ""),
-                                   rotation=item.get("rotation", 0), z=item.get("z", 0)))
+                                   rotation=item.get("rotation", 0), z=item.get("z", 0), **extra))
+        if self._lamp_holds:
+            self._lamp_holds = {wid: hold for wid, hold in self._lamp_holds.items()
+                                if wid in legends}
+        self._control_art, self._controls = control_art, controls
+        self._update_controls(now)
+        self._legends, self._lamps = legends, lamps
+        self._update_lamps(now)
+        self._svg_cache, self._svg_assets = cache, assets
+        layer_ids = svg_ids.copy()
+        self._layer_groups = []
+        if svg_ids:
+            # Insert transparent GEX paint layers between native SVGs in designer order.
+            by_id = {c["id"]: c for c in components}
+            components = []
+            above_svg = False
+            group = None
+            for item in sorted(widgets, key=lambda w: w.get("z", 0)):
+                wid = item["id"]
+                if wid in svg_ids:
+                    above_svg = True
+                    group = None
+                elif above_svg:
+                    if group is None:
+                        group = []
+                        index = len(self._layer_groups)
+                        self._layer_groups.append(group)
+                        components.append(dict(layer=index, z=item.get("z", 0), rotation=0))
+                    group.append(item)
+                    layer_ids.add(wid)
+                if wid in by_id:
+                    components.append(by_id[wid])
+                    group = None
+            for layer in components:
+                if "layer" in layer:
+                    bounds = QtCore.QRect()
+                    for item in self._layer_groups[layer["layer"]]:
+                        bounds = bounds.united(widget_dirty_rect(item))
+                    bounds = bounds.intersected(QtCore.QRect(0, 0, cw, ch))
+                    layer.update(x=bounds.x(), y=bounds.y(), w=bounds.width(), h=bounds.height())
+        if self._view is not None and layer_ids != self._view.web_layer_ids:
+            self._view.web_layer_ids = layer_ids
+            self._view._invalidate_static_layer()
         if components:
             info["components"] = components
         for kind in ("js", "css"):
@@ -952,6 +1158,7 @@ class OverlayWebsocketSession(QtCore.QObject):
     def _teardown_view(self):
         view = self._view
         self._view = None
+        self._lamp_holds.clear()
         with self._browser_destinations_lock:
             self._browser_destinations.clear()
         if view is None:
@@ -1155,6 +1362,10 @@ class OverlayWebsocketSession(QtCore.QObject):
         finally:
             browser_navigation.reset(token)
             handling = False
+        if handled and self._controls and event not in ("move", "pointermove"):
+            self._update_controls(time.monotonic())
+        if handled and self._lamps and event not in ("move", "pointermove"):
+            self._update_lamps(time.monotonic())
         if pending_page is not None:
             navigate(pending_page)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -1175,6 +1386,77 @@ class OverlayWebsocketSession(QtCore.QObject):
             }
             self._send_json(sock, ack)
 
+    def _update_controls(self, now):
+        if not self._controls or self._view is None:
+            self._control_states = ""
+            return
+        states = [art.feedback(item, self._view.bus.paint_value_for(item), now) for item, art in self._controls]
+        encoded = json.dumps(states, separators=(",", ":"))
+        if self._control_states != encoded:
+            self._control_states = encoded
+            if self._clients:
+                self._broadcast_json({"type": "controls", "states": states})
+
+    def _update_lamps(self, now):
+        # Keep live feedback out of web_revision so a press never remounts the panel.
+        states = []
+        if self._view is not None:
+            for item in self._lamps:
+                value = self._view.bus.paint_value_for(item)
+                down, light = value if isinstance(value, tuple) and len(value) == 2 else (False, bool(value))
+                style = item["style"]
+                flashing = blink_is_armed(item.get("blink")) and OverlayBlinkTracker().is_active(item, value)
+                color = (_push_button_light_color(style, light) if light or flashing
+                         else qcolor(style.get("annunciator_lens"), "#babfba"))
+                enabled = widget_is_enabled(item)
+                mode = annunciator_button_mode(item)
+                flags = int(bool(down) and mode != "indicator") | (2 if light else 0) | (0 if enabled else 4)
+                # One hexadecimal digit for depressed, lit, disabled and flashing, then RGB.
+                state = format(flags | (8 if flashing else 0), "x") + color.name()[1:]
+                wid = item["id"]
+                if mode == "momentary" and enabled:
+                    # A tap shorter than one HTTP poll must still visibly depress the cover.
+                    if down and wid not in self._lamp_holds:
+                        self._lamp_holds[wid] = (now + .10, state)
+                    elif not down and wid in self._lamp_holds:
+                        until, held = self._lamp_holds[wid]
+                        if now < until:
+                            state = held
+                        else:
+                            del self._lamp_holds[wid]
+                else:
+                    self._lamp_holds.pop(wid, None)
+                states.append(state)
+        current = "".join(states)
+        if current != self._lamp_states:
+            self._lamp_states = current
+            if self._clients:
+                self._broadcast_json({"type": "lamps", "states": current})
+
+    def _paint_web_layers(self, dirty):
+        images = {}
+        for layer in self.session_info.get("components", ()):
+            if "layer" not in layer:
+                continue
+            index = layer["layer"]
+            key = str(index)
+            items = self._layer_groups[index]
+            if key in self._layer_images and dirty is not None and not any(i["id"] in dirty for i in items):
+                images[key] = self._layer_images[key]
+                continue
+            image = QtGui.QImage(max(1, layer["w"]), max(1, layer["h"]), QtGui.QImage.Format_ARGB32_Premultiplied)
+            image.fill(QtCore.Qt.transparent)
+            with QtGui.QPainter(image) as painter:
+                painter.translate(-layer["x"], -layer["y"])
+                self._view._paint_live_bodies(painter, items, draw_shadow=True)
+            buffer = QtCore.QBuffer()
+            buffer.open(QtCore.QIODevice.WriteOnly)
+            if not image.save(buffer, "PNG"):
+                raise RuntimeError("Could not encode overlay layer")
+            self._layer_seq += 1
+            images[key] = (self._layer_seq, bytes(buffer.data()))
+        self._layer_images = images
+
     def _on_frame_tick(self, force: bool = False):
         # Always encode while the LAN server is up so /frame.jpg works without a WS client.
         if not self._running:
@@ -1191,6 +1473,13 @@ class OverlayWebsocketSession(QtCore.QObject):
             return
         t0 = time.perf_counter()
         try:
+            self._paint_web_layers(None if force else dirty)
+            # Foreground controls can change while the entire JPEG stays static.
+            if not force and self._last_jpeg is not None and dirty and dirty <= view.web_layer_ids:
+                view._dirty_body_ids = set()
+                if self._clients:
+                    self._broadcast_json({"type": "frame", "layers": [v for v, _ in self._layer_images.values()]})
+                return
             frame = view._ensure_frame_pm()
         except Exception as err:
             self._last_error = f"frame: {err}"
@@ -1237,6 +1526,7 @@ class OverlayWebsocketSession(QtCore.QObject):
             meta = {
                 "type": "frame",
                 "seq": self._frame_seq,
+                "layers": [v for v, _ in self._layer_images.values()],
                 "w": frame.width(),
                 "h": frame.height(),
                 "t_encode_ms": round(encode_ms, 3),

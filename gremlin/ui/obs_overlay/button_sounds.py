@@ -31,15 +31,25 @@ def cockpit_sample(config, kind):
     return getattr(config, "star_citizen_click_sounds", {}).get(kind, COCKPIT_DEFAULTS.get(kind, ""))
 
 
+def default_sample(item, state):
+    style = item["style"]
+    release = state in ("released", "off")
+    if kind := style.get("cockpit_sound"):
+        return cockpit_sample(Configuration(), "release" if release else kind)
+    if style.get("svg_annunciator") and style.get("gps_indicator") == "annunciator":
+        return COCKPIT_DEFAULTS["release" if release else "momentary"]
+    return ""
+
+
 def play_state(item, state):
     style = item["style"]
+    if style.get("cockpit_sound") and not Configuration().star_citizen_cockpit_sounds:
+        return
+    if style.get("svg_annunciator") and style.get("gps_indicator") == "annunciator" and not shared_state.is_running:
+        return
     sample = style.get("sound_" + state)
-    if kind := style.get("cockpit_sound"):
-        config = Configuration()
-        if not config.star_citizen_cockpit_sounds:
-            return
-        if sample is None:
-            sample = cockpit_sample(config, "release" if state in ("released", "off") else kind)
+    if sample is None:
+        sample = default_sample(item, state)
     if sample:
         play_sample(sample, f"overlay-{item['id']}-{state}")
 

@@ -1761,7 +1761,7 @@ def getVisibleDevices() -> list[DeviceSummary]:
     config = gremlin.config.Configuration()
     visible_map = config.device_visible_map
     # with _device_registry_lock:
-    return [dev for dev in _all_devices_map.values() if not dev.disabled and visible_map.get(dev.device_guid, True)]
+    return [dev for dev in _all_devices_map.values() if not dev.disabled and visible_map.get(dev.device_id, dev.data.get("default_mute") != 1)]
 
 
 def getVisibleJoystickDevices() -> list[DeviceSummary]:
@@ -1772,7 +1772,7 @@ def getVisibleJoystickDevices() -> list[DeviceSummary]:
     config = gremlin.config.Configuration()
     visible_map = config.device_visible_map
     # with _device_registry_lock:
-    return [dev for dev in _all_joystick_devices if not dev.disabled and visible_map.get(dev.device_guid, True)]
+    return [dev for dev in _all_joystick_devices if not dev.disabled and visible_map.get(dev.device_id, dev.data.get("default_mute") != 1)]
 
 
 def getValidJoystickDevicesMap() -> dict[dinput.GUID, DeviceSummary]:
@@ -2469,6 +2469,9 @@ def joystick_devices_initialization(force: bool = True) -> bool:
             vjm.stop()
 
             dinput.DILL.init()
+            from gremlin.input_mutes import apply_input_mutes
+
+            apply_input_mutes()
             _hid = gremlin.hid.Hid()
             hid_enabled = gremlin.config.Configuration().hid_list_enabled
             if hid_enabled:

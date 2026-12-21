@@ -128,6 +128,7 @@ from .bindings import (
 )
 from .model import (
     ANNUNCIATOR_BUTTON_MODES,
+    ANNUNCIATOR_LENSES,
     AXIS_CONDITION_KINDS,
     AXIS_CONDITION_OPERATORS,
     BUTTON_WIDGET_TYPES,
@@ -156,6 +157,7 @@ from .model import (
     WIDGET_STATE_BINDINGS,
     WS_DEVICE_PRESETS,
     OverlayScene,
+    SVG_CONTROL_TYPES,
     annunciator_button_mode,
     canonical_widget_type,
     default_graph_series,
@@ -1981,6 +1983,9 @@ class OverlayInspector(QtWidgets.QWidget):
                 tooltip="Keep every font on this widget (label, caption, timer, axis labels, …) at the same relative size when the widget is resized.",
             )
 
+        if widget_type in SVG_CONTROL_TYPES and not annunciator_button_mode(item):
+            self._style_bool(form, item, "web_svg", "Animated SVG on web panels",
+                             tooltip="Animate the existing control artwork in the browser. GEX still handles input.")
         self._build_widget_core(item, widget_type)
         if not self._multi:
             from .widget_outputs import widget_output_is_mapped, widget_triggers
@@ -2145,10 +2150,27 @@ class OverlayInspector(QtWidgets.QWidget):
                         mode.addItem(title, value)
                     mode.setCurrentIndex(mode.findData(annunciator_button_mode(item) or "momentary"))
                     mode.currentIndexChanged.connect(
-                        lambda _index, wid=item["id"]: self._style(wid, annunciator_button_mode=mode.currentData())
+                        lambda _index, wid=item["id"]: self._style(wid, annunciator_button_mode=mode.currentData(), rebuild=True)
                     )
                     look.addRow("Button mode", mode)
-                    self._style_image_file(look, item, "image_path", "Icon above label")
+                    if widget_type == "gps_button":
+                        self._style_bool(look, item, "svg_annunciator", "Animated SVG on web panels")
+                    self._style_bool(look, item, "annunciator_round", "Round face",
+                                     tooltip="Center a circular face inside the widget. Clear for a square or rectangle.")
+                    effect = QDataComboBox(parent=self._host)
+                    for key, title in ANNUNCIATOR_LENSES.items():
+                        effect.addItem(title, key)
+                    effect.setCurrentIndex(max(0, effect.findData(item["style"].get("annunciator_effect", "classic"))))
+                    effect.currentIndexChanged.connect(
+                        lambda _index, wid=item["id"]: self._style(wid, annunciator_effect=effect.currentData())
+                    )
+                    look.addRow("Lens effect", effect)
+                    self._style_bool(look, item, "blink_transition_only", "Blink on transition only",
+                                     tooltip="With Blink while on enabled, flash only during a matching transition value.")
+                    self._style_image_file(look, item, "image_path", "Icon")
+                    hint = QtWidgets.QLabel("Clear Show label for an icon alone. With text, the icon sits above it.", self._host)
+                    hint.setWordWrap(True)
+                    look.addRow(hint)
                     self._preset_color_field(look, item, "annunciator_lens", "Off lens color", {
                         "Frosted gray": "#babfba", "Warm ivory": "#d4ccaf", "Smoke": "#7c858b",
                     })
@@ -2352,7 +2374,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self._style_color(look, item, "fill_on", "Active fill")
         elif widget_type in ("shape", "panel"):
             self._shape_appearance(look, item)
-        elif widget_type == "image":
+        elif widget_type in ("image", "svg"):
             self._image_look(look, item)
         elif widget_type == "application":
             self._application_look(look, item)
@@ -2401,8 +2423,8 @@ class OverlayInspector(QtWidgets.QWidget):
             self._browser_source(self._section("Browser"), item)
         elif widget_type == "efb":
             self._efb_source(self._section("EFB Pack"), item)
-        elif widget_type == "image":
-            self._image_source(self._section("Image"), item)
+        elif widget_type in ("image", "svg"):
+            self._image_source(self._section("SVG" if widget_type == "svg" else "Image"), item)
         elif widget_type == "custom_gauge" and not self._multi:
             gauge = self._section("Gauge")
 
@@ -2516,17 +2538,14 @@ class OverlayInspector(QtWidgets.QWidget):
         self._edit_designed_widget(widget_id, GaugeDesigner, "gauge")
 
     def _edit_button_sounds(self, widget_id):
-        from .button_sounds import button_states, choose_sounds, cockpit_sample
+        from .button_sounds import button_states, choose_sounds, default_sample
 
         item = self.scene.widget_by_id(widget_id)
         if not item:
             return
         states = button_states(item)
         current = {key: item["style"].get("sound_" + key) for key in states}
-        defaults = {}
-        if kind := item["style"].get("cockpit_sound"):
-            for key in states:
-                defaults[key] = cockpit_sample(gremlin.config.Configuration(), "release" if key in ("released", "off") else kind)
+        defaults = {key: default_sample(item, key) for key in states}
         sounds = choose_sounds(self, states, current, defaults)
         if sounds is not None:
             self._style(widget_id, **{"sound_" + key: value for key, value in sounds.items()})
@@ -3843,7 +3862,7 @@ class OverlayInspector(QtWidgets.QWidget):
             )
         elif widget_type == "remote_view":
             self._border_appearance(look, item)
-        elif widget_type not in ("label", "shape", "panel", "image", "application", "streamdeck"):
+        elif widget_type not in ("label", "shape", "panel", "image", "svg", "application", "streamdeck"):
             include_radius = widget_type not in NO_CORNER_RADIUS_TYPES
             self._border_appearance(look, item, include_radius=include_radius)
         self._style_widget_shadow(look, item)
@@ -3903,8 +3922,9 @@ class OverlayInspector(QtWidgets.QWidget):
         form.addRow("Blinking", toggle)
 
         hint = QtWidgets.QLabel(
-            "While blinking, the widget swaps Off and On appearance. Check one or more triggers. "
-            "Temporary runs for the duration after a trigger; Permanent keeps blinking while the condition holds.",
+            ("Flash the lamp without moving the button. Triggers follow the lamp status. "
+             if annunciator_button_mode(item) else "Blinking swaps the off and on appearance. ")
+            + "Choose a trigger. Use Temporary for a timed burst after a change or Permanent while the condition holds.",
             self._host,
         )
         hint.setWordWrap(True)
@@ -4234,19 +4254,22 @@ class OverlayInspector(QtWidgets.QWidget):
         path_edit = QtWidgets.QLineEdit(item["style"].get("image_path") or "", self._host)
         browse = Buttons.getFolderWidget(tooltip="Browse")
         browse.setFixedWidth(28)
-        browse.setToolTip("Choose an image or SVG file.")
+        svg = item["type"] == "svg"
+        browse.setToolTip("Choose an SVG file." if svg else "Choose an image or SVG file.")
         browse.clicked.connect(button_callback(self._browse_image, item["id"]))
-        paste = Buttons.getPasteWidget(
-            tooltip="Paste a screenshot from the clipboard (Windows Snipping Tool / Win+Shift+S).",
-            callback=button_callback(self._paste_image, item["id"]),
-        )
         path_edit.editingFinished.connect(lambda wid=item["id"], w=path_edit: self._style(wid, image_path=w.text()))
         path_layout.addWidget(path_edit)
         path_layout.addWidget(browse)
-        path_layout.addWidget(paste)
-        form.addRow("Image", path_row)
+        if not svg:
+            path_layout.addWidget(Buttons.getPasteWidget(
+                tooltip="Paste a screenshot from the clipboard (Windows Snipping Tool / Win+Shift+S).",
+                callback=button_callback(self._paste_image, item["id"]),
+            ))
+        form.addRow("SVG" if svg else "Image", path_row)
         hint = QtWidgets.QLabel(
-            "PNG, WebP, GIF, and SVG keep transparency. SVG is vector (Illustrator-friendly) and stays sharp at any size. Fill is only a backdrop behind those pixels. JPEG has no alpha.",
+            "Use a self-contained SVG up to 4 MiB. Web panels animate it in designer stacking order. "
+            "Scripts are disabled. The desktop preview may differ."
+            if svg else "PNG, WebP, GIF, and SVG keep transparency. SVG is vector (Illustrator-friendly) and stays sharp at any size. Fill is only a backdrop behind those pixels. JPEG has no alpha.",
             self._host,
         )
         hint.setWordWrap(True)
@@ -4260,8 +4283,9 @@ class OverlayInspector(QtWidgets.QWidget):
             "Keep aspect ratio",
             tooltip="Fit the picture inside the widget. Off stretches it to the widget size.",
         )
-        self._style_color(form, item, "fill", "Fill")
-        self._border_appearance(form, item, include_radius=False)
+        if item["type"] != "svg":
+            self._style_color(form, item, "fill", "Fill")
+            self._border_appearance(form, item, include_radius=False)
 
     def _paddle_source(self, form, item: dict):
         start = QtWidgets.QDoubleSpinBox(self._host)
@@ -6464,7 +6488,7 @@ class OverlayInspector(QtWidgets.QWidget):
             self,
             "Overlay/Web image",
             start,
-            IMAGE_FILE_FILTER,
+            "SVG vector (*.svg)" if item["type"] == "svg" else IMAGE_FILE_FILTER,
         )
         if not fname:
             return

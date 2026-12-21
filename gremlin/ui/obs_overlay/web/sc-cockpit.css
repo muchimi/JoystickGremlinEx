@@ -4,7 +4,7 @@
 [data-lamp="transit"], [data-lamp="warning"] { --lamp: #ffbf54; }
 [data-lamp="fault"] { --lamp: #fa695d; }
 [data-lamp="unknown"] { --lamp: #aabccb; }
-[data-lamp]:not([data-lamp=""])::before {
+[data-lamp]:not([data-lamp=""], .gex-annunciator)::before {
     content: "";
     position: absolute;
     right: 5px;

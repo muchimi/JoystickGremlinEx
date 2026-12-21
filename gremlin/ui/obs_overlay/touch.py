@@ -181,7 +181,8 @@ class OverlayTouchHandler:
                 return False
         widget_type = item.get("type")
         grab = {"item_id": item["id"], "type": widget_type, "held": False}
-        if annunciator_mode and not item.get("_module_clickable"):
+        if annunciator_mode and (not item.get("_module_clickable") or item["style"].get("svg_annunciator")):
+            grab["lamp_click"] = item.get("_module_clickable")
             self._grabs[pointer_id] = grab
             if self._press_annunciator(item, grab, annunciator_mode, page_link):
                 if annunciator_mode == "toggle":
@@ -484,6 +485,10 @@ class OverlayTouchHandler:
         try:
             if scene_pos is not None and grab.get("release_sound"):
                 play_state(item, grab["release_sound"])
+            if grab.get("lamp_click") and scene_pos is not None and self.enabled():
+                hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True)
+                if hit and hit["id"] == item["id"] and scene.custom_modules is not None:
+                    scene.custom_modules.click_widget(self.view.page_id, item["id"])
             if write := grab.pop("annunciator_output", None):
                 hit = scene.hit_test(scene_pos.x(), scene_pos.y(), self.view.page_id, live=True) if scene_pos is not None else None
                 write(False, cancel_navigation=hit is None or hit["id"] != grab["item_id"])

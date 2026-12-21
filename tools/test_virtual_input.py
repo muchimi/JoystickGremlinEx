@@ -144,6 +144,9 @@ class VirtualInputChecks(unittest.TestCase):
         self.ui = dict(
             COMMON,
             gremlin=self.services,
+            # The AST loader removes service imports. This fixture has no DILL.
+            can_mute=lambda device: False,
+            validated_mutes=lambda mapping: mapping,
             etree=etree,
             Signal=Signal,
             InputType=InputType,

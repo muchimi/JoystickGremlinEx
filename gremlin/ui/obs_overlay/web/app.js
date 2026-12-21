@@ -38,6 +38,158 @@
   let pageStyle = null;
   let pageAbort = null;
 
+  let controlStates = [];
+  let controlElements = [];
+
+  function mountControl(box, item) {
+    const side = Math.min(item.w, item.h);
+    box.classList.add("gex-control");
+    box.dataset.motion = item.motion;
+    function artwork(parent, digest, radius, motion) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.draggable = false;
+      image.src = pageEndpoint("/api/widget.svg?v=" + digest);
+      if (radius) image.style.clipPath = "circle(" + (radius * side) + "px)";
+      if (motion) image.className = motion;
+      parent.append(image);
+      return image;
+    }
+    const frames = item.frames.map(digest => {
+      const frame = document.createElement("div");
+      frame.className = "control-pose";
+      box.append(frame);
+      const whole = item.motion === "paddle" || item.motion === "encoder";
+      artwork(frame, digest, null, whole ? "shaft" : "");
+      // Concentric crops leave the legends, mounting rim and push cap fixed.
+      item.radii.forEach((radius, index) => {
+        const motion = !index ? "shaft" : index === 1 && item.radii.length === 3 ? "inner-shaft" : "";
+        artwork(frame, digest, radius, motion);
+      });
+      return frame;
+    });
+    const thumb = item.thumb && artwork(box, item.thumb, null, "control-thumb");
+    if (item.caption) artwork(box, item.caption);
+    controlElements[item.control] = {box, item, frames, thumb};
+  }
+
+  function updateControls(states) {
+    controlStates = states;
+    controlElements.forEach(control => {
+      const {box, item, frames, thumb} = control;
+      const state = states[item.control];
+      if (!state) return;
+      const [index, angle, inner, disabled] = state;
+      const prior = control.last;
+      if (prior && state.every((n, i) => n === prior[i])) return;
+      control.last = state;
+      box.style.opacity = disabled ? ".45" : "1";
+      // A detent across north should travel 15 degrees, not unwind a full turn.
+      const turn = (previous, next) => previous === undefined || !["rotate", "encoder"].includes(item.motion)
+        ? next : previous + ((next - previous + 180) % 360 + 360) % 360 - 180;
+      control.angle = turn(control.angle, angle);
+      control.inner = turn(control.inner, inner);
+      box.style.setProperty("--angle", control.angle + "deg");
+      box.style.setProperty("--inner-angle", control.inner + "deg");
+      if (!prior || prior[0] !== index) {
+        frames.forEach((frame, n) => frame.classList.toggle("active", index === n));
+        if (thumb) {
+          const distance = index ? Math.abs(item.w - item.h) : 0;
+          thumb.style.transform = (item.horizontal ? "translateX(" : "translateY(") + distance + "px)";
+        }
+        if (prior && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const direction = item.motion === "wheel"
+            ? Math.sign(((angle - prior[1] + 540) % 360) - 180) : Math.sign(index - prior[0]);
+          const axis = item.horizontal ? "Y" : "X";
+          const start = {
+            rock: "perspective(350px) rotate" + axis + "(" + (direction * 19) + "deg)",
+            press: "scale(" + (direction > 0 ? 1.035 : .94) + ")",
+            wheel: (item.horizontal ? "translateX(" : "translateY(") + (direction * 4) + "%)",
+          }[item.motion];
+          if (start) frames[index].animate([{transform: start}, {transform: "none"}],
+            {duration: 110, easing: "ease-out"});
+        }
+      }
+      if (!prior) requestAnimationFrame(() => box.classList.add("ready"));
+    });
+  }
+
+  let lampStates = "";
+  let lampElements = [];
+  function updateLamps(states) {
+    if (states === lampStates) return;
+    lampStates = states;
+    lampElements.forEach((box, index) => {
+      const state = states.slice(index * 7, index * 7 + 7);
+      if (state.length !== 7 || box.dataset.state === state) return;
+      box.dataset.state = state;
+      const flags = parseInt(state[0], 16);
+      box.classList.toggle("flashing", Boolean(flags & 8));
+      box.classList.toggle("depressed", Boolean(flags & 1));
+      box.classList.toggle("lit", Boolean(flags & 2));
+      box.classList.toggle("disabled", Boolean(flags & 4));
+      box.style.setProperty("--lamp", "#" + state.slice(1));
+    });
+  }
+
+  function mountLamp(box, item) {
+    lampElements[item.lamp] = box;
+    box.classList.add("gex-annunciator");
+    box.classList.toggle("round", item.circular);
+    box.dataset.lens = item.effect;
+    const side = Math.min(item.w, item.h);
+    box.style.setProperty("--ring", side * .055 + "px");
+    box.style.setProperty("--bezel", item.bezel);
+    box.style.setProperty("--off-lens", item.off_color);
+    box.style.setProperty("--flash-period", (1 / item.flash_hz) + "s");
+    box.style.opacity = item.opacity;
+    box.style.padding = (Math.min(item.w, item.h) * .075) + "px";
+    const lens = document.createElement("div");
+    lens.className = "lamp-lens";
+    const urls = [item.legend_url, "/annunciator-cover.svg"];
+    if (item.windows.length) {
+      box.classList.add("windowed");
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", [0, 0, item.w - side * .15, item.h - side * .15].join(" "));
+      for (const [x, y, width, height] of item.windows) {
+        const rect = document.createElementNS(ns, "rect");
+        const rx = item.effect === "stacked" ? height / 2 : side * .02;
+        for (const [key, value] of Object.entries({x, y, width, height, rx})) rect.setAttribute(key, value);
+        svg.append(rect);
+      }
+      lens.append(svg);
+    } else if (item.effect === "edge") {
+      const center = document.createElement("div");
+      center.className = "lamp-center";
+      lens.append(center);
+    } else {
+      urls.unshift(item.effect === "led" ? "/annunciator-led.svg" :
+        item.effect === "diffuse" ? "/annunciator-diffuse.svg" : "/annunciator-lit.svg");
+    }
+    for (const src of urls) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.draggable = false;
+      image.src = src;
+      lens.append(image);
+    }
+    box.append(lens);
+  }
+
+  let layerVersions = [];
+  function updateLayers(versions) {
+    layerVersions = versions;
+    for (const image of webLayer?.querySelectorAll("img[data-layer]") || []) {
+      const index = image.dataset.layer;
+      const version = String(versions[index] || 0);
+      if (image.dataset.version === version) continue;
+      image.dataset.version = version;
+      image.onerror = () => { delete image.dataset.version; };
+      image.src = pageEndpoint("/api/layer.png?layer=" + index + "&v=" + version);
+    }
+  }
+
   function mountWebLayer() {
     if (webLayer || !(session.components || session.web_js || session.web_css)) return;
     webLayer = document.createElement("div");
@@ -48,6 +200,15 @@
     const components = [];
     const cockpit = session.pages?.find(page => page.name === "Star Citizen Cockpit" && page.href);
     for (const item of session.components || []) {
+      if (item.layer !== undefined) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.dataset.layer = item.layer;
+        Object.assign(image.style, {position: "absolute", pointerEvents: "none", zIndex: item.z,
+          left: item.x + "px", top: item.y + "px", width: item.w + "px", height: item.h + "px"});
+        webLayer.append(image);
+        continue;
+      }
       const box = document.createElement("div");
       box.dataset.component = item.component;
       box.dataset.widget = item.id;
@@ -56,8 +217,20 @@
         transform: "rotate(" + item.rotation + "deg)", zIndex: item.z});
       const match = /^sc:([a-z]+):(shields|actions|limiters|charts|collections|countermeasure-counts|readings)$/.exec(item.component);
       let src = "";
-      if (item.component === "sc-shields-demo") src = "/sc-shields-demo.html";
-      if (match && cockpit) {
+      if (item.control !== undefined) mountControl(box, item);
+      else if (item.lamp !== undefined) mountLamp(box, item);
+      else if (item.svg_url) {
+        // Keep artwork in image context, isolated from the panel DOM and scripts.
+        const image = document.createElement("img");
+        image.alt = item.label || "";
+        image.draggable = false;
+        image.style.pointerEvents = "none";
+        Object.assign(image.style, {display: "block", width: "100%", height: "100%",
+          objectFit: item.keep_aspect ? "contain" : "fill", opacity: item.opacity});
+        image.src = item.svg_url;
+        box.append(image);
+      } else if (item.component === "sc-shields-demo") src = "/sc-shields-demo.html";
+      if (item.control === undefined && item.lamp === undefined && !item.svg_url && match && cockpit) {
         const url = new URL(cockpit.href, location.origin);
         url.hash = match[1];
         url.searchParams.set("component", match[2]);
@@ -75,6 +248,11 @@
       webLayer.append(box);
       components.push({...item, element: box});
     }
+    updateLayers(layerVersions);
+    updateControls(controlStates);
+    const initialLamps = lampStates;
+    lampStates = "";
+    updateLamps(initialLamps);
     pageAbort = new AbortController();
     window.gexOverlay = {pageId: session.page_id, pages: session.pages, layer: webLayer, components, signal: pageAbort.signal};
     if (session.web_css) {
@@ -137,6 +315,11 @@
     pageStyle?.remove();
     webLayer?.remove();
     pageAbort = pageStyle = webLayer = null;
+    layerVersions = [];
+    lampElements = [];
+    lampStates = "";
+    controlElements = [];
+    controlStates = [];
     delete window.gexOverlay;
     frameEl.onload = null;
     frameEl.removeAttribute("src");
@@ -573,6 +756,12 @@
       }
       const mode = res.headers.get("X-Gex-Design-Mode");
       if (mode !== null) designModeEl.hidden = mode !== "1";
+      const controls = res.headers.get("X-Gex-Controls");
+      if (controls) updateControls(JSON.parse(controls));
+      const lamps = res.headers.get("X-Gex-Lamps");
+      if (lamps) updateLamps(lamps);
+      const layers = res.headers.get("X-Gex-Layers");
+      if (layers) updateLayers(layers.split(","));
       const seq = res.headers.get("X-Gex-Frame-Seq") || "";
       if (seq && seq === lastSeq) {
         missStreak = 0;
@@ -635,7 +824,16 @@
         } catch (_) {
           return;
         }
+        if (msg.type === "controls") {
+          updateControls(msg.states);
+          return;
+        }
+        if (msg.type === "lamps") {
+          updateLamps(msg.states);
+          return;
+        }
         if (msg.type === "frame") {
+          if (msg.layers?.length) updateLayers(msg.layers);
           if (msg.w) canvasW = msg.w;
           if (msg.h) canvasH = msg.h;
           return;

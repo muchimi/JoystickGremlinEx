@@ -77,6 +77,9 @@ Source: "ffmpeg.ps1"; Flags: dontcopy
 Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\panels\*.gexoverlay"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\panels\star_citizen_panel.xml"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\panels\star_citizen_panel.json"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
 Source: "..\examples\train cab\GEX Train Cab.gexoverlay"; DestDir: "{app}\_internal\examples\train cab"; Flags: ignoreversion; Tasks: gexrail
 Source: "..\examples\train cab\README.md"; DestDir: "{app}\_internal\examples\train cab"; Flags: ignoreversion; Tasks: gexrail
 Source: "..\examples\Overlay Demo Profile\*"; DestDir: "{app}\_internal\examples\Overlay Demo Profile"; Excludes: "__pycache__,*.pyc"; Flags: ignoreversion recursesubdirs

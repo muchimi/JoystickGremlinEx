@@ -2681,6 +2681,14 @@ class Configuration(QtCore.QObject):
         self.save()
 
     @property
+    def input_mutes(self):
+        return self._get_data("input-mutes", {})
+
+    @input_mutes.setter
+    def input_mutes(self, value):
+        self._set_data("input-mutes", value)
+
+    @property
     def device_visible_map(self) -> dict[str, bool]:
         return self._get_data("device-visibility", {})
 

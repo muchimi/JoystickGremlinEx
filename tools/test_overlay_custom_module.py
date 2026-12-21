@@ -53,6 +53,28 @@ class CustomOverlayModuleTests(unittest.TestCase):
         config = SimpleNamespace(_get_data=lambda key, default: self.approved)
         self.enterContext(patch("gremlin.ui.obs_overlay.custom_modules.gremlin.config.Configuration", return_value=config))
 
+    def test_annunciator_callback_returns_color_or_falls_back_to_the_binding(self):
+        from gremlin.ui.obs_overlay.bindings import push_button_feedback
+
+        self.path.write_text("""
+from gremlin.overlay_api import on_annunciator_color
+
+@on_annunciator_color("Fuel")
+def lamp(ctx, state, pressed):
+    if state == "on" and pressed:
+        return "#38FF8D"
+    return None
+""", encoding="utf-8")
+        lamp = self.scene.add_widget("svg_annunciator")
+        lamp["name"] = "Fuel"
+        lamp["style"]["annunciator_button_mode"] = "momentary"
+        self.runtime.start()
+        item = self.scene.live_widget(lamp)
+        self.assertEqual(push_button_feedback(item, pressed=True), (True, "#38ff8d"))
+        self.assertEqual(push_button_feedback(item, pressed=False), (False, False))
+        self.runtime.stop()
+        self.assertEqual(push_button_feedback(lamp, pressed=True), (True, True))
+
     def test_live_callbacks_bindings_and_style_are_page_scoped(self):
         self.path.write_text(SCRIPT, encoding="utf-8")
         dial = new_widget("custom_gauge")

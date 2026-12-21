@@ -14,14 +14,14 @@
     h3 { margin: 0 0 10px; text-transform: uppercase; letter-spacing: .12em; }
     .muted { color: #b1c9d5; }
     .layouts { display: flex; gap: 6px; margin-bottom: 16px; }
-    .layouts button, #reset {
+    .layouts button, #reset, #charge {
       flex: 1; border-radius: 5px; padding: 0 10px; min-height: 42px; font: inherit;
       border: 1px solid #486270; background: #203945; color: inherit; cursor: pointer;
     }
     .layouts [aria-pressed="true"] { border-color: #69e1ce; color: #69e1ce; background: #133c40; }
     button, .hit { touch-action: manipulation; }
     footer { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
-    #reset { flex: none; }
+    #reset, #charge { flex: none; font-size: 14px; padding: 0 7px; }
     output { text-align: left; color: #f1c381; font-size: 15px; }
   </style>
 </head>
@@ -33,7 +33,7 @@
     <button value="6">6 faces</button>
   </div>
   <sc-shields ship-src="sc-ship.png"></sc-shields>
-  <footer><button id="reset">Reset</button><output aria-live="polite"></output></footer>
+  <footer><button id="reset">Reset</button><button id="charge">Power up</button><output aria-live="polite"></output></footer>
   <script src="sc-shields.js"></script>
   <script>
     const display = document.querySelector("sc-shields");
@@ -41,17 +41,44 @@
     const status = document.querySelector("output");
     const directions = ["Front", "Aft", "Port", "Starboard", "Top", "Bottom"];
     const initial = [24, 85, 12, 98, 64, 47];
-    let faces;
+    let faces, charging;
+
+    function render() {
+      display.update({state: "live", faces, hull: .86, balance: faces.length > 1 ? "Balance" : null});
+    }
 
     function selectLayout(count) {
+      clearInterval(charging);
       for (const button of layouts) button.setAttribute("aria-pressed", Number(button.value) === count);
       faces = count === 1 ? [{label: "Bubble", value: .72}] :
         directions.slice(0, count).map((label, index) => ({label, value: initial[index] / 100, command: label}));
-      display.update({state: "live", faces});
+      render();
       status.textContent = count === 1 ? "One shield covers the whole ship." : "Simulation only · No game input";
     }
 
+    document.getElementById("charge").onclick = () => {
+      clearInterval(charging);
+      for (const face of faces) face.value = 0;
+      render();
+      status.textContent = "Charging";
+      charging = setInterval(() => {
+        faces.forEach((face, i) => { face.value = Math.min(1, face.value + .12 - i * .01); });
+        render();
+        if (faces.every(face => face.value === 1)) {
+          clearInterval(charging);
+          status.textContent = "Fully charged";
+        }
+      }, 450);
+    };
     display.reinforce = label => {
+      clearInterval(charging);
+      if (label === "Balance") {
+        const average = faces.reduce((sum, face) => sum + face.value, 0) / faces.length;
+        for (const face of faces) face.value = average;
+        render();
+        status.textContent = "Balanced at " + Math.round(average * 100) + "%";
+        return;
+      }
       const target = faces.find(face => face.label === label);
       const others = faces.filter(face => face !== target);
       const available = others.reduce((sum, face) => sum + face.value, 0);
@@ -60,7 +87,7 @@
         for (const face of others) face.value *= 1 - transfer / available;
         target.value += transfer;
       }
-      display.update({state: "live", faces});
+      render();
       status.textContent = label + " shield · " + Math.round(target.value * 100) + "%";
     };
     for (const button of layouts) button.onclick = () => selectLayout(Number(button.value));

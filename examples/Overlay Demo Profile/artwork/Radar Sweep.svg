@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+  <title>Radar sweep</title>
+  <defs>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#24edbf" stop-opacity="0"/>
+      <stop offset="1" stop-color="#24edbf" stop-opacity=".66"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(160 160)">
+    <circle r="154" fill="#071b25" stroke="#537987" stroke-width="2"/>
+    <g stroke="#27606a" fill="none">
+      <circle r="144" stroke-width="5" stroke-dasharray="1 5.2832"/>
+      <circle r="132"/><circle r="99"/><circle r="66"/><circle r="33"/>
+      <path d="M-132 0H132 M0-132V132 M-93-93L93 93 M-93 93L93-93"/>
+    </g>
+    <g fill="#86ffce">
+      <circle cx="67" cy="-82" r="4"/>
+      <circle cx="-44" cy="31" r="3"/>
+      <circle cx="83" cy="57" r="3"/>
+      <circle cx="67" cy="-82" r="6" stroke="#86ffce" fill="none">
+        <animate attributeName="r" values="6;19" dur="1.2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="1;0" dur="1.2s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+    <g>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite"/>
+      <path d="M0 0L93.34-93.34A132 132 0 0 1 132 0Z" fill="url(#trail)"/>
+      <path d="M0 0H132" stroke="#adffe4" stroke-width="2"/>
+    </g>
+    <circle r="4" fill="#e1fff6"/>
+  </g>
+</svg>

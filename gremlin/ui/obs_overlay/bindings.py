@@ -1215,6 +1215,11 @@ def widget_accepts_touch(item: dict[str, Any] | None) -> bool:
     widget_type = item.get("type")
     if widget_type == "custom_button":
         return True
+    if item.get("style", {}).get("web_svg"):
+        if widget_type in ("axis_paddle", "axis_encoder") and not binding_is_configured(item.get("binding")):
+            return True
+        if widget_type == "toggle" and not any(binding_is_configured(switch_binding(item, p)) for p in switch_positions(item)):
+            return True
     if widget_type in TAPE_WIDGET_TYPES:
         return False
     if widget_type == "input_display":
@@ -1518,7 +1523,8 @@ def write_switch_position(item: dict[str, Any] | None, position: str | None, *, 
     if not item:
         return False
     widget_type = item.get("type")
-    latchable = widget_type in (*ROCKER_WIDGET_TYPES, *SELECTOR_KNOB_TYPES)
+    latchable = widget_type in (*ROCKER_WIDGET_TYPES, *SELECTOR_KNOB_TYPES) or (
+        widget_type == "toggle" and item.get("style", {}).get("web_svg"))
     slots = switch_positions(item)
     if latchable and position in slots:
         slots = (*(slot for slot in slots if slot != position), position)
@@ -1854,6 +1860,16 @@ def _read_led(item: dict[str, Any]) -> tuple[bool, ...]:
 
 
 def push_button_feedback(item, pressed=None):
+    value = _push_button_state(item, pressed)
+    if (callback := item.get("_module_lamp_color")) and isinstance(value, tuple):
+        down, light = value
+        state = "transition" if light == PUSH_BUTTON_TRANSITION else "on" if light else "off"
+        if color := callback(state, bool(down)):
+            return down, color
+    return value
+
+
+def _push_button_state(item, pressed=None):
     annunciator_mode = annunciator_button_mode(item)
     from_binding = pressed is None
     if from_binding:
@@ -1873,12 +1889,16 @@ def push_button_feedback(item, pressed=None):
     if not binding_is_configured(status):
         return pressed, unbound_light
     transitions = status.get("transition_values")
-    if status.get("source") in VALUE_INPUT_SOURCES and isinstance(transitions, str) and transitions.strip():
+    colors = item["style"].get("annunciator_state_colors") if annunciator_mode else None
+    if status.get("source") in VALUE_INPUT_SOURCES and (colors or (isinstance(transitions, str) and transitions.strip())):
         value = _message_argument(status)
         if value is None:
             return pressed, False
-        if str(value).strip().casefold() in (word.strip().casefold() for word in transitions.split(",") if word.strip()):
+        state = str(value).strip().casefold()
+        if isinstance(transitions, str) and state in (word.strip().casefold() for word in transitions.split(",") if word.strip()):
             return pressed, PUSH_BUTTON_TRANSITION
+        if isinstance(colors, dict) and state in colors and isinstance(colors[state], str):
+            return pressed, colors[state]
         return pressed, _match_message_button(status, value) != bool(status.get("invert"))
     return pressed, bool(_read_led_input(status))
 

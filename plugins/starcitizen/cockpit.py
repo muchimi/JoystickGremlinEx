@@ -56,7 +56,7 @@ from .cockpit_layout import (
 from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.4"
+COCKPIT_VERSION = "1.7"
 
 MIME = {
     "": ("cockpit.html", "text/html; charset=utf-8"),
@@ -537,6 +537,8 @@ class StarCitizenCockpit(QtCore.QObject):
         descriptor = selection.catalog.frame_class.DESCRIPTOR if selection.catalog is not None else None
         data = _collection("Shield faces", descriptor, live.frame if live else None, disabled)
         count = len(data["rows"])
+        hull = _reading(("Hull", "vehicle/health"), selection, live, disabled)["value"]
+        data["hull"] = hull if type(hull) in (float, int) and 0 <= hull <= 1 else None
         data["faces"] = []
         for index, value in data["rows"]:
             label = SHIELD_DIRECTIONS[index - 1] if count in (2, 4, 6) else "Bubble" if count == 1 else f"Face {index}"
@@ -548,6 +550,10 @@ class StarCitizenCockpit(QtCore.QObject):
                 elif reason:
                     face["reason"] = reason
             data["faces"].append(face)
+        if count in (2, 4, 6) and all(face["value"] is not None for face in data["faces"]):
+            source, _, _ = self._availability(SHIELD_CONTROLS["Balance"], selection, client, live)
+            if source:
+                data["balance"] = "balance-shields"
         return data
 
     def _state(self, page, selection, client, live):
@@ -651,7 +657,7 @@ class StarCitizenCockpit(QtCore.QObject):
             "collections": [
                 self._shield_display(selection, client, live, disabled) if name == "Shield faces"
                 else _collection(name, descriptor, live.frame if live is not None else None, disabled)
-                for name in collections
+                for name in dict.fromkeys(("Shield faces", *collections))
             ],
             "charts": charts,
         }
@@ -724,7 +730,12 @@ class StarCitizenCockpit(QtCore.QObject):
         )
         mode = next((mode for mode in IFCS_PANELS.get(page, ()) if mode.id == action), None)
         control = next((control for control in controls if _control_id(control) == action), None)
-        if action.startswith("reinforce:") and "Shield faces" in PAGES[page][3]:
+        if action == "balance-shields":
+            display = self._shield_display(selection, client, live, TelemetryHub().disabled_addresses())
+            if display.get("balance") != action:
+                return _json(409, {"error": "Shield balancing is no longer available."})
+            control = SHIELD_CONTROLS["Balance"]
+        elif action.startswith("reinforce:"):
             display = self._shield_display(selection, client, live, TelemetryHub().disabled_addresses())
             if not any(face.get("command") == action for face in display["faces"]):
                 return _json(409, {"error": "That shield face is no longer available."})

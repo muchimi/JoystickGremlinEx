@@ -1187,6 +1187,9 @@ def widget_contains_point(item: dict[str, Any], x: float, y: float, *, cropped: 
         stroker.setWidth(max(8.0, border + 6.0))
         return stroker.createStroke(path).contains(point)
     rect = cropped_rect(item) if use_crop else widget_rect(item)
+    if item.get("style", {}).get("annunciator_round") and push_button_indicator(item) == "annunciator":
+        face = _square_button_rect(item)
+        return rect.contains(point) and QtCore.QLineF(face.center(), point).length() <= face.width() / 2
     if cropped and item.get("type") in SQUARE_BUTTON_TYPES:
         rect = rect.intersected(_square_button_rect(item))
     if cropped and item.get("type") in ("dual_shaft_knob", *AIRBUS_ROTARY_TYPES, *BOEING_ROTARY_TYPES):
@@ -2715,6 +2718,8 @@ def _square_button_rect(item):
 
 
 def _push_button_light_color(style, light_state):
+    if isinstance(light_state, str) and light_state.startswith("#"):
+        return qcolor(light_state)
     if light_state == PUSH_BUTTON_TRANSITION:
         return qcolor(style.get("gps_transition_color"), LED_COLOR_PRESETS["Amber"])
     return qcolor(style.get("gps_indicator_color"), LED_COLOR_PRESETS["Green"])
@@ -2761,44 +2766,102 @@ def _paint_push_button_face_details(painter, item, face, light_state, indicator)
 def _paint_annunciator_face(painter, item, rect, value):
     style = item["style"]
     pressed, status = value if isinstance(value, tuple) and len(value) == 2 else (False, _pressed(value))
+    if item.get("_flash_lamp"):
+        status = not status
     side = min(rect.width(), rect.height())
     if side <= 2:
         return
+    circular = style.get("annunciator_round")
+    if circular:
+        rect = _square_button_rect(item)
+    effect = style.get("annunciator_effect", "classic")
     bezel = qcolor(style.get("fill"), "#272622")
     lens = rect.adjusted(side * .075, side * .065, -side * .075, -side * .09)
     if pressed:
         lens.adjust(side * .025, side * .035, -side * .025, -side * .012)
-    radius = side * .055
+    radius = side * .5 if circular else side * .055
+    lens_radius = radius if circular else radius * .45
     painter.setOpacity(painter.opacity() * _opacity(style))
     painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
     painter.setPen(QtCore.Qt.PenStyle.NoPen)
     painter.setBrush(_hardware_gradient(rect, [(0, bezel.lighter(137)), (.3, bezel), (1, bezel.darker(210))]))
     painter.drawRoundedRect(rect, radius, radius)
     painter.setBrush(qcolor("#100e0b"))
-    painter.drawRect(lens.adjusted(-1, -1, 1, 1))
+    painter.drawRoundedRect(lens.adjusted(-1, -1, 1, 1), lens_radius, lens_radius)
 
     if status:
         light = _push_button_light_color(style, status)
         glow = QtGui.QRadialGradient(QtCore.QPointF(.5, .45), .67)
         glow.setCoordinateMode(QtGui.QGradient.CoordinateMode.ObjectMode)
-        glow.setStops([(0, light.lighter(195)), (.48, light.lighter(129)), (.78, light), (1, light.darker(165))])
+        if effect == "led":
+            glow.setStops([(0, light.lighter(245)), (.22, light.lighter(147)), (.50, light), (.78, light.darker(255))])
+        elif effect == "diffuse":
+            glow.setStops([(0, light.lighter(132)), (.62, light), (1, light.darker(130))])
+        else:
+            glow.setStops([(0, light.lighter(195)), (.48, light.lighter(129)), (.78, light), (1, light.darker(165))])
         painter.setBrush(glow)
     else:
         tint = qcolor(style.get("annunciator_lens"), "#babfba")
         painter.setBrush(_hardware_gradient(lens, [(0, tint.darker(142)), (.26, tint), (1, tint.lighter(109))]))
-    painter.drawRoundedRect(lens, radius * .45, radius * .45)
+    painter.drawRoundedRect(lens, lens_radius, lens_radius)
+    if effect in ("stacked", "wide_bar", "window"):
+        painter.setBrush(_hardware_gradient(lens, [(0, bezel.lighter(155)), (.46, bezel), (1, bezel.darker(150))]))
+        painter.drawRoundedRect(lens, lens_radius, lens_radius)
+        painter.setPen(_pen("#101317", max(.7, side * .02)))
+        painter.setBrush(_push_button_light_color(style, status) if status else qcolor(style.get("annunciator_lens"), "#41494f"))
+        for light_rect in annunciator_windows(effect, lens):
+            radius_px = light_rect.height() / 2 if effect == "stacked" else side * .02
+            painter.drawRoundedRect(light_rect, radius_px, radius_px)
+    if effect == "edge":
+        inset = side * .055
+        face = lens.adjusted(inset, inset, -inset, -inset)
+        painter.setBrush(_hardware_gradient(face, [(0, bezel.lighter(153)), (.46, bezel), (1, bezel.darker(155))]))
+        painter.drawRoundedRect(face, lens_radius, lens_radius)
     painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
     painter.setPen(_pen("#45ffffff" if status else "#30ffffff", max(.5, side * .016)))
-    painter.drawRoundedRect(lens.adjusted(.55, .55, -.55, -.55), radius * .45, radius * .45)
+    painter.drawRoundedRect(lens.adjusted(.55, .55, -.55, -.55), lens_radius, lens_radius)
 
+    paint_annunciator_legend(painter, item, lens)
+
+
+def annunciator_windows(effect, lens):
+    """Indicator apertures shared by the Qt preview and browser SVG."""
+    w, h = lens.width(), lens.height()
+    if effect == "stacked":
+        width = height = min(w, h) * .132
+        levels = (.63, .84)
+    elif effect == "wide_bar":
+        width, height, levels = w * .68, h * .104, (.80,)
+    elif effect == "window":
+        width, height, levels = w * .43, h * .18, (.73,)
+    else:
+        return []
+    return [QtCore.QRectF(lens.center().x() - width / 2, lens.top() + h * y - height / 2, width, height)
+            for y in levels]
+
+
+def paint_annunciator_legend(painter, item, lens, *, outlines=False):
+    style = item["style"]
+    side = min(widget_rect(item).width(), widget_rect(item).height())
     text = _label_text(item) if style.get("show_label", True) else ""
-    text_rect = lens.adjusted(side * .055, side * .04, -side * .055, -side * .04)
+    pad = (.13 if style.get("annunciator_round") else 0) + (.045 if style.get("annunciator_effect") == "edge" else 0)
+    dx, dy = side * (.055 + pad), side * (.04 + pad)
+    text_rect = lens.adjusted(dx, dy, -dx, -dy)
+    if windows := annunciator_windows(style.get("annunciator_effect"), lens):
+        text_rect.setBottom(windows[0].top() - .035 * side)
     if path := style.get("image_path"):
         icon_rect = QtCore.QRectF(text_rect)
         if text:
             icon_rect.setHeight(text_rect.height() * .55)
             text_rect.setTop(icon_rect.bottom() + side * .025)
         painter.save()
+        # Some key artwork includes transparent margins above and below the icon.
+        zoom = style.get("annunciator_icon_scale", 1)
+        if isinstance(zoom, (float, int)) and 1 < zoom <= 3:
+            center = icon_rect.center()
+            painter.translate(center)
+            painter.scale(zoom, zoom)
+            painter.translate(-center)
         _draw_image_path(painter, path, icon_rect, True)
         painter.restore()
     if text:
@@ -2810,6 +2873,15 @@ def _paint_annunciator_face(painter, item, rect, value):
         scale = min(1.0, text_rect.width() / max(1, width), text_rect.height() / max(1, height))
         if scale < 1:
             font.setPixelSize(max(1, round(metrics.height() * scale * .85)))
+        if outlines:
+            metrics = QtGui.QFontMetricsF(font)
+            path = QtGui.QPainterPath()
+            baseline = text_rect.center().y() - (len(lines) - 1) * metrics.lineSpacing() / 2 + metrics.capHeight() / 2
+            for line in lines:
+                path.addText(text_rect.center().x() - metrics.horizontalAdvance(line) / 2, baseline, font, line)
+                baseline += metrics.lineSpacing()
+            painter.fillPath(path, qcolor(style.get("font_color"), "#181712"))
+            return
         painter.setFont(font)
         painter.setPen(qcolor(style.get("font_color"), "#181712"))
         painter.drawText(text_rect, int(QtCore.Qt.AlignmentFlag.AlignCenter), text)
@@ -3640,7 +3712,7 @@ def paint_cockpit_knob(painter, item, value):
             painter.drawText(QtCore.QRectF(p.x() - width / 2, p.y() - side * 0.055, width, side * 0.11),
                              QtCore.Qt.AlignmentFlag.AlignCenter, text)
         painter.restore()
-    painter.rotate(angle)
+    painter.rotate(0 if item.get("_svg_neutral") else angle)
     radius = 0.28 if selector else 0.36 if not pressed else 0.324
     face = QtCore.QRectF(-radius, -radius, radius * 2, radius * 2)
     painter.setBrush(color.darker(185))
@@ -3834,6 +3906,8 @@ def paint_toggle(painter: QtGui.QPainter, item: dict[str, Any], value):
     painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
     painter.setOpacity(_opacity(style))
 
+    if item.get("_svg_thumb"):
+        painter.setOpacity(0)
     track_fill = style.get("fill_on") if on else style.get("fill")
     border = style.get("border_on") if on else style.get("border")
     border_w = _border_w(style, 2.0)
@@ -3874,7 +3948,10 @@ def paint_toggle(painter: QtGui.QPainter, item: dict[str, Any], value):
     knob_style.setdefault("indicator", "#e8eaed")
     knob_style["indicator_size"] = kn
     knob_style["show_dot_shadow"] = False
-    _indicator(painter, QtCore.QPointF(cx, cy), knob_style, glow=False)
+    if item.get("_svg_thumb"):
+        painter.setOpacity(_opacity(style))
+    if not item.get("_svg_track"):
+        _indicator(painter, QtCore.QPointF(cx, cy), knob_style, glow=False)
 
     if style.get("show_label", False):
         _draw_label(painter, item, rect)
@@ -4453,13 +4530,13 @@ def paint_axis_paddle(painter: QtGui.QPainter, item: dict[str, Any], value):
     body = qcolor(style.get("fill_on") if is_on else style.get("fill"), "#6a6f78" if not is_on else "#c4c8d0")
     pin = qcolor(style.get("indicator"), "#2a2e36")
     border_w = max(0.0, _border_w(style))
-    source = _paddle_pixmap(style)
     user_image = bool(str(style.get("paddle_image") or "").strip())
+    source = _paddle_pixmap(style) if user_image or not item.get("_svg_neutral") else None
 
     painter.save()
     painter.translate(cx, cy)
     # 0° = tip up; positive degrees rotate clockwise (matches QPainter).
-    painter.rotate(angle)
+    painter.rotate(0 if item.get("_svg_neutral") else angle)
 
     if source is not None:
         target = max(16, int(side * 0.95))
@@ -6763,6 +6840,7 @@ _PAINTERS = {
     "shape": paint_shape,
     "panel": paint_shape,
     "image": paint_image,
+    "svg": paint_image,
     "application": paint_application,
     "remote_view": paint_remote_view,
     "streamdeck": paint_streamdeck,
@@ -6846,6 +6924,7 @@ def value_from_point(item: dict[str, Any], x: float, y: float):
         "panel",
         "shape",
         "image",
+        "svg",
         "application",
         "remote_view",
         "streamdeck",

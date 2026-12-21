@@ -39,6 +39,13 @@ def on_widget_click(name):
     return _callback("widget_click", name)
 
 
+def on_annunciator_color(name):
+    """Return a lamp color or None from (ctx, state, pressed) for a named annunciator."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Specify a widget name or ID.")
+    return _callback("annunciator_color", name)
+
+
 def on_widget_change(name):
     """Call a handler with its context and a Fader or 2-position Rocker value."""
     if not isinstance(name, str) or not name.strip():

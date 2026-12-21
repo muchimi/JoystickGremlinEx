@@ -30,6 +30,18 @@ Use **Show** or **Hide** for axes, buttons, or hats when those controls exist on
 
 ![Dark-mode Input Filter Configuration showing individual joystick buttons and Mapped, Show All, and Hide All shortcuts](assets/input-filter-device-dark.png)
 
+## Mute a controller or individual inputs
+
+Open **Input Filter Configuration → Input muting**, or use the mute button beside a controller in **Order Devices** or **Device Information**. In **Order Devices**, the checkbox beside the name controls tab visibility. You can mute a controller while keeping its tab visible.
+
+1. Choose **All profiles** or **This profile**. A profile override replaces the global selection for this controller only.
+2. Select **Mute entire device**, or click individual axes, buttons, and hats. Blue buttons are muted. Click again to unmute. To keep just one button active, choose **Mute all inputs** and click that button. **Unmute all inputs** lets everything through, even on an automatically muted interface.
+3. Click **OK** in each open dialog. Save the profile to keep a profile override. Choose **Use global settings** to remove it, or **Restore automatic** under **All profiles** to restore the device default.
+
+If Windows exposes one controller through both APIs, GEX keeps previously hidden DirectInput copies hidden and muted so existing XInput mappings continue to work. For other confirmed pairs, GEX mutes the duplicate XInput slot. Ambiguous matches stay active. XInput settings follow the Windows slot if you change controllers.
+
+If a controller appears to be flooding GEX, open **system.log** and search for `DILL:`. A `high input callback rate` warning includes the controller name, GUID, and counts for axes, buttons, and hats. Check the log while the controller is idle, since normal stick movement can also produce a high rate.
+
 ## Move through pages
 
 Choose **8**, **16**, **32**, or **64** beside the page controls beneath an input list to set the number of inputs per page. Use the **First**, **Previous**, **Next**, and **Last** buttons to move through the filtered list. GEX displays navigation arrows when the list spans more than one page. **Off** shows all visible rows on one page and can make a large input list slower to render.

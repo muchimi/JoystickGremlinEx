@@ -25,6 +25,7 @@ from gremlin.ui.obs_overlay.model import (
     OVERLAY_CONFIG_KEY,
     ROTARY_WIDGET_TYPES,
     SCENE_VERSION,
+    SVG_AIRCRAFT_PRESETS,
     SELECTOR_KNOB_TYPES,
     SWITCH_WIDGET_TYPES,
     OverlayScene,
@@ -139,7 +140,15 @@ class DemoControls:
     def wire(self, page, item):
         kind, name = item["type"], item["name"] or item["label"] or kind_name(item["type"])
         prefix = f"{page['name']} · {name} #{len(self.assigned) + 1}"
-        if kind in SWITCH_WIDGET_TYPES:
+        if item["style"].get("svg_annunciator"):
+            if item["style"].get("annunciator_button_mode") == "indicator":
+                item["binding_y"] = self.bind(prefix + " / lamp", start=True)
+            else:
+                item["binding"] = self.bind(prefix)
+                item["binding_y"] = deepcopy(item["binding"])
+                # The Loopback play-sound actions supply both edges in this profile.
+                item["style"].update(sound_pressed="", sound_released="", sound_on="", sound_off="")
+        elif kind in SWITCH_WIDGET_TYPES:
             item["bindings"] = {slot: self.bind(f"{prefix} / {slot}") for slot in item["bindings"]}
             if kind in ROTARY_WIDGET_TYPES and kind in ("fcu_altitude_knob", "efis_baro_knob", "boeing_heading_knob"):
                 item["binding_y"] = self.bind(f"{prefix} / selector", AXIS)
@@ -147,7 +156,7 @@ class DemoControls:
             item["binding"] = self.bind(prefix)
             if kind == "gps_button":
                 item["binding_y"] = deepcopy(item["binding"])
-        elif kind in ("axis_fader", "axis_bar", "history", "speed_tape", "altitude_tape", "heading_tape"):
+        elif kind in ("axis_paddle", "axis_fader", "axis_bar", "history", "speed_tape", "altitude_tape", "heading_tape"):
             item["binding"] = self.bind(prefix, AXIS, 0.24)
         elif kind in ("axis_stick_circle", "axis_stick_square"):
             item["binding"] = self.bind(prefix + " X", AXIS)
@@ -233,7 +242,9 @@ def adapt_package_page(page, controls):
         item.pop("legacy_output_pending", None)
         item["visibility"] = default_visibility()
         if item.get("blink"):
-            item["blink"].update(enabled=False, binding=default_binding())
+            item["blink"].update(binding=default_binding())
+            if not item["style"].get("svg_annunciator"):
+                item["blink"]["enabled"] = False
         if live_fps:
             if item["type"] == "history":
                 # Preserve the numbering slot used by the former history input.
@@ -739,6 +750,54 @@ def demo_package_pages(name, controls):
     return layout["pages"]
 
 
+def svg_systems_gallery(controls):
+    page = new_page("SVG Ship Systems Gallery", width=1152, height=648)
+    for name, file, x, y, width, height in (
+        ("Backplate", "assets/cockpit-panels/a320-recessed-hex-socket.svg", 0, 0, 1152, 648),
+        ("Radar sweep", "Radar Sweep.svg", 54, 105, 436, 436),
+    ):
+        path = EXAMPLES / file
+        install_media({"pages": []}, {"assets/" + path.name: path.read_bytes()}, DESTINATION / "artwork")
+        add(page, "svg", name, x, y, width, height, image_path=str(DESTINATION / "artwork" / path.name))
+    text(page, "SHIP SYSTEMS   /   LOOPBACK", 60, 46, 1032, 42, 24)
+    for row, (title, labels) in enumerate((
+        ("POWER", ("SHIP", "ENGINES", "SHIELDS", "WEAPONS")),
+        ("IFCS", ("COUPLED", "G-SAFE", "LIMITER", "ESP")),
+        ("FLIGHT CONFIGURATION", ("GEAR", "VTOL", "WINGS")),
+    )):
+        y = 114 + row * 148
+        text(page, title, 516, y, 566, 30, 16, ACCENT)
+        pitch = 572 // len(labels)
+        for column, label in enumerate(labels):
+            item = add(page, "svg_annunciator", label, 516 + column * pitch, y + 36, pitch - 8, 84, label,
+                       annunciator_button_mode="toggle", annunciator_effect="diffuse", font_size=16,
+                       gps_indicator_color="#64eeac" if row != 1 else "#65caff")
+            if row == 2:
+                item["blink"].update(enabled=True, off_to_on=True, duration_s=1.5, hz=2)
+            controls.wire(page, item)
+    # The touch target overlaps both SVG layers and stays above the animated sweep.
+    radar = add(page, "svg_edge", "Radar test", 190, 444, 164, 64, "RADAR TEST",
+                annunciator_button_mode="momentary", gps_indicator_color="#50edcb")
+    controls.wire(page, radar)
+    marker = add(page, "svg_led", "Test contact", 305, 210, 28, 28, gps_indicator_color="#ffb331")
+    marker["binding_y"] = deepcopy(radar["binding"])
+    text(page, "Hold RADAR TEST to light the contact. Tap the system switches to latch them.", 80, 555, 992, 42, 17)
+    return page
+
+
+def svg_knob_gallery(controls):
+    page = new_page("SVG Aircraft Knob Gallery", height=640)
+    header(page, "AIRCRAFT KNOBS", "Turn a dial, push or pull a knob, or roll the vertical speed wheel.")
+    for index, (preset, (title, _, (width, height), _)) in enumerate(SVG_AIRCRAFT_PRESETS.items()):
+        row, column = divmod(index, 5)
+        x, y = 30 + column * 230, 116 + row * 250
+        panel(page, title + " mounting plate", x, y, 218, 232)
+        text(page, title.removeprefix("SVG ").upper(), x + 4, y + 8, 210, 32, 15, ACCENT)
+        knob = add(page, preset, title, x + (218 - width) // 2, y + 132 - height // 2, width, height)
+        controls.wire(page, knob)
+    return page
+
+
 def add_shield_demo(page):
     # Append after the footer so all existing demo widget IDs stay stable.
     item = add(page, "label", "Shield simulator", 952, 112, 376, 616,
@@ -776,6 +835,14 @@ def main():
             if (design.get("template_style") or {}).get("cockpit_toggle"):
                 wire_hardware_toggle(page, item, controls)
     pages.append(hardware_gallery(controls))
+    for name in ("SVG Flight Controls", "SVG Annunciators"):
+        for page in demo_package_pages(name, controls):
+            for item in page["widgets"]:
+                if item["type"] == "custom_button":
+                    wire_hardware_toggle(page, item, controls)
+            pages.append(page)
+    pages.append(svg_knob_gallery(controls))
+    pages.append(svg_systems_gallery(controls))
     home = home_page(pages)
     for page in pages:
         footer(page, home)

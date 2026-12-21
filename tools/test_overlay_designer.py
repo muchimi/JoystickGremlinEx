@@ -13,6 +13,36 @@ class OverlayDesignerTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
+    def test_svg_presets_can_be_dropped_and_keep_their_configuration(self):
+        from gremlin.ui.obs_overlay.designer import _PALETTE_MIME
+        from gremlin.ui.obs_overlay.model import PALETTE_GROUPS, WIDGET_PRESETS
+        from gremlin.ui.obs_overlay.palette_preview import palette_preview
+
+        self.enterContext(patch.object(shared_state, "is_running", False))
+        scene = OverlayScene(bind_events=False)
+        scene.set_page_output_mode("web")
+        scene.canvas["snap_to_grid"] = False
+        canvas = DesignerCanvas(scene)
+        self.addCleanup(canvas.deleteLater)
+        presets = [key for _, entries in PALETTE_GROUPS for key in entries if key.startswith("svg_")]
+        self.assertIn("svg_power", presets)
+        self.assertIn("svg_boeing_ap", presets)
+        for key in presets:
+            with self.subTest(key=key):
+                self.assertFalse(palette_preview(key).isNull())
+                mime = QtCore.QMimeData()
+                mime.setData(_PALETTE_MIME, key.encode("ascii"))
+                event = QtGui.QDropEvent(QtCore.QPointF(230, 180), QtCore.Qt.CopyAction, mime,
+                                         QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+                canvas.dropEvent(event)
+                self.assertTrue(event.isAccepted())
+                item = scene.primary_selection()
+                self.assertEqual(item["name"], WIDGET_PRESETS[key][0])
+                self.assertTrue(item["style"].get("web_svg") or item["style"].get("svg_annunciator"))
+        self.assertEqual(len(scene.widgets), len(presets))
+        scene.from_dict(scene.to_dict())
+        self.assertEqual(len(scene.widgets), len(presets))
+
     def test_selection_stays_put_until_drag_threshold(self):
         self.enterContext(patch.object(shared_state, "is_running", False))
         self.enterContext(patch.object(QtWidgets.QApplication, "startDragDistance", return_value=10))
