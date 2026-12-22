@@ -377,9 +377,11 @@ class LagLeadState:
     def __init__(self):
         self.lp = 0.0
         self.ready = False
+        self.last_src = 0.0
 
     def process(self, value: float, dt: float, lag_s: float, lead_s: float) -> float:
         current = float(value)
+        self.last_src = current
         step = max(1e-4, float(dt))
         tau_lag = max(0.0, float(lag_s))
         tau_lead = max(0.0, float(lead_s))
@@ -393,6 +395,12 @@ class LagLeadState:
         alpha = step / (tau_lag + step)
         self.lp = self.lp + alpha * (current - self.lp)
         return clamp(self.lp + (tau_lead / tau_lag) * (current - self.lp))
+
+    def settled(self) -> bool:
+        """True when the lag filter has reached the last input."""
+        if not self.ready:
+            return True
+        return abs(self.last_src - self.lp) <= 1e-4
 
 
 NODE_HELP = {

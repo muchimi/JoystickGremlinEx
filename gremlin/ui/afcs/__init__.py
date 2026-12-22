@@ -95,6 +95,7 @@ class AfcsManager:
 
     def set_input(self, name: str, value: float) -> None:
         self.bus.set(name, value)
+        self.runtime.on_input_changed()
 
     def _on_profile_loaded(self):
         gremlin.util.InvokeUiMethod(self._on_profile_loaded_ui)

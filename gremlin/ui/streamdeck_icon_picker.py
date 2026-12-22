@@ -920,8 +920,6 @@ def pick_icon_path(parent: QtWidgets.QWidget | None = None, *, pressed: bool = F
         )
         if not path:
             return None
-        if path.lower().endswith(".svg"):
-            return render_icon_to_png(path)
         return path
     if chooser.source == IconSourceDialog.SOURCE_LIBRARY:
         dlg = IconLibraryDialog(parent)

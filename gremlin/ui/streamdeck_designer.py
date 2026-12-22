@@ -19,11 +19,8 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import logging
 import os
-import shutil
-import uuid
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
@@ -38,7 +35,6 @@ syslog = logging.getLogger("system")
 _ICON_DROP_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"}
 _SLOT_MIME = "application/x-jgex-sd-slot"
 _button_clipboard: dict | None = None
-_STREAMDECK_ICONS_DIRNAME = "streamdeck_icons"
 _CLIPBOARD_CONTAINERS_KEY = "_containers_xml"
 
 
@@ -191,73 +187,25 @@ def _local_image_path_from_mime(mime: QtCore.QMimeData) -> str:
 
 def _profile_icons_dir() -> str:
     """``<profile_dir>/streamdeck_icons`` next to the open profile XML."""
-    profile = gremlin.shared_state.current_profile
-    fname = None
-    if profile is not None:
-        fname = getattr(profile, "_profile_fname", None) or getattr(profile, "profile_file", None)
-    if not fname:
-        # Fallback: keep icons under the user profile folder.
-        try:
-            base = gremlin.util.userprofile_path()
-        except Exception:
-            base = os.getcwd()
-        dest = os.path.join(base, _STREAMDECK_ICONS_DIRNAME)
-    else:
-        dest = os.path.join(os.path.dirname(os.path.abspath(str(fname))), _STREAMDECK_ICONS_DIRNAME)
-    os.makedirs(dest, exist_ok=True)
-    return dest
+    from gremlin.ui.streamdeck_surface import profile_icons_dir
+
+    return profile_icons_dir()
 
 
 def _import_icon_to_profile_folder(source_path: str) -> str:
-    """Copy ``source_path`` into the profile ``streamdeck_icons`` folder and return that path.
+    """Copy ``source_path`` into the profile ``streamdeck_icons`` folder and return that path."""
+    from gremlin.ui.streamdeck_surface import copy_icon_into_profile
 
-    If the file is already inside that folder, returns it unchanged. Uses a content
-    hash prefix so re-importing the same image reuses one file.
-    """
-    source_path = os.path.abspath(os.path.normpath(source_path or ""))
-    if not source_path or not os.path.isfile(source_path):
-        return ""
-    icons_dir = os.path.abspath(_profile_icons_dir())
-    try:
-        common = os.path.commonpath([icons_dir, source_path])
-    except ValueError:
-        common = ""
-    if common == icons_dir:
-        return source_path.replace("\\", "/")
-
-    ext = os.path.splitext(source_path)[1].lower() or ".png"
-    if ext not in _ICON_DROP_EXTS:
-        ext = ".png"
-    # Stable name from content so identical drops don't duplicate files.
-    try:
-        digest = hashlib.sha1()
-        with open(source_path, "rb") as hdl:
-            while True:
-                chunk = hdl.read(1024 * 256)
-                if not chunk:
-                    break
-                digest.update(chunk)
-        stem = digest.hexdigest()[:12]
-    except Exception:
-        stem = uuid.uuid4().hex[:12]
-    base = os.path.splitext(os.path.basename(source_path))[0]
-    # Keep a short readable hint from the original filename.
-    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in base)[:40].strip("_") or "icon"
-    dest_name = f"{stem}_{safe}{ext}"
-    dest_path = os.path.join(icons_dir, dest_name)
-    if not os.path.isfile(dest_path):
-        try:
-            shutil.copy2(source_path, dest_path)
-        except Exception as err:
-            syslog.error(f"STREAMDECK: icon import failed: {err}")
-            return ""
-    return dest_path.replace("\\", "/")
+    return copy_icon_into_profile(source_path)
 
 
 def _pixmap_from_source(path: str = "", data_url: str = "") -> QtGui.QPixmap:
     """Load a key icon from a filesystem path or data-URL."""
-    if path and os.path.isfile(path):
-        pm = QtGui.QPixmap(path)
+    from gremlin.ui.streamdeck_surface import resolve_icon_path
+
+    resolved = resolve_icon_path(path) if path else ""
+    if resolved and os.path.isfile(resolved):
+        pm = QtGui.QPixmap(resolved)
         if not pm.isNull():
             return pm
     raw = data_url or ""
@@ -291,11 +239,13 @@ def _pixmap_from_item(item, pressed: bool = False, *, dial_lcd: bool = False) ->
             return compose_key_pixmap(item, size=144, pressed=pressed)
     except Exception:
         pass
+    from gremlin.ui.streamdeck_surface import resolve_item_icon_file
+
     if pressed:
-        path = getattr(item, "image_pressed_path", "") or getattr(item, "image_path", "") or ""
+        path = resolve_item_icon_file(item, pressed=True) or ""
         data = getattr(item, "image_pressed", "") or getattr(item, "image", "") or ""
     else:
-        path = getattr(item, "image_path", "") or ""
+        path = resolve_item_icon_file(item, pressed=False) or ""
         data = getattr(item, "image", "") or ""
     return _pixmap_from_source(path, data)
 
@@ -3390,12 +3340,36 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
             return
         self._apply_icon_path(item, path)
 
+    def _remember_icon_source(self, item, path: str, *, pressed: bool = False):
+        from gremlin.ui.streamdeck_surface import is_ephemeral_icon_path, profile_icons_dir
+
+        original = os.path.abspath(os.path.normpath(path or ""))
+        keep = bool(original and os.path.isfile(original) and not is_ephemeral_icon_path(original))
+        if keep:
+            try:
+                keep = os.path.commonpath([original, os.path.abspath(profile_icons_dir())]) != os.path.abspath(profile_icons_dir())
+            except ValueError:
+                keep = True
+        value = original.replace("\\", "/") if keep else ""
+        if pressed:
+            item.image_pressed_source = value
+        else:
+            item.image_source = value
+
     def _apply_icon_path(self, item, path: str) -> bool:
         """Set the released (idle / unpressed) icon and update previews."""
         from gremlin.ui.streamdeck_surface import file_to_data_url
 
+        load_path = path
+        if str(path or "").lower().endswith(".svg"):
+            from gremlin.ui.streamdeck_icon_picker import render_icon_to_png
+
+            load_path = render_icon_to_png(path) or ""
+            if not load_path:
+                QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not render that SVG.")
+                return False
         # Library picker may hand a temp PNG; still import into profile folder.
-        imported = _import_icon_to_profile_folder(path)
+        imported = _import_icon_to_profile_folder(load_path)
         if not imported:
             QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not import that image into streamdeck_icons.")
             return False
@@ -3403,6 +3377,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         if not data_url:
             QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not load that image.")
             return False
+        self._remember_icon_source(item, path, pressed=False)
         item.image_path = imported
         item.image = data_url  # deck-sized PNG data-URL
         if Shiboken.isValid(self._icon_path_edit):
@@ -3423,6 +3398,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
             return
         item.image = ""
         item.image_path = ""
+        item.image_source = ""
         item.image_expr = ""
         if Shiboken.isValid(self._icon_path_edit):
             self._icon_path_edit.setText("")
@@ -3446,7 +3422,15 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
     def _apply_pressed_icon_path(self, item, path: str) -> bool:
         from gremlin.ui.streamdeck_surface import file_to_data_url
 
-        imported = _import_icon_to_profile_folder(path)
+        load_path = path
+        if str(path or "").lower().endswith(".svg"):
+            from gremlin.ui.streamdeck_icon_picker import render_icon_to_png
+
+            load_path = render_icon_to_png(path) or ""
+            if not load_path:
+                QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not render that SVG.")
+                return False
+        imported = _import_icon_to_profile_folder(load_path)
         if not imported:
             QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not import that image into streamdeck_icons.")
             return False
@@ -3454,6 +3438,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
         if not data_url:
             QtWidgets.QMessageBox.warning(self, "Stream Deck", "Could not load that image.")
             return False
+        self._remember_icon_source(item, path, pressed=True)
         item.image_pressed_path = imported
         item.image_pressed = data_url
         if Shiboken.isValid(self._pressed_path_edit):
@@ -3469,6 +3454,7 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
             return
         item.image_pressed = ""
         item.image_pressed_path = ""
+        item.image_pressed_source = ""
         if Shiboken.isValid(self._pressed_path_edit):
             self._pressed_path_edit.setText("")
         self._set_icon_preview(getattr(self, "_pressed_preview", None))
@@ -3493,9 +3479,11 @@ class StreamDeckDesignerWidget(QtWidgets.QWidget):
             item.title = ""
             item.image = ""
             item.image_path = ""
+            item.image_source = ""
             item.image_expr = ""
             item.image_pressed = ""
             item.image_pressed_path = ""
+            item.image_pressed_source = ""
             item.text_line2 = ""
             item.text_line3 = ""
             item.title_pressed = ""
