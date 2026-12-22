@@ -345,15 +345,17 @@ MAIN_CONTROLS = tuple(control for control in FLIGHT_CONTROLS if control.action i
     "v_toggle_all_doorlocks", "v_atc_request", "v_atc_loading_area_request",
 }) + (Control("Toggle exterior lights", "v_lights"), Control("Quantum / Jump", "v_toggle_qdrive_engagement"))
 MASTER_MODES = {"NAV": "navigation", "SCM": "scm"}
+FLIGHT_READINGS = (
+    ("Instruments", INSTRUMENTS + DEFENSE[:3] + (
+        ("Landed", "landed"), ("Master mode", "master-mode"), ("Operator mode", "actor/state/operator-mode"),
+    )),
+    ("Quantum travel", QUANTUM),
+)
 
 PAGES = {
     "main": ("Main", (("Instruments", INSTRUMENTS[:3]),),
              (("Ship power", POWER), ("Flight controls", MAIN_CONTROLS)), ("Shield faces",)),
-    "flight": ("Flight", (
-        ("Instruments", INSTRUMENTS + DEFENSE[:3] + (
-            ("Landed", "landed"), ("Master mode", "master-mode"), ("Operator mode", "actor/state/operator-mode"),
-        )), ("Quantum travel", QUANTUM),
-    ), (("Flight controls", FLIGHT_CONTROLS), ("Power", POWER), ("Power distribution", POWER_ALLOCATION)),
+    "flight": ("Flight", (), (("Flight controls", FLIGHT_CONTROLS), ("Power", POWER), ("Power distribution", POWER_ALLOCATION)),
         ("Shield faces",)),
     "combat": ("Combat", (
         ("Target", TARGET), ("Defense", DEFENSE), ("Weapons and turrets", WEAPONS),
@@ -379,6 +381,6 @@ PAGES = {
         ("Suit controls", controls(("Wipe visor", "visor_wipe"), ("Toggle helmet", "toggleEquipHelmet"))),
     ), ()),
     "contract": ("Contract", (("Tracked contract", CONTRACT),), (), ("Objectives",)),
-    "debug": ("Debug", (("Network and shard", NETWORK),), (), ()),
+    "debug": ("Data", (*FLIGHT_READINGS, ("Network and shard", NETWORK)), (), ()),
 }
 

@@ -157,6 +157,12 @@ class StarCitizenCockpitTests(unittest.TestCase):
             self.assertIn(markup, html_body)
         self.assertEqual([page["id"] for page in main["navigation"]], expected)
         self.assertEqual(main["navigation"][5]["label"], "Scan")
+        self.assertEqual(main["navigation"][-1]["label"], "Data")
+        self.assertEqual(self.state("flight")["groups"], [])
+        data = self.state("debug")
+        self.assertEqual(data["title"], "Data")
+        self.assertEqual([group["title"] for group in data["groups"]],
+                         ["Instruments", "Quantum travel", "Network and shard"])
         self.assertEqual([group["title"] for group in main["groups"]], ["Instruments"])
         self.assertNotIn(b"<header", html_body)
         self.assertEqual(html_body.count(b'href="/?index=1"'), 1)
@@ -553,6 +559,19 @@ class StarCitizenCockpitTests(unittest.TestCase):
                     self.assertEqual(display["hull"], .72)
                     self.assertEqual(display["vehicleHealth"], 0)
 
+    def test_shield_resource_gauges_use_remaining_fractions(self):
+        paths = {"vehicle/flight/instruments/" + path: (value,) for path, value in (
+            ("hydrogen-fuel", 0), ("quantum-fuel", .62), ("boost/reserves", .81), ("boost/output", .1))}
+        self.live.values.update(paths)
+        with patch.object(self.cockpit_module, "_supports", side_effect=lambda c, r, p: p in paths):
+            display = self.state("main")["collections"][0]
+            self.assertEqual((display["hydrogen"], display["quantum"], display["boost"]), (0, .62, .81))
+            self.live.values.pop("vehicle/flight/instruments/quantum-fuel")
+            self.live.values["vehicle/flight/instruments/boost/reserves"] = (1.1,)
+            display = self.state("main")["collections"][0]
+            self.assertIsNone(display["quantum"])
+            self.assertIsNone(display["boost"])
+
     def test_ship_shields_follow_layout_and_dispatch_only_current_faces(self):
         schema = make_game_schema(actions=True)
         types = schema.file[1]
@@ -757,7 +776,12 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                     self.assertEqual(telemetry.instrument_values("speed", 10, "kph")["speed_display"], (36.0,))
                 finally:
                     unsubscribe()
+            viewer = plugin.input_viewers["Star Citizen Telemetry"]()
+            self.addCleanup(viewer.deleteLater)
+            self.addCleanup(viewer.unhook)
             client._publish_vehicle_telemetry((("My ship", "Gladius"), {"gear": "deployed"}))
+            viewer._flush()
+            self.assertIn("Landing gear  State=deployed  /star-citizen/gear", viewer.log.toPlainText())
             self.assertEqual(hub.latest("/star-citizen/gear"), ("deployed",))
             self.assertEqual(hub.latest("/star-citizen/vehicle/class"), ("Gladius",))
             client._publish_vehicle_telemetry((("Entity_01", "AEGS_Gladius"), {}))
@@ -968,7 +992,7 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertEqual(lamps["Toggle door locks"]["binding_y"]["telemetry_match"], "locked")
             from gremlin.ui.obs_overlay import bindings
             from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker
-            from gremlin.ui.obs_overlay.model import PUSH_BUTTON_TRANSITION
+            from gremlin.ui.obs_overlay.widgets import _annunciator_color
 
             for name in ("Landing gear", "VTOL", "Wings / transform", "Toggle exterior lights", "Toggle doors",
                          "Toggle door locks", "Power", "Engines", "Shields", "Weapons", "Coupled"):
@@ -981,11 +1005,17 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertEqual(coupled["binding_y"]["telemetry_address"], "/star-citizen/vehicle/flight/settings/ifcs-coupled/enabled")
             mapped = find_overlay_input(coupled["id"], profile=profile)
             self.assertEqual(next(iter(mapped.containers)).getActions()[0].command, "v_ifcs_vector_decoupling_toggle")
-            for state, light, flashing in (("on", True, False), ("off", PUSH_BUTTON_TRANSITION, True), (None, False, False)):
-                with patch.object(bindings, "_message_argument", return_value=state):
-                    value = bindings._push_button_state(coupled, pressed=False)
-                    self.assertEqual(value, (False, light))
-                    self.assertEqual(OverlayBlinkTracker().is_active(coupled, value), flashing)
+            ifcs = scene.page_by_id(stations["ifcs"])
+            indicator = next(w for w in ifcs["widgets"] if w["name"] == "Coupled flight")
+            for item in (coupled, indicator):
+                self.assertEqual(item["flash_binding"]["telemetry_address"], item["binding_y"]["telemetry_address"])
+                self.assertEqual(item["flash_binding"]["telemetry_match"], "off")
+                self.assertEqual(_annunciator_color(item["style"], False, True).name(), "#429cff")
+                for state, light, flashing in (("on", True, False), ("off", False, True), (None, False, False)):
+                    with patch.object(bindings, "_message_argument", return_value=state):
+                        value = bindings._push_button_state(item, pressed=False)
+                        self.assertEqual(value, (False, light))
+                        self.assertEqual(OverlayBlinkTracker().is_active(item, value), flashing)
             lamp = lamps["Toggle exterior lights"]
             self.assertEqual(lamp["label"], "LIGHTS")
             self.assertEqual(lamp["binding_y"]["telemetry_address"], "/star-citizen/lights")
@@ -999,8 +1029,13 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                 for utility in ("Toggle doors", "Toggle door locks", "Toggle exterior lights"):
                     self.assertGreater(lamps[primary]["w"], lamps[utility]["w"])
                     self.assertGreater(lamps[primary]["h"], lamps[utility]["h"])
-            for label in ("Landed", "Breathable air", "NAV", "SCM"):
+            for label in ("Landed", "Breathable air", "Sensors", "Life support", "NAV", "SCM"):
                 self.assertEqual(lamps[label]["style"]["annunciator_button_mode"], "indicator")
+            for top, bottom, path in (("Landed", "Sensors", "sensors"), ("Breathable air", "Life support", "life-support")):
+                self.assertEqual(lamps[bottom]["binding_y"]["telemetry_address"], "/star-citizen/" + path)
+                self.assertEqual(lamps[top]["x"], lamps[bottom]["x"])
+                self.assertLess(lamps[top]["y"] + lamps[top]["h"], lamps[bottom]["y"])
+                self.assertLessEqual(lamps[bottom]["y"] + lamps[bottom]["h"], 500)
             for label in ("Landing gear", "VTOL", "Wings / transform", "Power", "Engines", "Shields", "Weapons"):
                 widget = lamps[label]
                 self.assertEqual(widget["style"]["annunciator_button_mode"], "momentary")
@@ -1011,7 +1046,18 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                                               "Live switches and game actions") for w in main["widgets"]))
             self.assertTrue(Path(main["widgets"][0]["style"]["image_path"]).is_file())
             flight = scene.page_by_id(stations["flight"])
+            data = scene.page_by_id(stations["debug"])
+            self.assertEqual(data["name"], "SC · Data")
+            self.assertFalse(any(w["type"] == "segment_display" and w["name"] != "Ship name"
+                                 for w in flight["widgets"]))
+            readings = {w["name"] for w in data["widgets"] if w["type"] == "segment_display"}
+            self.assertTrue({"Speed", "Heading", "Boost reserves", "Destination", "Ping (ms)"} <= readings)
+            for unit in ("speed", "altitude"):
+                self.assertTrue(any(w["style"].get("web_component") == f"sc:debug:{unit}-units"
+                                    for w in data["widgets"]))
             gear = next(w for w in flight["widgets"] if w["name"] == "Toggle landing gear")
+            self.assertGreater(gear["w"], 203)
+            self.assertGreater(gear["h"], 69)
             self.assertEqual(gear["style"]["annunciator_button_mode"], "momentary")
             self.assertEqual(gear["binding_y"]["telemetry_address"], "/star-citizen/gear")
             self.assertTrue(find_overlay_input(gear["id"], profile=profile).hasContainers)

@@ -2726,6 +2726,18 @@ def _push_button_light_color(style, light_state):
     return qcolor(style.get("gps_indicator_color"), LED_COLOR_PRESETS["Green"])
 
 
+def _annunciator_color(style, status, flash_phase=None):
+    lens = qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS)
+    current = _push_button_light_color(style, status) if status else lens
+    if flash_phase is None:
+        return current
+    flash = qcolor(style.get("annunciator_flash_color"), current.name())
+    if flash_phase:
+        return flash
+    # A released lamp still needs visible contrast when flashing its own lens color.
+    return lens.darker(220) if flash.name() == lens.name() else lens
+
+
 def _paint_push_button_face_details(painter, item, face, light_state, indicator):
     if not indicator:
         _draw_label(painter, item, face)
@@ -2767,8 +2779,10 @@ def _paint_push_button_face_details(painter, item, face, light_state, indicator)
 def _paint_annunciator_face(painter, item, rect, value):
     style = item["style"]
     pressed, status = value if isinstance(value, tuple) and len(value) == 2 else (False, _pressed(value))
-    if item.get("_flash_lamp"):
-        status = not status
+    phase = item.get("_flash_lamp")
+    tint = _annunciator_color(style, status, phase)
+    if phase is not None:
+        status = phase
     side = min(rect.width(), rect.height())
     if side <= 2:
         return
@@ -2795,7 +2809,6 @@ def _paint_annunciator_face(painter, item, rect, value):
 
     # The SVGs supply optical detail over a configurable tint, as on web panels.
     art = os.path.join(os.path.dirname(__file__), "web")
-    tint = _push_button_light_color(style, status) if status else qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS)
     painter.setBrush(tint)
     painter.drawRoundedRect(lens, lens_radius, lens_radius)
     painter.save()
@@ -2809,7 +2822,7 @@ def _paint_annunciator_face(painter, item, rect, value):
         painter.setBrush(_hardware_gradient(lens, [(0, bezel.lighter(155)), (.46, bezel), (1, bezel.darker(150))]))
         painter.drawRoundedRect(lens, lens_radius, lens_radius)
         painter.setPen(_pen("#101317", max(.7, side * .02)))
-        painter.setBrush(_push_button_light_color(style, status) if status else qcolor(style.get("annunciator_lens"), "#41494f"))
+        painter.setBrush(tint if status or phase is not None else qcolor(style.get("annunciator_lens"), "#41494f"))
         for light_rect in annunciator_windows(effect, lens):
             radius_px = light_rect.height() / 2 if effect == "stacked" else side * .02
             painter.drawRoundedRect(light_rect, radius_px, radius_px)

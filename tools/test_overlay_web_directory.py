@@ -286,7 +286,22 @@ class OverlayWebDirectoryTests(unittest.TestCase):
             session._refresh_session_info()
             self.assertEqual(session._lamp_states, expected)
             self.assertEqual(session.session_info["web_revision"], revision)
-        lamp["blink"].update(while_on=False, off_to_on=True, mode="temporary", duration_s=1)
+        lamp["blink"].update(while_on=False, while_released=True)
+        session._refresh_session_info()
+        self.assertEqual(session._lamp_states, "8909294")
+        lamp["style"]["annunciator_flash_color"] = "#cc22ff"
+        session._refresh_session_info()
+        self.assertEqual(session._lamp_states, "8cc22ff")
+        lamp["blink"]["while_released"] = False
+        lamp["flash_binding"].update(source="state", state_name="Warning")
+        with patch("gremlin.ui.obs_overlay.bindings.read_button", return_value=False) as warning:
+            session._refresh_session_info()
+            self.assertEqual(session._lamp_states, "0909294")
+            warning.return_value = True
+            session._refresh_session_info()
+            self.assertEqual(session._lamp_states, "8cc22ff")
+        lamp["flash_binding"] = {}
+        lamp["blink"].update(while_released=False, off_to_on=True, mode="temporary", duration_s=1)
         with patch("gremlin.ui.obs_overlay.blink.time.monotonic", return_value=10) as clock:
             tracker.observe(lamp, (True, False))
             tracker.observe(lamp, (True, True))

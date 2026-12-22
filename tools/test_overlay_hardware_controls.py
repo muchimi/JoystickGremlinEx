@@ -319,6 +319,34 @@ class OverlayHardwareControlTests(unittest.TestCase):
             self.assertAlmostEqual(position(2.0475, False), .5)
             self.assertEqual(position(2.100, False), 0)
 
+    def test_annunciator_flash_states_and_colors(self):
+        from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker
+
+        item = self.scene.add_widget("svg_annunciator", 0, 0)
+        item["style"].update(annunciator_button_mode="momentary", gps_transition_color="#ff9900")
+        tracker = OverlayBlinkTracker()
+        self.addCleanup(tracker.forget, item["id"])
+        states = [(True, "#3366ff"), (False, False), (True, model.PUSH_BUTTON_TRANSITION)]
+        for index, trigger in enumerate(("while_pressed", "while_released", "while_transition")):
+            item["blink"] = {"enabled": True, trigger: True}
+            for i, value in enumerate(states):
+                self.assertEqual(tracker.is_active(item, value), i == index)
+            with patch("gremlin.ui.obs_overlay.blink.time.monotonic", return_value=10) as clock:
+                bright = self.render(item, states[index])
+                clock.return_value = 10.3
+                self.assertNotEqual(bright, self.render(item, states[index]))
+        style = item["style"]
+        self.assertEqual(widgets._annunciator_color(style, "#3366ff", True).name(), "#3366ff")
+        self.assertEqual(widgets._annunciator_color(style, False, True).name(), style["annunciator_lens"])
+        self.assertEqual(widgets._annunciator_color(style, model.PUSH_BUTTON_TRANSITION, True).name(), "#ff9900")
+        style["annunciator_flash_color"] = "#dd33ff"
+        restored = model.OverlayScene()
+        restored.from_dict(self.scene.to_dict())
+        saved = restored.widget_by_id(item["id"])
+        self.assertTrue(saved["blink"]["while_transition"])
+        self.assertEqual(widgets._annunciator_color(saved["style"], True, True).name(), "#dd33ff")
+        self.assertEqual(widgets._annunciator_color(saved["style"], True).name(), style["gps_indicator_color"])
+
     def test_deployment_flashes_only_in_transit(self):
         from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker
 

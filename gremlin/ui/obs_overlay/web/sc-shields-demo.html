@@ -44,7 +44,8 @@
     let faces, charging;
 
     function render() {
-      display.update({state: "live", faces, hull: .86, balance: faces.length > 1 ? "Balance" : null});
+      display.update({state: "live", faces, hull: .86, hydrogen: .74, quantum: .58, boost: .28,
+                      balance: faces.length > 1 ? "Balance" : null});
     }
 
     function selectLayout(count) {

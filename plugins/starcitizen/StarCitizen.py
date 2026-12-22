@@ -19,8 +19,10 @@
 
 """Map Star Citizen telemetry events and held states in a GEX profile."""
 
+from collections import deque
+from datetime import datetime
 from functools import partial
-from threading import Thread
+from threading import Lock, Thread
 from uuid import UUID, uuid4, uuid5
 
 from lxml import etree
@@ -31,7 +33,7 @@ from gremlin.config import Configuration
 from gremlin.event_handler import EventHandler, EventListener
 from gremlin.module_conditions import ModuleConditionInput
 from gremlin.telemetry import TelemetryHub
-from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton
+from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton, QUsedPushButton
 from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
 from gremlin.util import read_bool, safe_read
 
@@ -45,6 +47,137 @@ from .starcitizen_telemetry import (
     acquire_client,
     release_client,
 )
+
+
+class StarCitizenTelemetryViewer(QtWidgets.QWidget):
+    """Display current readings and subsequent changes without blocking the game receiver."""
+
+    LIMITS = (10, 30, 50, 100)
+
+    def __init__(self, plugin=None):
+        super().__init__()
+        self._plugin = plugin
+        service = plugin.service if plugin is not None else None
+        limit = Configuration().star_citizen_viewer_lines
+        if limit not in self.LIMITS:
+            limit = 30
+        self._lock = Lock()
+        self._pending = deque(maxlen=limit)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        header = QtWidgets.QHBoxLayout()
+        header.addWidget(QtWidgets.QLabel("<b>Star Citizen telemetry</b>"))
+        header.addStretch()
+        header.addWidget(QtWidgets.QLabel("Lines"))
+        self.buttons = {}
+        for count in self.LIMITS:
+            button = QUsedPushButton(str(count), data=count, used=count == limit, interactive=False,
+                                     size=32, font_size=8, tooltip=f"Keep the latest {count} readings")
+            button.clicked.connect(lambda checked=False, n=count: self._set_limit(n))
+            self.buttons[count] = button
+            header.addWidget(button)
+        layout.addLayout(header)
+        self.schema_label = QtWidgets.QLabel()
+        self.schema_label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.schema_label.setWordWrap(True)
+        layout.addWidget(self.schema_label)
+        self.connection = ConnectionStatus(service)
+        layout.addLayout(self.connection)
+        if service is not None:
+            service.catalog_changed.connect(self._update_schema)
+            service.build_status_changed.connect(self._update_schema)
+        if plugin is not None:
+            plugin._settings_panel.mapping_schema_changed.connect(self._update_schema)
+        self._update_schema()
+
+        self.log = QtWidgets.QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setPlaceholderText("Waiting for Star Citizen telemetry…")
+        self.log.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
+        self.log.setMaximumBlockCount(limit)
+        self.log.setFixedHeight(self.log.fontMetrics().lineSpacing() * 10 + 28)
+        layout.addWidget(self.log)
+
+        # The hub channel survives schema changes that replace the plugin's source.
+        hub = TelemetryHub()
+        with self._lock:
+            self._unsubscribe = hub.register_change_handler("star-citizen", self._receive)
+            for address, command in hub.commands("star-citizen").items():
+                args = hub.latest(address)
+                if args is not None:
+                    self._pending.append((datetime.now(), command, args))
+        self.destroyed.connect(self._unsubscribe)
+        self._timer = QtCore.QTimer(self, interval=100)
+        self._timer.timeout.connect(self._flush)
+        self._timer.start()
+        self._flush()
+
+    @QtCore.Slot()
+    def _update_schema(self):
+        plugin = self._plugin
+        service = plugin.service if plugin is not None else None
+        if service is not None and service.build is not None:
+            revision = service.build.revision or "Unknown"
+            if service.schema_import_needed:
+                revision += " (import required)"
+            elif service.input_catalog is None:
+                revision += " (unavailable)"
+        elif plugin is not None:
+            revision = f"{plugin.mapping_schema} (profile)"
+        else:
+            revision = "Waiting for game build"
+        self.schema_label.setText(f"Telemetry schema: {revision}")
+        self.schema_label.setToolTip(service.build_status if service is not None else "")
+
+    def _set_limit(self, count):
+        with self._lock:
+            self._pending = deque(self._pending, maxlen=count)
+        self.log.setMaximumBlockCount(count)
+        for size, button in self.buttons.items():
+            button.setUsed(size == count)
+        Configuration().star_citizen_viewer_lines = count
+
+    def _receive(self, command, old, args):
+        # Called on the publisher thread. Bound the backlog even while Qt is busy.
+        with self._lock:
+            self._pending.append((datetime.now(), command, args))
+
+    @staticmethod
+    def _line(at, command, args):
+        fields = []
+        for index, value in enumerate(args or ()):
+            if index < len(command.arguments):
+                arg = command.arguments[index]
+                name = arg.name
+            elif command.repeated_argument and command.arguments:
+                arg = command.arguments[-1]
+                name = f"{arg.name}[{index - len(command.arguments) + 2}]"
+            else:
+                arg = None
+                name = f"arg{index + 1}"
+            unit = f" {arg.unit}" if arg and arg.unit else ""
+            fields.append(f"{name}={value}{unit}")
+        data = ", ".join(fields) if args is not None else "unavailable"
+        line = f"{at.strftime('%H:%M:%S.%f')[:-3]}  {command.label}  {data}  /star-citizen/{command.path}"
+        return " ".join(line.splitlines())
+
+    def _flush(self):
+        with self._lock:
+            if not self._pending:
+                return
+            batch = list(self._pending)
+            self._pending.clear()
+        bar = self.log.verticalScrollBar()
+        position = bar.value()
+        follow = position == bar.maximum()
+        previous = self.log.blockCount() if not self.log.document().isEmpty() else 0
+        self.log.appendPlainText("\n".join(self._line(*event) for event in batch))
+        removed = previous + len(batch) - self.log.blockCount()
+        bar.setValue(bar.maximum() if follow else max(0, position - removed))
+
+    def unhook(self):
+        self._timer.stop()
+        self._unsubscribe()
 
 
 class StarCitizenPanel(pluginPanelWidget):
@@ -440,6 +573,9 @@ class StarCitizenPlugin(AbstractPluginModule):
 
         # register the telemetry inputs
         self.register_telemetry_inputs(starcitizen_telemetry.known_buttons())
+
+        # registers the telemetry input viewer widget
+        self.registerInputViewerWidget("Star Citizen Telemetry", partial(StarCitizenTelemetryViewer, self))
 
         # register the settings panel
         self._settings_panel = self.registerPanelWidget("Settings", StarCitizenPanel(self))

@@ -2293,7 +2293,7 @@ class OverlayValueBus(QtCore.QObject):
         from gremlin.remote_video import RemoteVideoHub
 
         from .app_view import ApplicationViewTracker
-        from .blink import OverlayBlinkTracker, blink_is_armed
+        from .blink import OverlayBlinkTracker, widget_blink_is_armed
         from .graph_track import GraphOverlayTracker, HistoryOverlayTracker
         from .input_display import KeyboardMouseTracker
         from .mouse_track import MouseOverlayTracker
@@ -2377,7 +2377,7 @@ class OverlayValueBus(QtCore.QObject):
                     moving_gauges.add(widget_id)
             label_fp = _label_variable_fingerprint(item)
             blink_dirty = False
-            if blink_is_armed(item.get("blink")):
+            if widget_blink_is_armed(item):
                 blink_dirty = blink_tracker.observe(item, value)
             if (
                 self._cache.get(widget_id) != value

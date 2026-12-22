@@ -1069,6 +1069,7 @@ class FilteredStateSelectionTests(unittest.TestCase):
         self.view._current_index = self.view._requested_selected_index = -1
         self.view._last_selected_widget = None
         self.view._widget_map, self.view._input_item_map = {}, {}
+        self.view._cached_rows, self.view.row_cache_limit = {}, 0
         self.view._selection_change_callbacks = []
         self.view.item_selected = Mock()
         self.view._scroll_area = QtWidgets.QScrollArea(self.view)

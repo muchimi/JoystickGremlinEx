@@ -60,6 +60,7 @@ def _input_bindings(widget):
     kind, style = widget["type"], widget["style"]
     yield "Enabled", widget.get("enabled_binding")
     yield "Visibility", widget.get("visibility_binding")
+    yield "Flash enabled", widget.get("flash_binding")
     if kind == "led":
         for slot in led_input_slots(style):
             for index, binding in enumerate(widget["led_inputs"].get(slot, ()), 1):

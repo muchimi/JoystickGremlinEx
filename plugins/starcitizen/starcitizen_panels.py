@@ -115,6 +115,50 @@ def _upgrade_main_light(page, template):
     return False
 
 
+def _upgrade_flight_data(scene, templates):
+    """Move the original widgets together so saved bindings and artwork follow them."""
+    flight, data = COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]
+    pages = [scene.page_by_id(key) for key in (flight, data)]
+    for page, expected in zip(pages, ("7eac50d2181bbd21", "08f57d47cf79d018")):
+        if not page or (page["canvas"]["width"], page["canvas"]["height"]) != (1920, 1080):
+            return False
+        geometry = sorted((w["id"], *(int(w[k]) for k in ("x", "y", "w", "h"))) for w in page["widgets"])
+        if sha256(repr(geometry).encode()).hexdigest()[:16] != expected:
+            return False
+    previous = {w["id"]: w for page in pages for w in page["widgets"]}
+    if previous.keys() != {w["id"] for key in (flight, data) for w in templates[key]["widgets"]}:
+        return False
+    for page in pages:
+        widgets = []
+        for new in templates[page["id"]]["widgets"]:
+            widget = previous[new["id"]]
+            widget.update({key: new[key] for key in ("x", "y", "w", "h", "z")})
+            style = widget["style"]
+            if style.get("font_size") in (14, 16, 18):
+                style["font_size"] = new["style"]["font_size"]
+            if style.get("web_component") in ("sc:flight:speed-units", "sc:flight:altitude-units"):
+                style["web_component"] = new["style"]["web_component"]
+            widgets.append(widget)
+        page["widgets"] = widgets
+    return True
+
+
+def _rename_debug(page, template):
+    changed = False
+    if page["id"] == COCKPIT_IDS["debug"] and page["name"] == "SC · Debug":
+        page["name"] = template["name"]
+        changed = True
+    defaults = {w["id"]: w for w in template["widgets"]}
+    for widget in page["widgets"]:
+        new = defaults.get(widget["id"])
+        if new and new["label"] in ("Data", "STAR CITIZEN   /   DATA"):
+            for field in ("label", "name"):
+                if widget[field] == new[field].replace("Data", "Debug").replace("DATA", "DEBUG"):
+                    widget[field] = new[field]
+                    changed = True
+    return changed
+
+
 def _upgrade_lamps(page, template):
     station = PAGES[page["id"]][1]
     if station not in _LANDSCAPE_LAYOUTS or page["canvas"]["height"] != 1080:
@@ -132,7 +176,8 @@ def _upgrade_lamps(page, template):
         items.append((widget["id"], x, y, width, height))
     signature = sha256(repr(sorted(items)).encode()).hexdigest()[:16]
     # Stock layouts before the Flight Ready button was retired.
-    if (station == "main" and signature in ("27c8652665648f44", "9c33fa6d443412ba", "f551a944bbf429a9", "6985dd9cec1ada79")
+    if (station == "main" and signature in ("27c8652665648f44", "9c33fa6d443412ba", "f551a944bbf429a9",
+                                            "6985dd9cec1ada79", "b8ba1ca57f23c994")
             or station == "flight" and signature == "77c848437d35f6c6"):
         retired = None
     else:
@@ -180,7 +225,8 @@ def _upgrade_lamps(page, template):
                     widget["containers"] = new["containers"]
                 if widget["label"] == widget["name"].upper():
                     widget["label"] = new["label"]
-        if station == "main" and widget["style"].get("font_size") in (14, 16, 17, 18):
+        if station == "main" and (widget["style"].get("font_size") in (14, 16, 17, 18)
+                                  or (new["h"] == 64 and widget["style"].get("font_size") == 22)):
             widget["style"]["font_size"] = new["style"].get("font_size", widget["style"]["font_size"])
         if widget["type"] == "button" and new["style"].get("cockpit_sound") == "navigation":
             # Keep the profile's page-switch mapping when replacing the flat cap.
@@ -249,7 +295,7 @@ def open_page(prefix, page, path):
 
 def configure_instruments(page: dict) -> bool:
     """Upgrade stock readouts in place without moving widgets or replacing user bindings."""
-    if page["id"] not in (COCKPIT_IDS["main"], COCKPIT_IDS["flight"]):
+    if page["id"] not in (COCKPIT_IDS["main"], COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]):
         return False
     station = PAGES[page["id"]][1]
     changed = False
@@ -297,15 +343,26 @@ def _upgrade_surfaces(page, template):
             continue
         style = widget["style"]
         image = style.get("image_path")
+        # Replace only the stock amber decoupling warning, preserving user bindings.
+        flash = new.get("flash_binding") or {}
+        if (flash.get("telemetry_match") == "off"
+                and widget["binding_y"] == {**new["binding_y"], "transition_values": "off"}
+                and widget["blink"] == {**new["blink"], "while_on": True}
+                and style.get("blink_transition_only") and style.get("gps_transition_color") == "#ffad24"
+                and not style.get("annunciator_flash_color")
+                and not binding_is_configured(widget.get("flash_binding"))
+                and not (widget.get("flash_binding") or {}).get("disabled_binding")):
+            widget["binding_y"]["transition_values"] = ""
+            widget["blink"]["while_on"] = False
+            widget["flash_binding"] = flash
+            style.pop("blink_transition_only", None)
+            style["annunciator_flash_color"] = new["style"]["annunciator_flash_color"]
+            changed = True
         if new["style"].get("annunciator_icon_position") == "left" and (
                 not image or Path(image).name == _OLD_ICONS.get(style.get("web_component"))
                 or (style.get("web_component") == "control:v_toggle_all_doors"
                     and Path(image).name == "26e35b2b851463fba8ebf5e374cb644e877b2b906446fbb903e225cbff675364.svg")):
             style.update(image_path=new["style"]["image_path"], annunciator_icon_position="left")
-            if new["binding_y"].get("transition_values") == "off" and not widget["blink"]["enabled"]:
-                widget["binding_y"].update(transition_values="off", telemetry_match="on")
-                style.update(blink_transition_only=True, gps_transition_color="#ffad24")
-                widget["blink"] = new["blink"]
             changed = True
         if style.get("svg_annunciator") and new["style"].get("annunciator_effect") == "classic":
             if style.get("annunciator_lens") in ("#a6bbb9", "#85949d", "#41494f"):
@@ -345,13 +402,18 @@ def install_panels(profile):
                     install_media(layout, assets, Path(overlay_images_dir(scene)))
                     assets = {}
                 upgraded = []
-                for template in layout["pages"]:
-                    current = scene.page_by_id(template["id"])
+                templates = {p["id"]: scene._normalize_page(p) for p in layout["pages"] if p["id"] in existing}
+                moved = _upgrade_flight_data(scene, templates)
+                for normalized in templates.values():
+                    current = scene.page_by_id(normalized["id"])
                     if not current:
                         continue
                     upgrade = _upgrade_geometry if current["canvas"]["width"] == 1560 else _upgrade_lamps
-                    normalized = scene._normalize_page(template)
-                    updated = current["canvas"]["width"] in (1560, 1920) and upgrade(current, normalized)
+                    if current["id"] in (COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]):
+                        updated = moved
+                    else:
+                        updated = current["canvas"]["width"] in (1560, 1920) and upgrade(current, normalized)
+                    updated |= _rename_debug(current, normalized)
                     updated |= _upgrade_surfaces(current, normalized)
                     if configure_instruments(current) or updated:
                         upgraded.append(current)

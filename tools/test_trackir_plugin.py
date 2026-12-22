@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from PySide6 import QtWidgets
+from PySide6 import QtTest, QtWidgets
 
 from action_plugins.noop import NoOpAction, NoOpActionFunctor
 from container_plugins.basic import BasicContainer
@@ -31,6 +31,35 @@ class TrackIRPluginTests(unittest.TestCase):
         self.enterContext(patch.multiple(joystick_handling, _joystick_initialized=True, **state))
         self.enterContext(patch.object(shared_state, "current_profile", None))
         joystick_handling.registerSpecialDevices()
+
+    def test_large_plugin_filters_once_per_typing_burst(self):
+        profile = shared_state.current_profile = base_profile.Profile()
+        profile.build_inheritance_tree()
+        controller = ModuleManagementController(profile)
+        controller.new_module(str(PLUGIN_PATH))
+        instance = profile.plugins[0].instances[0]
+        self.addCleanup(instance.unload_plugin_module)
+        plugin = instance.plugin_module
+        for number in range(40):
+            plugin.registerInputItem(f"Gear {number:02}")
+        mapping = PluginMappingDialog(plugin)
+        self.addCleanup(mapping.reject)
+        controls = mapping._filter_widget
+        with patch.object(mapping.view, "create_ui", wraps=mapping.view.create_ui) as draw:
+            QtTest.QTest.keyClicks(controls.search, "gear 3")
+            draw.assert_not_called()
+            QtTest.QTest.qWait(250)
+            draw.assert_called_once()
+            self.assertEqual(mapping.model.count(), 10)
+            controls.search.setText("gear 39")
+            controls.search.returnPressed.emit()
+            self.assertEqual(mapping.model.count(), 1)
+            controls.clear_button.click()
+            self.assertEqual(controls.search.text(), "")
+            self.assertEqual(mapping.model.count(), 46)
+            self.assertEqual(mapping.view.getSelectedItem().short_display_name, "Gear 39")
+            self.assertIs(mapping.view.getSelectedWidget().input_item, mapping.view.getSelectedItem())
+            self.assertEqual(draw.call_count, 3)
 
     def test_axis_mapping_opens_round_trips_and_executes(self):
         profile = shared_state.current_profile = base_profile.Profile()
@@ -59,6 +88,30 @@ class TrackIRPluginTests(unittest.TestCase):
             self.assertEqual(list(tab.inputItemListModel), inputs)
             tab.selectInputItemIndex(3, force=True)
             self.assertIs(tab.getSelectedInputItem(), inputs[3])
+            controls = tab._filter_widget
+            self.assertEqual(controls.counts.text(), "Viewing 6/6")
+            pitch_row = tab.inputItemListView.widget(4)
+            controls.order.setCurrentIndex(1)
+            self.assertIs(tab.inputItemListView.widget(0), pitch_row)
+            self.assertEqual([item.short_display_name for item in tab.inputItemListModel], ["Pitch", "Roll", "X", "Y", "Yaw", "Z"])
+            self.assertIs(tab.getSelectedInputItem(), inputs[3])
+            controls.search.setText("y")
+            self.assertEqual(list(tab.inputItemListModel), [inputs[1], inputs[3]])
+            self.assertEqual(controls.counts.text(), "Viewing 2/6")
+            controls.order.setCurrentIndex(2)
+            self.assertEqual(list(tab.inputItemListModel), [inputs[3], inputs[1]])
+            controls.mapped.setChecked(True)
+            self.assertEqual(controls.counts.text(), "Viewing 0/6")
+            self.assertEqual(tab._right_panel_stacked_widget.currentIndex(), 0)
+            controls.mapped.setChecked(False)
+            self.assertIs(tab.getSelectedInputItem(), inputs[3])
+            self.assertNotEqual(tab._right_panel_stacked_widget.currentIndex(), 0)
+            controls.clear_button.click()
+            controls.order.setCurrentIndex(0)
+            self.assertIs(tab.inputItemListView.widget(4), pitch_row)
+            self.assertEqual(list(tab.inputItemListModel), inputs)
+            self.assertEqual(list(plugin.model), inputs)
+            self.assertEqual(controls.counts.text(), "Viewing 6/6")
             tab._cleanup_ui()
             tab.deleteLater()
 
@@ -74,6 +127,12 @@ class TrackIRPluginTests(unittest.TestCase):
         container = BasicContainer(axis)
         container.add_action(NoOpAction(container))
         axis.containers.add(container)
+        mapping = PluginMappingDialog(plugin)
+        mapping._filter_widget.mapped.setChecked(True)
+        self.assertEqual(list(mapping.model), [axis])
+        self.assertEqual(mapping._filter_widget.counts.text(), "Viewing 1/6")
+        self.assertIs(mapping.view.getSelectedItem(), axis)
+        mapping.reject()
         plugin.panels["Settings"].profile_id.setValue(12345)
 
         restored_profile = shared_state.current_profile = base_profile.Profile()

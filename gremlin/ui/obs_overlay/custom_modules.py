@@ -53,12 +53,12 @@ class Widget:
         self._page_id = page_id
 
     def update(self, *, style=None, **fields):
-        """Change the live widget's properties or replace either state binding."""
+        """Change the live widget's properties or replace a state binding."""
         from .model import WIDGET_STATE_BINDINGS, normalize_toggle_binding
 
         if set(fields) - {"label", "visible", "x", "y", "w", "h", "rotation", *WIDGET_STATE_BINDINGS}:
             raise ValueError("Supported properties are label, visible, x, y, w, h, rotation, style, "
-                             "enabled_binding, and visibility_binding.")
+                             "enabled_binding, visibility_binding, and flash_binding.")
         for key in WIDGET_STATE_BINDINGS:
             if key in fields:
                 if fields[key] is not None and not isinstance(fields[key], dict):
@@ -75,6 +75,11 @@ class Widget:
     def visibility_binding(self):
         """Return a copy of the live visibility binding."""
         return self._state_binding("visibility_binding")
+
+    @property
+    def flash_binding(self):
+        """Return a copy of the annunciator's flash enable input."""
+        return self._state_binding("flash_binding")
 
     def _state_binding(self, key):
         from .model import normalize_toggle_binding

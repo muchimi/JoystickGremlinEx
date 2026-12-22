@@ -2230,7 +2230,7 @@ def bars_value_range(item: dict[str, Any] | None) -> tuple[float, float]:
     return lo, hi
 
 
-WIDGET_STATE_BINDINGS = ("enabled_binding", "visibility_binding")
+WIDGET_STATE_BINDINGS = ("enabled_binding", "visibility_binding", "flash_binding")
 
 
 def default_toggle_binding() -> dict[str, Any]:

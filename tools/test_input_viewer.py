@@ -252,6 +252,7 @@ class InputViewerTests(unittest.TestCase):
         VC.values.clear()
         VC.devices.clear()
         self.viewer = NAMESPACE["InputViewerDialog"]()
+        self.viewer.plugin_selector = Mock(panels={})
         self.viewer._viewer_widget_map = {}
         self.viewer._device_key_map = {}
         self.viewer._visualizer_widgets = {}
@@ -591,6 +592,7 @@ class SelectUsedTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
         self.viewer = NAMESPACE["InputViewerDialog"]()
+        self.viewer.plugin_selector = Mock(panels={})
         self.viewer.virtual_device_selector = QtWidgets.QComboBox(self.viewer)
         self.viewer._loopback = None
         self.viewer.refresh = self.viewer.load_viewer_widgets
@@ -610,7 +612,7 @@ class SelectUsedTests(unittest.TestCase):
         self.viewer._stacked_widget.addWidget(QtWidgets.QWidget())
         self.layout = QtWidgets.QVBoxLayout(self.viewer)
 
-        def clear_views():
+        def clear_views(*, keep=()):
             while self.layout.count():
                 SERVICES.util.delete_widget(self.layout.takeAt(0).widget())
 

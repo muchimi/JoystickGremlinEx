@@ -18,7 +18,10 @@
 
 "use strict";
 
-const byId = (id) => document.getElementById(id);
+// Component frames keep only their own content in the document. Shared reset
+// handlers still use the original targets when a station or connection changes.
+const targets = new Map(Array.from(document.querySelectorAll("[id]"), element => [element.id, element]));
+const byId = id => targets.get(id);
 const navigation = byId("navigation");
 const schemaPicker = byId("schema");
 const panel = byId("cockpit");
@@ -26,11 +29,7 @@ const component = new URL(location.href).searchParams.get("component");
 const editorPage = document.createElement("iframe");
 editorPage.id = "editor-page";
 editorPage.hidden = true;
-panel.append(editorPage);
-if (["shields", "actions", "limiters", "charts", "collections", "countermeasure-counts", "readings"].includes(component)) {
-    document.body.classList.add("component");
-    document.body.append(byId(component));
-}
+if (!component) panel.append(editorPage);
 const instrument = /^(speed|altitude)-units$/.exec(component)?.[1];
 function makeUnitButton(instrument) {
     const unitButton = document.createElement("button");
@@ -56,9 +55,12 @@ function makeUnitButton(instrument) {
     return unitButton;
 }
 const unitButton = instrument && makeUnitButton(instrument);
-if (unitButton) {
+if (component) {
     document.body.classList.add("component");
-    document.body.append(unitButton);
+    const sections = ["shields", "actions", "limiters", "charts", "collections", "countermeasure-counts", "readings"];
+    const content = unitButton || (sections.includes(component) && byId(component));
+    document.body.replaceChildren(byId("feedback"));
+    if (content) document.body.prepend(content);
 }
 const panelViewport = byId("panel-viewport");
 const footer = byId("cockpit-footer");
@@ -669,6 +671,16 @@ function renderComponent(data) {
     else if (component === "collections") renderChanged(component, data.collections.filter(item => item.title !== "Shield faces"), renderCollection);
 }
 
+function showFallback(view) {
+    view.pages = null;
+    view.requestedOverlay = false;
+    editorPage.hidden = true;
+    editorPage.removeAttribute("src");
+    panel.classList.remove("editable");
+    navigation.hidden = false;
+    resizePanel();
+}
+
 async function openEditorPage(data, view) {
     const id = data.overlayPages[view.page];
     const url = new URL("/", location.href);
@@ -680,7 +692,7 @@ async function openEditorPage(data, view) {
     if (currentView !== view) return;
     if (info.page_id !== id) {
         // The web mount can be ready before an older profile finishes installing its stations.
-        view.requestedOverlay = false;
+        showFallback(view);
         return;
     }
     view.pages = data.overlayPages;
@@ -694,7 +706,7 @@ async function openEditorPage(data, view) {
 }
 
 window.addEventListener("message", event => {
-    if (event.origin !== location.origin || event.source !== editorPage.contentWindow || !event.data?.gexPage) return;
+    if (!currentView?.pages || event.origin !== location.origin || event.source !== editorPage.contentWindow || !event.data?.gexPage) return;
     const station = Object.keys(currentView.pages || {}).find(key => currentView.pages[key] === event.data.gexPage);
     if (station) location.hash = station;
     else location.assign("/?page=" + encodeURIComponent(event.data.gexPage));
@@ -704,7 +716,12 @@ function render(data, view) {
     if (component) return renderComponent(data);
     if (!view.requestedOverlay && data.overlayPages) {
         view.requestedOverlay = true;
-        openEditorPage(data, view).catch(() => { view.requestedOverlay = false; });
+        openEditorPage(data, view).catch(() => {
+            if (currentView !== view) return;
+            showFallback(view);
+        });
+    } else if (!data.overlayPages && !editorPage.hidden) {
+        showFallback(view);
     }
     schemaOptions(data, view.schema);
     renderNavigation(data.navigation, view.page);
@@ -735,7 +752,7 @@ function render(data, view) {
         notice = view.schema === "auto" && !data.runningRevision ? "Using profile schema " + data.revision + " until the build is detected." : "";
     }
     paragraph("notice", notice);
-    if (view.pages) return;
+    if (!editorPage.hidden) return;
     connection = data.session;
     renderLimiters(data.axes || []);
     renderChanged("countermeasure-counts", data.countermeasures ? [data.countermeasures] : [], renderCounts);
@@ -853,6 +870,7 @@ async function poll(view) {
     } catch {
         if (view === currentView) {
             window.cockpitSnapshot = null;
+            if (!component && !editorPage.hasAttribute("src") && !editorPage.hidden) showFallback(view);
             connection = null;
             byId("shields").update(null);
             byId("status").dataset.live = "false";
@@ -871,11 +889,10 @@ async function poll(view) {
 
 function switchView() {
     window.cockpitSnapshot = null;
-    panel.classList.remove("editable");
-    navigation.hidden = false;
-    editorPage.hidden = true;
-    editorPage.removeAttribute("src");
-    resizePanel();
+    // Reuse the same editor frame across stations. Only a missing editor
+    // session should bring the standalone navigation and header back.
+    if (!editorPage.hidden) editorPage.removeAttribute("src");
+    else if (!component) resizePanel();
     currentView = {page: activePage(), schema: selectedSchema()};
     clearTimeout(refreshTimer);
     request?.abort();

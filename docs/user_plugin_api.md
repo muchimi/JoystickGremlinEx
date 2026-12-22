@@ -34,6 +34,7 @@ Register panels, triggers, and inputs in `__init__` so GEX can display them whil
 | --- | --- |
 | `pluginPanelWidget` | A Qt widget with a `main_layout` and XML hooks. Override `to_xml()` and `from_xml(node, data=None, extra_data=None)` and call the base methods to preserve the panel's identity. |
 | `registerPanelWidget(name, widget)` | Adds a Qt widget to the instance configuration pane. The name is shown above the widget. |
+| `registerInputViewerWidget(name, factory)` | Lists a custom display under **Input Viewer > Plugin Inputs**. The zero-argument factory creates a new Qt widget when the user selects it. |
 | `registerTrigger(trigger_name, description=None, tooltip=None, callback=...)` | Adds a binding under **Configure Triggers**. The callback receives the registered name and returns whether it handled the request. Users can bind a keyboard key, a joystick or gamepad button, or a configured OSC or MIDI trigger input. They can also scope the binding to a profile mode. |
 | `registerInputItem(name, mode="master", description=None, tooltip=None, callback=None, *, input_type=InputType.JoystickButton, input_key=None)` | Creates a mappable button or axis under **Map Plugin Inputs**. Pass `InputType.JoystickAxis` for an axis. The default `"master"` makes an input available in all modes. A named mode applies in that mode and its descendants. Set an optional stable input key when a display name can change. |
 | `registerInputHandler(callback, *, input_key=None)` | Calls `callback(item, event)` for each active button press, release, or axis sample from this instance. Pass a registered key to observe only that input. A pulse produces two calls. Canceled pulses and preview-only samples produce none. Call the returned function to unsubscribe. |
@@ -47,6 +48,14 @@ Each plugin instance with registered inputs gets its own device tab by default. 
 Set the optional class attribute `description` to customize the device tab tooltip. GEX uses the plugin class docstring when this attribute is empty.
 
 Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.
+
+### Input viewer widgets
+
+Call `self.registerInputViewerWidget("Telemetry", MyTelemetryWidget)` in the plugin constructor. If the widget needs the plugin instance, use `lambda: MyTelemetryWidget(self)`. The factory runs on the Qt UI thread. The viewer owns the returned widget and calls its optional `unhook()` method before removal. Use that method to stop timers and unsubscribe from any external data feeds.
+
+GEX remembers the selection by instance ID and viewer name. If the plugin is unloaded or the viewer is no longer registered, GEX skips the missing display. A plugin can offer a viewer without registering any mappable inputs.
+
+The **Star Citizen Telemetry** viewer starts with available readings and then lists changes to enabled telemetry points. Each line shows a timestamp, the reading, its parameter values and the telemetry address. Select **10**, **30**, **50** or **100** to set the history limit. The default is **30**.
 
 ### Input handlers
 

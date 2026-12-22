@@ -66,6 +66,17 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+
+### (m77T135)
+
+- New: UI: (plugin devices): ability to filter and sort inputs created by plugin devices.
+
+- New: UI: (star citizen plugin):  the plugin registers an input viewer that will show telemetry data exchanged between GEX and the game.
+
+- Change: UI: (overlay): the annunciator widget has a binding for flashing and a flash color override. 
+
+- Fix: UI: (web pages): header/footer could be duplicated on refresh or panel change.
+
 ### (m77T134)
 
 - New: API (Bitfocus): Direct support for editing Bitfocus panels for supported hardware.  This should greatly simplify programming of two way updates with telemetry.  Available via from the Tools menu.  Note: Bitfocus 5.2 or later needed as GEX uses the new API released this month which adds all the needed features.

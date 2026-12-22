@@ -2167,8 +2167,9 @@ class OverlayInspector(QtWidgets.QWidget):
                         lambda _index, wid=item["id"]: self._style(wid, annunciator_effect=effect.currentData())
                     )
                     look.addRow("Lens effect", effect)
-                    self._style_bool(look, item, "blink_transition_only", "Blink on transition only",
-                                     tooltip="With Blink while on enabled, flash only during a matching transition value.")
+                    if item["style"].get("blink_transition_only"):
+                        self._style_bool(look, item, "blink_transition_only", "Blink on transition only",
+                                         tooltip="Legacy setting. Treat only transition values as on for lamp triggers.")
                     self._style_image_file(look, item, "image_path", "Icon")
                     hint = QtWidgets.QLabel("Clear Show label for an icon alone. With text, the icon sits above it.", self._host)
                     hint.setWordWrap(True)
@@ -2184,6 +2185,8 @@ class OverlayInspector(QtWidgets.QWidget):
                 status = item.get("binding_y") or {}
                 if indicator == "annunciator" or status.get("source") in MESSAGE_INPUT_SOURCES:
                     self._preset_color_field(look, item, "gps_transition_color", "Transition color", LED_COLOR_PRESETS)
+                if indicator == "annunciator":
+                    self._build_blink(item)
             return
         elif widget_type == "display_button":
             self._style_image_file(look, item, "image_path", "Icon")
@@ -3924,11 +3927,17 @@ class OverlayInspector(QtWidgets.QWidget):
             None,
         )
         form.addRow("Blinking", toggle)
+        lamp = push_button_indicator(item) == "annunciator"
+        if lamp:
+            self._preset_color_field(form, item, "annunciator_flash_color", "Flash color", LED_COLOR_PRESETS,
+                                     fallback_key="gps_indicator_color", follow_current=True)
 
         hint = QtWidgets.QLabel(
-            ("Flash the lamp without moving the button. Triggers follow the lamp status. "
-             if annunciator_button_mode(item) else "Blinking swaps the off and on appearance. ")
-            + "Choose a trigger. Use Temporary for a timed burst after a change or Permanent while the condition holds.",
+            ("Input Bindings → Flash enabled input can control flashing alone or limit the triggers below. "
+             "Transition takes precedence over pressed and released. "
+             "Indicator-only lamps use lit and unlit for pressed and released. Current color follows the lamp. "
+             if lamp else "Blinking swaps the off and on appearance. ")
+            + "Each checked trigger can start flashing. Temporary limits bursts after Off → On or On → Off.",
             self._host,
         )
         hint.setWordWrap(True)
@@ -3944,10 +3953,14 @@ class OverlayInspector(QtWidgets.QWidget):
             form.addRow(title, box)
             dependents.append(box)
 
+        if lamp:
+            _box("while_pressed", "While pressed", "Flash while the button is down or latched, outside transitions.")
+            _box("while_released", "While released", "Flash while the button is up, outside transitions.")
+            _box("while_transition", "During transition", "Flash while the status matches a configured transition value.")
         _box("off_to_on", "Off → On", "Blink when the widget turns on.")
         _box("on_to_off", "On → Off", "Blink when the widget turns off.")
-        _box("while_on", "While on", "Blink for as long as the widget is on.")
-        _box("while_off", "While off", "Blink for as long as the widget is off.")
+        _box("while_on", "While lamp is on" if lamp else "While on", "Blink for as long as the widget is on.")
+        _box("while_off", "While lamp is off" if lamp else "While off", "Blink for as long as the widget is off.")
         _box("state", "GEX state", "Blink while a Joystick Gremlin Ex state is on or off.")
 
         state_row = QtWidgets.QWidget(self._host)
@@ -4014,7 +4027,7 @@ class OverlayInspector(QtWidgets.QWidget):
         dependents.append(hz)
 
         note = None
-        if enabled and not blink_is_armed(blink):
+        if enabled and not lamp and not blink_is_armed(blink):
             note = QtWidgets.QLabel("No blink triggers are on.", self._host)
             note.setWordWrap(True)
             form.addRow(note)
@@ -4714,20 +4727,22 @@ class OverlayInspector(QtWidgets.QWidget):
             self._style(widget_id, selector_labels=labels)
             self._schedule_rebuild()
 
-    def _preset_color_field(self, form, item, key, title, colors, *, fallback_key=None):
+    def _preset_color_field(self, form, item, key, title, colors, *, fallback_key=None, follow_current=False):
         style = item["style"]
-        color = style[key] if fallback_key is None else style.get(key, style[fallback_key])
+        color = style[key] if fallback_key is None else style.get(key) or style[fallback_key]
         swatch = ColorButton(color, allow_gradient=False)
         preset = QDataComboBox()
         preset.addItem("Custom color", None)
+        if follow_current:
+            preset.addItem("Current color", "")
         for name, color in colors.items():
             preset.addItem(name, color)
-        preset.setCurrentIndex(max(0, preset.findData(swatch.value())))
+        preset.setCurrentIndex(1 if follow_current and not style.get(key) else max(0, preset.findData(swatch.value())))
 
         def choose_preset(_index):
             color = preset.currentData()
-            if color:
-                swatch.set_value(color)
+            if color or (follow_current and color == ""):
+                swatch.set_value(color or item["style"][fallback_key])
                 self._style(item["id"], **{key: color})
 
         def choose_color(color):

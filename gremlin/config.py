@@ -3820,6 +3820,22 @@ class Configuration(QtCore.QObject):
             self.changed.emit("filter_auto_unhide", value)
 
     @property
+    def input_viewer_plugins(self) -> list[str]:
+        return self._get_data("input_viewer_plugins", [])
+
+    @input_viewer_plugins.setter
+    def input_viewer_plugins(self, keys: list[str]):
+        self._set_data("input_viewer_plugins", keys)
+
+    @property
+    def star_citizen_viewer_lines(self) -> int:
+        return self._get_data("star_citizen_viewer_lines", 30)
+
+    @star_citizen_viewer_lines.setter
+    def star_citizen_viewer_lines(self, lines: int):
+        self._set_data("star_citizen_viewer_lines", lines)
+
+    @property
     def input_viewer_button_size(self) -> int:
         return self._get_data("input_viewer_button_size", 16)
 
@@ -4883,6 +4899,15 @@ class Configuration(QtCore.QObject):
     @device_page_size.setter
     def device_page_size(self, value: int):
         self._set_data("device_page_size", value)
+
+    @property
+    def plugin_input_page_size(self) -> int:
+        value = self._get_data("plugin_input_page_size", 16)
+        return value if value in (0, 8, 16, 32, 64) else 16
+
+    @plugin_input_page_size.setter
+    def plugin_input_page_size(self, value: int):
+        self._set_data("plugin_input_page_size", value)
 
     @property
     def device_label_visible(self) -> bool:

@@ -131,7 +131,7 @@ body.component > .unit-selector {
     border: 1px solid #478298; border-radius: 5px; cursor: pointer; touch-action: manipulation;
 }
 body.component > .unit-selector:active { background: #28647a; }
-body.component > :is(header, nav, #panel-viewport, footer) { display: none; }
+.component-frame body > :is(nav, #panel-viewport, footer) { display: none; }
 body.component > .grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 body.component > #shields { width: 100%; max-height: 100vh; }
 body.component .shield-display {
@@ -601,14 +601,8 @@ main[data-page="combat"] .shield-pad .key-icon { width: 1.8rem; height: 1.8rem; 
     main:is([data-page="flight"], [data-page="combat"]) [data-group="Power"] .control-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     main:is([data-page="flight"], [data-page="combat"]) .power-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     main:is([data-page="flight"], [data-page="combat"]) #readings { grid-template-columns: 1fr; }
-    main[data-page="flight"] .instruments {
-        grid-template-columns: 11.5rem minmax(0, 1fr);
-        grid-template-areas: "axes readings" "shields shields" "collections collections";
-    }
-    main[data-page="flight"] #limiters { grid-area: axes; }
-    main[data-page="flight"] #collections { grid-area: collections; }
-    main[data-page="flight"] #shields { grid-area: shields; }
-    main[data-page="flight"] #readings { grid-area: readings; }
+    main[data-page="flight"] .instruments { grid-template-columns: 1fr; }
+    main[data-page="flight"] #readings { display: none; }
     main[data-page="flight"] .limiter input { height: 14rem; }
     main[data-page="combat"] .instruments { grid-template-columns: 9rem minmax(0, 1fr); }
     main[data-page="combat"] #limiters { grid-row: 1 / 3; }

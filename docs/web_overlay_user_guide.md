@@ -19,9 +19,11 @@ Activate the Loopback profile to hear the button and switch sounds. Open **SVG F
 
 ## Live Star Citizen cockpit
 
-**Main** groups ship power and flight configuration. **Ship** separates shield power from shield health. **IFCS** groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to **Main** or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable **Blink while on** and select **Blink on transition only**.
+**Main** groups ship power and flight configuration. **Ship** separates shield power from shield health. **IFCS** groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to **Main** or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable **Blinking** and select **During transition**.
 
-The outer arcs follow the shield faces. The inner ring shows hull health. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
+**Flight** groups the flight controls, power switches and paired power adjustments. Open **Data** (formerly Debug) for flight instruments, quantum travel, network readings and frame rate charts. Existing links to `#debug` still open Data.
+
+The Main panel’s **Ship status** section shows Landed, Breathable Air, Sensors and Life Support. On the shield display, the top circles show hydrogen fuel on the left and quantum fuel on the right. The lower circles show hull health on the left and remaining boost on the right. A dash means no reading is available. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a shield face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
 
 ## Add the Star Citizen button panel demo { #try-the-star-citizen-example }
 
@@ -100,7 +102,11 @@ Browse for an SVG or bitmap under **Icon**. Clear **Show label** for an icon by 
 
 Import **examples/SVG Annunciators.gexoverlay** to try the three modes. The top row includes a flashing red **OVER TEMP**, green **GEAR DOWN** and blue **NAV LIGHTS**. Hold a middle-row button to light it. The bottom row toggles on each press. Try the violet **BEACON** and flashing **OVER TORQUE**. The bottom-right socket is an empty, noninteractive SVG. The demo has no hardware outputs.
 
-To flash a lamp, open **Input Bindings > Blinking**, turn blinking on and select **While on**. Set **Frequency (Hz)** to the number of flashes per second. For a short burst, choose **Off → On** and **Temporary** instead of **While on**. Only the light flashes. The button, legend and click sounds keep their normal behavior.
+Open **Blinking** in the annunciator inspector or **Input Bindings** and turn blinking on. Select **While pressed**, **While released**, **During transition**, or any combination. Transition values take precedence over the button position. Indicator-only lamps use lit and unlit for pressed and released. The separate lamp and GEX state triggers can also start flashing.
+
+To control flashing from a GEX state, turn on **Blinking**, open **Input Bindings > Flash enabled input**, and select **State** and the desired state. Leave all triggers unchecked to flash whenever the state is active. Select **During transition** to flash only when the state is active and the lamp is in transition. Clearing the binding restores the ordinary trigger behavior. The separate **Enabled input** still controls the button itself.
+
+Leave **Flash color** at **Current color** to follow the lamp, including telemetry colors, transition colors and the released lens. Choose a preset or custom color to override it during flashes. Set **Frequency (Hz)** in flashes per second. For a short burst, choose **Off → On** or **On → Off**, select **Temporary** and enter the duration in seconds. Only the light flashes. The button, legend and click sounds keep their normal behavior.
 
 Add **Cockpit > SVG Annunciator**, or enable **Animated SVG on web panels** on an existing rectangular annunciator. Select **Indicator only**, **Spring-loaded (momentary)** or **Toggle**. Enable interaction on the Web page for the two button modes. An independent status binding can light the lamp even when the plastic cover is up.
 

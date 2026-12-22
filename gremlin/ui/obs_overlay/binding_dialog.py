@@ -36,7 +36,7 @@ from .bindings import (
     visibility_condition_configured,
     visibility_rule_configured,
 )
-from .blink import blink_is_armed
+from .blink import widget_blink_is_armed
 from .custom_button import POSITION_KEYS, POSITION_LABELS
 from .gauges import CLOCK_SOURCES, default_needle
 from .inspector import OverlayInspector, OverlayKeyCombinationWidget, add_message_binding_fields, button_callback
@@ -49,6 +49,7 @@ from .model import (
     default_toggle_binding,
     default_visibility_condition,
     normalize_visibility,
+    push_button_indicator,
     widget_display_name,
 )
 from .visibility_logic import BOOLEAN_OPERATIONS, VISIBILITY_JOIN_OPERATIONS, effective_visibility_expression
@@ -323,6 +324,12 @@ class _BindingPanel(OverlayInspector):
 
         self._build_channel(item, "enabled_binding", "Enabled input")
         self._build_channel(item, "visibility_binding", "Visibility input")
+        if push_button_indicator(item) == "annunciator":
+            editor = self._build_channel(item, "flash_binding", "Flash enabled input")
+            hint = QtWidgets.QLabel("Turn on Blinking. This input allows flashing only while active. "
+                                    "Leave all triggers unchecked to flash whenever the input is active.")
+            hint.setWordWrap(True)
+            editor.insertRow(0, hint)
         self._build_visibility(item, master=False)
         self._build_blink(item)
 
@@ -337,7 +344,7 @@ class _BindingPanel(OverlayInspector):
 
     def _update_settings_icons(self, item):
         self._set_tab_icon(("configuration",), visibility_rule_configured(item))
-        self._set_tab_icon(("settings", "Blinking"), blink_is_armed(item.get("blink")))
+        self._set_tab_icon(("settings", "Blinking"), widget_blink_is_armed(item))
         for condition in self._visibility_for(item)["conditions"]:
             self._set_tab_icon(("visibility", condition["id"]), visibility_condition_configured(condition))
         if canonical_widget_type(item["type"]) == "sys_stats":

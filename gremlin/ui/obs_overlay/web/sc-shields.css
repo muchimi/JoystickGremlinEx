@@ -19,14 +19,20 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
     pointer-events: none;
 }
 .health-gauge {
-    position: absolute; bottom: 0; width: 19%; width: 19cqmin; aspect-ratio: 1; border-radius: 50%;
+    position: absolute; width: 19%; width: 19cqmin; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
     background: #07151ed9; container-type: inline-size; color: var(--signal);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums;
 }
 .health-gauge[hidden] { display: none; }
-.health-gauge[data-reading="hull"] { left: 0; }
-.health-gauge[data-reading="vehicleHealth"] { right: 0; }
+.health-gauge[data-reading="hydrogen"] { top: 0; left: 0; }
+.health-gauge[data-reading="quantum"] { top: 0; right: 0; }
+.health-gauge[data-reading="hull"] { bottom: 0; left: 0; }
+.health-gauge[data-reading="boost"] { bottom: 0; right: 0; }
+.health-gauge[data-reading="vehicleHealth"] {
+    top: 60%; left: 50%; transform: translateX(-50%); width: 16cqmin;
+}
+.health-gauge:is([data-reading="hydrogen"], [data-reading="quantum"]) span { font-size: 11cqw; }
 .health-gauge span { font-size: 13cqw; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .health-gauge strong { font-size: 25cqw; line-height: 1.2; }
 .health-gauge .track { stroke-width: 7; }
@@ -66,4 +72,18 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
 .shield-extra:empty { display: none; }
 .shield-extra .shield-face { position: relative; background-image: none; }
 .shield-extra svg { position: absolute; inset: auto 0 0; width: 100%; height: 5px; pointer-events: none; }
+.shield-display .shield-face.shield-tapped {
+    background-color: #08627c;
+    color: white;
+    box-shadow: inset 0 0 0 2px #bdffff, 0 0 14px #43eaff;
+}
+.shield-display .hull-target.shield-tapped {
+    background-color: #28daff33;
+    box-shadow: inset 0 0 0 3px #bdffff, inset 0 0 28px #43eaff, 0 0 14px #43eaff;
+}
+.shield-display .shield-tapped .track {
+    stroke: #43eaff;
+    stroke-opacity: 1;
+    stroke-width: 15;
+}
 .shield-display p { text-align: center; margin: .4rem 0 0; }

@@ -57,7 +57,7 @@ from .cockpit_layout import (
 from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.9"
+COCKPIT_VERSION = "1.10"
 
 MIME = {
     **{f"icons/{name}.svg": (f"icons/{name}.svg", "image/svg+xml") for name in ANNUNCIATOR_ICONS.values()},
@@ -546,12 +546,15 @@ class StarCitizenCockpit(QtCore.QObject):
         hull_paths = ("vehicle/hull/health", "vehicle/hull/integrity", "vehicle/hull-health", "vehicle/hull-state")
         separate = any(_supports(selection.catalog, selection.revision, path) for path in hull_paths)
 
-        def health(*paths):
-            value = _reading(("Health", *paths), selection, live, disabled)["value"]
+        def fraction(*paths):
+            value = _reading(("Level", *paths), selection, live, disabled)["value"]
             return value if type(value) in (float, int) and 0 <= value <= 1 else None
 
-        vehicle = health("vehicle/health")
-        data["hull"] = health(*hull_paths) if separate else vehicle
+        vehicle = fraction("vehicle/health")
+        data["hull"] = fraction(*hull_paths) if separate else vehicle
+        data["hydrogen"] = fraction("vehicle/flight/instruments/hydrogen-fuel")
+        data["quantum"] = fraction("vehicle/flight/instruments/quantum-fuel")
+        data["boost"] = fraction("vehicle/flight/instruments/boost/reserves")
         if separate and _supports(selection.catalog, selection.revision, "vehicle/health"):
             data["vehicleHealth"] = vehicle
         data["faces"] = []

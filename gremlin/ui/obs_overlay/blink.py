@@ -38,6 +38,9 @@ def default_blink() -> dict[str, Any]:
         "on_to_off": False,
         "while_on": False,
         "while_off": False,
+        "while_pressed": False,
+        "while_released": False,
+        "while_transition": False,
         "state": False,
         "state_id": "",
         "state_name": "",
@@ -56,6 +59,8 @@ def normalize_blink(raw) -> dict[str, Any]:
     blink["on_to_off"] = bool(raw.get("on_to_off"))
     blink["while_on"] = bool(raw.get("while_on"))
     blink["while_off"] = bool(raw.get("while_off"))
+    for key in ("while_pressed", "while_released", "while_transition"):
+        blink[key] = bool(raw.get(key))
     blink["state"] = bool(raw.get("state"))
     blink["state_id"] = str(raw.get("state_id") or "")
     blink["state_name"] = str(raw.get("state_name") or "")
@@ -75,13 +80,7 @@ def normalize_blink(raw) -> dict[str, Any]:
         blink["enabled"] = bool(raw.get("enabled"))
     else:
         # Legacy layouts: any configured trigger counted as blinking on.
-        blink["enabled"] = bool(
-            blink["off_to_on"]
-            or blink["on_to_off"]
-            or blink["while_on"]
-            or blink["while_off"]
-            or blink["state"]
-        )
+        blink["enabled"] = blink_is_armed({**blink, "enabled": True})
     return blink
 
 
@@ -94,8 +93,40 @@ def blink_is_armed(blink: dict[str, Any] | None) -> bool:
         or blink.get("on_to_off")
         or blink.get("while_on")
         or blink.get("while_off")
+        or blink.get("while_pressed")
+        or blink.get("while_released")
+        or blink.get("while_transition")
         or blink.get("state")
     )
+
+
+def _flash_binding(item):
+    from .bindings import binding_is_configured
+
+    binding = item.get("flash_binding")
+    if item.get("style", {}).get("gps_indicator") == "annunciator" and binding_is_configured(binding):
+        return binding
+    return None
+
+
+def widget_blink_is_armed(item):
+    blink = item.get("blink") or {}
+    return blink_is_armed(blink) or bool(blink.get("enabled") and _flash_binding(item))
+
+
+def _effective_blink(item):
+    blink = normalize_blink(item.get("blink"))
+    if not blink["enabled"]:
+        return None
+    if binding := _flash_binding(item):
+        from .bindings import read_toggle_active
+
+        if not read_toggle_active(binding):
+            return None
+        if not blink_is_armed(blink):
+            # A standalone enable input works in every lamp state.
+            blink["while_on"] = blink["while_off"] = True
+    return blink if blink_is_armed(blink) else None
 
 
 def value_is_on(value) -> bool:
@@ -124,6 +155,20 @@ def _blink_value(item, value):
             return value[1] == PUSH_BUTTON_TRANSITION
         return value_is_on(value[1])
     return value_is_on(value)
+
+
+def _annunciator_trigger(item, value, blink):
+    if item.get("style", {}).get("gps_indicator") != "annunciator":
+        return False
+    from .model import PUSH_BUTTON_TRANSITION
+
+    pressed, light = value if isinstance(value, tuple) and len(value) == 2 else (value, value)
+    if light == PUSH_BUTTON_TRANSITION:
+        return blink["while_transition"]
+    # Indicator-only lamps have no mechanical travel.
+    if item["style"].get("annunciator_button_mode") == "indicator":
+        pressed = value_is_on(light)
+    return blink["while_pressed" if pressed else "while_released"]
 
 
 def _gex_state_on(blink: dict[str, Any]) -> bool:
@@ -178,11 +223,11 @@ class OverlayBlinkTracker:
         if not item:
             return False
         widget_id = str(item.get("id") or "")
-        blink = normalize_blink(item.get("blink"))
-        if not widget_id or not blink_is_armed(blink):
-            if widget_id:
-                self.forget(widget_id)
-            return False
+        blink = _effective_blink(item)
+        if not widget_id or not blink:
+            repaint = widget_id in self._phase
+            self.forget(widget_id)
+            return repaint
         now = time.monotonic()
         on = _blink_value(item, value)
         previous = self._last_on.get(widget_id)
@@ -194,7 +239,7 @@ class OverlayBlinkTracker:
             elif (not on) and blink.get("on_to_off"):
                 self._until[widget_id] = now + float(blink.get("duration_s") or 1.0)
             self._last_on[widget_id] = on
-        active = self._is_active(widget_id, blink, on, now)
+        active = _annunciator_trigger(item, value, blink) or self._is_active(widget_id, blink, on, now)
         if not active:
             if self._phase.pop(widget_id, None) is not None:
                 return True
@@ -228,13 +273,13 @@ class OverlayBlinkTracker:
         if not item:
             return False
         widget_id = str(item.get("id") or "")
-        blink = normalize_blink(item.get("blink"))
-        if not widget_id or not blink_is_armed(blink):
+        blink = _effective_blink(item)
+        if not widget_id or not blink:
             return False
         now = time.monotonic()
         on = _blink_value(item, value)
         self._last_on.setdefault(widget_id, on)
-        return self._is_active(widget_id, blink, on, now)
+        return _annunciator_trigger(item, value, blink) or self._is_active(widget_id, blink, on, now)
 
     def should_swap(self, item: dict[str, Any] | None, value) -> bool:
         return self.is_active(item, value) and blink_phase_on(normalize_blink(item["blink"])["hz"])
@@ -244,8 +289,11 @@ def blink_paint_item(item: dict[str, Any] | None, value) -> dict[str, Any] | Non
     """Return the item, or a copy with off/on colors swapped for this blink frame."""
     if not item:
         return item
-    if OverlayBlinkTracker().should_swap(item, value):
-        if item.get("style", {}).get("gps_indicator") == "annunciator":
-            return {**item, "_flash_lamp": True}
+    tracker = OverlayBlinkTracker()
+    if item.get("style", {}).get("gps_indicator") == "annunciator":
+        if tracker.is_active(item, value):
+            return {**item, "_flash_lamp": blink_phase_on(normalize_blink(item["blink"])["hz"])}
+        return item
+    if tracker.should_swap(item, value):
         return _swap_appearance(item)
     return item

@@ -2496,16 +2496,14 @@ class InputItemWidget(QBoxFrame):
         self.setTitle(input_name)
         # self.setDescription(input_item.description)
 
-        # update mapping action icons
-        self._update_repeater()  # create the correct repeater widget
-        self._update_selected_ui()
-        self._update_display_ui()
-
-        if self.is_axis:
-            # update axis input icons
-            self._update_axis_icons_ui()
-
-        self.ensureStyle()
+        # The full display update already initializes the repeater, style and axis icons.
+        if gremlin.shared_state.is_running:
+            self._update_repeater()
+            self._update_selected_ui()
+            if self.is_axis:
+                self._update_axis_icons_ui()
+        else:
+            self._update_display_ui()
 
         self.widget_height = self.sizeHint().height()
 
@@ -2823,6 +2821,7 @@ class InputItemWidget(QBoxFrame):
     def _create_container_id_ui(self):
         """updates container ID display for associated containers with this input"""
 
+        self._container_id_key = self._container_ids()
         width = get_text_width(gremlin.util.get_guid())
         grids = []
 
@@ -2861,10 +2860,14 @@ class InputItemWidget(QBoxFrame):
         if self._container_id_widget:
             gremlin.util.InvokeUiMethod(self._update_container_id_ui)  # on UI thread
 
+    def _container_ids(self):
+        return self.input_item.id, tuple((container.id, container.name) for container in self.input_item.containers)
+
     def _update_container_id_ui(self):
         """updates the container ID display for this input"""
         if self._container_id_widget and Shiboken.isValid(self._container_id_widget):
-            # check for C++ GC
+            if self._container_id_key == self._container_ids():
+                return
             widget = self._create_container_id_ui()
             self._container_id_widget.setWidget(widget)
 
@@ -4201,6 +4204,8 @@ class InputItemListView(AbstractPaginatedView):
 
         self._widget_map = {}  # map of input item to input widget [model index : int] -> inputitemwidget
         self._input_item_map = {}  # map of input item to input widget [input_item] -> inputitemwidget
+        self.row_cache_limit = 0  # views with stable inputs may retain recently filtered rows
+        self._cached_rows = {}
 
         widget = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(widget)
@@ -4448,6 +4453,8 @@ class InputItemListView(AbstractPaginatedView):
     def _clear_widgets(self):
         """clears the scroll area widgets"""
         widgets = list(self._widget_map.values())
+        widgets.extend(self._cached_rows.values())
+        self._cached_rows.clear()
         self._widget_map.clear()
         self._input_item_map.clear()
         for widget in widgets:
@@ -4484,7 +4491,7 @@ class InputItemListView(AbstractPaginatedView):
                 # self._clear_widgets()
 
                 # list of existing input items in the list view that have widgets
-                existing_input_items = list(self._input_item_map.keys())
+                existing_input_items = dict.fromkeys(self._input_item_map)
                 self._widget_map.clear()  # rebuild the index to widget map
 
                 if self.model is not None:
@@ -4506,7 +4513,7 @@ class InputItemListView(AbstractPaginatedView):
 
                         # indicate input item is processed from the list of existing inputs
                         if input_item in existing_input_items:
-                            existing_input_items.remove(input_item)
+                            del existing_input_items[input_item]
                             new_widget = False
 
                             # re-use existing
@@ -4515,6 +4522,12 @@ class InputItemListView(AbstractPaginatedView):
                                 self._scroll_layout.removeWidget(
                                     widget
                                 )  # remove the existing widget because position may have changed so it's added at the right spot
+
+                        elif input_item in self._cached_rows:
+                            widget = self._cached_rows.pop(input_item)
+                            self._input_item_map[input_item] = widget
+                            widget.show()
+                            new_widget = False
 
                         if not widget:
                             # create new input widget
@@ -4609,7 +4622,13 @@ class InputItemListView(AbstractPaginatedView):
                                 widget = self._input_item_map[input_item]
                                 widget.hide()
                                 self._scroll_layout.removeWidget(widget)
-                                gremlin.util.delete_widget(widget)
+                                if self.row_cache_limit:
+                                    widget._set_selected_ui(False, emit=False)
+                                    self._cached_rows[input_item] = widget
+                                    if len(self._cached_rows) > self.row_cache_limit:
+                                        gremlin.util.delete_widget(self._cached_rows.pop(next(iter(self._cached_rows))))
+                                else:
+                                    gremlin.util.delete_widget(widget)
 
                                 del self._input_item_map[input_item]
 
@@ -12841,6 +12860,8 @@ class VirtualAsInputDialog(QRememberDialog):
 class BaseDeviceTabWidget(QSplitTabWidget):
     """Widget used to display the input joystick device."""
 
+    input_list_view_class = InputItemListView
+
     # inputChanged = Signal(
     #     str, object, object
     # )  # indicates the input selection changed sends (device_guid string, input_type, input_id)
@@ -13199,7 +13220,7 @@ class BaseDeviceTabWidget(QSplitTabWidget):
                 device = self.device
                 # view that displays all the inputs in the model, which can be filtered
 
-                widget = InputItemListView(
+                widget = self.input_list_view_class(
                     name=device.name,
                     custom_widget_handler=self._custom_widget_handler,  # called when an input widget has to be created in the list view
                     selection_changed_handler=self._handle_input_item_selected,  # called when the selected input changes

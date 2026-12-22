@@ -393,8 +393,7 @@ class ModuleManagementController(QtCore.QObject):
         self.view.set_configuration_title(module.display_name if module is not None else None)
         instance = self._selected_instance if visible and module is not None and module.has_variables else None
         if instance is self._configured_instance and all(
-            Shiboken.isValid(panel) and panel.parentWidget() is self.view.right_panel_widget
-            for panel, _ in self._panel_widgets
+            Shiboken.isValid(panel) and panel.parentWidget() is self.view.right_panel_widget for panel, _ in self._panel_widgets
         ):
             return
         self._clear_instance_pane()
@@ -892,6 +891,7 @@ def _activate_plugin_row(widget, event):
 
 
 class ModuleWidget(QSideBarContainer):
+    """ display widget for custom user modules to configure the plugin"""
     def __init__(self, module_path, parent=None):
         super().__init__(parent=parent)
 
@@ -1045,6 +1045,10 @@ class pluginInputItemListModel(InputItemListModel):
             custom_load_handler=lambda model: None,
         )
 
+    def hashKey(self, filter=InputItemListModel.DEFAULT_FILTER):
+        # Sorting changes row order without changing the set of matching items.
+        return hash(tuple(self.getFilteredItems(filter)))
+
 
 class pluginPanelWidget(QtWidgets.QWidget):
     """Optional configuration panel with hooks for profile XML."""
@@ -1069,8 +1073,111 @@ class pluginPanelWidget(QtWidgets.QWidget):
         self.id = node.get("id", self.id)
 
 
+class PluginInputFilterWidget(QtWidgets.QWidget):
+    """Sort and filter a plugin's view without changing its registered inputs."""
+
+    changed = QtCore.Signal()
+
+    def __init__(self, model, parent=None):
+        super().__init__(parent)
+        self.model = model
+        self.search = QLineEdit(parent=self)
+        self.search.setPlaceholderText("Filter inputs")
+        self.clear_button = Buttons.getRemoveWidget(label=None, tooltip="Clear filter")
+        self.clear_button.clicked.connect(self.search.clear)
+        self.clear_button.setAccessibleName("Clear filter")
+        self.clear_button.setFixedSize(24, 24)
+        self.order = QtWidgets.QComboBox()
+        self.order.addItems(["Plugin order", "Alpha A–Z", "Alpha Z–A"])
+        self.order.setToolTip("Sort inputs")
+        self.mapped = QDataCheckbox("Mapped inputs only", parent=self)
+        self.counts = QtWidgets.QLabel()
+        layout = QtWidgets.QGridLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.search, 0, 0)
+        layout.addWidget(self.clear_button, 0, 1)
+        layout.addWidget(self.order, 0, 2)
+        layout.addWidget(self.mapped, 1, 0, 1, 2)
+        layout.addWidget(self.counts, 1, 2)
+        layout.setColumnStretch(0, 1)
+
+        self._term = ""
+        self._mapped_only = False
+        model.setFilterCallback(self._matches)
+        model.setSortCallback(self._sort_indices)
+        model.setSortEnabled(False)
+        model.addCallback(self._update_counts)
+        self._update_counts()
+        self._timer = QtCore.QTimer(self, singleShot=True, interval=150)
+        self._timer.timeout.connect(self.changed)
+        self.search.textChanged.connect(self._search_changed)
+        self.search.returnPressed.connect(self._flush_search)
+        self.order.currentIndexChanged.connect(self._apply_now)
+        self.mapped.toggled.connect(self._apply_now)
+
+    def _search_changed(self, text):
+        if text and self.model.unfilteredCount() > 32:
+            self._timer.start()
+        else:
+            self._apply_now()
+
+    def _flush_search(self):
+        if self._timer.isActive():
+            self._apply_now()
+
+    def _apply_now(self):
+        self._timer.stop()
+        self.changed.emit()
+
+    def cancel_pending(self):
+        self._timer.stop()
+
+    def _matches(self, item, _filter):
+        return (not self._mapped_only or bool(item.containers)) and self._term in item.short_display_name.casefold()
+
+    def _sort_indices(self, items):
+        # AbstractCallbackModel expects each item's destination index.
+        ordered = sorted(items, key=lambda item: item.short_display_name.casefold(), reverse=self.order.currentIndex() == 2)
+        positions = {item: index for index, item in enumerate(ordered)}
+        return [positions[item] for item in items]
+
+    def _update_counts(self, data=None, force=False):
+        self.counts.setText(f"Viewing {self.model.count():,}/{self.model.unfilteredCount():,}")
+
+    def apply(self, view):
+        selected = view.getSelectedItem() if view is not None else None
+        self._term = self.search.text().strip().casefold()
+        self._mapped_only = self.mapped.isChecked()
+        self.model.setSortEnabled(self.order.currentIndex() != 0)
+        # Resolve the selection before drawing, so a sort doesn't build the
+        # old page and immediately replace it with the newly selected page.
+        if view is not None:
+            view.pushSuspended()
+        try:
+            self.model.applyFilter()
+            index = max(0, self.model.indexOf(selected)) if self.model.count() else -1
+            if view is not None:
+                view.setRedrawSelectedIndex(index)
+            return index
+        finally:
+            if view is not None:
+                view.popSuspended()
+
+
+class PluginInputListView(InputItemListView):
+    """list view that keeps user plugin pagination different from the joystick input pagination page size"""
+
+    PAGE_SIZE_SETTING = "plugin_input_page_size"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.row_cache_limit = 64
+
+
 class PluginDeviceTab(BaseDeviceTabWidget):
     """Edit the input items owned by one class-based plugin instance."""
+
+    input_list_view_class = PluginInputListView
 
     def __init__(self, plugin):
         device = plugin.input_device
@@ -1078,12 +1185,25 @@ class PluginDeviceTab(BaseDeviceTabWidget):
         super().__init__(device, plugin.profile, shared_state.master_mode, object_name=device.name)
         # The tab owns its view model. The plugin owns the items and serializes them.
         self.setInputItemListModel(plugin_input_view_model(plugin, device.device_guid))
+        self._filter_widget = PluginInputFilterWidget(self.inputItemListModel)
+        self.addLeftPanelHeaderWidget(self._filter_widget)
+        self._filter_widget.changed.connect(self._apply_filter)
+
+    def _cleanup_ui(self):
+        self._filter_widget.cancel_pending()
+        super()._cleanup_ui()
+
+    def _apply_filter(self):
+        index = self._filter_widget.apply(self.inputItemListView)
+        if index < 0:
+            self.showBlank()
+        elif self.isInputListViewCreated():
+            self.selectInputItemIndex(index, force=True)
 
 
 def plugin_input_view_model(plugin, device_guid):
     model = pluginInputItemListModel(plugin.profile, device_guid)
-    for item in plugin.model:
-        model.add(item)
+    model.setItems(plugin.model)
     return model
 
 
@@ -1138,38 +1258,30 @@ class PluginMappingDialog(QtWidgets.QDialog):
         left = QtWidgets.QWidget()
         left_layout = QtWidgets.QVBoxLayout(left)
         splitter.addWidget(left)
-        search = QLineEdit(parent=left)
-        search.setPlaceholderText("Filter inputs")
-        left_layout.addWidget(search)
-        mapped = QDataCheckbox("Mapped inputs only", parent=left)
-        left_layout.addWidget(mapped)
+        self._filter_widget = PluginInputFilterWidget(self.model, left)
+        left_layout.addWidget(self._filter_widget)
         scroll, panel = _configuration_scroll_area()
         self.mapping_layout = panel.layout()
         splitter.addWidget(scroll)
         splitter.setSizes([300, 700])
-        self.view = InputItemListView(
+        self.view = PluginInputListView(
             parent=left,
             device_guid=shared_state.plugins_tab_guid,
             model=self.model,
             name=plugin.name,
-            page_size=10,
             selection_changed_handler=self._selection_changed,
         )
         left_layout.addWidget(self.view, 1)
         left_layout.addWidget(PaginationWidget(self.view))
-        self.model.setFilterCallback(
-            lambda item, _: search.text().casefold() in item.short_display_name.casefold() and (not mapped.isChecked() or bool(item.containers))
-        )
 
         def apply_filter():
-            self.model.applyFilter()
-            self.view.showIndex(0)
-            self.view.selectItemAt(0, force=True)
-            if not self.model.count():
+            index = self._filter_widget.apply(self.view)
+            if index < 0:
                 self._selection_changed(None, None)
+            else:
+                self.view.selectItemAt(index, force=True)
 
-        search.textChanged.connect(apply_filter)
-        mapped.toggled.connect(apply_filter)
+        self._filter_widget.changed.connect(apply_filter)
         close = QDataPushButton("Close", clicked=self.reject, parent=self)
         layout.addWidget(getHContainer(close, left_stretch=True, auto_size=True, widget_only=True))
         self.view.redraw(force=True)
@@ -1183,6 +1295,7 @@ class PluginMappingDialog(QtWidgets.QDialog):
             mapping.create_ui()
 
     def done(self, result):
+        self._filter_widget.cancel_pending()
         clear_layout(self.mapping_layout)
         self.view._cleanup_ui()
         super().done(result)
@@ -1715,6 +1828,7 @@ class PluginTrigger:
 
 
 class PluginWebPanel:
+    """ base class for plugin defined web panels """
     def __init__(self, name, prefix, handler, post_handler, widget, *, list_in_index=True):
         self.name = name
         self.prefix = prefix
@@ -1746,7 +1860,7 @@ class PluginWebPanel:
 
 
 class AbstractPluginModule:
-    """Base class for a GEX plugin"""
+    """Base class for a GEX plugin module - supports registration of triggers, inputs, telemetry, input viewer widgets and web panels"""
 
     name = "<plugin_name>"  # plugin name - must be unique
     description = ""  # optional plugin description
@@ -1766,6 +1880,7 @@ class AbstractPluginModule:
         self.model = pluginInputItemListModel(self.profile)
         self.triggers = {}
         self.panels = {}
+        self.input_viewers = {}
         self.web_panels = []
         self._web_events = None
         self._telemetry_host = None
@@ -1788,7 +1903,7 @@ class AbstractPluginModule:
 
     @property
     def singleton(self):
-        """Return True if the plugin is intended to have a single instance per profile."""
+        """Return True if the plugin is intended to have a single instance per profile (only allow one copy)."""
         return self._singleton
 
     @property
@@ -1993,9 +2108,7 @@ class AbstractPluginModule:
         self.model.add(item)
         return item
 
-    def registerInputHandler(
-        self, callback: Callable[[pluginInputItem, event_handler.Event], None], *, input_key: str | None = None
-    ) -> Callable[[], None]:
+    def registerInputHandler(self, callback: Callable[[pluginInputItem, event_handler.Event], None], *, input_key: str | None = None) -> Callable[[], None]:
         """Observe (item, event) for active button edges and axis samples. Return an unsubscribe function."""
         if not callable(callback):
             raise TypeError("A plugin input handler must be callable")
@@ -2024,6 +2137,19 @@ class AbstractPluginModule:
     def bitfocus(self):
         """Access the current profile's shared Companion pages and feedback controller."""
         return self.profile.bitfocus
+
+    def registerInputViewerWidget(self, name: str, factory: Callable[[], QtWidgets.QWidget]):
+        """Offer a named viewer. The factory creates a fresh widget on the UI thread when selected.
+
+        The viewer owns the widget and calls its optional unhook() before removing it.
+        """
+        name = name.strip()
+        if not name or name in self.input_viewers:
+            raise ValueError(f"Invalid or duplicate input viewer name: {name!r}")
+        if not callable(factory):
+            raise TypeError("An input viewer requires a widget factory")
+        self.input_viewers[name] = factory
+        event_handler.EventListener().plugin_viewers_changed.emit()
 
     def registerPanelWidget(self, name: str | None, widget: QtWidgets.QWidget):
         """Add a configuration widget. Widgets may implement to_xml and from_xml."""
@@ -2118,7 +2244,9 @@ class AbstractPluginModule:
         """Open the specified web panel in a dialog or external browser."""
         url = self._mount_web_panels(on_demand=True)
         if url is None:
-            MessageBoxWarning(panel.name, "The GEX Web server is unavailable. Check that Overlay and Web Services are enabled and the configured port is available.")
+            MessageBoxWarning(
+                panel.name, "The GEX Web server is unavailable. Check that Overlay and Web Services are enabled and the configured port is available."
+            )
             return
         url = url.resolved(QtCore.QUrl(panel.mounted_prefix))
         if panel.widget is None:
@@ -2269,6 +2397,9 @@ class AbstractPluginModule:
 
     def detach(self):
         """Remove the instance's services, outputs, and module conditions."""
+        if self.input_viewers:
+            self.input_viewers.clear()
+            event_handler.EventListener().plugin_viewers_changed.emit()
         if self._telemetry_host:
             self._telemetry_host.stop()
         for entry in self._module_conditions.entries():

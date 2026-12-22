@@ -2281,7 +2281,7 @@ class Buttons:
     ):
         return Buttons._template(
             label=label,
-            icon_source="mdi.close-box-outline",
+            icon_source="mdi6.close-thick",
             tooltip=tooltip,
             callback=callback,
             no_keyboard=no_keyboard,

@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#0c141c">
     <title>Star Citizen Cockpit · GremlinEx</title>
+    <script>
+        // Do not paint the full navigation and footer while component scripts load.
+        if (new URLSearchParams(location.search).has("component")) document.documentElement.classList.add("component-frame");
+    </script>
     <link rel="stylesheet" href="/branding.css">
     <link rel="stylesheet" href="cockpit.css">
     <link rel="stylesheet" href="/sc-shields.css">

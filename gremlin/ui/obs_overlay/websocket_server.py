@@ -48,10 +48,9 @@ import gremlin.util
 from gremlin.config import OVERLAY_WEB_DEFAULT_PORT
 from gremlin.version import APPLICATION_VERSION
 
-from .blink import OverlayBlinkTracker, blink_is_armed, normalize_blink
+from .blink import OverlayBlinkTracker, normalize_blink, widget_blink_is_armed
 from .gauges import NEEDLE_FRAME_MS
 from .model import (
-    DEFAULT_ANNUNCIATOR_LENS,
     SCENE_VERSION,
     SVG_CONTROL_TYPES,
     annunciator_button_mode,
@@ -64,7 +63,7 @@ from .overlay_window import OverlayView
 from .widget_outputs import browser_navigation
 from .web_controls import WebControl
 from .widgets import (annunciator_windows, canvas_fill_color, widget_dirty_rect, paint_annunciator_legend,
-                      _label_text, _opacity, _push_button_light_color, qcolor)
+                      _annunciator_color, _label_text, _opacity, qcolor)
 from .bindings import widget_is_live_visible, widget_is_enabled
 
 syslog = logging.getLogger("system")
@@ -1074,10 +1073,11 @@ class OverlayWebsocketSession(QtCore.QObject):
                 assets[digest] = data
                 svg_ids.add(wid)
                 name = name or "svg-annunciator"
+                lens = _annunciator_color(style, False)
                 extra = dict(lamp=len(lamps), mode=lamp, bezel=qcolor(style.get("fill"), "#272622").name(),
                              legend_url="/api/widget.svg?" + urlencode({"page": self.page_id, "v": digest}),
                              circular=bool(style.get("annunciator_round")), effect=style.get("annunciator_effect", "classic"),
-                             off_color=qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS).name(),
+                             off_color=lens.name(), dim_color=lens.darker(220).name(),
                              flash_hz=normalize_blink(item.get("blink"))["hz"], opacity=_opacity(style))
                 side = min(item["w"], item["h"])
                 w, h = (side, side) if extra["circular"] else (item["w"], item["h"])
@@ -1417,9 +1417,8 @@ class OverlayWebsocketSession(QtCore.QObject):
                 value = self._view.bus.paint_value_for(item)
                 down, light = value if isinstance(value, tuple) and len(value) == 2 else (False, bool(value))
                 style = item["style"]
-                flashing = blink_is_armed(item.get("blink")) and OverlayBlinkTracker().is_active(item, value)
-                color = (_push_button_light_color(style, light) if light or flashing
-                         else qcolor(style.get("annunciator_lens"), DEFAULT_ANNUNCIATOR_LENS))
+                flashing = widget_blink_is_armed(item) and OverlayBlinkTracker().is_active(item, value)
+                color = _annunciator_color(style, light, True if flashing else None)
                 enabled = widget_is_enabled(item)
                 mode = annunciator_button_mode(item)
                 flags = int(bool(down) and mode != "indicator") | (2 if light else 0) | (0 if enabled else 4)

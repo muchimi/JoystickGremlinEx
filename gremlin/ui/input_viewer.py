@@ -918,6 +918,111 @@ class VisualizerWidget(QtWidgets.QWidget):
         self.setWidget(None)
 
 
+class PluginViewerSelector(QtWidgets.QGroupBox):
+    """Keep plugin factories separate from joystick GUIDs and hardware remapping."""
+
+    def __init__(self, viewer):
+        super().__init__("Plugin Inputs", viewer)
+        self.viewer = viewer
+        self.selectors = {}
+        self.panels = {}
+        self._entries = {}
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(9, self.fontMetrics().height() + 6, 9, 6)
+        self.hide()
+
+    @QtCore.Slot()
+    def refresh(self):
+        if self.viewer._viewer_closed:
+            return
+        entries = {}
+        for plugin in getattr(gremlin.shared_state.current_profile, "plugins", ()):
+            for instance in plugin.instances:
+                module = getattr(instance, "plugin_module", None)
+                for name, factory in getattr(module, "input_viewers", {}).items():
+                    key = f"{module.id}:{name}"
+                    label = name if name.casefold().startswith(module.name.casefold()) else f"{module.name} · {name}"
+                    if instance.name and instance.name != "Default":
+                        label += f" ({instance.name})"
+                    entries[key] = (label, factory, module)
+
+        for key in list(self.selectors):
+            if self._entries[key] != entries.get(key):
+                self._remove(key)
+                selector = self.selectors.pop(key)
+                self.layout().removeWidget(selector)
+                gremlin.util.delete_widget(selector)
+        self._entries = entries
+        saved = gremlin.config.Configuration().input_viewer_plugins
+        for key, (label, _, _) in entries.items():
+            if key not in self.selectors:
+                selector = QActionCheckbox(label, data=key, action_callback=self._focus, action_size=self.viewer.focus_icon_size)
+                selector.setIgnoreKeyboard(True)
+                selector.clicked.connect(lambda checked, k=key: self.toggle(k, checked))
+                self.layout().addWidget(selector)
+                self.selectors[key] = selector
+            if key in saved and key not in self.panels:
+                self.toggle(key, True, save=False)
+        self.setVisible(bool(entries))
+        self.viewer._update_ui()
+
+    def _focus(self, checkbox):
+        key = checkbox.data
+        self.toggle(key, not checkbox.isChecked())
+        if key in self.panels:
+            self.viewer.scrollToVisualizer(("plugin", key))
+
+    def toggle(self, key, enabled, *, save=True):
+        if key not in self._entries:
+            return
+        if enabled and key not in self.panels:
+            label, factory, module = self._entries[key]
+            if module.input_viewers.get(key.split(":", 1)[1]) is not factory:
+                self.refresh()
+                return
+            try:
+                content = factory()
+                if not isinstance(content, QtWidgets.QWidget) or not Shiboken.isValid(content):
+                    raise TypeError("Expected a QWidget")
+            except Exception:
+                syslog.exception("Could not create input viewer %s", label)
+                self.selectors[key].setChecked(False)
+                return
+            panel = VisualizerWidget(("plugin", key), None, None, widget=content, description=label)
+            panel.closed.connect(lambda *_: self.toggle(key, False))
+            self.panels[key] = panel
+            self.viewer.views.add_widget(panel.key, panel)
+            panel.show()
+            if self.viewer._layout_width:
+                content.setFixedWidth(max(0, self.viewer._layout_width - 8))
+        elif not enabled:
+            self._remove(key)
+        self.selectors[key].setChecked(enabled)
+        if save:
+            config = gremlin.config.Configuration()
+            saved = set(config.input_viewer_plugins)
+            if enabled:
+                saved.add(key)
+            else:
+                saved.discard(key)
+            config.input_viewer_plugins = sorted(saved)
+        self.viewer._update_ui()
+
+    def _remove(self, key):
+        panel = self.panels.pop(key, None)
+        if panel is not None:
+            panel.clearWidget()
+            self.viewer.views.remove_widget(panel.key)
+
+    def release(self):
+        for key in list(self.panels):
+            self._remove(key)
+
+    def select_all(self, enabled):
+        for key in self.selectors:
+            self.toggle(key, enabled)
+
+
 class InputViewerDialog(BaseDialogUi):
     """Main UI dialog for the input viewer."""
 
@@ -1062,6 +1167,8 @@ class InputViewerDialog(BaseDialogUi):
 
         self.scroll_selector_layout.addWidget(options_widget)
         self.scroll_selector_layout.addWidget(system_selector_widget)
+        self.plugin_selector = PluginViewerSelector(self)
+        self.scroll_selector_layout.addWidget(self.plugin_selector)
         self.scroll_selector_layout.addWidget(self.vis_selector)
 
         clear_widget = QDataPushButton("Clear")
@@ -1157,6 +1264,7 @@ States can be toggled by clicking on the state button.  Expression states will u
 
         el = gremlin.event_handler.EventListener()
         el.profile_loaded.connect(self.refresh)
+        el.plugin_viewers_changed.connect(self.plugin_selector.refresh, QtCore.Qt.ConnectionType.QueuedConnection)
         el.profile_unhook.connect(self.reload)
         el.device_initialized.connect(self.refresh)
         el.refresh_devices.connect(self.refresh)
@@ -1210,6 +1318,7 @@ States can be toggled by clicking on the state button.  Expression states will u
     def _visualizer_count(self):
         """returns the number of visualizer widgets"""
         count = sum(1 for w in self._visualizer_widgets.values() if w is not None)
+        count += len(self.plugin_selector.panels)
         if self._state_visible:
             count += 1
         if self._keyboard_visible:
@@ -1351,7 +1460,8 @@ States can be toggled by clicking on the state button.  Expression states will u
         """loads the view widgets for all device inputs"""
 
         # build all possible visualizations for the devices - this is used to determine if a visualization is available for a device
-        self.views.clear()
+        # Device inventory changes must not discard an active plugin's history.
+        self.views.clear(keep={panel.key for panel in self.plugin_selector.panels.values()})
         self._viewer_widget_map = {}
         self._device_key_map = {}
         self._observe_loopback(gremlin.joystick_handling.active_loopback())
@@ -1403,6 +1513,7 @@ States can be toggled by clicking on the state button.  Expression states will u
                     syslog.info("\that")
 
         self.devices = devices
+        self.plugin_selector.refresh()
 
     def ensureWidget(self, device: DeviceSummary, visualization: VisualizationType):
         """ensures the widget is created for the given device and visualization type"""
@@ -1434,7 +1545,7 @@ States can be toggled by clicking on the state button.  Expression states will u
             self._keyboard_visualizer_widget.setFixedWidth(width)
 
         target_width = max(0, width - margin)
-        for widget in self._viewer_widget_map.values():
+        for widget in (*self._viewer_widget_map.values(), *self.plugin_selector.panels.values()):
             sub_widget = widget.widget
             if sub_widget and sub_widget.width() != target_width:
                 sub_widget.setFixedWidth(target_width)
@@ -1459,6 +1570,7 @@ States can be toggled by clicking on the state button.  Expression states will u
     def _clear_all(self):
         """clears all items"""
 
+        self.plugin_selector.select_all(False)
         vc = VisualizationConfig()
         for key in self._viewer_widget_map:
             device = vc.getDevice(key)
@@ -1504,6 +1616,7 @@ States can be toggled by clicking on the state button.  Expression states will u
         self._keyboard_visible = True
         self._state_visible = True
         self.vis_selector._select_all()
+        self.plugin_selector.select_all(True)
 
         vc = VisualizationConfig()
         device = gremlin.joystick_handling.getDevice(gremlin.shared_state.state_tab_guid)
@@ -1533,6 +1646,8 @@ States can be toggled by clicking on the state button.  Expression states will u
         self._rail_timer.stop()
         el = gremlin.event_handler.EventListener()
         el.profile_loaded.disconnect(self.refresh)
+        el.plugin_viewers_changed.disconnect(self.plugin_selector.refresh)
+        self.plugin_selector.release()
         el.profile_unhook.disconnect(self.reload)
         el.device_initialized.disconnect(self.refresh)
         el.refresh_devices.disconnect(self.refresh)
@@ -1562,6 +1677,7 @@ States can be toggled by clicking on the state button.  Expression states will u
     def _clear(self):
         """clears all widgets"""
         assert gremlin.util.is_ui_thread()
+        self.plugin_selector.release()
 
         self._delete_widget(self._state_filter_widget)
         self._delete_widget(self._state_visualizer_widget)
@@ -2093,17 +2209,13 @@ class InputViewerArea(QtWidgets.QWidget):
 
             gremlin.util.delete_widget(widget)
 
-    def clear(self):
-        """clears all widgets"""
+    def clear(self, *, keep=()):
+        """Clear the area, optionally retaining live plugin panels."""
         if not Shiboken.isValid(self):
             return
-        while self.scroll_layout.count():
-            item = self.scroll_layout.takeAt(0)
-            if item:
-                widget = item.widget()
-                if widget:
-                    gremlin.util.delete_widget(widget)
-        self._viewer_widgets.clear()
+        for key in list(self._viewer_widgets):
+            if key not in keep:
+                self.remove_widget(key)
 
     def scrollToVisualizer(self, key: tuple):
         if key in self._viewer_widgets:

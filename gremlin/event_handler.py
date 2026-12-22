@@ -621,6 +621,7 @@ class EventListener(QtCore.QObject):
     input_filtered_change = Signal(object)  # fires when input filter for joystick devices is changed (device_guid)
 
     refresh_devices = Signal()  # used to refresh the device list going into GremlinEx
+    plugin_viewers_changed = QtCore.Signal()  # refresh the input viewer after plugin registration or removal
 
     profile_reset = Signal()  # profile reset signal (when runtime for a profile needs to reset)
     profile_hook = Signal()  # hook functors - before profile start is emitted

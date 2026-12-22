@@ -28,9 +28,26 @@ function node(tag, text, className) {
 
 // Keep touch targets mounted across telemetry ticks. The host supplies the action handler.
 class ShipShields extends HTMLElement {
+    showTap(button) {
+        // Acknowledge the tap independently of charge changes and network latency.
+        const highlight = element => {
+            clearTimeout(element.tapTimer);
+            element.classList.add("shield-tapped");
+            element.tapTimer = setTimeout(() => element.classList.remove("shield-tapped"), 350);
+        };
+        const balance = button === this.center;
+        if (balance) highlight(this.center);
+        for (const target of this.targets) {
+            if (!balance && target.button !== button) continue;
+            highlight(target.button);
+            highlight(target.arc);
+        }
+    }
+
     bindCommand(button) {
         button.addEventListener("click", async () => {
             if (!button.dataset.reinforce || button.pending || !this.reinforce) return;
+            this.showTap(button);
             button.pending = button.disabled = true;
             try {
                 await this.reinforce(button.dataset.reinforce);
@@ -121,7 +138,10 @@ class ShipShields extends HTMLElement {
         this.center.type = "button";
         this.bindCommand(this.center);
         dial.append(ship, ring, this.center);
-        this.gauges = [["hull", "Hull"], ["vehicleHealth", "Vehicle"]].map(([key, label]) => {
+        this.gauges = [
+            ["hydrogen", "Hydrogen"], ["quantum", "Quantum"], ["boost", "Boost"],
+            ["hull", "Hull"], ["vehicleHealth", "Vehicle"]
+        ].map(([key, label]) => {
             const gauge = node("div", undefined, "health-gauge");
             gauge.dataset.reading = key;
             const graphic = svg("svg");

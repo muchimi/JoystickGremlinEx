@@ -129,7 +129,10 @@
       box.classList.toggle("lit", Boolean(flags & 2));
       box.classList.toggle("disabled", Boolean(flags & 4));
       // Keep the last lit tint while the diffuser fades out on release.
-      if (flags & 10) box.style.setProperty("--lamp", "#" + state.slice(1));
+      const tint = "#" + state.slice(1);
+      if (flags & 10) box.style.setProperty("--lamp", tint);
+      const dim = (flags & 8) && tint === box.dataset.offColor;
+      box.style.setProperty("--off-lens", dim ? box.dataset.dimColor : box.dataset.offColor);
     });
   }
 
@@ -142,6 +145,8 @@
     box.style.setProperty("--ring", side * .055 + "px");
     box.style.setProperty("--bezel", item.bezel);
     box.style.setProperty("--off-lens", item.off_color);
+    box.dataset.offColor = item.off_color;
+    box.dataset.dimColor = item.dim_color || item.off_color;
     box.style.setProperty("--flash-period", (1 / item.flash_hz) + "s");
     box.style.opacity = item.opacity;
     box.style.padding = (Math.min(item.w, item.h) * .075) + "px";
@@ -267,10 +272,19 @@
       document.head.append(pageStyle);
     }
     if (session.web_js) {
+      // Page scripts can mount headers and footers outside the scaled layer.
+      // Track only elements added during script execution, leaving client UI intact.
+      const hosts = [document.body, stage.parentElement, stage, document.getElementById("toolbar")];
+      const shellElements = () => hosts.flatMap(host => Array.from(host.children));
+      const existing = new Set(shellElements());
       const script = document.createElement("script");
       script.textContent = "(() => {\n" + session.web_js + "\n})();";
       document.body.append(script);
       script.remove();
+      const additions = shellElements().filter(element => !existing.has(element));
+      pageAbort.signal.addEventListener("abort", () => {
+        for (const element of additions) element.remove();
+      }, {once: true});
     }
     layoutHit();
   }

@@ -26,6 +26,63 @@ class OverlayInputBindingDialogTests(unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         return dialog.findChild(_BindingPanel)
 
+    def test_annunciator_flash_controls(self):
+        scene = OverlayScene(bind_events=False)
+        item = scene.add_widget("svg_annunciator")
+        item["blink"]["enabled"] = True
+        inspector = OverlayInspector(scene)
+        self.addCleanup(inspector.deleteLater)
+        for panel in (inspector, self.binding_tabs(scene, item)):
+            combo = next(box for box in panel.findChildren(QDataComboBox) if box.findText("Current color") >= 0)
+            self.assertEqual(combo.currentText(), "Current color")
+            combo.setCurrentIndex(2)
+            self.assertEqual(item["style"]["annunciator_flash_color"], combo.currentData())
+            combo.setCurrentText("Current color")
+            self.assertFalse(item["style"]["annunciator_flash_color"])
+            for title, key in (("While pressed", "while_pressed"), ("While released", "while_released"),
+                               ("During transition", "while_transition")):
+                label = next(label for label in panel.findChildren(QtWidgets.QLabel) if label.text() == title)
+                box = label.buddy()
+                box.click()
+                self.assertTrue(item["blink"][key])
+                box.click()
+                self.assertFalse(item["blink"][key])
+
+    def test_annunciator_flash_enable_binding(self):
+        from gremlin.ui.obs_overlay.blink import OverlayBlinkTracker, widget_blink_is_armed
+
+        scene = OverlayScene(bind_events=False)
+        item = scene.add_widget("svg_annunciator")
+        item["blink"]["enabled"] = True
+        panel = self.binding_tabs(scene, item)
+        key = (item["id"], "flash_binding")
+        self.assertIn(key, panel._binding_controls)
+        panel._bind(*key, source="state", state_name="Gear warning")
+        restored = OverlayScene(bind_events=False)
+        restored.from_dict(scene.to_dict())
+        lamp = restored.widget_by_id(item["id"])
+        self.assertEqual(lamp["flash_binding"]["state_name"], "Gear warning")
+        self.assertTrue(widget_blink_is_armed(lamp))
+        tracker = OverlayBlinkTracker()
+        self.addCleanup(tracker.forget, lamp["id"])
+        with patch.object(bindings, "read_button", return_value=True) as state:
+            self.assertTrue(tracker.observe(lamp, (False, False)))
+            self.assertTrue(tracker.is_active(lamp, (False, False)))
+            state.assert_called_with(lamp["flash_binding"])
+            state.return_value = False
+            self.assertTrue(tracker.observe(lamp, (False, False)))
+            self.assertFalse(tracker.is_active(lamp, (False, False)))
+            self.assertTrue(bindings.widget_is_enabled(lamp))
+            lamp["blink"]["while_pressed"] = True
+            self.assertFalse(tracker.is_active(lamp, (False, True)))
+            state.return_value = True
+            self.assertFalse(tracker.is_active(lamp, (False, False)))
+            self.assertTrue(tracker.is_active(lamp, (False, True)))
+            lamp["blink"]["enabled"] = False
+            self.assertFalse(tracker.is_active(lamp, (False, True)))
+        panel._clear_channel(*key)
+        self.assertFalse(widget_blink_is_armed(item))
+
     def test_input_bindings_button_tracks_active_assignments(self):
         scene = OverlayScene(bind_events=False)
         item = scene.add_widget("axis_xyz")
