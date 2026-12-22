@@ -1958,7 +1958,25 @@ class AbstractPluginModule:
         if self._telemetry_host:
             self._telemetry_host.stop()
         self._telemetry_host = host
+        if host and (host.handler.button_inputs or host.handler.axis_inputs):
+            event_handler.EventListener().refresh_devices.emit()
         return self.telemetry_module
+
+    def _register_module_inputs(self, handler):
+        """Validate the complete declaration before adding any profile inputs."""
+        pending = {}
+        for labels, kind in ((handler.button_inputs, InputType.JoystickButton),
+                             (handler.axis_inputs, InputType.JoystickAxis)):
+            for key, label in labels.items():
+                if not key.startswith("module:") or not key[7:] or not isinstance(label, str) or not label.strip():
+                    raise ValueError("Telemetry inputs need a module:<key> identifier and a display name.")
+                existing = self._inputs.get(key)
+                if key in pending or (existing and existing[0].input_type != kind):
+                    raise ValueError(f"Conflicting telemetry input types for {key}")
+                pending[key] = (label, kind)
+        for key, (label, kind) in pending.items():
+            if key not in self._inputs:
+                self.registerInputItem(label, input_key=key, input_type=kind)
 
     def registerTelemetrySource(
         self,
@@ -2424,7 +2442,10 @@ class AbstractPluginModule:
                 continue
             mode_node = etree.SubElement(inputs, "mode", name=item.profile_mode)
             tag = InputType.to_string(item.input_type)
-            item.to_xml(etree.SubElement(mode_node, tag, name=name))
+            entry = etree.SubElement(mode_node, tag, name=name)
+            if name.startswith("module:"):
+                entry.set("module-label", item.plugin_input_name)
+            item.to_xml(entry)
 
         panels = etree.SubElement(node, "panels")
         for name, panel in self.panels.items():
@@ -2461,7 +2482,15 @@ class AbstractPluginModule:
                 trigger.from_xml(entry)
 
         for entry in node.findall("inputs/mode/*"):
-            registered = self._inputs.get(entry.get("name"))
+            key = entry.get("name", "")
+            registered = self._inputs.get(key)
+            # Restore action containers without trusting or executing a script.
+            if not registered and key.startswith("module:") and entry.get("module-label"):
+                for kind in (InputType.JoystickButton, InputType.JoystickAxis):
+                    if entry.tag == InputType.to_string(kind):
+                        self.registerInputItem(entry.get("module-label"), input_key=key, input_type=kind)
+                        registered = self._inputs[key]
+                        break
             if registered is not None:
                 item, _ = registered
                 if entry.tag != InputType.to_string(item.input_type):

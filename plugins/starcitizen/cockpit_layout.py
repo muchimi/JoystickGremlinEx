@@ -147,8 +147,10 @@ LIMITERS = {
         "acceleration": ("Acceleration limit", "105dac10-ab49-4dec-97b0-d7e7c40d4c9c"),
         "speed": ("Speed limit", "34daa96c-52b6-406b-aeea-60ed56452e84"),
     },
+    "mining": {"laser": ("Laser power", "64e278e7-17f0-4a32-b40b-b6fb12a4c1ac")},
     "combat": {"turret": ("Turret speed", "9b6e9e5b-8ceb-4364-b216-5e9f22a6366e")},
 }
+LIMITERS["main"] = {key: LIMITERS["flight"][key] for key in ("speed", "acceleration")}
 RELAY_AUDIO_ACTIONS = frozenset({
     "v_power_toggle", "v_power_set_off", "v_power_set_on",
     "v_power_toggle_thrusters", "v_power_set_thrusters_off", "v_power_set_thrusters_on",
@@ -278,12 +280,23 @@ DEFENSE = readings("", ("Vehicle health", "vehicle/health"), ("Shield level", "v
 WEAPONS = readings("weapons/",
     ("Weapon preset", "preset-name", "weapons/preset-index"), ("Gimbals locked", "settings/gimbals-locked"),
     ("Staggered fire", "settings/staggered-fire"), ("Fallback convergence enabled", "settings/fallback-convergence-distance"),
-    ("Convergence distance", "settings/convergence-distance"), ("Ammo count", "ammo-count"),
+    ("Convergence distance", "settings/convergence-distance"),
+    ("Selected weapon", "selected-weapon/name", "weapons/active-weapon/name"),
+    ("Ammo count", "selected-weapon/ammo-remaining", "weapons/selected-weapon/ammo-count",
+     "weapons/active-weapon/ammo-count", "weapons/ammo-count"),
+    ("Shots remaining", "selected-weapon/shots-remaining", "weapons/shots-remaining"),
 ) + readings("turret/", ("Turret light amplification", "light-amplification"))
 OPERATOR = readings("actor/state/", ("Operator mode", "operator-mode"), ("Seat", "seat-name"), ("Crew role", "crew-role"))
 TARGET = readings("vehicle/targeting/",
-    ("Selected target", "target/name"), ("Range", "target/distance-m"),
-    ("Locked", "target/locked"), ("Subsystem", "target/subsystem/name"),
+    ("Selected target", "target/name", "vehicle/targeting/target/display-name", "target/name"),
+    ("Range", "target/distance-m", "vehicle/targeting/target/range-m", "target/distance-m"),
+    ("Locked", "target/locked", "vehicle/targeting/target/is-locked", "target/locked"),
+    ("Target status", "target/status", "vehicle/targeting/target/state", "target/status"),
+    ("Subsystem", "target/subsystem/name", "vehicle/targeting/subsystem/name", "target/subsystem/name"),
+    ("Subsystem status", "target/subsystem/status", "vehicle/targeting/target/subsystem/state", "target/subsystem/status"),
+    ("Subsystem health", "target/subsystem/health"), ("Target hull", "target/health"),
+    ("Target shields", "target/shields/level"), ("Closing speed", "target/closing-speed-m-s"),
+    ("Affiliation", "target/affiliation"), ("Target class", "target/class"),
 )
 
 MINING = controls(
@@ -310,7 +323,8 @@ COLLECTIONS = {
     "Shield faces": (("vehicle.state.shields.faces",), ()),
     "Weapons": (("weapons.weapons",), (
         ("Name", "name"), ("Powered", "is_powered"), ("Ready", "ready_to_fire"), ("In preset", "contained_in_preset"),
-        ("Ammo", "ammo_count", "ammo_remaining", "ammo.current"),
+        ("Selected", "is_selected", "selected", "is_active"),
+        ("Ammo", "ammo_remaining", "ammo_count", "ammo.current", "shots_remaining"),
     )),
     "Countermeasures": (("weapons.countermeasures",), (
         ("Type", "name", "type", "countermeasure_type"), ("Ammo", "amount", "count", "ammo_count", "remaining", "current_ammo"),
@@ -329,6 +343,7 @@ ANNUNCIATOR_ICONS = {
     "v_vtol_toggle": "vtol",
     "v_transform_cycle": "transform",
     "v_lights": "lights",
+    "v_invoke_ping": "ping",
     "v_toggle_all_doors": "doors",
     "v_toggle_all_doorlocks": "lock",
     "v_power_toggle": "power",
@@ -366,15 +381,22 @@ PAGES = {
     "ship": ("Ship", (("Component status", COMPONENTS + (VEHICLE[-1],)),), (
         ("Power", POWER), ("Power distribution", POWER_ALLOCATION),
     ), ("Shield faces", "Weapons", "Countermeasures", "Components")),
-    "mining": ("Mining", (("Mining station", OPERATOR + readings("vehicle/mining/",
+    "mining": ("Mining", (("Mining station", readings("vehicle/mining/",
         ("Laser power", "laser-power"), ("Target", "target/name"), ("Charge", "target/charge"),
     )),), (("Mining controls", MINING),), ()),
-    "scanning": ("Scan", (("Scanner", OPERATOR + readings("vehicle/scanning/",
+    "scanning": ("Scan", (("Scanner", readings("vehicle/scanning/",
         ("Focus", "focus-level"), ("Target", "target/name"), ("Progress", "progress"),
     )),), (("Scanning controls", SCANNING),), ()),
-    "salvage": ("Salvage", (("Salvage station", OPERATOR + readings("vehicle/salvage/",
+    "salvage": ("Salvage", (("Salvage station", readings("vehicle/salvage/",
         ("Target", "target/name"), ("Progress", "progress"), ("Beam power", "beam-power"),
-    )),), (("Salvage controls", controls(("Salvage mode", "v_set_salvage_mode"))),), ()),
+    )),), (("Salvage controls", controls(
+        ("Salvage mode", "v_set_salvage_mode"), ("Fracture", "v_salvage_focus_fracture"),
+        ("Disintegrate", "v_salvage_focus_disintegrate"), ("Left head", "v_salvage_focus_left"),
+        ("Both heads", "v_salvage_focus_all_heads"), ("Right head", "v_salvage_focus_right"),
+        ("Narrow beams", "v_salvage_decrease_beam_spacing"), ("Spacing axis", "v_salvage_toggle_beam_spacing_axis"),
+        ("Widen beams", "v_salvage_increase_beam_spacing"), ("Gimbal mode", "v_salvage_toggle_gimbal_mode"),
+        ("Reset gimbal", "v_salvage_reset_gimbal"), ("Cycle modifier", "v_salvage_cycle_modifiers_focused"),
+    )),), ()),
     "ifcs": ("IFCS", (("IFCS settings", IFCS_DIAGNOSTICS),), (), ()),
     "emotes": ("Emotes", (), (), ()),
     "environment": ("Environment", (("Atmosphere and suit", ENVIRONMENT),), (

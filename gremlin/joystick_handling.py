@@ -29,6 +29,7 @@ from PySide6 import QtCore, QtWidgets
 
 import dinput
 import gremlin.config
+from gremlin import device_profiles
 import gremlin.shared_state
 import gremlin.singleton_decorator
 import gremlin.util
@@ -1846,7 +1847,7 @@ def getDeviceName(device_guid: int | str | dinput.GUID):
     if device:
         if device.device_type == DeviceType.VJoy:
             return getVjoyDeviceName(device.vjoy_id, device.axis_count, device.button_count, device.hat_count)
-        return device.name
+        return device_profiles.device_label(device)
     return f"unknown: {device_guid!s}"
 
 

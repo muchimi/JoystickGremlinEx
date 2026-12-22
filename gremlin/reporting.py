@@ -32,6 +32,7 @@ from PySide6 import QtWidgets
 
 import dinput
 import gremlin.base_profile
+from gremlin import device_profiles
 import gremlin.config
 import gremlin.execution_graph as eg
 import gremlin.gated_handler
@@ -408,7 +409,8 @@ class ReportEngine:
                 device_table = ReportTable(cellpadding=4)  # cell 1
                 info_table = ReportTable(cellpadding=4)  # cell 2
 
-                device_table.addField("Name", html.escape(device.name))
+                summary = getattr(device, "device", None) or device
+                device_table.addField("Name", html.escape(device_profiles.device_label(summary, device.name)))
                 device_table.addField("Type", device.device_type.name)
 
                 # syslog.info("DEVICE TABLE:")

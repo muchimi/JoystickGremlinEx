@@ -29,6 +29,7 @@ from enum import Enum
 
 from gremlin.input_types import InputType as GremlinInputType
 from gremlin.types import DeviceCategory, DeviceType
+from gremlin.device_profiles import input_label
 
 MAESTRO_VID = 0x1209  # vendor ID for GEX managed devices
 GEX_VID = MAESTRO_VID  # vendor ID for GEX managed devices
@@ -559,7 +560,7 @@ class DeviceSummary:
                 syslog.error(f"Unable to decode device name: {data.name} - contains invalid characters.  Defaulting.")
                 self.name = f"Unable to decode {self.device_id} "
 
-            if self.device_id.startswith(_XINPUT_SLOT_GUID_PREFIX):
+            if self.is_xinput:
                 # DILL sends the tab label on the first line, followed by any alternate names.
                 self.name, _, other_names = self.name.partition("\n")
                 if other_names:
@@ -779,6 +780,10 @@ class DeviceSummary:
         return self._device_category in (DeviceCategory.Special, DeviceCategory.Config)
 
     @property
+    def is_xinput(self):
+        return (self.device_id or "").startswith(_XINPUT_SLOT_GUID_PREFIX)
+
+    @property
     def is_gamepad(self) -> bool:
         """True if this hardware or virtual device is recognized as a gamepad."""
         return self._is_gamepad
@@ -859,14 +864,14 @@ class DeviceSummary:
         axis_id = self.linear_id_map.get(index) if is_linear else index
         label = self.data.get("axis_names", {}).get(axis_id)
         if label:
-            return label
+            return label if short_name else input_label(self, "axes", axis_id, label)
 
         if is_linear:
             input_id = self.getAxisLinearId(index)
         else:
             input_id = index
         if not short_name:
-            return f"Axis {self.getAxisName(input_id)}"
+            return input_label(self, "axes", axis_id, f"Axis {self.getAxisName(input_id)}")
 
         match input_id:
             case 1:
@@ -898,7 +903,8 @@ class DeviceSummary:
         return GremlinInputType.JoystickButton
 
     def get_button_name(self, input_id):
-        return self.data.get("button_names", {}).get(input_id, f"Button {input_id}")
+        label = self.data.get("button_names", {}).get(input_id, f"Button {input_id}")
+        return input_label(self, "buttons", input_id, label)
 
     def get_button_input_ids(self):
         """Return defined button IDs, including sparse internal controls."""

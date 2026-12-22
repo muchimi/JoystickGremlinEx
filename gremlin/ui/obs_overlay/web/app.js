@@ -226,7 +226,7 @@
       Object.assign(box.style, {position: "absolute", overflow: "hidden",
         left: item.x + "px", top: item.y + "px", width: item.w + "px", height: item.h + "px",
         transform: "rotate(" + item.rotation + "deg)", zIndex: item.z});
-      const match = /^sc:([a-z]+):(shields|actions|limiters|charts|collections|countermeasure-counts|readings|speed-units|altitude-units)$/.exec(item.component);
+      const match = /^sc:([a-z]+):(shields|target|scanner|actions|limiters|charts|collections|countermeasure-counts|readings|speed-units|altitude-units)$/.exec(item.component);
       let src = "";
       if (item.control !== undefined) mountControl(box, item);
       else if (item.lamp !== undefined) mountLamp(box, item);

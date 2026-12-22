@@ -50,6 +50,7 @@ CloseApplications=yes
 RestartApplications=no
 UsePreviousTasks=no
 UninstallDisplayName={#AppName} {#AppVersion}
+UninstallFilesDir={app}
 [Tasks]
 Name: "overlayweb"; Description: "Enable Overlay and Web services (allow HTTP on the Private network)"; GroupDescription: "GremlinEx features:"
 Name: "hidhide"; Description: "Download and install HidHide (hide physical controllers from games)"; GroupDescription: "Optional dependencies (Internet required for downloads):"; Flags: unchecked; Check: NeedsHidHide
@@ -99,7 +100,10 @@ Filename: "{app}\gremlinEx.exe"; Parameters: "/no-min"; WorkingDir: "{app}"; Des
 Filename: "{app}\gremlinEx.exe"; Parameters: "/no-min"; WorkingDir: "{app}"; Description: "Run GremlinEx"; Flags: postinstall shellexec nowait skipifsilent runasoriginaluser; Check: IsManaged
 #endif
 Filename: "{#DocumentationUrl}"; Description: "Open GremlinEx documentation"; Flags: postinstall shellexec skipifsilent unchecked
+Filename: "{app}"; Description: "Open the GremlinEx installation folder"; Flags: postinstall shellexec nowait skipifsilent unchecked runasoriginaluser
 [Icons]
+; Follow the actual Inno uninstaller name, including numbered names after upgrades.
+Name: "{app}\Uninstall GremlinEx"; Filename: "{uninstallexe}"; WorkingDir: "{app}"
 #ifdef BundledBuild
 Name: "{autoprograms}\GremlinEx"; Filename: "{app}\gremlinEx.exe"
 Name: "{autoprograms}\GremlinEx Documentation"; Filename: "{#DocumentationUrl}"

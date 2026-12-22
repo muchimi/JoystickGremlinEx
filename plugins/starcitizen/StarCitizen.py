@@ -33,7 +33,7 @@ from gremlin.config import Configuration
 from gremlin.event_handler import EventHandler, EventListener
 from gremlin.module_conditions import ModuleConditionInput
 from gremlin.telemetry import TelemetryHub
-from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton, QUsedPushButton
+from gremlin.ui.ui_common import AutoSize, QDataComboBox, QDataPushButton, QLineEdit, QUsedPushButton
 from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
 from gremlin.util import read_bool, safe_read
 
@@ -42,7 +42,7 @@ from .cockpit import MIME, StarCitizenCockpit
 from .configuration import ConnectionStatus, SchemaRefresh, StarCitizenConfigurationDialog
 from .mapping import choose_default_mapping
 from .starcitizen_commands import CommandDialog, add_default_mapping
-from .starcitizen_panels import ASSET_DIR, LEGACY_LINKS, PAGES, install_panels, open_page
+from .starcitizen_panels import ASSET_DIR, COCKPIT_LAYOUT_VERSION, LEGACY_LINKS, PAGES, install_panels, open_page
 from .starcitizen_telemetry import (
     acquire_client,
     release_client,
@@ -53,6 +53,8 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
     """Display current readings and subsequent changes without blocking the game receiver."""
 
     LIMITS = (10, 30, 50, 100)
+    TIME_PATHS = frozenset(("header/game-time-unix-ms", "game/debug/universe-time-unix-ms"))
+    SEQUENCE_PATHS = frozenset(("header/sequence",))
 
     def __init__(self, plugin=None):
         super().__init__()
@@ -63,6 +65,7 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
             limit = 30
         self._lock = Lock()
         self._pending = deque(maxlen=limit)
+        self._history = deque(maxlen=limit)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         header = QtWidgets.QHBoxLayout()
@@ -77,6 +80,34 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
             self.buttons[count] = button
             header.addWidget(button)
         layout.addLayout(header)
+        search = QtWidgets.QHBoxLayout()
+        saved = Configuration().star_citizen_viewer_filters
+        self.include = QLineEdit(text=saved.get("include", ""))
+        self.exclude = QLineEdit(text=saved.get("exclude", ""))
+        for field, title, example in ((self.include, "Include", "shield, fuel"), (self.exclude, "Exclude", "debug, target")):
+            field.setPlaceholderText(example)
+            field.setAccessibleName(title + " telemetry")
+            field.setClearButtonEnabled(True)
+            field.setToolTip("Match any comma-separated term in a label, address, parameter or value. "
+                             "Matches ignore case. Exclude takes precedence.")
+            search.addWidget(QtWidgets.QLabel(title))
+            search.addWidget(field, 1)
+        layout.addLayout(search)
+        self._save_timer = QtCore.QTimer(self, interval=350, singleShot=True)
+        self._save_timer.timeout.connect(self._save_filters)
+        filters = QtWidgets.QHBoxLayout()
+        self.hide_time = QtWidgets.QCheckBox("Hide time updates")
+        self.hide_time.setToolTip("Hide game and universe clock events. Keep timestamps on other readings.")
+        self.hide_sequence = QtWidgets.QCheckBox("Hide sequence headers")
+        self.hide_sequence.setToolTip("Hide the sequence number reported with each telemetry frame.")
+        self.hide_time.setChecked(Configuration().star_citizen_viewer_hide_time)
+        self.hide_sequence.setChecked(Configuration().star_citizen_viewer_hide_sequence)
+        filters.addWidget(self.hide_time)
+        filters.addWidget(self.hide_sequence)
+        filters.addStretch()
+        self.clear_filters = QDataPushButton("Clear filters", clicked=self._clear_filters)
+        filters.addWidget(self.clear_filters)
+        layout.addLayout(filters)
         self.schema_label = QtWidgets.QLabel()
         self.schema_label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.schema_label.setWordWrap(True)
@@ -97,6 +128,11 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
         self.log.setMaximumBlockCount(limit)
         self.log.setFixedHeight(self.log.fontMetrics().lineSpacing() * 10 + 28)
         layout.addWidget(self.log)
+        self._apply_filters()
+        for field in (self.include, self.exclude):
+            field.textChanged.connect(self._text_changed)
+        for checkbox in (self.hide_time, self.hide_sequence):
+            checkbox.toggled.connect(self._filters_changed)
 
         # The hub channel survives schema changes that replace the plugin's source.
         hub = TelemetryHub()
@@ -104,7 +140,7 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
             self._unsubscribe = hub.register_change_handler("star-citizen", self._receive)
             for address, command in hub.commands("star-citizen").items():
                 args = hub.latest(address)
-                if args is not None:
+                if args is not None and self._matches(command, args):
                     self._pending.append((datetime.now(), command, args))
         self.destroyed.connect(self._unsubscribe)
         self._timer = QtCore.QTimer(self, interval=100)
@@ -132,18 +168,77 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
     def _set_limit(self, count):
         with self._lock:
             self._pending = deque(self._pending, maxlen=count)
+        self._history = deque(self._history, maxlen=count)
         self.log.setMaximumBlockCount(count)
+        self._apply_filters()
         for size, button in self.buttons.items():
             button.setUsed(size == count)
         Configuration().star_citizen_viewer_lines = count
 
+    def _save_filters(self):
+        self._save_timer.stop()
+        config = Configuration()
+        config.star_citizen_viewer_filters = {"include": self.include.text(), "exclude": self.exclude.text()}
+        config.star_citizen_viewer_hide_time = self.hide_time.isChecked()
+        config.star_citizen_viewer_hide_sequence = self.hide_sequence.isChecked()
+
+    def _text_changed(self):
+        self._apply_filters()
+        self._save_timer.start()
+
+    def _filters_changed(self):
+        self._apply_filters()
+        self._save_filters()
+
+    def _clear_filters(self):
+        for field in (self.include, self.exclude, self.hide_time, self.hide_sequence):
+            with QtCore.QSignalBlocker(field):
+                if isinstance(field, QtWidgets.QCheckBox):
+                    field.setChecked(False)
+                else:
+                    field.clear()
+        self._filters_changed()
+
+    def _apply_filters(self):
+        def terms(field):
+            return tuple(term.strip() for term in field.text().casefold().split(",") if term.strip())
+
+        include, exclude = terms(self.include), terms(self.exclude)
+        hidden = set()
+        if self.hide_time.isChecked():
+            hidden.update(self.TIME_PATHS)
+        if self.hide_sequence.isChecked():
+            hidden.update(self.SEQUENCE_PATHS)
+        with self._lock:
+            self._include, self._exclude, self._hidden_paths = include, exclude, hidden
+            self._pending = deque((e for e in self._pending if self._matches(e[1], e[2])),
+                                  maxlen=self._pending.maxlen)
+        active = bool(include or exclude or hidden)
+        self.clear_filters.setEnabled(active)
+        self.log.setPlaceholderText("Waiting for matching telemetry…" if active else "Waiting for Star Citizen telemetry…")
+        bar = self.log.verticalScrollBar()
+        position, follow = bar.value(), bar.value() == bar.maximum()
+        self.log.setPlainText("\n".join(self._line(*e) for e in self._history if self._matches(e[1], e[2])))
+        bar.setValue(bar.maximum() if follow else position)
+
+    def _matches(self, command, args):
+        if command.path in self._hidden_paths:
+            return False
+        if not self._include and not self._exclude:
+            return True
+        text = self._details(command, args).casefold()
+        return (not self._include or any(term in text for term in self._include)) and not any(
+            term in text for term in self._exclude)
+
     def _receive(self, command, old, args):
         # Called on the publisher thread. Bound the backlog even while Qt is busy.
         with self._lock:
+            if not self._matches(command, args):
+                return
             self._pending.append((datetime.now(), command, args))
 
     @staticmethod
-    def _line(at, command, args):
+    def _details(command, args):
         fields = []
         for index, value in enumerate(args or ()):
             if index < len(command.arguments):
@@ -158,8 +253,12 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
             unit = f" {arg.unit}" if arg and arg.unit else ""
             fields.append(f"{name}={value}{unit}")
         data = ", ".join(fields) if args is not None else "unavailable"
-        line = f"{at.strftime('%H:%M:%S.%f')[:-3]}  {command.label}  {data}  /star-citizen/{command.path}"
+        line = f"{command.label}  {data}  /star-citizen/{command.path}"
         return " ".join(line.splitlines())
+
+    @classmethod
+    def _line(cls, at, command, args):
+        return f"{at.strftime('%H:%M:%S.%f')[:-3]}  {cls._details(command, args)}"
 
     def _flush(self):
         with self._lock:
@@ -167,6 +266,7 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
                 return
             batch = list(self._pending)
             self._pending.clear()
+        self._history.extend(batch)
         bar = self.log.verticalScrollBar()
         position = bar.value()
         follow = position == bar.maximum()
@@ -177,6 +277,8 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
 
     def unhook(self):
         self._timer.stop()
+        if self._save_timer.isActive():
+            self._save_filters()
         self._unsubscribe()
 
 
@@ -569,6 +671,7 @@ class StarCitizenPlugin(AbstractPluginModule):
                                  callback=partial(self._switch_units, key))
         self._listening = False
         self._panels_installed = False
+        self._panel_upgrade_pending = False
         self._waiting_for_profile = False
 
         # register the telemetry inputs
@@ -622,6 +725,13 @@ class StarCitizenPlugin(AbstractPluginModule):
             return
         if not self._panels_installed:
             self._panels_installed = install_panels(self.profile)
+            if self._panels_installed and self._panel_upgrade_pending:
+                # Save after setting the version flag so the XML mappings and
+                # Overlay/Web sidecar describe the same cockpit on the next load.
+                if self.profile.profile_file and not self.profile.save():
+                    self._panels_installed = False
+                else:
+                    self._panel_upgrade_pending = False
         self._mount_web_panels()
 
     def _on_tabs_loaded(self, *_):
@@ -689,7 +799,7 @@ class StarCitizenPlugin(AbstractPluginModule):
         node.set("mapping-schema", self.mapping_schema)
         if self._panels_installed:
             node.set("panels-installed", "True")
-            node.set("cockpit-layout-version", "13")
+            node.set("cockpit-layout-version", COCKPIT_LAYOUT_VERSION)
         if self.game_commands:
             commands = etree.SubElement(node, "game-commands")
             for name, (action, hold) in self.game_commands.items():
@@ -764,7 +874,9 @@ class StarCitizenPlugin(AbstractPluginModule):
             self.mapping_schema = revision
         self._settings_panel._update_mapping_choices()
         # Update untouched first-generation stations once, retaining user-edited pages.
-        self._panels_installed = read_bool(node, "panels-installed") and node.get("cockpit-layout-version") == "13"
+        installed = read_bool(node, "panels-installed")
+        self._panels_installed = installed and node.get("cockpit-layout-version") == COCKPIT_LAYOUT_VERSION
+        self._panel_upgrade_pending = installed and not self._panels_installed
         for entry in node.findall("game-commands/command"):
             name, action = entry.get("name"), entry.get("action", "").strip()
             if name and action:

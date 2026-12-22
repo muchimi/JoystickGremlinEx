@@ -194,6 +194,35 @@ class TelemetryModuleTests(unittest.TestCase):
         self.assertIsNone(restored.telemetry_module)
         self.assertIsNone(restored.to_xml().find("telemetry-module"))
 
+    def test_module_inputs_restore_without_loading_untrusted_script(self):
+        self.path.write_text("""
+from gremlin.telemetry import TelemetryModule
+class Controls(TelemetryModule):
+    axis_inputs = {"module:power": "Power"}
+    button_inputs = {"module:hold": "Hold"}
+""")
+        handler = self.plugin.registerTelemetryModule(self.path)
+        self.assertFalse(handler.has_mapping("module:power"))
+        seen = []
+        self.plugin.registerInputHandler(lambda item, event: seen.append((item.plugin_input_name, event.value)))
+        shared_state.is_running = True
+        handler.set_axis("module:power", -.5)
+        handler.set_button("module:hold", True)
+        handler.set_button("module:hold", False)
+        self.assertEqual(seen, [("Power", -.5), ("Hold", True), ("Hold", False)])
+        shared_state.is_running = False
+        xml = self.plugin.to_xml()
+        ident = self.plugin._inputs["module:power"][0].input_id
+        self.plugin.detach()
+        restored = AbstractPluginModule(self.profile, instance_id=self.plugin.id)
+        self.addCleanup(restored.detach)
+        with patch.object(config.Configuration(), "_get_data", return_value=[]):
+            restored.from_xml(xml)
+        self.assertIsNone(restored.telemetry_module)
+        self.assertEqual(restored._inputs["module:power"][0].input_id, ident)
+        restored.registerTelemetryModule(self.path)
+        self.assertEqual(len(restored._inputs), 2)
+
     def test_worker_delivery_and_script_changes_across_activations(self):
         plugin = self.plugin
         plugin.registerTelemetryModule(self.path)

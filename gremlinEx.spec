@@ -52,6 +52,7 @@ for root, _, files in os.walk("sounds"):
         sound_files.append((os.path.join(root, fname), root))
 
 added_files = [
+    ("device profiles", "device profiles"),
     ("about", "about"),
     ("doc", "doc"),
     (os.path.join("docs", "command_line.md"), "."),
@@ -376,6 +377,7 @@ plugin_data = [
     "plugins/starcitizen/panels/cockpit.css",
     "plugins/starcitizen/panels/cockpit-background.jpg",
     "plugins/starcitizen/panels/cockpit.js",
+    "plugins/starcitizen/panels/emote-key.svg",
     "plugins/starcitizen/panels/star-citizen.svg",
     "plugins/starcitizen/panels/star_citizen_panel.xml",
     "plugins/starcitizen/panels/star_citizen_panel.json",

@@ -29,6 +29,55 @@
             <div class="stations">
                 <div id="actions" class="grid"></div>
                 <div class="instruments">
+                    <section id="scanner" hidden aria-label="Scanner">
+                        <div class="scan-gauge">
+                            <svg viewBox="0 0 200 200" aria-hidden="true">
+                                <circle cx="100" cy="100" r="94" fill="none" stroke="#608a98" stroke-dasharray="1 4.906"/>
+                                <circle cx="100" cy="100" r="81" fill="#091923" stroke="#234453" stroke-width="10"/>
+                                <circle class="scan-progress" cx="100" cy="100" r="81" fill="none" stroke="#6de6cf" stroke-width="10"
+                                        stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 100 100)"/>
+                            </svg>
+                            <div><small>SCAN PROGRESS</small><strong></strong><span></span></div>
+                        </div>
+                        <div class="scan-keys">
+                            <button data-scan="v_set_scan_mode">Scan mode</button>
+                            <button data-scan="v_invoke_ping">
+                                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+                                    <circle cx="24" cy="24" r="3" fill="currentColor"/>
+                                    <path d="M16 16a11 11 0 0 0 0 16M32 16a11 11 0 0 1 0 16M10 10a20 20 0 0 0 0 28M38 10a20 20 0 0 1 0 28"/>
+                                </svg>Ping
+                            </button>
+                            <button data-scan="v_scanning_trigger_scan">Scan</button>
+                            <button data-scan="94e6507f-d2bd-4113-b7dc-b8bb525f31f7">‹ Contact</button>
+                            <button data-scan="5c35f075-f317-4fa6-996d-568a15b46394">Contact ›</button>
+                        </div>
+                        <div class="scan-focus flight-faders">
+                            <h3>Scan focus</h3>
+                            <button data-level="6">Narrow</button><button data-level="3">Medium</button><button data-level="0">Wide</button>
+                            <label class="limiter"><output>—</output><span class="fader-rail"><input type="range" aria-label="Scan focus" min="0" max="6" step="1" value="0"></span></label>
+                        </div>
+                    </section>
+                    <section id="target" hidden aria-label="Target and weapon status">
+                        <div class="weapon-strip"><div><small>WEAPON / PRESET</small><strong data-field="weapon"></strong></div>
+                            <div><small data-field="ammoLabel"></small><strong data-field="ammo"></strong></div></div>
+                        <div class="scope">
+                            <svg viewBox="-160 -160 320 320" fill="none" stroke="currentColor" aria-hidden="true">
+                                <circle r="143" stroke-dasharray="2 6.985" stroke-width="7"/>
+                                <circle r="129" opacity=".45"/><circle r="91" stroke-dasharray="5 6" opacity=".45"/>
+                                <path d="M-160 0H-99 M160 0H99 M0-160V-99 M0 160V99" stroke-width="3"/>
+                                <path d="M-75-39V-67H-46 M46-67H75V-39 M75 39V67H46 M-46 67H-75V39" stroke-width="5"/>
+                                <path d="M0-51 13-22 55 21 18 13 10 38 0 28-10 38-18 13-55 21-13-22Z"
+                                      fill="currentColor" fill-opacity=".17" stroke-width="2"/>
+                                <path d="M0-30V27M-24 1 0 12 24 1" opacity=".75"/>
+                            </svg>
+                            <div class="contact">
+                                <small data-field="lock"></small><strong data-field="name"></strong>
+                                <span data-field="status"></span><strong data-field="range"></strong>
+                                <span data-field="detail"></span>
+                            </div>
+                        </div>
+                        <div class="subsystem-strip"><small>SUBSYSTEM</small><strong data-field="subsystem"></strong><span data-field="condition"></span></div>
+                    </section>
                     <div id="limiters"></div>
                     <div id="countermeasure-counts"></div>
                     <sc-shields id="shields"></sc-shields>

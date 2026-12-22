@@ -57,7 +57,7 @@ function makeUnitButton(instrument) {
 const unitButton = instrument && makeUnitButton(instrument);
 if (component) {
     document.body.classList.add("component");
-    const sections = ["shields", "actions", "limiters", "charts", "collections", "countermeasure-counts", "readings"];
+    const sections = ["shields", "target", "scanner", "actions", "limiters", "charts", "collections", "countermeasure-counts", "readings"];
     const content = unitButton || (sections.includes(component) && byId(component));
     document.body.replaceChildren(byId("feedback"));
     if (content) document.body.prepend(content);
@@ -375,7 +375,10 @@ function renderActions(group) {
             button.classList.add("annunciator-key");
             button.append(node("span", undefined, "annunciator-face"));
         }
-        if (action.symbol) {
+        if (group.title === "Emotes") {
+            button.classList.add("emote-key");
+            button.append(graphic("emote-key.svg", "emote-cap"));
+        } else if (action.symbol) {
             button.classList.add("flight-symbol");
             button.append(graphic("icons/" + action.symbol + ".svg", "key-icon"));
         } else if (action.icon) button.append(graphic("art/icon-" + action.icon + ".png", "key-icon"));
@@ -398,7 +401,7 @@ function renderActions(group) {
             unavailableControls.push(button.title);
         }
         let hold;
-        if (action.holdable) {
+        if (action.holdable && group.title !== "Emotes") {
             const label = node("label", "Hold (ms)", "hold");
             hold = node("input");
             hold.type = "number";
@@ -480,10 +483,13 @@ function renderLimiters(axes) {
         host.dataset.layout = layout;
         host.replaceChildren();
         if (!axes.length) return;
-        const element = card(axes.length === 1 ? "Turret" : "Flight limits", "limiter-card");
+        const element = card(axes[0].id === "laser" ? "Laser" : axes.length === 1 ? "Turret" : "Flight limits", "limiter-card");
+        const faders = component === "limiters" && ["main", "combat", "mining"].includes(currentView.page);
+        if (faders) element.classList.add("flight-faders");
         const bank = node("div", undefined, "slider-bank");
         for (const axis of axes) {
             const label = node("label", undefined, "limiter");
+            label.dataset.axis = axis.id;
             const slider = node("input");
             slider.type = "range";
             slider.min = "0";
@@ -501,6 +507,7 @@ function renderLimiters(axes) {
             let lastEdit = 0;
             function display() {
                 output.textContent = slider.disabled ? "—" : slider.value + "%";
+                label.style.setProperty("--level", slider.disabled ? "0%" : slider.value + "%");
                 slider.setAttribute("aria-valuetext", output.textContent);
             }
             // Keep one request in flight and coalesce drag events to the most recent position.
@@ -534,13 +541,208 @@ function renderLimiters(axes) {
                 slider.value = String(Math.round(((value ?? 0) + 1) * 50));
                 display();
             };
-            label.append(node("span", axis.label), slider, output);
+            if (faders) {
+                const rail = node("div", undefined, "fader-rail");
+                rail.append(slider);
+                label.append(node("span", axis.id === "laser" ? "Power" : axis.id === "acceleration" ? "Accel" : "Speed"), output, rail);
+            } else {
+                label.append(node("span", axis.label), slider, output);
+            }
             bank.append(label);
         }
         element.append(bank);
         host.append(element);
     }
     host.querySelectorAll("input").forEach((slider, index) => slider.sync(axes[index].value));
+}
+
+// The game exposes relative focus commands only. Calibrate at an end stop
+// when no level is reported and coalesce changes while the slider moves.
+const scanner = byId("scanner");
+const focusSlider = scanner.querySelector("input");
+const focusOutput = scanner.querySelector("output");
+let focusSession, focusLevel, focusGoal, adjusting = false;
+function paintFocus(level, estimated) {
+    focusSlider.value = level ?? 0;
+    focusSlider.closest("label").style.setProperty("--level", focusSlider.valueAsNumber / 6 * 100 + "%");
+    focusOutput.textContent = level == null ? "—" : (estimated ? "~" : "") + level + "/6";
+    scanner.querySelectorAll("[data-level]").forEach(button =>
+        button.setAttribute("aria-pressed", String(Number(button.dataset.level) === level)));
+}
+async function moveFocus(level) {
+    if (!connection || focusSlider.disabled) return;
+    focusGoal = level;
+    paintFocus(level, true);
+    if (adjusting) return;
+    adjusting = true;
+    const session = connection;
+    const view = currentView;
+    try {
+        // Anchor at the nearer end. Never replay a pending movement on reconnect.
+        let anchor = focusLevel == null ? 6 : 0;
+        const direction = level > 3 ? 1 : -1;
+        while ((anchor || focusLevel !== focusGoal) && session === connection && view === currentView) {
+            const step = anchor ? direction : Math.sign(focusGoal - focusLevel);
+            if (!await sendAction(step > 0 ? "v_inc_scan_focus_level" : "v_dec_scan_focus_level", 0, true)) {
+                focusLevel = null;
+                break;
+            }
+            if (session !== connection || view !== currentView) return;
+            if (anchor) {
+                if (!--anchor) focusLevel = direction > 0 ? 6 : 0;
+            } else focusLevel += step;
+            await new Promise(resolve => setTimeout(resolve, 160));
+        }
+    } finally {
+        adjusting = false;
+        if (session === connection && view === currentView) paintFocus(focusLevel, true);
+    }
+}
+focusSlider.oninput = () => paintFocus(focusSlider.valueAsNumber, true);
+focusSlider.onchange = () => moveFocus(focusSlider.valueAsNumber);
+for (const button of scanner.querySelectorAll("[data-level]")) button.onclick = () => moveFocus(Number(button.dataset.level));
+
+function drawGauge(gauge, label, value, detail) {
+    const amount = Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+    gauge.querySelector("small").textContent = label;
+    gauge.querySelector(".scan-progress").style.strokeDashoffset = 100 - (amount || 0) * 100;
+    gauge.querySelector("strong").textContent = amount == null ? "—" : percent.format(amount);
+    gauge.querySelector("span").textContent = detail;
+}
+
+const suitGauges = [
+    ["Health", "actor/vitals/health/current", "#6ce8b2"],
+    ["Oxygen", "actor/vitals/oxygen/current", "#69cfff"],
+    ["Hunger", "actor/vitals/hunger/current", "#f3bc6b"],
+    ["Thirst", "actor/vitals/thirst/current", "#69cfff"],
+    ["Body temp", "actor/vitals/body-temperature/current", "#6ce8b2"],
+    ["Temperature", "actor/environment/external-temperature", "#69cfff"],
+    ["Radiation", "actor/environment/ambient-radiation-rate", "#f3bc6b"],
+    ["Intoxication", "actor/vitals/intoxication-level", "#cdadff"],
+];
+const suitNumber = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
+function renderVitals(data) {
+    const host = byId("readings");
+    const rows = new Map(data.groups.flatMap(group => group.readings).map(row => [row.path, row]));
+    if (!host.classList.contains("vitals") || !host.childElementCount) {
+        host.classList.add("vitals");
+        host.replaceChildren(...suitGauges.map(([label, path, color]) => {
+            const gauge = scanner.querySelector(".scan-gauge").cloneNode(true);
+            gauge.style.setProperty("--ink", color);
+            gauge.querySelector("small").textContent = label.toUpperCase();
+            gauge.querySelector("span").textContent = "";
+            return gauge;
+        }));
+    }
+    suitGauges.forEach(([label, path], i) => {
+        const gauge = host.children[i];
+        const row = rows.get(path);
+        const value = row?.state === "live" && Number.isFinite(row.value) ? row.value : null;
+        const temperature = path.includes("temperature");
+        const relative = !temperature && Number.isFinite(row?.fraction);
+        // Scalar telemetry has no maximum. Use a power-of-ten scale and retain the raw reading.
+        const scale = 10 ** Math.ceil(Math.log10(Math.max(1, Math.abs(value))));
+        const fraction = value == null ? 0 : row.fraction ?? Math.abs(value) / scale;
+        const arc = gauge.querySelector(".scan-progress");
+        arc.style.strokeDashoffset = 100 * (1 - fraction);
+        arc.style.transformOrigin = "center";
+        arc.style.transform = value < 0 ? "scaleX(-1) rotate(-90deg)" : "rotate(-90deg)";
+        gauge.querySelector("strong").textContent = value == null ? "—" : relative ? percent.format(fraction)
+            : suitNumber.format(value) + (temperature ? "°" : "");
+        gauge.title = value == null ? "No telemetry" : label + " " + value +
+            (Number.isFinite(row.fraction) ? "" : " · Full ring " + scale);
+    });
+}
+
+function renderScanner(data) {
+    scanner.hidden = false;
+    const mining = currentView.page === "mining";
+    const industry = mining || currentView.page === "salvage";
+    const title = industry ? (mining ? "Mining station" : "Salvage station") : "Scanner";
+    scanner.setAttribute("aria-label", title);
+    const rows = data.groups.find(group => group.title === title)?.readings || [];
+    const read = label => rows.find(row => row.label === label && row.state === "live")?.value;
+    const gauge = scanner.querySelector(".scan-gauge");
+    scanner.classList.toggle("industry", industry);
+    if (industry) {
+        if (!scanner.querySelector(".power-gauge")) {
+            const power = gauge.cloneNode(true);
+            power.classList.add("power-gauge");
+            gauge.after(power);
+        }
+        const label = mining ? "Laser power" : "Beam power";
+        drawGauge(gauge, mining ? "TARGET CHARGE" : "SALVAGE PROGRESS", read(mining ? "Charge" : "Progress"),
+                  read("Target") || "No contact data");
+        drawGauge(scanner.querySelector(".power-gauge"), label.toUpperCase(), read(label), "");
+        return;
+    }
+    drawGauge(gauge, "SCAN PROGRESS", read("Progress"), read("Target") || "No contact data");
+    const controls = new Map(data.actions.flatMap(group => group.controls).map(control => [control.id, control]));
+    for (const button of scanner.querySelectorAll("[data-scan]")) {
+        const command = controls.get(button.dataset.scan);
+        button.disabled = !command?.source;
+        button.title = command?.reason || command?.label || "";
+        button.onpointerdown = () => { button.started = performance.now(); button.session = connection; };
+        button.onclick = event => {
+            if (event.detail && button.session !== connection) return;
+            const held = command.holdable && event.detail ? Math.round(performance.now() - button.started) : 0;
+            sendAction(command.id, Math.min(60000, held || 0));
+        };
+    }
+    if (focusSession !== connection) {
+        focusSession = connection;
+        focusLevel = null;
+    }
+    const disabled = !controls.get("v_inc_scan_focus_level")?.source || !controls.get("v_dec_scan_focus_level")?.source;
+    scanner.querySelectorAll("[data-level], input").forEach(element => { element.disabled = disabled; });
+    if (!adjusting && !focusSlider.matches(":active")) {
+        const level = read("Focus");
+        const live = Number.isInteger(level) && level >= 0 && level <= 6;
+        if (live) focusLevel = level;
+        paintFocus(focusLevel, !live);
+    }
+}
+
+function renderTarget(data) {
+    const host = byId("target");
+    host.hidden = false;
+    const values = new Map(data.groups.flatMap(group => group.readings)
+        .filter(row => row.state === "live").map(row => [row.label, row.value]));
+    function show(field, value) {
+        const element = host.querySelector('[data-field="' + field + '"]');
+        element.textContent = value ?? "—";
+        element.title = element.textContent;
+    }
+    const weapons = data.collections.find(item => item.title === "Weapons");
+    const rows = (weapons?.rows || []).map(row => Object.fromEntries(weapons.columns.map((key, i) => [key, row[i]])));
+    const active = rows.filter(row => row.Selected === true);
+    const preset = rows.filter(row => row["In preset"] === true);
+    const selected = values.get("Selected weapon");
+    const guns = selected ? rows.filter(row => row.Name === selected) : active.length ? active : preset.length ? preset : rows;
+    const gun = guns.length === 1 ? guns[0] : null;
+    const ammo = values.get("Shots remaining") ?? gun?.Ammo ?? values.get("Ammo count");
+    const ready = guns.filter(row => row.Ready === true).length;
+    const readiness = guns.length && guns.every(row => typeof row.Ready === "boolean");
+    show("weapon", selected || gun?.Name || values.get("Weapon preset") || (guns.length ? "Weapon group" : "—"));
+    show("ammoLabel", ammo != null ? (values.has("Shots remaining") ? "SHOTS LEFT" : "AMMO") : "READY");
+    show("ammo", ammo != null ? format(ammo) : readiness ? ready + " / " + guns.length : "—");
+    const distance = values.get("Range");
+    const lock = values.get("Locked");
+    const locked = [true, 1, "on", "locked", "true"].includes(lock);
+    const contact = values.get("Selected target") || values.get("Target class");
+    host.dataset.locked = locked;
+    show("lock", locked ? "LOCKED" : lock != null ? "UNLOCKED" : "TARGET");
+    show("name", contact || (distance != null || locked ? "Contact" : "No target data"));
+    show("range", Number.isFinite(distance) ? (distance >= 1000 ? format(distance / 1000) + " km" : format(distance) + " m") : "—");
+    show("status", [values.get("Target status"), values.get("Affiliation")].filter(Boolean).join(" · "));
+    const level = value => typeof value === "number" && value >= 0 && value <= 1 ? percent.format(value) : format(value);
+    const details = [];
+    if (values.has("Target hull")) details.push("Hull " + level(values.get("Target hull")));
+    if (values.has("Target shields")) details.push("Shields " + level(values.get("Target shields")));
+    if (values.has("Closing speed")) details.push(format(values.get("Closing speed")) + " m/s");
+    show("detail", details.join(" · "));
+    show("subsystem", values.get("Subsystem"));
+    show("condition", [values.get("Subsystem status"), values.has("Subsystem health") ? level(values.get("Subsystem health")) : ""].filter(Boolean).join(" · "));
 }
 
 function renderCounts(collection) {
@@ -551,7 +753,8 @@ function renderCounts(collection) {
     if (ammo >= 0) collection.rows.forEach((row, index) => {
         const item = node("div");
         item.dataset.empty = row[ammo] === 0;
-        item.append(node("dt", row[type] || "Bank " + (index + 1)), node("dd", format(row[ammo])));
+        const name = String(row[type] || "Bank " + (index + 1)).replace(/^countermeasure[s]? (type )?/i, "");
+        item.append(node("dt", name), node("dd", format(row[ammo])));
         list.append(item);
     });
     element.append(list.children.length ? list : node("p", "No counts reported", "muted"));
@@ -628,7 +831,7 @@ function message(text, isError) {
     feedbackTimer = setTimeout(() => paragraph("feedback", ""), 4500);
 }
 
-async function sendAction(action, holdMs) {
+async function sendAction(action, holdMs, quiet = false) {
     const view = currentView;
     try {
         const reply = await fetch("action", {
@@ -638,10 +841,24 @@ async function sendAction(action, holdMs) {
         });
         const data = await reply.json();
         if (!reply.ok) throw new Error(data.error || "The control could not be queued.");
-        if (view === currentView) message(data.message, false);
+        if (!quiet && view === currentView) message(data.message, false);
+        return true;
     } catch (error) {
         if (view === currentView) message(error.message, true);
+        return false;
     }
+}
+
+function renderModes(data) {
+    const modes = data.actions.find(group => group.title === "IFCS modes")?.controls.slice() || [];
+    if (currentView.page === "ifcs") {
+        for (const reading of data.groups.find(group => group.title === "IFCS settings")?.readings || []) {
+            if (["not-in-schema", "not-in-build", "disabled"].includes(reading.state)) continue;
+            modes.push({id: reading.path, label: reading.label, annunciator: true,
+                lamp: reading.lamp || "unknown", reason: "Status only"});
+        }
+    }
+    renderActionPanel([{title: "IFCS modes", controls: modes}], []);
 }
 
 function renderComponent(data) {
@@ -650,12 +867,15 @@ function renderComponent(data) {
         return;
     }
     connection = data.session;
-    if (component === "shields") {
+    if (component === "scanner") renderScanner(data);
+    else if (component === "target") renderTarget(data);
+    else if (component === "shields") {
         const shields = byId("shields");
         shields.reinforce = connection ? command => sendAction(command, 0) : null;
         shields.unavailable = unavailable;
         shields.update(data.collections.find(item => item.title === "Shield faces"));
     } else if (component === "actions") {
+        if (["combat", "ifcs"].includes(currentView.page)) return renderModes(data);
         const dynamic = data.actions.filter(group => ["Ship power", "IFCS modes", "Emotes", "Other game actions"].includes(group.title));
         if (!dynamic.length && !data.switches?.length) {
             dynamic.push({title: "Game actions", controls: []});
@@ -663,6 +883,7 @@ function renderComponent(data) {
         renderActionPanel(dynamic, data.switches || []);
     } else if (component === "limiters") renderLimiters(data.axes || []);
     else if (component === "charts") renderChanged(component, data.charts, renderChart);
+    else if (component === "readings" && currentView.page === "environment") renderVitals(data);
     else if (component === "readings") {
         const extra = data.groups.slice(1);
         renderChanged(component, extra.length ? extra : [{title: "Build-specific telemetry", readings: []}], renderReadings);
@@ -714,13 +935,13 @@ window.addEventListener("message", event => {
 
 function render(data, view) {
     if (component) return renderComponent(data);
-    if (!view.requestedOverlay && data.overlayPages) {
+    if (!view.requestedOverlay && data.overlayPages?.[view.page]) {
         view.requestedOverlay = true;
         openEditorPage(data, view).catch(() => {
             if (currentView !== view) return;
             showFallback(view);
         });
-    } else if (!data.overlayPages && !editorPage.hidden) {
+    } else if (!data.overlayPages?.[view.page] && !editorPage.hidden) {
         showFallback(view);
     }
     schemaOptions(data, view.schema);
@@ -754,14 +975,22 @@ function render(data, view) {
     paragraph("notice", notice);
     if (!editorPage.hidden) return;
     connection = data.session;
+    const compact = ["combat", "ifcs", "emotes", "scanning"].includes(view.page);
+    byId("shields").hidden = view.page === "environment" || (compact && view.page !== "scanning");
+    scanner.hidden = view.page !== "scanning";
+    if (view.page === "scanning") renderScanner(data);
+    byId("target").hidden = view.page !== "combat";
+    if (view.page === "combat") renderTarget(data);
     renderLimiters(data.axes || []);
     renderChanged("countermeasure-counts", data.countermeasures ? [data.countermeasures] : [], renderCounts);
-    renderChanged("readings", data.groups, renderReadings);
+    renderChanged("readings", compact ? [] : data.groups, renderReadings);
     byId("shields").reinforce = connection ? command => sendAction(command, 0) : null;
     byId("shields").unavailable = unavailable;
     byId("shields").update(data.collections.find(item => item.title === "Shield faces"));
-    renderChanged("collections", data.collections.filter(item => item.title !== "Shield faces"), renderCollection);
-    renderActionPanel(data.actions, data.switches || []);
+    renderChanged("collections", compact ? [] : data.collections.filter(item => item.title !== "Shield faces"), renderCollection);
+    if (view.page === "scanning") renderActionPanel([], []);
+    else if (view.page === "ifcs") renderModes(data);
+    else renderActionPanel(data.actions, data.switches || []);
     renderChanged("charts", data.charts, renderChart);
 }
 
@@ -872,6 +1101,9 @@ async function poll(view) {
             window.cockpitSnapshot = null;
             if (!component && !editorPage.hasAttribute("src") && !editorPage.hidden) showFallback(view);
             connection = null;
+            byId("target").hidden = true;
+            scanner.hidden = true;
+            focusSession = null;
             byId("shields").update(null);
             byId("status").dataset.live = "false";
             byId("status").textContent = "GremlinEx connection lost. Reconnecting…";
@@ -894,6 +1126,10 @@ function switchView() {
     if (!editorPage.hidden) editorPage.removeAttribute("src");
     else if (!component) resizePanel();
     currentView = {page: activePage(), schema: selectedSchema()};
+    document.body.dataset.station = currentView.page;
+    scanner.hidden = true;
+    focusSession = null;
+    byId("target").hidden = true;
     clearTimeout(refreshTimer);
     request?.abort();
     sections.clear();

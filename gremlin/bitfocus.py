@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 from time import monotonic
 from functools import lru_cache
 import os
@@ -29,6 +30,7 @@ import win32cred
 import winerror
 import winreg
 from PySide6 import QtCore, QtGui, QtWidgets, QtWebSockets
+from gremlin.bitfocus_widgets import KEY, SEGMENTS, default_gap, draw_instrument, draw_text, key_gap, key_pitch, save_key_gap
 
 log = logging.getLogger("system")
 LOCAL = "http://127.0.0.1:8010"
@@ -125,6 +127,8 @@ def _controls(data):
 def _read_v18(data: dict) -> dict:
     """Adapt a 5.2 page to the existing profile model without losing gesture settings."""
     data["instances"] = data["connections"]["items"]
+    data["connectionCollections"] = data["connections"].get("collections", [])
+    data["imageLibraryCollections"] = data.get("imageLibrary", {}).get("collections", [])
     data["imageLibrary"] = data.get("imageLibrary", {}).get("items", [])
     for control in _controls(data):
         for step in control.get("steps", {}).values():
@@ -171,6 +175,8 @@ class Companion:
 
     def __init__(self, url: str = LOCAL):
         self.url = url.rstrip("/")
+        # A Python executor thread needs a Qt event dispatcher before opening its socket.
+        self._loop = QtCore.QEventLoop()
         self.socket = QtWebSockets.QWebSocket()
         self.serial = 0
         self._version = None
@@ -187,7 +193,7 @@ class Companion:
         self.socket.abort()
 
     def _wait(self, signal, accept):
-        loop = QtCore.QEventLoop()
+        loop = self._loop
         result = []
 
         def receive(*args):
@@ -203,6 +209,7 @@ class Companion:
         self.socket.errorOccurred.connect(loop.quit)
         timer.start(10000)
         loop.exec()
+        timer.stop()
         signal.disconnect(receive)
         self.socket.errorOccurred.disconnect(loop.quit)
         if not result:
@@ -272,7 +279,7 @@ class Companion:
             raise OSError(f"Could not save {path}")
         return str(path)
 
-    def export(self, number: int) -> dict:
+    def export(self, number: int, *, native=False) -> dict:
         pages = self.pages()
         if not 1 <= number <= len(pages):
             raise ValueError("Unknown Companion page")
@@ -290,7 +297,7 @@ class Companion:
             expected = 12
         if data["version"] != expected or data["page"]["id"] != pages[number - 1]["id"]:
             raise ValueError("Unexpected Companion export version or page changed during export")
-        return _read_v18(data) if expected == 18 else data
+        return _read_v18(data) if expected == 18 and not native else data
 
     def connections(self):
         if self.token:
@@ -304,6 +311,13 @@ class Companion:
         name = data["page"]["name"]
         if any(p["name"] == name for p in before):
             raise ValueError(f"Page {name} already exists. Choose a new name for this revision.")
+        self._import_page(data)
+        after = self.pages()
+        if len(after) != len(before) + 1 or after[-1]["name"] != name or [p["id"] for p in after[:-1]] != [p["id"] for p in before]:
+            raise RuntimeError("Unexpected page order after import. Inspect Companion before retrying.")
+        return len(after), after[-1]["id"]
+
+    def _import_page(self, data, target=-1, source=None):
         available = self.connections()
         for key, instance in data["instances"].items():
             if available.get(key, {}).get("moduleId") != instance["moduleId"]:
@@ -320,14 +334,37 @@ class Companion:
             raise ValueError(error or "Companion rejected this page")
         if set(preview.get("connections", {})) != set(data["instances"]):
             raise ValueError("Companion preview changed the connection references. Import cancelled.")
+        if target != -1:
+            current = self.pages()
+            if not source or not 1 <= target <= len(current) or current[target - 1]["id"] != source["id"]:
+                raise ValueError("Companion page order changed. Reload the page before updating.")
         self.call(
             "importExport.importSinglePage",
-            dict(targetPage=-1, sourcePage=data["oldPageNumber"], connectionIdRemapping={key: key for key in data["instances"]}),
+            dict(targetPage=target, sourcePage=data["oldPageNumber"], connectionIdRemapping={key: key for key in data["instances"]}),
         )
-        after = self.pages()
-        if len(after) != len(before) + 1 or after[-1]["name"] != name or [p["id"] for p in after[:-1]] != [p["id"] for p in before]:
-            raise RuntimeError("Unexpected page order after import. Inspect Companion before retrying.")
-        return len(after), after[-1]["id"]
+
+    def update_page(self, number, source, data, directory):
+        """Back up the exact live export before updating the selected page slot."""
+        native = self.export(number, native=True)
+        current = _read_v18(copy.deepcopy(native)) if native["version"] == 18 else native
+        if current["page"] != source["page"]:
+            raise ValueError("The page changed in Companion. Reload it before updating.")
+        directory.mkdir(parents=True, exist_ok=True)
+        backup = directory / f"page-{number}-{uuid.uuid4().hex}.companionconfig"
+        with backup.open("xb") as stream:
+            stream.write(gzip.compress(json.dumps(native).encode()))
+        try:
+            self._import_page(data, number, source["page"])
+            saved = self.export(number)
+            actual = saved["page"]
+            expected = data["page"]
+            positions = lambda page: {(r, c) for r, row in page["controls"].items() for c in row}
+            if (actual["id"] != source["page"]["id"] or actual["name"] != expected["name"]
+                    or positions(actual) != positions(expected)):
+                raise RuntimeError("Companion returned a different page or key layout")
+        except Exception as exc:
+            raise RuntimeError(f"{exc}\nOriginal Companion backup: {backup}") from exc
+        return saved, backup
 
 
 def option(value):
@@ -352,7 +389,7 @@ def layer(control, kind):
 
 def lit(value) -> bool:
     try:
-        return float(value) != 0
+        return float(value) != 0 # @IgnoreException
     except TypeError, ValueError:
         return str(value).lower() in ("true", "on", "deployed", "deploying", "active", "enabled", "extended")
 
@@ -386,43 +423,6 @@ def _lens_svg(name: str) -> bytes:
     return (Path(__file__).parent / "ui" / "obs_overlay" / "web" / f"annunciator-{name}.svg").read_bytes()
 
 
-def _draw_strip(painter, button, label: str):
-    """Keep glyphs inside physical keys, including on a two-column Loupedeck display."""
-
-    def draw(text, box, size, bold):
-        font = QtGui.QFont("Segoe UI")
-        font.setBold(bold)
-        font.setPixelSize(size)
-        align = QtCore.Qt.AlignmentFlag.AlignCenter
-        while size > 8:
-            bounds = QtGui.QFontMetricsF(font).boundingRect(box, align, text)
-            if bounds.width() <= box.width() and bounds.height() <= box.height():
-                break
-            size -= 1
-            font.setPixelSize(size)
-        painter.setFont(font)
-        painter.setPen(QtGui.QColor(button.color))
-        painter.drawText(box, align, text)
-
-    lines = label.splitlines()
-    if len(lines) == 2 and button.span == 2:
-        draw(lines[0].replace(" ", "\n"), QtCore.QRectF(6, 6, 132, 132), button.size, False)
-        draw(lines[1], QtCore.QRectF(150, 6, 132, 132), button.size * 2, True)
-        return
-    height = 132 / max(1, len(lines))
-    for row, line in enumerate(lines):
-        # Short headings fit on the center key. Spread digits across the full strip.
-        if row == 0 and len(lines) > 1 and button.span % 2:
-            draw(line, QtCore.QRectF(144 * (button.span // 2) + 6, 6, 132, height), button.size, False)
-            continue
-        if len(line) < button.span:
-            draw(line, QtCore.QRectF(144 * (button.span // 2) + 6, 6 + row * height, 132, height), button.size * 2, True)
-            continue
-        parts = [line[round(i * len(line) / button.span) : round((i + 1) * len(line) / button.span)] for i in range(button.span)]
-        for i, text in enumerate(parts):
-            draw(text, QtCore.QRectF(144 * i + 6, 6 + row * height, 132, height), button.size * 2, True)
-
-
 @dataclass(frozen=True)
 class _LampFrame:
     value: str
@@ -450,6 +450,11 @@ def _draw_lamp(painter, canvas, button, value):
     painter.setPen(QtGui.QColor("#0a191e" if state in colors else "#c5cfd3"))
     title = button.label.replace("{value}", "" if value is None else str(value))
     status = str(value).upper() if isinstance(value, str) else {"on": "ON", "off": "OFF"}.get(state, "—")
+    if button.span > 1 or button.rows > 1:
+        face = copy.copy(button)
+        face.color = painter.pen().color().name()
+        draw_text(painter, face, f"{title}\n{status}")
+        return
     for label, box, size in ((title, bounds.adjusted(5, 4, -5, -32), button.size), (status, bounds.adjusted(5, 84, -5, -6), 17)):
         font = QtGui.QFont("Segoe UI")
         font.setBold(True)
@@ -483,9 +488,19 @@ class Button:
     target_group: str = ""
     original: dict = field(default_factory=dict)
     state_images: dict[str, str] = field(default_factory=dict)
+    rows: int = 1
+
+    def offsets(self):
+        for row in range(self.rows):
+            for col in range(self.span):
+                yield row, col
 
     # Set only on a temporary display copy. Never stored in the profile.
     _dial_captions = ("", "")
+    _pitch = (KEY, KEY)
+
+    def crop_key(self, image, row, col):
+        return image.copy(col * self._pitch[0], row * self._pitch[1], KEY, KEY)
 
     def render(self, value=None) -> QtGui.QImage:
         image = self._content(value)
@@ -523,7 +538,9 @@ class Button:
     def _content(self, value=None) -> QtGui.QImage:
         """Compose once across the entire strip, then split into individual keys."""
         on = lit(value)
-        canvas = QtGui.QImage(144 * self.span, 144, QtGui.QImage.Format.Format_RGB32)
+        pitch_x, pitch_y = self._pitch
+        canvas = QtGui.QImage(KEY + pitch_x * (self.span - 1), KEY + pitch_y * (self.rows - 1),
+                              QtGui.QImage.Format.Format_RGB32)
         canvas.fill(QtGui.QColor("#10151e"))
         painter = QtGui.QPainter(canvas)
         try:
@@ -543,7 +560,7 @@ class Button:
                 rect = QtCore.QRect(QtCore.QPoint(), scaled)
                 rect.moveCenter(canvas.rect().center())
                 painter.drawImage(rect, image)
-            if self.mode in ("Ring", "Bar"):
+            if self.mode in ("Ring", "Bar", "Gauge", "Fader"):
                 if self.high <= self.low:
                     raise ValueError("The maximum must exceed the minimum")
                 try:
@@ -553,10 +570,13 @@ class Button:
                 fraction = max(0, min(1, fraction))
                 for ratio, color in ((1, "#354252"), (fraction, self.color)):
                     if self.mode == "Ring":
-                        painter.setPen(QtGui.QPen(QtGui.QColor(color), 12))
-                        painter.drawArc(canvas.width() // 2 - 61, 11, 122, 122, 1440, -round(5760 * ratio))
-                    else:
-                        painter.fillRect(8, 108, round((canvas.width() - 16) * ratio), 24, QtGui.QColor(color))
+                        side = min(canvas.width(), canvas.height())
+                        painter.setPen(QtGui.QPen(QtGui.QColor(color), side / 12))
+                        arc = QtCore.QRectF(0, 0, side * .85, side * .85)
+                        arc.moveCenter(QtCore.QRectF(canvas.rect()).center())
+                        painter.drawArc(arc, 1440, -round(5760 * ratio))
+                    elif self.mode == "Bar":
+                        painter.fillRect(8, canvas.height() - 36, round((canvas.width() - 16) * ratio), 24, QtGui.QColor(color))
             elif on and not self.active and not state_image and self.mode == "Button":
                 painter.setPen(QtGui.QPen(QtGui.QColor("#41ef96"), 7))
                 painter.drawRoundedRect(canvas.rect().adjusted(4, 4, -4, -4), 13, 13)
@@ -570,8 +590,11 @@ class Button:
             if self.decimals >= 0 and type(value) in (int, float):
                 display = f"{value:.{self.decimals}f}"
             label = label.replace("{value}", display)
-            if self.mode == "Readout" and self.span > 1 and self.position == "center":
-                _draw_strip(painter, self, label)
+            if self.mode in ("Fader", "Gauge"):
+                draw_instrument(painter, canvas, self, fraction, label)
+                return canvas
+            if self.mode in SEGMENTS or self.mode == "Readout" or self.span > 1 or self.rows > 1:
+                draw_text(painter, self, label)
                 return canvas
             font = QtGui.QFont("Segoe UI")
             font.setPixelSize(self.size)
@@ -594,10 +617,10 @@ class Button:
 
     def tiles(self, value=None):
         image = self.render(value)
-        for offset in range(self.span):
+        for dy, dx in self.offsets():
             buf = QtCore.QBuffer()
             buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
-            image.copy(offset * 144, 0, 144, 144).save(buf, "PNG")
+            self.crop_key(image, dy, dx).save(buf, "PNG")
             yield PNG + bytes(buf.data().toBase64()).decode()
 
 
@@ -673,6 +696,11 @@ class Page:
     def display_button(self, key: str) -> Button:
         """Render dial captions consistently in the designer, published layout and live feed."""
         button = self.buttons[key]
+        # Text-only readouts already allocate whole characters to each visible key.
+        artwork = button.image or button.active or button.state_images
+        if (button.span > 1 or button.rows > 1) and (artwork or button.mode in ("Bar", "Ring", "Gauge", "Fader", "Annunciator")):
+            button = replace(button)
+            button._pitch = key_pitch(self.panel)
         if not self.mirror_dials or self.panel != "Loupedeck Live":
             return button
         row, col = map(int, key.split(","))
@@ -691,7 +719,7 @@ class Page:
         right = caption(7, 6) if col + button.span == 6 else ""
         if not (left or right):
             return button
-        face = replace(button)
+        face = copy.copy(button)
         face._dial_captions = left, right
         return face
 
@@ -756,25 +784,25 @@ class Page:
         return result
 
     def validate(self):
-        rows, cols = PANELS[self.panel]
+        rows, cols = panel_size(self.panel)
         occupied = set()
         for key, button in self.buttons.items():
             row, col = map(int, key.split(","))
-            if not (0 <= row < rows and 0 <= col < col + button.span <= cols):
+            if not (0 <= row < row + button.rows <= rows and 0 <= col < col + button.span <= cols):
                 raise ValueError(f"Button {key} doesn't fit this panel")
-            for x in range(col, col + button.span):
-                if (row, x) in occupied:
-                    raise ValueError(f"Overlapping buttons at {row},{x}")
-                occupied.add((row, x))
+            for dy, dx in button.offsets():
+                if (row + dy, col + dx) in occupied:
+                    raise ValueError(f"Overlapping buttons at {row + dy},{col + dx}")
+                occupied.add((row + dy, col + dx))
             if button.feedback and not button.feedback.startswith("/"):
                 raise ValueError("Feedback addresses must start with /")
             if not QtGui.QColor(button.color).isValid():
                 raise ValueError("Choose a valid label color")
 
-    def build(self, connections: dict, links: dict[int, int] | None = None) -> dict:
+    def build(self, connections: dict, links: dict[int, int] | None = None, *, keys=None) -> dict:
         """Retain native action chains unless that gesture was explicitly edited."""
         self.validate()
-        rows, cols = PANELS[self.panel]
+        rows, cols = panel_size(self.panel)
         page = dict(
             id=uuid.uuid4().hex,
             name=self.name,
@@ -784,12 +812,14 @@ class Page:
         )
         instances = {}
         for key, button in self.buttons.items():
+            if keys is not None and key not in keys:
+                continue
             row, col = key.split(",")
-            cells = page["controls"].setdefault(row, {})
             face = self.display_button(key)
-            for offset, tile in enumerate(face.tiles()):
-                control = copy.deepcopy(button.original) if button.original and not offset else new_control()
-                cells[str(int(col) + offset)] = control
+            for (dy, dx), tile in zip(face.offsets(), face.tiles(), strict=True):
+                cells = page["controls"].setdefault(str(int(row) + dy), {})
+                control = copy.deepcopy(button.original) if button.original and not (dx or dy) else new_control()
+                cells[str(int(col) + dx)] = control
                 control["options"]["canModifyStyleInApis"] = True
                 text = layer(control, "text")
                 image = layer(control, "image")
@@ -797,7 +827,7 @@ class Page:
                     face is button
                     and button.original
                     and button.mode == "Button"
-                    and button.span == 1
+                    and button.span == button.rows == 1
                     and button.label == text["text"]["value"]
                     and button.size == text["fontsize"]["value"]
                     and button.color == f"#{text['color']['value'] & 0xFFFFFF:06x}"
@@ -830,7 +860,8 @@ class Page:
                             definitionId="set_page",
                             connectionId="internal",
                             children={},
-                            options=dict(surfaceId=option(button.target_group or self.group), page=option(button.destination)),
+                            options=dict(surfaceId=option(button.target_group or self.group),
+                                         page=option("back" if button.destination == -1 else button.destination)),
                         )
                     ]
                     sets["up"] = []
@@ -852,12 +883,91 @@ class Page:
         )
 
 
+    def build_update(self, source, baseline, connections, *, redraw_spans=False):
+        """Keep the original page and replace only the keys the user edited."""
+        self.validate()
+        result = copy.deepcopy(source)
+        page = result["page"]
+        page["name"] = self.name
+        changed = {key for key in self.buttons.keys() | baseline.buttons.keys()
+                   if self.buttons.get(key) != baseline.buttons.get(key)}
+        if redraw_spans:
+            changed.update(key for key, button in self.buttons.items() if button.span > 1 or button.rows > 1)
+        if baseline.connection and self.connection != baseline.connection:
+            changed.update(self.buttons)
+        for key in self.buttons.keys() & baseline.buttons.keys():
+            if self.display_button(key)._dial_captions != baseline.display_button(key)._dial_captions:
+                changed.add(key)
+        if not changed and self.name == source["page"]["name"]:
+            raise ValueError("No changes to update.")
+        for key in changed:
+            if key in baseline.buttons:
+                row, col = key.split(",")
+                for dy, dx in baseline.buttons[key].offsets():
+                    r = str(int(row) + dy)
+                    cells = page["controls"].get(r, {})
+                    cells.pop(str(int(col) + dx), None)
+                    if not cells:
+                        page["controls"].pop(r, None)
+        built = self.build(connections, keys=changed)
+        for key in changed & baseline.buttons.keys() & self.buttons.keys():
+            row, col = key.split(",")
+            old = baseline.buttons[key]
+            button = self.buttons[key]
+            control = built["page"]["controls"][row][col]
+            original = source["page"]["controls"][row][col]
+            if old.destination and not button.destination and not button.command:
+                action_sets(control)["down"] = []
+            elif (old.command, old.left, old.right, old.destination, old.target_group, baseline.connection) == (
+                    button.command, button.left, button.right, button.destination, button.target_group, self.connection):
+                control["steps"] = copy.deepcopy(original["steps"])
+            # Editing a native label should leave image references, expressions and layer order intact.
+            if (old.original and old.mode == button.mode == "Button" and old.span == button.span == old.rows == button.rows == 1
+                    and old.image == button.image and self.display_button(key) is button):
+                style = copy.deepcopy(original["style"])
+                text = next((item for item in style["layers"] if item["type"] == "text"), None)
+                if text is not None:
+                    if button.label != old.label:
+                        text["text"] = option(button.label)
+                    if button.size != old.size:
+                        text["fontsize"] = option(button.size)
+                    if button.color != old.color:
+                        text["color"] = option(QtGui.QColor(button.color).rgb() & 0xFFFFFF)
+                    if button.position != old.position:
+                        text["halign"] = option(next((v for v in ("left", "right") if v in button.position), "center"))
+                        text["valign"] = option(next((v for v in ("top", "bottom") if v in button.position), "center"))
+                    control["style"] = style
+        for row, cells in built["page"]["controls"].items():
+            page["controls"].setdefault(row, {}).update(cells)
+        for cid, instance in built["instances"].items():
+            result["instances"].setdefault(cid, instance)
+        return result
+
+
+def panel_size(model):
+    if model in PANELS:
+        return PANELS[model]
+    # Discovered grids carry their dimensions so saved drafts also open offline.
+    rows, cols = map(int, model.rsplit(" · ", 1)[-1].split("×"))
+    if not (1 <= rows <= 64 and 1 <= cols <= 64 and rows * cols <= 1024):
+        raise ValueError("Invalid Companion panel dimensions")
+    return rows, cols
+
+
+def _surface_model(surface):
+    model = surface["type"].removeprefix("Elgato ")
+    size = surface.get("size") or {}
+    if model not in PANELS and size.get("rows") and size.get("columns"):
+        model += f" · {size['rows']}×{size['columns']}"
+    return model
+
+
 def surfaces(client: Companion):
     if client.token:
-        return [(s["groupId"], s["type"].removeprefix("Elgato "), s["displayName"]) for s in client.collection("surfaces") if s["isConnected"]]
+        return [(s["groupId"], _surface_model(s), s["displayName"]) for s in client.collection("surfaces") if s["isConnected"]]
     batch = client.call("surfaces.watchSurfaces", method="subscription")
     groups = next(event["info"] for event in batch if event["type"] == "init")
-    return [(group["id"], s["type"].removeprefix("Elgato "), group["displayName"]) for group in groups.values() for s in group["surfaces"] if s["isConnected"]]
+    return [(group["id"], _surface_model(s), group["displayName"]) for group in groups.values() for s in group["surfaces"] if s["isConnected"]]
 
 
 def _post(number, row, column, operation, payload):
@@ -868,23 +978,28 @@ def _post(number, row, column, operation, payload):
             raise RuntimeError(f"Companion rejected {operation} at {number}/{row}/{column}")
 
 
-def _verify(pages, number, identity, name):
-    if not identity or not name.startswith("GEX ") or not 1 <= number <= len(pages):
+def _verify(pages, number, identity, name, *, bound_display=False):
+    if not identity or not (bound_display or name.startswith("GEX ")) or not 1 <= number <= len(pages):
         raise ValueError("Publish this page as a GEX copy first")
     current = pages[number - 1]
     if current["id"] != identity or current["name"] != name:
         raise ValueError(f"Page {number} changed in Companion. Reload the layout.")
 
 
-def _deliver(batch, stopped, pages):
+def _deliver(batch, stopped, pages, sent=None):
     for (number, identity, name, row, col), (button, value) in batch.items():
         if stopped.is_set():
             return
-        _verify(pages, number, identity, name)
-        for offset, tile in enumerate(button.tiles(value)):
+        _verify(pages, number, identity, name, bound_display=bool(button.feedback))
+        for (dy, dx), tile in zip(button.offsets(), button.tiles(value), strict=True):
             if stopped.is_set():
                 return
-            _post(number, row, col + offset, "style", {"png64": tile, "text": ""})
+            location = number, row + dy, col + dx
+            if sent is not None and sent.get(location) == tile:
+                continue
+            _post(*location, "style", {"png64": tile, "text": ""})
+            if sent is not None:
+                sent[location] = tile
 
 
 class Bitfocus(QtCore.QObject):
@@ -895,11 +1010,14 @@ class Bitfocus(QtCore.QObject):
     def __init__(self):
         super().__init__()
         self.pages: list[Page] = []
+        self.startup_pages = {}  # surface group -> published Companion page ID
+        self._startup_pending = False
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(125)
         self.timer.timeout.connect(self._tick)
         self._update.connect(self._queue)
         self._pending = {}
+        self._sent_tiles = {}
         self._last = {}
         self._job = None
         self._pool = None
@@ -915,6 +1033,7 @@ class Bitfocus(QtCore.QObject):
 
     def _invalidate(self):
         self._live = []
+        self._sent_tiles = {}
         self._last.clear()
         if self._pool:
             self._stopped.set()
@@ -937,18 +1056,27 @@ class Bitfocus(QtCore.QObject):
         if self.pages:
             from lxml import etree
 
-            etree.SubElement(parent, "bitfocus").text = json.dumps([asdict(page) for page in self.pages])
+            node = etree.SubElement(parent, "bitfocus")
+            node.text = json.dumps([asdict(page) for page in self.pages])
+            if self.startup_pages:
+                node.set("startup-pages", json.dumps(self.startup_pages))
 
     def from_xml(self, parent):
         self.pages = [Page.read(data) for data in json.loads(parent.findtext("bitfocus") or "[]")]
+        node = parent.find("bitfocus")
+        selected = json.loads(node.get("startup-pages", "{}")) if node is not None else {}
+        self.startup_pages = {}
         for page in self.pages:
             page.validate()
+            if page.group and page.identity and selected.get(page.group) == page.identity:
+                self.startup_pages[page.group] = page.identity
 
     def design(self, parent=None, *, profile_file: str | None = None):
         if self.timer.isActive():
             QtWidgets.QMessageBox.information(parent, "Companion", "Stop the profile before editing pages.")
             return
         dialog = Designer(self, parent)
+        QtCore.QTimer.singleShot(0, dialog, dialog.discover_pages)
         profile_name = Path(profile_file).name if profile_file else "Unsaved profile"
         dialog.setWindowTitle(f"Bitfocus manager - {profile_name}")
         try:
@@ -967,11 +1095,13 @@ class Bitfocus(QtCore.QObject):
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Companion")
         self._hub = TelemetryHub()
         self._osc = OscInterface()
+        self._startup_pending = bool(self.startup_pages)
         self._retry.invalidate()
         self.timer.start()
         self._tick()
 
     def stop(self):
+        self._startup_pending = False
         self.timer.stop()
         self._watch.abort()
         self._invalidate()
@@ -999,6 +1129,9 @@ class Bitfocus(QtCore.QObject):
                 return
 
     def _tick(self):
+        from gremlin.bitfocus_banner import running
+        if running.is_set():
+            return
         if not self._live:
             if not self._retry.isValid() or self._retry.elapsed() > 4000:
                 self._retry.start()
@@ -1014,6 +1147,10 @@ class Bitfocus(QtCore.QObject):
                 self._last.clear()
                 self.timer.setInterval(3000)
             self._job = None
+        # Wait for Companion's initial page list. Reconnects must not undo manual navigation.
+        if self._startup_pending and self._job is None:
+            self._startup_pending = False
+            self._job = self._pool.submit(self._show_startup_pages, tuple(self.pages), self.startup_pages.copy(), self._stopped)
         for page in self.pages:
             if not page.identity:
                 continue
@@ -1045,18 +1182,33 @@ class Bitfocus(QtCore.QObject):
                     row, col = map(int, key.split(","))
                     self._queue(page.number, row, col, value)
         if self._job is None and self._pending:
-            self._job = self._pool.submit(_deliver, self._pending, self._stopped, self._live)
+            self._job = self._pool.submit(_deliver, self._pending, self._stopped, self._live, self._sent_tiles)
             self._pending = {}
 
     def show_page(self, number: int):
         """Execute a verified navigation-only key on a GEX page."""
-        target = next((p for p in self.pages if p.number == number), None)
+        self._navigate(self.pages, number)
+
+    @staticmethod
+    def _show_startup_pages(layout, selected, stopped):
+        for page in layout:
+            if stopped.is_set():
+                return
+            if page.identity and selected.get(page.group) == page.identity:
+                try:
+                    Bitfocus._navigate(layout, page.number, stopped)
+                except Exception as exc:
+                    log.warning("Companion startup page %s: %s", page.name, exc)
+
+    @staticmethod
+    def _navigate(layout, number, stopped=None):
+        target = next((p for p in layout if p.number == number), None)
         if not target:
             raise ValueError("Page is not in this profile")
         with Companion() as client:
             pages = client.pages()
             _verify(pages, number, target.identity, target.name)
-            for page in self.pages:
+            for page in layout:
                 for key, button in page.buttons.items():
                     if button.destination != number or (button.target_group or page.group) != target.group:
                         continue
@@ -1076,7 +1228,8 @@ class Bitfocus(QtCore.QObject):
                         or down[0]["options"]["surfaceId"] != option(target.group)
                     ):
                         raise ValueError("Navigation key changed in Companion")
-                    _post(page.number, row, col, "press", {})
+                    if stopped is None or not stopped.is_set():
+                        _post(page.number, row, col, "press", {})
                     return
         raise ValueError("Publish a navigation page for this layout first")
 
@@ -1149,7 +1302,7 @@ class LoadPageDialog(QtWidgets.QDialog):
             self.listing.addItem(item)
         self.panel = QDataComboBox()
         for group, model, name in devices:
-            if model in PANELS:
+            if model in PANELS or " · " in model:
                 self.panel.addItem(f"{model} - {name}", (model, group))
         for model in PANELS:
             self.panel.addItem(f"{model} (layout only)", (model, ""))
@@ -1160,17 +1313,24 @@ class LoadPageDialog(QtWidgets.QDialog):
                 break
         layout.addWidget(QtWidgets.QLabel("Target panel"))
         layout.addWidget(self.panel)
-        layout.addWidget(QtWidgets.QLabel("Load an editable draft. The source page stays unchanged."))
+        layout.addWidget(QtWidgets.QLabel("Edit the selected page or load a separate copy into your profile."))
+        self.edit_existing = False
         footer = QtWidgets.QHBoxLayout()
         layout.addLayout(footer)
         footer.addStretch()
         footer.addWidget(QDataPushButton("Cancel", clicked=self.reject))
-        self.load_button = QDataPushButton("Load page", clicked=self.accept)
-        self.load_button.setDefault(True)
+        self.load_button = QDataPushButton("Load copy", clicked=self.accept)
         footer.addWidget(self.load_button)
+        self.edit_button = QDataPushButton("Edit existing page", clicked=self._edit_existing)
+        self.edit_button.setDefault(True)
+        footer.addWidget(self.edit_button)
         self.search.textChanged.connect(self._filter)
-        self.listing.itemDoubleClicked.connect(lambda _: self.accept())
+        self.listing.itemDoubleClicked.connect(lambda _: self._edit_existing())
         self._filter("")
+
+    def _edit_existing(self):
+        self.edit_existing = True
+        self.accept()
 
     def _filter(self, text):
         first = -1
@@ -1182,10 +1342,11 @@ class LoadPageDialog(QtWidgets.QDialog):
                 first = index
         self.listing.setCurrentRow(first)
         self.load_button.setEnabled(first >= 0)
+        self.edit_button.setEnabled(first >= 0)
 
 
 class Designer(QtWidgets.QDialog):
-    """Edit a profile draft. Publishing always appends a new Companion page."""
+    """Edit profile drafts or a selected live Companion page."""
 
     def __init__(self, manager: Bitfocus, parent=None):
         super().__init__(parent)
@@ -1199,21 +1360,36 @@ class Designer(QtWidgets.QDialog):
         self.key = None
         self.draft = None
         outer = QtWidgets.QVBoxLayout(self)
+        live = QtWidgets.QHBoxLayout()
+        outer.addLayout(live)
+        live.addWidget(QtWidgets.QLabel("Companion pages"))
+        self.live_pages = QDataComboBox()
+        self.live_pages.setPlaceholderText("Select a Companion page to edit")
+        self.live_pages.currentIndexChanged.connect(self._select_live_page)
+        live.addWidget(self.live_pages, 1)
+        live.addWidget(QDataPushButton("Refresh", clicked=lambda: self._run(self._connect)))
+        live.addWidget(QDataPushButton("Browse...", clicked=lambda: self._run(self._load_companion)))
+        from gremlin.bitfocus_banner import banner_enabled, set_banner_enabled
+        self.banner = QtWidgets.QCheckBox("Made with GEX on startup")
+        self.banner.setToolTip("Show the animated banner on connected Companion displays when GEX opens.")
+        self.banner.setChecked(banner_enabled())
+        self.banner.clicked.connect(set_banner_enabled)
+        live.addWidget(self.banner)
         toolbar = QtWidgets.QHBoxLayout()
         outer.addLayout(toolbar)
         self.pages = QDataComboBox()
         self.pages.setPlaceholderText("Profile pages")
-        self.pages.currentIndexChanged.connect(self._load)
+        self.pages.currentIndexChanged.connect(self._select_profile_page)
         toolbar.addWidget(QtWidgets.QLabel("Profile pages"))
         toolbar.addWidget(self.pages, 1)
         self.devices = QDataComboBox()
         for model in PANELS:
             self.devices.addItem(model, (model, ""))
         toolbar.addWidget(self.devices)
+        toolbar.addWidget(QDataPushButton("Key spacing…", clicked=self._edit_spacing))
         self.connections = QDataComboBox()
         toolbar.addWidget(self.connections)
-        for title, callback in (("Connect", self._connect), ("New", self._new), ("Load from Companion...", self._load_companion)):
-            toolbar.addWidget(QDataPushButton(title, clicked=lambda checked=False, fn=callback: self._run(fn)))
+        toolbar.addWidget(QDataPushButton("New", clicked=lambda: self._discard_edits() and self._new()))
         auth = QtWidgets.QHBoxLayout()
         outer.addLayout(auth)
         auth.addWidget(QtWidgets.QLabel("REST API token"))
@@ -1238,13 +1414,19 @@ class Designer(QtWidgets.QDialog):
         self.name = QtWidgets.QLineEdit()
         self.name.setPlaceholderText("Page name")
         left.addWidget(self.name)
-        self.grid = QtWidgets.QGridLayout()
-        left.addStretch()
-        left.addLayout(self.grid)
-        left.addStretch()
+        keys_area = QtWidgets.QScrollArea()
+        keys_area.setWidgetResizable(True)
+        keys_area.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        keys_grid = QtWidgets.QWidget()
+        self.grid = QtWidgets.QGridLayout(keys_grid)
+        self.grid.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        keys_area.setWidget(keys_grid)
+        left.addWidget(keys_area, 1)
         self.note = QtWidgets.QLabel()
         self.note.setWordWrap(True)
         left.addWidget(self.note)
+        self.update_existing = QDataPushButton("Update Companion page", clicked=lambda: self._run(self._update_existing))
+        left.addWidget(self.update_existing)
         self.preview = QtWidgets.QCheckBox("Preview pressed / maximum")
         self.preview.toggled.connect(self._draw)
         left.addWidget(self.preview)
@@ -1254,6 +1436,10 @@ class Designer(QtWidgets.QDialog):
         )
         self.mirror_dials.clicked.connect(self._mirror_changed)
         left.addWidget(self.mirror_dials)
+        self.startup = QtWidgets.QCheckBox("Show on this device at profile start")
+        self.startup.setToolTip("Select one published startup page per Companion surface group. Save the GEX profile to keep this choice.")
+        self.startup.clicked.connect(self._startup_changed)
+        left.addWidget(self.startup)
         self.sample = QDataComboBox()
         self.sample.setEditable(True)
         self.sample.addItems(["", "deployed", "deploying", "retracting", "retracted", "on", "off", "warning", "fault", "unknown"])
@@ -1272,6 +1458,7 @@ class Designer(QtWidgets.QDialog):
         scroll.setWidget(inspector)
         body.addWidget(scroll)
         self.fields = {}
+        self.action_buttons = {}
         self.heading = QtWidgets.QLabel()
         form.addRow(self.heading)
         for key, caption in (
@@ -1283,6 +1470,7 @@ class Designer(QtWidgets.QDialog):
             ("image", "Released"),
             ("active", "Pressed"),
             ("span", "Keys across"),
+            ("rows", "Keys down"),
             ("low", "Minimum"),
             ("high", "Maximum"),
             ("command", "Press / release"),
@@ -1296,18 +1484,19 @@ class Designer(QtWidgets.QDialog):
             if key in ("mode", "position"):
                 field_widget = QDataComboBox()
                 field_widget.addItems(
-                    ["Button", "Readout", "Ring", "Bar", "Annunciator"]
+                    ["Button", "Readout", *SEGMENTS, "Gauge", "Fader", "Ring", "Bar", "Annunciator"]
                     if key == "mode"
                     else ["top left", "top", "top right", "left", "center", "right", "bottom left", "bottom", "bottom right"]
                 )
                 field_widget.currentIndexChanged.connect(self._changed)
-            elif key in ("span", "size", "destination", "low", "high", "argument", "decimals"):
+            elif key in ("span", "rows", "size", "destination", "low", "high", "argument", "decimals"):
                 field_widget = QtWidgets.QDoubleSpinBox() if key in ("low", "high") else QtWidgets.QSpinBox()
                 field_widget.setRange(
-                    *{"span": (1, 8), "size": (1, 144), "destination": (0, 9999), "argument": (0, 255), "decimals": (-1, 6)}.get(key, (-1e9, 1e9))
+                    *{"span": (1, 64), "rows": (1, 64), "size": (1, 144), "destination": (-1, 9999), "argument": (0, 255), "decimals": (-1, 6)}.get(key, (-1e9, 1e9))
                 )
                 if key == "destination":
-                    field_widget.setSpecialValueText("None")
+                    field_widget.setSpecialValueText("Back")
+                    field_widget.setToolTip("0 disables navigation. Back returns to the previously viewed page.")
                 if key == "decimals":
                     field_widget.setSpecialValueText("Auto")
                 field_widget.valueChanged.connect(self._changed)
@@ -1322,15 +1511,25 @@ class Designer(QtWidgets.QDialog):
             if key in ("image", "active"):
                 line.addWidget(QDataPushButton("Library", clicked=lambda checked=False, k=key: self._run(lambda: self._library(k))))
             if key in ("command", "left", "right"):
-                line.addWidget(QDataPushButton("Actions...", clicked=lambda checked=False, k=key: self._run(lambda: self._actions(k))))
+                field_widget.setPlaceholderText("/osc/address")
+                action = QDataPushButton("Actions...", clicked=lambda checked=False, k=key: self._run(lambda: self._actions(k)))
+                self.action_buttons[key] = action
+                line.addWidget(action)
+                field_widget.textChanged.connect(lambda text, k=key: self._update_action_button(k))
+                self._update_action_button(key)
             if key == "feedback":
                 line.addWidget(QDataPushButton("Telemetry...", clicked=lambda: self._run(self._choose_telemetry)))
+            if key == "destination":
+                for kind, title in (("page", "Page…"), ("back", "Back"), ("index", "Index")):
+                    line.addWidget(QDataPushButton(title, clicked=lambda checked=False, k=kind: self._run(lambda: self._quick_nav(k))))
             form.addRow(caption, line)
         self.fields["label"].setPlaceholderText("ALT {value} ft")
+        self.fields["mode"].setToolTip("Try a 2 × 2 gauge, a 1 × 3 vertical fader, or a 4 × 1 segmented readout.")
         self.fields["feedback"].setPlaceholderText("/telemetry/field or /osc/path")
         form.addRow(QDataPushButton("Suggest two-way OSC", clicked=self._suggest))
         help_text = QtWidgets.QLabel(
-            "Press sends 1 and release sends 0. Incoming nonzero lights the key. A page switch replaces its press action. Use {value} for live data."
+            "Choose the top-left key and extend across or down into empty keys. Bind Feedback to telemetry. "
+            "Use {value} for the live reading. Faders run vertically unless wider than tall."
         )
         help_text.setWordWrap(True)
         form.addRow(help_text)
@@ -1394,21 +1593,76 @@ class Designer(QtWidgets.QDialog):
         client.token = self.token.text().strip()
         return client
 
+    def discover_pages(self):
+        try:
+            self._connect()
+        except Exception as exc:
+            self.note.setText(f"Companion unavailable. Use Refresh to retry. {exc}")
+
+    def _set_live_pages(self, pages):
+        with QtCore.QSignalBlocker(self.live_pages):
+            self.live_pages.clear()
+            for number, page in enumerate(pages, 1):
+                self.live_pages.addItem(f"{number}  ·  {page['name'] or '(untitled)'}", page["id"])
+            self._sync_live_selection()
+
+    def _sync_live_selection(self):
+        with QtCore.QSignalBlocker(self.live_pages):
+            self.live_pages.setCurrentIndex(self.live_pages.findData(self.source["page"]["id"]) if self.source else -1)
+
+    def _discard_edits(self):
+        if self.draft == self.baseline and self.name.text() == self.baseline.name:
+            return True
+        return QtWidgets.QMessageBox.question(
+            self, "Unsaved changes", "Discard the unsaved edits to this page?",
+            QtWidgets.QMessageBox.StandardButton.Discard | QtWidgets.QMessageBox.StandardButton.Cancel,
+            QtWidgets.QMessageBox.StandardButton.Cancel,
+        ) == QtWidgets.QMessageBox.StandardButton.Discard
+
+    def _select_profile_page(self, index):
+        if index >= 0 and self._discard_edits():
+            self._load(index)
+        else:
+            with QtCore.QSignalBlocker(self.pages):
+                self.pages.setCurrentIndex(self.index)
+
+    def _select_live_page(self, index):
+        if index < 0:
+            return
+        try:
+            if not self._discard_edits():
+                return
+            identity = self.live_pages.itemData(index)
+            panel, group = self.devices.currentData()
+            self.live_pages.setEnabled(False)
+            with self._client() as client:
+                data = client.export(index + 1)
+            if data["page"]["id"] != identity:
+                raise ValueError("Companion page order changed. Refresh the page list and try again.")
+            root = Path(QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.AppLocalDataLocation))
+            self._open_existing(index + 1, data, panel, group, root)
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, "Companion", str(exc))
+        finally:
+            self.live_pages.setEnabled(True)
+            self._sync_live_selection()
+
     def _connect(self):
         with self._client() as client:
             version = client.version()
+            self._set_live_pages(client.pages())
             devices = surfaces(client)
             connections = client.connections()
         self._populate_devices(devices, connections)
         self._select_device()
         api = "REST v2" if client.token else "local admin"
-        self.note.setText(f"Companion {version} connected via {api}. {len(devices)} surfaces online. Select a surface and choose New or Load from Companion.")
+        self.note.setText(f"Companion {version} connected via {api}. {len(devices)} surfaces online. Select a Companion page to edit it.")
 
     def _populate_devices(self, devices, connections):
         while self.devices.count() > len(PANELS):
             self.devices.removeItem(self.devices.count() - 1)
         for group, model, name in devices:
-            if model in PANELS and self.devices.findData((model, group)) < 0:
+            if (model in PANELS or " · " in model) and self.devices.findData((model, group)) < 0:
                 self.devices.addItem(f"{model} • {name}", (model, group))
         self.connections.clear()
         for cid, data in connections.items():
@@ -1433,8 +1687,11 @@ class Designer(QtWidgets.QDialog):
         self._edit(Page("GEX New page", panel, group), -1)
 
     def _load_companion(self):
+        if not self._discard_edits():
+            return
         with self._client() as client:
             pages = client.pages()
+            self._set_live_pages(pages)
             if not pages:
                 raise ValueError("Companion has no pages to load.")
             devices = surfaces(client)
@@ -1445,12 +1702,17 @@ class Designer(QtWidgets.QDialog):
                     return
                 number, identity = dialog.listing.currentItem().data(QtCore.Qt.ItemDataRole.UserRole)
                 panel, group = dialog.panel.currentData()
+                existing = dialog.edit_existing
             finally:
                 dialog.deleteLater()
             data = client.export(number)
         if data["page"]["id"] != identity:
             raise ValueError("The page order changed in Companion. Select the page again.")
         root = Path(QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.AppLocalDataLocation))
+        if existing:
+            self._populate_devices(devices, connections)
+            self._open_existing(number, data, panel, group, root)
+            return
         draft = Page.capture(data, panel, group, root / "Companion")
         names = {p["name"] for p in pages} | {p.name for p in self.manager.pages}
         base = draft.name
@@ -1469,10 +1731,102 @@ class Designer(QtWidgets.QDialog):
         if 0 <= index < len(self.manager.pages):
             self._edit(copy.deepcopy(self.manager.pages[index]), index)
 
+    def _open_existing(self, number, data, panel, group, root):
+        source = data["page"]
+        index = next((i for i, p in enumerate(self.manager.pages) if p.identity == source["id"]), -1)
+        if index >= 0:
+            # Published GEX keys can be rendered tiles. Keep their editable settings and bindings.
+            draft = copy.deepcopy(self.manager.pages[index])
+            if draft.number != number:
+                raise ValueError("This profile's page has moved in Companion. Check the profile's page links first.")
+        else:
+            grid = source.get("gridSize", {})
+            rows, cols = panel_size(panel)
+            rows = max(rows, grid.get("maxRow", -1) + 1)
+            cols = max(cols, grid.get("maxColumn", -1) + 1)
+            if (rows, cols) != panel_size(panel):
+                panel = f"Companion · {rows}×{cols}"
+            draft = Page.capture(data, panel, group, root / "Companion")
+            draft.mirror_dials = False
+            draft.number, draft.identity = number, source["id"]
+            for button in draft.buttons.values():
+                sets = action_sets(button.original)
+                down = sets.get("down", [])
+                if len(down) != 1 or sets.get("up"):
+                    continue
+                action = down[0]
+                if action.get("connectionId") != "internal" or action.get("definitionId") != "set_page" or action.get("children"):
+                    continue
+                options = action["options"]
+                target = options.get("page", {}).get("value")
+                device = options.get("surfaceId", {}).get("value")
+                if ((target == "back" or isinstance(target, int) and target > 0) and device
+                        and not any(o.get("isExpression") for o in options.values() if isinstance(o, dict))):
+                    button.destination, button.target_group = (-1 if target == "back" else target), device
+        draft.name = source["name"]
+        self._edit(draft, index)
+        self.source = data
+        self._sync_live_selection()
+        self.backups = root / "Companion" / "Backups"
+        self.devices.setEnabled(False)
+        self.update_existing.setText(f"Update Companion page {number}")
+        self.update_existing.show()
+        self.note.setText(f"Editing Companion page {number} · {draft.name}. Update saves in place after confirmation. Publish new page creates a copy.")
+
+    def _update_existing(self):
+        if self.source is None:
+            return
+        self._prepare(existing=True)
+        number = self.baseline.number
+        if self.index >= 0 and self.baseline.name.startswith("GEX ") and not self.draft.name.startswith("GEX "):
+            raise ValueError("Keep the GEX prefix on a profile-managed page so its feedback and navigation stay active.")
+        attach = self.index < 0 and any(b.feedback or b.span > 1 or b.rows > 1 or b.mode != "Button"
+                                        for b in self.draft.buttons.values())
+        detail = "\nThe widget settings and feedback bindings will also be added to this GEX profile." if attach else ""
+        answer = QtWidgets.QMessageBox.question(
+            self, "Update Companion page",
+            f"Replace page {number} · {self.source['page']['name']} in Companion with these edits?\n"
+            f"A backup will be saved in {self.backups}.{detail}",
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        with self._client() as client:
+            update = self.draft.build_update(self.source, self.baseline, client.connections(),
+                                             redraw_spans=self._redraw_spans)
+            saved, backup = client.update_page(number, self.source, update, self.backups)
+        self.source = saved
+        self._redraw_spans = False
+        self.baseline = copy.deepcopy(self.draft)
+        self._sync_live_selection()
+        if self.live_pages.currentIndex() >= 0:
+            self.live_pages.setItemText(self.live_pages.currentIndex(), f"{number}  ·  {self.draft.name}")
+        message = f"Updated page {number}. Backup saved to {backup}"
+        if attach:
+            self.index = len(self.manager.pages)
+            self.manager.pages.append(copy.deepcopy(self.draft))
+            self.remove_page.setEnabled(True)
+        if self.index >= 0:
+            self.manager.pages[self.index] = copy.deepcopy(self.draft)
+            self._refresh()
+            with QtCore.QSignalBlocker(self.pages):
+                self.pages.setCurrentIndex(self.index)
+            message += "\nSave your GEX profile to keep the updated bindings."
+        self.note.setText(message)
+
     def _edit(self, page, index):
+        self.source = None
+        self._sync_live_selection()
+        self.baseline = copy.deepcopy(page)
+        self._redraw_spans = False
+        self.update_existing.hide()
+        self.devices.setEnabled(True)
         self.draft = page
         self.mirror_dials.setVisible(page.panel == "Loupedeck Live")
         self.mirror_dials.setChecked(page.mirror_dials)
+        self.startup.setEnabled(bool(index >= 0 and page.group and page.identity))
+        self.startup.setChecked(bool(page.identity and self.manager.startup_pages.get(page.group) == page.identity))
         self.index = index
         with QtCore.QSignalBlocker(self.pages):
             self.pages.setCurrentIndex(index)
@@ -1484,7 +1838,7 @@ class Designer(QtWidgets.QDialog):
             old_key.hide()
             old_key.deleteLater()
         self.keys = {}
-        rows, cols = PANELS[page.panel]
+        rows, cols = panel_size(page.panel)
         for row in range(rows):
             for col in range(cols):
                 key = f"{row},{col}"
@@ -1495,21 +1849,25 @@ class Designer(QtWidgets.QDialog):
                 widget.setToolTip(f"Row {row}, column {col}")
                 self.keys[key] = widget
                 self.grid.addWidget(widget, row, col)
-        self.note.setText("Editing a local copy. Save the draft and then save your GEX profile. Publishing always adds a page.")
+        self.note.setText("Editing a local copy. Select a Companion page above to edit it in place.")
         with QtCore.QSignalBlocker(self.sample):
             self.sample.setEditText("")
         self._pick("0,0")
 
     def _pick(self, key):
         row, col = map(int, key.split(","))
-        for x in range(col):
-            previous = self.draft.buttons.get(f"{row},{x}")
-            if previous and x + previous.span > col:
-                key = f"{row},{x}"
-                break
+        if key not in self.draft.buttons:
+            for anchor, previous in self.draft.buttons.items():
+                y, x = map(int, anchor.split(","))
+                if y <= row < y + previous.rows and x <= col < x + previous.span:
+                    key, row, col = anchor, y, x
+                    break
         self.key = key
         self.heading.setText(f"{self.draft.panel}   /   Key {key}")
         self.loading = True
+        rows, columns = panel_size(self.draft.panel)
+        self.fields["span"].setMaximum(columns - col)
+        self.fields["rows"].setMaximum(rows - row)
         button = self.draft.buttons.get(key, Button())
         for field_name, widget in self.fields.items():
             value = getattr(button, field_name)
@@ -1538,11 +1896,58 @@ class Designer(QtWidgets.QDialog):
             setattr(button, name, value)
         self._draw()
 
+    def _startup_changed(self, enabled):
+        page = self.manager.pages[self.index]
+        if enabled:
+            self.manager.startup_pages[page.group] = page.identity
+        else:
+            self.manager.startup_pages.pop(page.group, None)
+        self.note.setText("Save the GEX profile to keep the startup page setting.")
+
     def _mirror_changed(self, enabled):
         self.draft.mirror_dials = enabled
         self._draw()
 
+    def _edit_spacing(self):
+        model, _ = self.devices.currentData()
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle(f"Key spacing · {model}")
+        form = QtWidgets.QFormLayout(dialog)
+        form.addRow(QtWidgets.QLabel("Measure the gap between visible images as a percentage of one image.\n"
+                                     "For a 4 mm gap and a 16 mm image, use 25%. Zero disables compensation.\n"
+                                     "Applies to this model on this PC, including the startup banner."))
+        fields = []
+        for name, value in zip(("Horizontal gap", "Vertical gap"), key_gap(model)):
+            field = QtWidgets.QDoubleSpinBox()
+            field.setRange(0, 100)
+            field.setDecimals(1)
+            field.setSuffix(" %")
+            field.setValue(value)
+            form.addRow(name, field)
+            fields.append(field)
+        buttons = QtWidgets.QDialogButtonBox
+        actions = buttons(buttons.StandardButton.Ok | buttons.StandardButton.Cancel | buttons.StandardButton.RestoreDefaults)
+        actions.accepted.connect(dialog.accept)
+        actions.rejected.connect(dialog.reject)
+        def reset():
+            for field in fields:
+                field.setValue(default_gap(model))
+        actions.button(buttons.StandardButton.RestoreDefaults).clicked.connect(reset)
+        form.addRow(actions)
+        if dialog.exec():
+            save_key_gap(model, *(field.value() for field in fields))
+            self.manager._last.clear()
+            if self.draft.panel == model:
+                self._redraw_spans = True
+                self._draw()
+            self.note.setText(f"Spacing saved for {model}. Update or publish to redraw static multi-key artwork.")
+        dialog.deleteLater()
+
     def _draw(self):
+        gap_x, gap_y = key_gap(self.draft.panel)
+        # The 76 px preview buttons already have 8 px of padding around their 68 px images.
+        self.grid.setHorizontalSpacing(max(0, round(68 * gap_x / 100) - 8))
+        self.grid.setVerticalSpacing(max(0, round(68 * gap_y / 100) - 8))
         for key, widget in self.keys.items():
             row, col = map(int, key.split(","))
             encoder = (self.draft.panel == "Loupedeck Live" and col in (0, 7) and row < 3) or (self.draft.panel == "Stream Deck +" and row == 2)
@@ -1557,17 +1962,25 @@ class Designer(QtWidgets.QDialog):
                 value = button.high if self.preview.isChecked() else 0
                 if key == self.key and self.sample.currentText().strip():
                     value = self.sample.currentText().strip()
+                    if button.decimals >= 0:
+                        try:
+                            value = float(value)
+                        except ValueError:
+                            pass
                 try:
-                    image = self.draft.display_button(key).render(value)
+                    face = self.draft.display_button(key)
+                    image = face.render(value)
                 except (OSError, ValueError) as exc:
                     self.keys[key].setText("!")
                     self.keys[key].setToolTip(str(exc))
                     self.note.setText(f"Key {key}: {exc}")
                     continue
-                for offset in range(button.span):
-                    widget = self.keys[f"{row},{col + offset}"]
+                for dy, dx in button.offsets():
+                    widget = self.keys[f"{row + dy},{col + dx}"]
+                    widget.setChecked(key == self.key)
+                    widget.setToolTip(f"{button.mode} · {button.span} × {button.rows} · Key {key}")
                     widget.setText("")
-                    widget.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(image.copy(144 * offset, 0, 144, 144))))
+                    widget.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(face.crop_key(image, dy, dx))))
         except ValueError as exc:
             self.note.setText(str(exc))
 
@@ -1633,24 +2046,55 @@ class Designer(QtWidgets.QDialog):
                 self.fields["mode"].setCurrentText("Readout")
         dialog.deleteLater()
 
-    def _actions(self, gesture):
-        from gremlin import shared_state
-        from gremlin.input_item import InputItemMappingWidget
+    def _update_action_button(self, gesture):
+        field = self.fields[gesture]
+        address = field.text().strip()
+        valid = not address or (address.startswith("/") and not any(ch.isspace() for ch in address))
+        button = self.action_buttons[gesture]
+        button.setEnabled(valid)
+        hint = f"Edit GEX actions for {address}" if valid else "Enter an OSC address starting with / and containing no spaces."
+        if not address:
+            hint = "Create an OSC command for this gesture and edit its GEX actions."
+        button.setToolTip(hint)
+        field.setToolTip(hint)
+        return valid
 
+    def _actions(self, gesture):
+        if not self._update_action_button(gesture):
+            field = self.fields[gesture]
+            self.note.setText(field.toolTip())
+            field.setFocus()
+            field.selectAll()
+            return
+
+        from gremlin import shared_state
         address = self.fields[gesture].text().strip()
         profile = shared_state.current_profile
         if not profile or profile.bitfocus is not self.manager or shared_state.is_running:
             raise ValueError("Open the current profile in edit mode to configure OSC actions.")
-        if not address.startswith("/") or any(ch.isspace() for ch in address):
-            raise ValueError("Enter an OSC address for this gesture first.")
         mode = shared_state.edit_mode or profile.get_default_mode()
+        generated = not address
+        if generated:
+            address = self._suggested_address(gesture)
         matches = osc_inputs(profile, mode, address)
-        if not matches:
-            if (
-                QtWidgets.QMessageBox.question(self, "Create OSC input", f"Add {address} to the OSC device in {mode}?")
-                != QtWidgets.QMessageBox.StandardButton.Yes
-            ):
+        if generated or not matches:
+            if matches:
+                message = f"This gesture has no OSC command. Use the existing OSC input {address} in {mode}?"
+            else:
+                message = f"No OSC command exists for this gesture in {mode}. GEX will create it automatically.\n\n{address}"
+            if generated:
+                button = self.draft.buttons.get(self.key)
+                event = {"command": "down", "left": "rotate_left", "right": "rotate_right"}[gesture]
+                if button and ((gesture == "command" and button.destination)
+                               or (button.original and action_sets(button.original).get(event))):
+                    message += "\n\nUpdating Companion will replace this gesture’s existing action."
+            if QtWidgets.QMessageBox.question(
+                self, "Set up OSC command", message,
+                QtWidgets.QMessageBox.StandardButton.Ok | QtWidgets.QMessageBox.StandardButton.Cancel,
+                QtWidgets.QMessageBox.StandardButton.Cancel,
+            ) != QtWidgets.QMessageBox.StandardButton.Ok:
                 return
+        if not matches:
             item = create_osc_input(profile, mode, address, rotary=gesture != "command")
         elif len(matches) == 1:
             item = matches[0]
@@ -1660,6 +2104,14 @@ class Designer(QtWidgets.QDialog):
             if not ok:
                 return
             item = matches[names.index(name)]
+        if generated and gesture == "command":
+            self.fields["destination"].setValue(0)
+        self.fields[gesture].setText(address)
+        self._edit_osc_actions(item, address)
+
+    def _edit_osc_actions(self, item, address):
+        from gremlin.input_item import InputItemMappingWidget
+
         dialog = QtWidgets.QDialog(self)
         dialog.setWindowTitle(f"OSC actions - {address} - {item.profile_mode}")
         dialog.resize(960, 680)
@@ -1751,8 +2203,46 @@ class Designer(QtWidgets.QDialog):
         if path:
             self.fields[key].setText(path)
 
+    def _quick_nav(self, kind):
+        if kind == "back":
+            number, label = -1, "‹ BACK"
+        else:
+            if not self.live_pages.count():
+                self._connect()
+            choices = [self.live_pages.itemText(i) for i in range(self.live_pages.count())]
+            if not choices:
+                self.note.setText("No Companion pages available. Connect to Companion and refresh.")
+                return
+            if kind == "index":
+                # Prefer the navigation index published with this profile.
+                ids = {p.identity for p in self.manager.pages if p.name.startswith("GEX Navigation")}
+                indexes = [i for i in range(len(choices)) if self.live_pages.itemData(i) in ids]
+                if len(indexes) == 1:
+                    number = indexes[0] + 1
+                else:
+                    selected, ok = QtWidgets.QInputDialog.getItem(self, "Page index", "Index page", choices, 0, False)
+                    if not ok:
+                        return
+                    number = choices.index(selected) + 1
+                label = "INDEX"
+            else:
+                selected, ok = QtWidgets.QInputDialog.getItem(self, "Go to page", "Destination", choices, 0, False)
+                if not ok:
+                    return
+                number = choices.index(selected) + 1
+                label = selected.split(" · ", 1)[-1].strip().removeprefix("GEX ")
+        self.fields["destination"].setValue(number)
+        self.draft.buttons[self.key].target_group = "self"
+        self.fields["mode"].setCurrentText("Button")
+        self.fields["label"].setText(label)
+
+    def _suggested_address(self, gesture):
+        name = re.sub(r"[^a-z0-9_-]+", "_", self.name.text().lower()).strip("_") or "page"
+        path = f"/gex/{name}/{self.key.replace(',', '/')}"
+        return path if gesture == "command" else f"{path}/{gesture}"
+
     def _suggest(self):
-        path = self.fields["command"].text() or "/gex/" + "_".join(self.name.text().lower().split()) + "/" + self.key.replace(",", "/")
+        path = self.fields["command"].text() or self._suggested_address("command")
         self.fields["command"].setText(path)
         self.fields["feedback"].setText(path)
 
@@ -1760,11 +2250,12 @@ class Designer(QtWidgets.QDialog):
         self.draft.buttons.pop(self.key, None)
         self._pick(self.key)
 
-    def _prepare(self):
+    def _prepare(self, *, existing=False):
         panel, group = self.devices.currentData()
         if self.draft.panel != panel:
             raise ValueError("Choose New to change panel type")
-        self.draft.group = group
+        if not existing:
+            self.draft.group = group
         selected = self.connections.currentData()
         if selected and selected != self.draft.connection:
             for button in self.draft.buttons.values():
@@ -1777,7 +2268,7 @@ class Designer(QtWidgets.QDialog):
         name = self.name.text().strip()
         if not name:
             raise ValueError("Enter a page name")
-        self.draft.name = name if name.startswith("GEX ") else "GEX " + name
+        self.draft.name = name if existing or name.startswith("GEX ") else "GEX " + name
         self.draft.validate()
 
     def _store(self, page):
@@ -1789,6 +2280,12 @@ class Designer(QtWidgets.QDialog):
         self._refresh()
         self._load(self.index)
         self.note.setText("Saved in memory. Save the GEX profile to keep your changes.")
+        if page.identity:
+            if self.live_pages.count() + 1 == page.number:
+                with QtCore.QSignalBlocker(self.live_pages):
+                    self.live_pages.addItem(f"{page.number}  ·  {page.name}", page.identity)
+            else:
+                self.discover_pages()
 
     def _remove_page(self):
         if self.index < 0:
@@ -1803,6 +2300,8 @@ class Designer(QtWidgets.QDialog):
         )
         if answer != QtWidgets.QMessageBox.StandardButton.Yes:
             return
+        if self.manager.startup_pages.get(page.group) == page.identity:
+            self.manager.startup_pages.pop(page.group, None)
         del self.manager.pages[self.index]
         self._refresh()
         if self.manager.pages:

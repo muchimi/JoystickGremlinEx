@@ -69,13 +69,25 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 ### (m77T135)
 
-- New: UI: (plugin devices): ability to filter and sort inputs created by plugin devices.
+- New: UI (plugin devices): ability to filter and sort inputs created by plugin devices to manage UI performance.
 
-- New: UI: (star citizen plugin):  the plugin registers an input viewer that will show telemetry data exchanged between GEX and the game.
+- New: UI (star citizen plugin):  the plugin registers an input viewer telemetry visualizer that will show filterable telemetry data exchanged between GEX and the game.  This is to help understand what the telemetry does, and when it does it.
 
-- Change: UI: (overlay): the annunciator widget has a binding for flashing and a flash color override. 
+- New: UI (joystick/gamepad devices): added a friendly name description and persisted to device profile configuration files. The cog icon on the input brings up a dialog box to configure the friendly name.  The profile can be delivered by GEX or customized by the end user and the system is meant to be extensible.  Send me profiles created so I can integrate them in the distribution after review.  Thank you.
+
+- Change: UI (overlay): the annunciator widget has new bindings to manage the flashing behavior.  
+
+- Change: UI (Input Viewer): QOL - added a button to scroll to the visualizer.
+
+- Change: UI (star citizen panels): polish and design updates of web panels for star citizen (all are editable within the overlay editor).
+
+- Change: API (bitfocus): polish of the panel editor and additional functions.  More work will go into the editor to simplify the setup of panels via Bitfocus further.
+
+- Merge: API (AFCS): PR 537 merged.
 
 - Fix: UI: (web pages): header/footer could be duplicated on refresh or panel change.
+
+
 
 ### (m77T134)
 

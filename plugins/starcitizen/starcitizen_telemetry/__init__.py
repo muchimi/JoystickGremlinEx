@@ -354,8 +354,8 @@ INPUTS = {key: item for key, item in _inputs_by_state.items() if key[1] != "stat
 HELD_INPUTS = {field: item for (field, value), item in _inputs_by_state.items() if value == "state"}
 # Reserve stable IDs above the sequential built-ins and below schema-generated IDs (>= 2**30).
 TELEMETRY_CONNECTED = TelemetryInput(10000, "telemetry_connected", "/star-citizen/telemetry_connected", "telemetry_connected")
-TELEMETRY_DISCONNECT = TelemetryInput(10001, "telemetry_disconnect", "/star-citizen/telemetry_disconnect", "telemetry_disconnect")
-CONNECTION_BUTTONS = {item.button: item for item in (TELEMETRY_CONNECTED, TELEMETRY_DISCONNECT)}
+TELEMETRY_DISCONNECTED = TelemetryInput(10001, "telemetry_disconnected", "/star-citizen/telemetry_disconnected", "telemetry_disconnected")
+CONNECTION_BUTTONS = {item.button: item for item in (TELEMETRY_CONNECTED, TELEMETRY_DISCONNECTED)}
 BUTTONS = {item.button: item for item in _inputs_by_state.values()}
 BUTTONS.update(CONNECTION_BUTTONS)
 
@@ -1080,7 +1080,7 @@ class StarCitizenClient(QtCore.QObject):
                 previous_held_buttons = frozenset()
                 self._set_status(f"Waiting for Star Citizen telemetry at {address}")
                 responses = stream(b"", metadata=metadata)  # @IgnoreException
-                for frame_number, frame in enumerate(self._telemetry_frames(channel, responses), 1):
+                for frame_number, frame in enumerate(self._telemetry_frames(channel, responses), 1): # @IgnoreException
                     if frame_number == 1:
                         # The game can listen before its telemetry passphrase is ready.
                         if discover_actions:
@@ -1164,7 +1164,7 @@ class StarCitizenClient(QtCore.QObject):
                         syslog.info("STAR CITIZEN: telemetry stream ended")
                     self._snapshot_ready.emit(None)
                     # Failed attempts before the first frame have no matching disconnect.
-                    transitions = [(TELEMETRY_DISCONNECT, "connected", "disconnected")] if received_frame else []
+                    transitions = [(TELEMETRY_DISCONNECTED, "connected", "disconnected")] if received_frame else []
                     self._transition.emit(activation, transitions, frozenset())
                 if not reconnect_requested:
                     self._closed.wait(2)

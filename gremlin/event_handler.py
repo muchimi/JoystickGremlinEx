@@ -659,6 +659,7 @@ class EventListener(QtCore.QObject):
     host_ip_changed = Signal(str)  # indicates the local machines' host IP changed
 
     config_changed = Signal()  # occurs on broadcast configuration change
+    device_names_changed = Signal(str)  # vendor/product key
     config_option_changed = Signal()  # occurs on broadcast configuration change
 
     options_changed = Signal()  # occurs when the options dialog closes to have components check for any changes

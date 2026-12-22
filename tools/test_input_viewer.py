@@ -127,7 +127,7 @@ BUS = Bus()
 CURSOR_MANAGER = CursorManager()
 DEVICES = [DeviceSummary("Stick"), DeviceSummary("Other stick")]
 PINNED = []
-ICONS = NS(circleArrowRight=QtGui.QIcon, circleArrowLeft=QtGui.QIcon)
+ICONS = NS(circleArrowRight=QtGui.QIcon, circleArrowLeft=QtGui.QIcon, viewIcon=QtGui.QIcon)
 COMMON = NS(Buttons=NS(getDeleteWidget=lambda **kwargs: QtWidgets.QPushButton("Trash")), getHContainer=container, QHorizontalLine=QtWidgets.QFrame, Icons=ICONS)
 SERVICES = NS(
     util=NS(get_guid=uuid.uuid4, InvokeUiMethod=invoke, is_ui_thread=lambda: True),
@@ -155,6 +155,7 @@ NAMESPACE = dict(
     IntEnum=IntEnum,
     enum=enum,
     DeviceSummary=DeviceSummary,
+    device_profiles=NS(device_label=lambda device: device.name, model=lambda device: None),
     gremlin=SERVICES,
     ui_common=COMMON,
     inspect=inspect,
@@ -862,6 +863,41 @@ class SelectUsedTests(unittest.TestCase):
 
 
 class ButtonViewerGeometryTests(unittest.TestCase):
+    def test_view_button_scrolls_without_toggling_or_moving_visible_widget(self):
+        with patch.dict(NAMESPACE, QSize=QtCore.QSize, QScrollAreaResizeCallback=QtWidgets.QScrollArea):
+            load("gremlin/ui/ui_common.py", {"QScrollLayout"})
+            load("gremlin/ui/input_viewer.py", {"InputViewerArea"}, {"__init__", "scrollToVisualizer"})
+            area = NAMESPACE["InputViewerArea"]()
+            area.resize(600, 280)
+            area.scroll_widget.setFixedHeight(1500)
+            key = ("plugin", "telemetry")
+            panel = QtWidgets.QWidget(area.scroll_widget)
+            panel.setGeometry(0, 800, 300, 120)
+            area._viewer_widgets[key] = panel
+            area.show()
+            QtWidgets.QApplication.processEvents()
+            selector = COMMON.QActionCheckbox("Telemetry", data=key)
+            eye = selector.addViewButton(area.scrollToVisualizer)
+            self.assertFalse(eye.isEnabled())
+            selector.setChecked(True)
+            bar = area.scroll_area.verticalScrollBar()
+            eye.click()
+            self.assertTrue(selector.isChecked())
+            self.assertEqual(bar.value(), 920 - area.scroll_area.viewport().height())
+            bar.setValue(760)
+            eye.click()
+            self.assertEqual(bar.value(), 760)
+            bar.setValue(1050)
+            eye.click()
+            self.assertEqual(bar.value(), 800)
+            panel.resize(300, 500)
+            bar.setValue(0)
+            eye.click()
+            self.assertEqual(bar.value(), 800)
+            selector.setChecked(False)
+            self.assertFalse(eye.isEnabled())
+            area.close()
+
     def test_last_button_row_fits_after_resizing(self):
         from test_qflowlayout import FLOW
 

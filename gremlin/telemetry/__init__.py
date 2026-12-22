@@ -510,6 +510,11 @@ class PluginTelemetrySource(TelemetrySource):
 class TelemetryModule:
     """Optional Python handler hosted by one AbstractPluginModule instance."""
 
+    # Stable module:<name> keys mapped to display labels. The owner saves the
+    # action containers like ordinary plugin inputs, even if the script moves.
+    button_inputs: dict[str, str] = {}
+    axis_inputs: dict[str, str] = {}
+
     def __init__(self, name: str = "") -> None:
         self._name = name or type(self).__name__
 
@@ -530,6 +535,19 @@ class TelemetryModule:
     def trigger_input(self, input_key: str) -> bool:
         """Pulse a mappable button registered on the owning plugin."""
         return self.plugin.triggerInputItem(input_key)
+
+    def set_button(self, input_key: str, pressed: bool) -> bool:
+        """Hold or release a mapped button."""
+        return self.plugin.setButtonInputState(input_key, pressed)
+
+    def set_axis(self, input_key: str, value: float) -> bool:
+        """Send a normalized sample in [-1, 1] through the mapped actions."""
+        return self.plugin.setAxisInputValue(input_key, value)
+
+    def has_mapping(self, input_key: str) -> bool:
+        """Whether the input has any action containers in this profile."""
+        entry = self.plugin._inputs.get(input_key)
+        return bool(entry and entry[0].hasContainers)
 
     def trigger_output(self, name: str) -> bool:
         """Execute a named plugin trigger, such as a configured game command."""

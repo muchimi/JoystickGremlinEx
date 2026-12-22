@@ -14,9 +14,9 @@ from gremlin.ui.obs_overlay.overlay_package import _export_layout, read_package
 from gremlin.ui.obs_overlay.widget_outputs import remap_widget_outputs
 from plugins.starcitizen.cockpit import CONTROL_FEEDBACK
 from plugins.starcitizen.cockpit_layout import (
-    ANNUNCIATOR_ICONS, COUPLED_MODE, PAGES, IFCS_PANELS, Control, FLIGHT_READINGS, MAIN_CONTROLS, INSTRUMENTS, RELAY_AUDIO_ACTIONS, MASTER_MODES, POWER,
+    ANNUNCIATOR_ICONS, COUPLED_MODE, PAGES, Control, FLIGHT_READINGS, MAIN_CONTROLS, INSTRUMENTS, RELAY_AUDIO_ACTIONS, MASTER_MODES, POWER,
 )
-from plugins.starcitizen.starcitizen_panels import ASSET_DIR, COCKPIT_IDS, configure_instruments
+from plugins.starcitizen.starcitizen_panels import ASSET_DIR, COCKPIT_IDS, RETIRED_FLIGHT_ID, configure_instruments
 
 
 def display(page, label, path, x, y, width, cells=16, height=38):
@@ -28,7 +28,7 @@ def display(page, label, path, x, y, width, cells=16, height=38):
 
 def command_button(page, control, source, x, y, width, height, id_offset=0, widget_id=None):
     status = CONTROL_FEEDBACK.get(control.action)
-    annunciator = bool(status or control.action in {"v_atc_request", "v_atc_loading_area_request"} or control.label in {"NAV master mode", "SCM master mode", "Mining mode",
+    annunciator = bool(status or control.action in {"v_atc_request", "v_atc_loading_area_request", "v_invoke_ping"} or control.label in {"NAV master mode", "SCM master mode", "Mining mode",
                                                    "Scanning mode", "Salvage mode", "Quantum mode"})
     if annunciator:
         caption = control.label.removeprefix("Toggle ").capitalize() if control.label.startswith("Toggle ") else control.label
@@ -104,13 +104,13 @@ def main_instruments(page, source):
         ("Sensors", "sensors"), ("Life support", "life-support"))),),
         (20, 322, 464, 178), pitch=70)
     render_banks(page, (("Ship mode", 2, tuple((label, "master-mode") for label in MASTER_MODES)),),
-                 (496, 322, 524, 178), pitch=140)
+                 (496, 322, 402, 178), pitch=140)
 
     # Use half the mode bank for the two indicators and half for the jump control.
     for i, indicator in enumerate(page["widgets"][-2:]):
-        indicator.update(x=506 + 126 * i, w=122)
+        indicator.update(x=506 + 95 * i, w=91)
     jump = next(c for c in MAIN_CONTROLS if c.action == "v_toggle_qdrive_engagement")
-    command_button(page, jump, source, 758, 354, 252, 134, widget_id=bank_id("Ship mode", jump.label))
+    command_button(page, jump, source, 696, 354, 192, 134, widget_id=bank_id("Ship mode", jump.label))
     page["widgets"][-1]["label"] = "QUANTUM / JUMP"
 
     start = len(page["widgets"])
@@ -120,8 +120,8 @@ def main_instruments(page, source):
         text(page, label.upper(), left, 136, 278, 40, 20, "#85c9dc")
         display(page, label, path, left, 181, 278, cells=9, height=95)
 
-    panel(page, "Flight ready and access", 20, 512, 1000, 548, "#172a38")
-    text(page, "FLIGHT CONTROLS", 30, 516, 980, 32, 20, "#85c9dc")
+    panel(page, "Flight ready and access", 20, 512, 878, 548, "#172a38")
+    text(page, "FLIGHT CONTROLS", 30, 516, 858, 32, 20, "#85c9dc")
     for index, widget in enumerate(page["widgets"][start:], 48):
         widget["id"] = old_id(index, widget["name"])
     actions = ("v_toggle_all_doors", "v_toggle_all_doorlocks", "v_lights",
@@ -131,27 +131,34 @@ def main_instruments(page, source):
         if index < 5:
             wid = old_id(58 + index, control.label)
             if index < 3:
-                rect = (774, 550 + index * 126, 235, 120)
+                rect = (686, 550 + index * 126, 202, 120)
             else:
-                rect = (30 + (index - 3) * 492, 928, 486, 120)
+                rect = (30 + (index - 3) * 288, 928, 282, 120)
             caption = "LIGHTS" if action == "v_lights" else control.label.removeprefix("Toggle ").upper()
         else:
             name = ("Landing gear", "VTOL", "Wings / transform")[index - 5]
             wid = bank_id("Flight configuration", name)
             row, col = divmod(index - 5, 2)
-            rect = (30 + col * 372, 550 + row * 189, 366, 183)
+            rect = (30 + col * 328, 550 + row * 189, 322, 183)
             caption = ("GEAR", "VTOL", "TRANSFORM")[index - 5]
         command_button(page, control, source, *rect, widget_id=wid)
         widget = page["widgets"][-1]
         widget["label"] = caption
         widget["style"]["font_size"] = 22
+        if action == "v_lights":
+            widget["style"]["annunciator_icon_opacity"] = .75
         if index >= 5:
             widget["name"] = name
-    command_button(page, Control("Coupled", COUPLED_MODE.toggle), source, 402, 739, 366, 183,
+    command_button(page, Control("Coupled", COUPLED_MODE.toggle), source, 358, 739, 322, 183,
                    widget_id=bank_id("Flight configuration", "Coupled"))
     page["widgets"][-1]["label"] = "COUPLED"
-    component(page, "main", "shields", "Shield faces", 1034, 298, 866, 762)
+    component(page, "main", "shields", "Shield faces", 912, 322, 600, 738)
     page["widgets"][-1]["id"] = old_id(63, "Shield faces")
+    component(page, "main", "limiters", "Speed and acceleration", 1524, 322, 376, 738)
+    command_button(page, Control("Ping", "v_invoke_ping"), source, 606, 928, 282, 120,
+                   widget_id=bank_id("Flight configuration", "Ping"))
+    page["widgets"][-1]["label"] = "PING"
+    page["widgets"][-1]["style"]["font_size"] = 22
 
 
 def component(page, key, part, label, x, y, width, height):
@@ -164,33 +171,54 @@ WIDTH, HEIGHT = 1920, 1080
 TOP, BODY = 130, 930
 
 
+def combat_controls(page, source):
+    # Preserve the original native mapping IDs across the new panel layout.
+    targets, weapons, turrets = (group for _, group in PAGES["combat"][2][:3])
+
+    def key(control, index, label, x, y, w, h):
+        command_button(page, control, source, x, y, w, h,
+                       widget_id=identity(f"{page['name']}:{index}:{control.label}"))
+        widget = page["widgets"][-1]
+        widget["label"] = label
+        widget["style"]["font_size"] = 25 if h > 130 else 22
+
+    text(page, "TARGETING", 20, 302, 550, 32, 20, "#85c9dc")
+    for i, label in enumerate(("Reticle", "Attacker", "Hostile", "Friendly", "Cycle all", "Unlock", "Subsystem", "Hail")):
+        key(targets[i], 59 + i, label, 20 + i % 2 * 280, 340 + i // 2 * 97, 272, 89)
+    text(page, "WEAPONS", 20, 732, 550, 32, 20, "#85c9dc")
+    for i, label in enumerate(("Lag PIP", "Preset −", "Preset +", "Convergence +", "Convergence −")):
+        x = 20 if not i else 20 + (i - 1) % 2 * 280
+        key(weapons[i + 2], 70 + i, label, x, 770 + ((i + 1) // 2) * 99, 552 if not i else 272, 91)
+    for i, label in enumerate(("Gimbal lock", "Staggered")):
+        key(weapons[i], 68 + i, label, 1296 + i * 234, 302, 226, 176)
+    text(page, "REMOTE TURRET", 1296, 490, 460, 34, 20, "#85c9dc")
+    for i, label in enumerate(("Turret 1", "Turret 2", "Turret 3", "Exit", "Next", "Recenter")):
+        key(turrets[i], 76 + i, label, 1296 + i % 2 * 234, 532 + i // 2 * 179, 226, 170)
+
+
 def bays(key):
     # Each entry is x, y, width, height. Controls use the optional fifth value for columns.
-    if key == "flight":
-        return None, (20, TOP, 1320, BODY, 5), {
-            "shields": (1354, TOP, 546, 404), "limiters": (1354, 544, 546, 150),
-            "actions": (1354, 704, 546, 356)}
     if key == "combat":
-        return (20, TOP, 550, 770), (584, TOP, 832, BODY, 4), {
-            "shields": (1430, TOP, 470, 362), "limiters": (1430, 502, 470, 158),
-            "actions": (1430, 670, 470, 188), "collections": (1430, 868, 470, 192),
-            "countermeasure-counts": (20, 910, 550, 150)}
+        return None, None, {
+            "actions": (20, TOP, 1880, 158), "target": (586, 302, 696, 534),
+            "countermeasure-counts": (586, 850, 696, 210), "limiters": (1770, 302, 130, 758)}
     if key == "main":
         return None, None, {}
     if key == "ship":
         return (20, TOP, 590, BODY), (624, TOP, 670, 678, 3), {
             "shields": (1308, TOP, 592, 490), "collections": (1308, 632, 592, 428),
             "actions": (624, 820, 670, 240)}
-    if key in ("mining", "scanning", "salvage"):
-        return (20, TOP, 890, 400), (924, TOP, 976, 406, 3), {
-            "readings": (924, 550, 976, 510), "shields": (20, 540, 890, 520)}
-    if key == "emotes":
-        return None, (20, TOP, 640, 378, 3), {
-            "actions": (674, TOP, 1226, BODY), "shields": (20, 518, 640, 542)}
+    if key == "scanning":
+        return None, None, {"scanner": (20, TOP, 1010, BODY), "shields": (1044, TOP, 856, BODY)}
+    if key == "mining":
+        return None, None, {"scanner": (20, TOP, 1010, 420), "shields": (1218, TOP, 682, BODY),
+                            "limiters": (1044, TOP, 160, BODY)}
+    if key == "salvage":
+        return None, None, {"scanner": (20, TOP, 1010, 420), "shields": (1044, TOP, 856, BODY)}
+    if key in ("emotes", "ifcs"):
+        return None, None, {"actions": (20, TOP, 1880, BODY)}
     if key == "environment":
-        return (20, TOP, 1200, BODY), (1234, TOP, 666, 252, 1), {"shields": (1234, 392, 666, 668)}
-    if key == "ifcs":
-        return (20, TOP, 790, BODY), None, {"actions": (824, TOP, 1076, 366), "shields": (824, 506, 1076, 554)}
+        return None, None, {"readings": (20, TOP, 1440, BODY)}
     if key == "debug":
         return (682, 655, 604, 405), None, {
             "charts": (1300, TOP, 600, 400), "shields": (1300, 542, 600, 518)}
@@ -221,14 +249,6 @@ def status_banks(key):
         return (power, ("Auxiliary systems", 3, (("Coolers", "coolers"), ("Life support", "life-support"),
                                                 ("Gravity", "gravity-generators"), ("Sensors", "sensors"),
                                                 ("Generators", "shield-generators"), ("Emitters", "shield-emitters"))))
-    if key == "ifcs":
-        modes = {m.path: (m.name, f"vehicle/flight/settings/ifcs-{m.path}/active") for m in IFCS_PANELS[key]}
-        return tuple((heading, 2, tuple(modes[path] for path in paths)) for heading, paths in (
-            ("Flight control", ("core", "command-behaviour", "coupled", "cruise-mode")),
-            ("Limits and stability", ("g-safe", "speed-limiter", "stability", "esp")),
-            ("Environmental assists", ("gravity-compensation", "wind-compensation",
-                                       "proximity-assist", "proximity-assist-landing")),
-        ))
     return ()
 
 
@@ -299,32 +319,6 @@ def render_commands(page, commands, source, box, id_offset):
         return
     x, y, w, h, columns = box
     groups = [(title, [c for c in controls if c.widget or c.action]) for title, controls in commands]
-    if page["id"] == COCKPIT_IDS["flight"]:
-        # Keep the original command order and IDs. Each row groups related controls.
-        start = len(page["widgets"])
-        flight, power, allocation = groups
-        controls = flight[1]
-        rows = (controls[:5], controls[5:10], controls[10:16], controls[16:20], controls[20:])
-        for (heading, buttons), lines in ((flight, rows), (power, (power[1],)), (allocation, ())):
-            text(page, heading.upper(), x, y, w, 30, 19, "#85c9dc")
-            y += 34
-            if heading == "Flight controls":
-                page["widgets"].append({"style": {}, "type": "reserved"})
-            row_width = w
-            if not lines:
-                # Pair minus/plus horizontally and keep Reset away from the pairs.
-                command_button(page, buttons[0], source, x + 1146, y, 174, 200, id_offset)
-                lines = (buttons[1:7], buttons[7:])
-                row_width = 1132
-            for line in lines:
-                pitch = (row_width + 8) // len(line)
-                for col, control in enumerate(line):
-                    command_button(page, control, source, x + col * pitch, y, pitch - 8, 96, id_offset)
-                y += 103
-        for widget in page["widgets"][start:]:
-            if widget["type"] in ("button", "gps_button"):
-                widget["style"]["font_size"] = 18
-        return
     rows = sum(ceil(len(controls) / columns) for _, controls in groups)
     step = min(110, (h - 32 * len(groups)) // rows)
     pitch = (w + 6) // columns
@@ -337,15 +331,51 @@ def render_commands(page, commands, source, box, id_offset):
         y += step * ceil(len(controls) / columns)
 
 
+def environment_controls(page, controls, source):
+    # Retain the original visor and helmet command IDs when moving the controls.
+    for index, control in enumerate(controls):
+        wid = identity(f"{page['name']}:{51 + index}:{control.label}")
+        command_button(page, control, source, 1480, 330 - index * 200, 420, 188, widget_id=wid)
+        widget = page["widgets"][-1]
+        widget["label"] = "HELMET" if control.action == "toggleEquipHelmet" else "WIPE VISOR"
+        widget["style"]["font_size"] = 32
+    air = add(page, "svg_annunciator", "Breathable atmosphere", 1480, 530, 420, 150, "BREATHABLE AIR",
+              annunciator_button_mode="indicator", annunciator_effect="classic", gps_indicator_color="#62efac",
+              font_size=26, show_label=True)
+    air["binding_y"].update(source="telemetry", telemetry_address="/star-citizen/actor/environment/breathable-atmosphere",
+                            telemetry_argument=1)
+    for index, (label, path) in enumerate((("Pressure", "actor/vitals/pressure"),
+                                          ("Atmospheric density", "vehicle/flight/instruments/atmospheric-density"))):
+        y = 694 + index * 190
+        text(page, label.upper(), 1480, y, 420, 42, 23, "#85c9dc")
+        display(page, label, path, 1480, y + 46, 420, cells=10, height=130)
+
+
+def industry_controls(page, key, controls, source):
+    # Keep the original command IDs so existing keyboard and plugin mappings survive.
+    rows = ((0, 1), (2, 6), (3, 4, 5)) if key == "mining" else (
+        (0, 1, 2), (3, 4, 5), (6, 7, 8), (9, 10, 11))
+    pitch = 510 // len(rows)
+    for row, indices in enumerate(rows):
+        width = 1020 // len(indices)
+        for col, index in enumerate(indices):
+            control = controls[index]
+            wid = identity(f"{page['name']}:{29 + index}:{control.label}")
+            command_button(page, control, source, 20 + col * width, 560 + row * pitch,
+                           width - 10, pitch - 10, widget_id=wid)
+            widget = page["widgets"][-1]
+            widget["style"]["font_size"] = 26
+            widget["label"] = control.label.removeprefix("Toggle ").removeprefix("Use ").upper()
+
+
 def build():
     stock, _ = read_package(ASSET_DIR / "SC Flight Operations.gexoverlay")
     source = {w["id"]: w for p in stock["pages"] for w in p["widgets"]}
-    pages = {key: new_page("SC · " + row[0], WIDTH, HEIGHT) for key, row in PAGES.items()}
+    pages = {key: new_page("SC · " + row[0], WIDTH, HEIGHT) for key, row in PAGES.items() if key in COCKPIT_IDS}
     web = Path(__file__).resolve().parents[1] / "gremlin/ui/obs_overlay/web"
     sources = {"web_" + kind: (web / f"sc-cockpit.{kind}").read_text(encoding="utf-8") for kind in ("js", "css")}
     # Names and insertion order seed the original widget IDs, including native navigation mappings.
     pages["debug"]["name"] = "SC · Debug"
-    moved_readings = []
     for key, page in pages.items():
         page["id"] = COCKPIT_IDS[key]
         page["canvas"].update(sources)
@@ -359,30 +389,31 @@ def build():
         heading["style"]["web_component"] = "station:" + key
         display(page, "Ship name", "vehicle/display-name", 726, 12, 1174, 56, 46)
         for i, (target, other) in enumerate(pages.items()):
+            if i in (1, 2):
+                # Preserve widget IDs by reserving the former Flight and Ship slots.
+                page["widgets"].append({"type": "reserved", "style": {}})
             label = PAGES[target][0]
-            button = add(page, "svg_garmin_ap", "Debug" if target == "debug" else label, 20 + 157 * i, 64, 151, 58, label,
+            button = add(page, "svg_garmin_ap", "Debug" if target == "debug" else label, 20 + 188 * i, 64, 182, 58, label,
                          web_target_page_id=other["id"], cockpit_sound="navigation", font_size=16,
                          show_label=True, gps_indicator_color="#61ff99")
             # Unbound lamps normally rest dark. The current station starts illuminated.
             button["binding"]["invert"] = target == key
             button["name"] = label
         readings_box, commands_box, slots = bays(key)
-        if key == "flight":
-            groups = FLIGHT_READINGS
         # The original layout used a panel and heading plus two widgets per reading.
         command_start = len(page["widgets"]) + sum(2 + 2 * len(rows) for _, rows in groups)
-        if key == "main":
+        if key == "environment":
+            environment_controls(page, commands[0][1], source)
+            groups = commands = ()
+        if key in ("mining", "salvage"):
+            industry_controls(page, key, commands[0][1], source)
+            groups = commands = ()
+        if key in ("main", "combat", "ifcs", "scanning"):
             groups = ()
+        if key == "scanning":
+            commands = ()
         banks = status_banks(key)
-        if key == "flight":
-            # Build the old Flight widgets in their original ID sequence, then move them to Data.
-            start = len(page["widgets"])
-            render_banks(page, banks, (20, TOP, 648, 124))
-            render_readings(page, groups[:1], (20, 254, 648, 806))
-            render_readings(page, groups[1:], (682, TOP, 604, 513))
-            moved_readings = page["widgets"][start:]
-            groups = ()
-        elif banks:
+        if banks:
             replaced = {path for _, _, entries in banks for _, path in entries}
             groups = [(title, [row for row in rows if row[1] not in replaced]) for title, rows in groups]
             readings_box = render_banks(page, banks, readings_box)
@@ -390,18 +421,29 @@ def build():
         if key == "main":
             commands = ()
             main_instruments(page, source)
-        if key == "emotes":
-            # The remaining emotes are discovered from the current game build.
-            commands = (("Quick emotes", tuple(Control(name.title(), "emote_" + name) for name in
-                         ("wave", "salute", "agree", "disagree", "cheer", "clap", "point", "bow", "wait"))),)
+        if key == "combat":
+            commands = ()
+            combat_controls(page, source)
         render_commands(page, commands, source, commands_box, command_start - len(page["widgets"]))
         labels = {
+            "target": "Target and weapon status",
+            "scanner": "Scan focus and contacts",
             "shields": "Shield faces", "limiters": "Flight limiters",
             "countermeasure-counts": "Countermeasures", "collections": "Live equipment and objectives",
             "charts": "Frame rate history", "actions": "Live switches and game actions",
             "readings": "Build-specific telemetry",
         }
         for part, bounds in slots.items():
+            if part == "readings" and key == "environment":
+                labels[part] = "Environment and vitals"
+            if part == "scanner" and key in ("mining", "salvage"):
+                labels[part] = title + " gauges"
+            if part == "actions" and key in ("ifcs", "combat", "emotes"):
+                labels[part] = "Emotes" if key == "emotes" else "IFCS modes"
+            if part == "limiters" and key == "mining":
+                labels[part] = "Laser power"
+            if part == "limiters" and key == "combat":
+                labels[part] = "Turret speed"
             component(page, key, part, labels[part], *bounds)
         if key == "main":
             configure_instruments(page)
@@ -414,12 +456,18 @@ def build():
         watermark = add(page, "image", "Cockpit watermark", 0, 0, WIDTH, HEIGHT,
                         image_path=str((ASSET_DIR / "cockpit-background.jpg").resolve()),
                         fill="#00000000", border_width=0, opacity=.42, show_label=False)
-        if key == "flight":
-            page["widgets"].remove(next(w for w in page["widgets"] if w["type"] == "reserved"))
-            del page["widgets"][start:start + len(moved_readings)]
+        page["widgets"][:] = [w for w in page["widgets"] if w["type"] != "reserved"]
         if key == "debug":
             page["name"] = "SC · Data"
-            page["widgets"].extend(moved_readings)
+            # Preserve the original readout IDs when moving them from Flight to Data.
+            legacy = {"name": "SC · Flight", "id": RETIRED_FLIGHT_ID, "widgets": [None] * 14}
+            render_banks(legacy, status_banks("flight"), (20, TOP, 648, 124))
+            render_readings(legacy, FLIGHT_READINGS[:1], (20, 254, 648, 806))
+            render_readings(legacy, FLIGHT_READINGS[1:], (682, TOP, 604, 513))
+            for widget in legacy["widgets"][14:]:
+                if widget["style"].get("fill") == "#172a38":
+                    widget["style"]["fill"] = "#99172a38"
+                page["widgets"].append(widget)
             configure_instruments(page)
         watermark["locked"] = True
         if key == "main":

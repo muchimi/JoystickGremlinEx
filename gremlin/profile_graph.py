@@ -53,6 +53,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 import dinput
 import gremlin.base_profile
 import gremlin.config
+from gremlin import device_profiles
 import gremlin.event_handler
 import gremlin.joystick_handling
 import gremlin.plugin_manager
@@ -743,7 +744,7 @@ class GraphDeviceNode(GraphBaseNode):
             self.setHtml(device.to_html())
         else:
             data = {
-                "Device Name": device.name,
+                "Device Name": html.escape(device_profiles.device_label(device)),
                 "Device GUID": device.device_id,
                 "Device Type": DeviceType.to_display_name(device.device_type),
                 "Enabled": device.enabled,
@@ -755,7 +756,7 @@ class GraphDeviceNode(GraphBaseNode):
             self.setData(data)
 
         self.setBadgeColor(getGraphNodeColor(ProfileNodeType.Device))
-        self.set_name(f"Device {device.name}")
+        self.set_name(f"Device {device_profiles.device_label(device)}")
 
 
 
@@ -786,9 +787,9 @@ class GraphInputItemNode(GraphBaseNode):
             match input_item.input_type:
                 case InputType.JoystickAxis:
                     device: DeviceSummary = input_item.device
-                    data["Axis"] = device.get_axis_name(input_item.input_id)
+                    data["Axis"] = html.escape(device.get_axis_name(input_item.input_id))
                 case InputType.JoystickButton:
-                    data["Button"] =   input_item.input_id
+                    data["Button"] = html.escape(input_item.short_display_name)
                 case InputType.StarCitizen:
                     data["Telemetry"] = input_item.short_display_name
                 case InputType.JoystickHat:

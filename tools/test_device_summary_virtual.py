@@ -54,7 +54,7 @@ definitions("dinput/__init__.py", lambda node: (
     isinstance(node, ast.ClassDef) and node.name == "DeviceSummary"
 ) or (
     isinstance(node, ast.Assign) and all(isinstance(target, ast.Name)
-                                       and target.id.startswith(("GEX_", "MAESTRO_", "VJOY_")) for target in node.targets)
+                                       and target.id.startswith(("GEX_", "MAESTRO_", "VJOY_", "_XINPUT_")) for target in node.targets)
 ), namespace)
 DeviceSummary = namespace["DeviceSummary"]
 
@@ -107,7 +107,7 @@ class VirtualSummaryChecks(unittest.TestCase):
         exec(compile(ast.fix_missing_locations(ast.Module(body=[future, method], type_ignores=[])),
                      "gremlinEx.py", "exec"), scope)
         window = NS(config=NS(tab_list={}, verbose_mode_ui_level=lambda level: False,
-                              isDeviceVisible=lambda guid: True), profile=NS(settings=NS(
+                              isDeviceVisible=lambda guid: True), profile=NS(plugins=[], settings=NS(
                                   getVirtualAsInput=lambda device: device.device_id in selected_inputs)))
         with patch.object(GREMLIN, "joystick_handling", handling, create=True), patch.object(
             GREMLIN.util, "normalize_guid", str, create=True

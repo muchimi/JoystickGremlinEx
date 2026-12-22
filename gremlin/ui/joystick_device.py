@@ -28,6 +28,7 @@ from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
+from gremlin import device_profiles
 import gremlin.curve_handler
 import gremlin.event_handler
 import gremlin.input_item
@@ -56,6 +57,7 @@ from gremlin.ui.ui_common import (
     MessageBoxWarning,
     MessageBoxYesNo,
     QDataComboBox,
+    QDataDialogButtonBox,
     QDataLineEdit,
     QDataPushButton,
     QDelayWidget,
@@ -300,7 +302,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
             if loopback and (any(loopback.controls.values()) or loopback.device.device_guid == device_guid):
                 devices.append(loopback.device)
             for index, device in enumerate(devices):
-                self.device_selector_widget.addItem(device.name, device)
+                self.device_selector_widget.addItem(device_profiles.device_label(device), device)
                 if current_index is None and device_guid and device.device_guid == device_guid:
                     current_index = index
 
@@ -894,6 +896,68 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
                 widget.update_display()
 
 
+class DeviceNamesDialog(QRememberDialog):
+    """Edit model-wide names and an optional local name for a single stick."""
+
+    def __init__(self, device, item, parent=None):
+        super().__init__("device_names", 480, 240, parent)
+        self.setWindowTitle("Device and input names")
+        self.device = device
+        self.section = "axes" if item.input_type == InputType.JoystickAxis else "buttons"
+        self.input_id = item.input_id
+        defaults = device_profiles.names(device, self.section, self.input_id, False)
+        overrides = device_profiles.names(device, self.section, self.input_id, True)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(QLabel(f"{device.name}  [{device_profiles.model(device)}]"))
+        layout.addWidget(QLabel("Names apply across all profiles. Clear a field to use its default."))
+        fields, form = getGridContainer()
+        layout.addWidget(fields)
+        form.setColumnStretch(1, 1)
+        self.model_name, self.instance_name, self.control_name = [QDataLineEdit(value) for value in overrides]
+        self.model_name.setPlaceholderText(defaults[0] or device.name)
+        self.instance_name.setPlaceholderText("Use model name")
+        self.control_name.setPlaceholderText(defaults[2] or "Use GEX input name")
+        control = "Axis" if self.section == "axes" else "Button"
+        rows = (
+            ("Device model", self.model_name),
+            ("This device only", self.instance_name),
+            (f"{control} {self.input_id} (all units)", self.control_name),
+        )
+        for row, (title, field) in enumerate(rows):
+            label = QLabel(title)
+            label.setBuddy(field)
+            clear = Buttons.getRemoveWidget(label=None, tooltip=f"Clear {title}", data=field)
+            clear.setAccessibleName(clear.toolTip())
+            clear.setFixedSize(24, 24)
+            clear.setAutoDefault(False)
+            clear.clicked.connect(field.clear)
+            form.addWidget(label, row, 0)
+            form.addWidget(field, row, 1)
+            form.addWidget(clear, row, 2)
+        self.control_name.setFocus()
+        layout.addStretch()
+        buttons = QDataDialogButtonBox()
+        save = Buttons.getSaveWidget(label="Save", tooltip="Save names across profiles", no_keyboard=False, width=None)
+        save.setDefault(True)
+        buttons.addButton(save, QDataDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(Buttons.getCancelWidget(no_keyboard=False), QDataDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def accept(self):
+        try:
+            device_profiles.save(
+                self.device, self.section, self.input_id,
+                self.model_name.text(), self.instance_name.text(), self.control_name.text(),
+            )
+        except (OSError, ValueError) as error:
+            MessageBoxWarning(prompt=f"Could not save device names.\n{error}")
+            return
+        gremlin.event_handler.EventListener().device_names_changed.emit(device_profiles.model(self.device))
+        super().accept()
+
+
 class JoystickDeviceTabWidget(AxisCurveDeviceTab):
     """Widget used to display the input joystick device."""
 
@@ -1379,7 +1443,6 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
             widget.setIcon("ei.fullscreen")
         widget.create_action_icons(data)
         widget.disable_close()
-        widget.disable_edit()
         widget.setDescription(data.description)
         widget.index = index
 
@@ -1516,7 +1579,7 @@ class JoystickFilterDialog(QRememberDialog):
 
             mapped_count_widget = QtWidgets.QLabel("")
 
-            device_label = QIconLabel(text=device.name, stretch=False)
+            device_label = QIconLabel(text=device_profiles.device_label(device), stretch=False)
             widgets = ["Input filter for:", device_label]
 
             header_widget = getHContainer(widgets, widget_only=True)

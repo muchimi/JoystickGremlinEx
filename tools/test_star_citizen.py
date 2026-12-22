@@ -145,7 +145,7 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.assertEqual(ship_names.ship_name("UNKNOWN_Class", "My Ship"), "My Ship")
 
     def test_navigation_and_schema_selection_show_shared_and_missing_readings(self):
-        expected = ["main", "flight", "combat", "ship", "mining", "scanning",
+        expected = ["main", "combat", "mining", "scanning",
                     "salvage", "ifcs", "emotes", "environment", "contract", "debug"]
         main = self.state("main", "4.10")
         self.assertEqual(main["revision"], "4.10")
@@ -156,7 +156,9 @@ class StarCitizenCockpitTests(unittest.TestCase):
                        b'id="fit-panel"', b'id="panel-fullscreen"'):
             self.assertIn(markup, html_body)
         self.assertEqual([page["id"] for page in main["navigation"]], expected)
-        self.assertEqual(main["navigation"][5]["label"], "Scan")
+        self.assertEqual(main["navigation"][3]["label"], "Scan")
+        self.assertNotIn("ship", main["overlayPages"])
+        self.assertNotIn("flight", main["overlayPages"])
         self.assertEqual(main["navigation"][-1]["label"], "Data")
         self.assertEqual(self.state("flight")["groups"], [])
         data = self.state("debug")
@@ -657,6 +659,29 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.assertEqual(counters["rows"], [["Flare", 0], ["Chaff", 8]])
         self.assertEqual(counters["state"], "live")
 
+    def test_main_fader_uses_only_writable_legacy_axis_outputs(self):
+        module = self.cockpit_module
+        speed = module.LIMITERS["main"]["speed"][1]
+        binding = {"source": "vjoy", "input_type": "axis", "input_id": 1, "invert": True}
+        fader = {"type": "axis_fader", "binding": binding}
+        manager = Mock()
+        manager.scene.widget_by_id.side_effect = lambda key: fader if key == speed else None
+        payload = {"page": "main", "action": "speed", "schema": "auto", "session": "session", "value": .6}
+        with (patch.object(module.OverlayManager, "instance", manager),
+              patch.object(self.cockpit, "_mapped_item", return_value=None),
+              patch.object(module, "owns_widget_output", return_value=False) as native,
+              patch.object(module, "virtual_binding_writable", return_value=True),
+              patch.object(module, "read_axis", return_value=.2) as read,
+              patch.object(module, "write_axis") as write):
+            axes = self.state("main")["axes"]
+            self.assertEqual([axis["value"] for axis in axes], [.2, None])
+            read.assert_called_once_with(binding, 1, True)
+            self.assertEqual(self.cockpit.post("axis", payload)[0], 202)
+            self.app.processEvents()
+            write.assert_called_once_with(binding, .6)
+            native.return_value = True
+            self.assertEqual(self.cockpit.post("axis", payload)[0], 409)
+
     def test_limiter_axes_validate_page_session_mapping_and_range(self):
         mapped = {widget: Mock(getOverrideInputType=lambda: InputType.JoystickAxis, getAxisValue=lambda: -.25)
                   for controls in self.cockpit_module.LIMITERS.values() for _, widget in controls.values()}
@@ -664,7 +689,8 @@ class StarCitizenCockpitTests(unittest.TestCase):
             patch.object(self.cockpit, "_mapped_item", side_effect=mapped.get),
             patch.object(self.cockpit_module, "emit_overlay_event") as emit,
         ):
-            for page, keys in (("flight", ["acceleration", "speed"]), ("combat", ["turret"])):
+            for page, keys in (("main", ["speed", "acceleration"]), ("flight", ["acceleration", "speed"]),
+                               ("combat", ["turret"]), ("mining", ["laser"])):
                 axes = self.state(page)["axes"]
                 self.assertEqual([axis["id"] for axis in axes], keys)
                 for axis in axes:
@@ -711,6 +737,106 @@ class NumericConditionTests(unittest.TestCase):
 
 
 class StarCitizenPluginMigrationTests(unittest.TestCase):
+    def test_viewer_filters_clocks_and_sequence_independently(self):
+        from PySide6 import QtWidgets
+        from gremlin import delivered_plugins, user_plugin
+        from gremlin.config import Configuration
+        from gremlin.telemetry import TelemetryCommand, TelemetryHub
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["viewer", "-platform", "offscreen"])
+        plugin = user_plugin.get_plugin_class(user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN))
+        viewer_type = plugin.__init__.__globals__["StarCitizenTelemetryViewer"]
+        game = TelemetryCommand("header/game-time-unix-ms", "Game clock", ())
+        universe = TelemetryCommand("game/debug/universe-time-unix-ms", "Universe clock", ())
+        frame = TelemetryCommand("game/debug/frame-time-ms", "Frame time", ())
+        sequence = TelemetryCommand("header/sequence", "Sequence", ())
+        with (
+            patch.dict(Configuration()._data, {"star_citizen_viewer_hide_time": False,
+                                               "star_citizen_viewer_filters": {},
+                                               "star_citizen_viewer_hide_sequence": False}),
+            patch.object(Configuration(), "save"),
+            patch.object(TelemetryHub, "commands", return_value={"clock": game, "frame": frame, "seq": sequence}),
+            patch.object(TelemetryHub, "latest", return_value=(12,)),
+        ):
+            viewer = viewer_type()
+            self.addCleanup(viewer.deleteLater)
+            self.addCleanup(viewer.unhook)
+            self.assertIn("Game clock", viewer.log.toPlainText())
+            viewer._receive(universe, None, (15,))
+            viewer.hide_time.click()
+            self.assertIn("Sequence", viewer.log.toPlainText())
+            viewer._receive(sequence, None, (13,))
+            viewer.hide_sequence.click()
+            viewer._receive(frame, None, (16,))
+            for n in range(120):
+                viewer._receive(game, None, (n,))
+                viewer._receive(sequence, None, (n,))
+            viewer._flush()
+            self.assertNotIn("clock", viewer.log.toPlainText())
+            self.assertNotIn("Sequence", viewer.log.toPlainText())
+            self.assertEqual(viewer.log.toPlainText().count("Frame time"), 2)
+            reopened = viewer_type()
+            self.addCleanup(reopened.deleteLater)
+            self.addCleanup(reopened.unhook)
+            self.assertTrue(reopened.hide_time.isChecked())
+            self.assertTrue(reopened.hide_sequence.isChecked())
+            self.assertNotIn("Game clock", reopened.log.toPlainText())
+            reopened.hide_time.click()
+            reopened._receive(universe, None, (17,))
+            reopened._receive(sequence, None, (18,))
+            reopened._flush()
+            self.assertIn("Universe clock", reopened.log.toPlainText())
+            self.assertNotIn("Sequence", reopened.log.toPlainText())
+            reopened.hide_sequence.click()
+            reopened._receive(sequence, None, (19,))
+            reopened._flush()
+            self.assertIn("Sequence", reopened.log.toPlainText())
+
+    def test_viewer_include_exclude_and_clear_filters(self):
+        from PySide6 import QtWidgets
+        from gremlin import delivered_plugins, user_plugin
+        from gremlin.config import Configuration
+        from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["viewer", "-platform", "offscreen"])
+        plugin = user_plugin.get_plugin_class(user_plugin.resolve_plugin_path(delivered_plugins.STAR_CITIZEN))
+        viewer_type = plugin.__init__.__globals__["StarCitizenTelemetryViewer"]
+        gear = TelemetryCommand("gear", "Landing gear", (TelemetryArgument("State", "text"),))
+        fuel = TelemetryCommand("vehicle/hydrogen-fuel", "Tank", ())
+        target = TelemetryCommand("target/health", "Target health", ())
+        with (
+            patch.dict(Configuration()._data, {"star_citizen_viewer_hide_time": True,
+                                               "star_citizen_viewer_hide_sequence": True,
+                                               "star_citizen_viewer_filters": {"include": " LANDING, /vehicle/ ", "exclude": "target"}}),
+            patch.object(Configuration(), "save"),
+            patch.object(TelemetryHub, "commands", return_value={"gear": gear, "fuel": fuel, "target": target}),
+            patch.object(TelemetryHub, "latest", return_value=(12,)),
+        ):
+            viewer = viewer_type()
+            self.addCleanup(viewer.deleteLater)
+            self.addCleanup(viewer.unhook)
+            self.assertIn("Landing gear", viewer.log.toPlainText())
+            self.assertIn("Tank", viewer.log.toPlainText())
+            self.assertNotIn("Target", viewer.log.toPlainText())
+            viewer.include.setText("state=deployed, fuel, health")
+            viewer.exclude.setText("hydrogen, TARGET")
+            self.assertFalse(viewer.log.toPlainText())
+            viewer._receive(gear, None, ("deployed",))
+            for n in range(120):
+                viewer._receive(target, None, (n,))
+                viewer._receive(fuel, None, (n,))
+            viewer._flush()
+            self.assertEqual(viewer.log.blockCount(), 1)
+            self.assertIn("State=deployed", viewer.log.toPlainText())
+            viewer.clear_filters.click()
+            self.assertFalse(viewer.clear_filters.isEnabled())
+            self.assertFalse(viewer.hide_sequence.isChecked() or viewer.hide_time.isChecked())
+            self.assertEqual(Configuration().star_citizen_viewer_filters, {"include": "", "exclude": ""})
+            self.assertIn("Tank", viewer.log.toPlainText())
+            viewer._receive(target, None, (75,))
+            viewer._flush()
+            self.assertIn("Target health", viewer.log.toPlainText())
+
     def test_star_citizen_registers_its_stable_telemetry_addresses_from_the_plugin(self):
         from PySide6 import QtWidgets
         from gremlin import base_profile, config, delivered_plugins, joystick_handling, shared_state, user_plugin
@@ -952,7 +1078,11 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             plugin.on_added()
             self.assertEqual(len(scene.pages), len(panel_assets["PAGES"]) + 1)
             stations = panel_assets["COCKPIT_IDS"]
-            self.assertEqual(len(stations), 12)
+            self.assertEqual(len(stations), 10)
+            self.assertNotIn("ship", stations)
+            self.assertIsNone(scene.page_by_id(panel_assets["RETIRED_SHIP_ID"]))
+            self.assertNotIn("flight", stations)
+            self.assertIsNone(scene.page_by_id(panel_assets["RETIRED_FLIGHT_ID"]))
             for key, ident in stations.items():
                 page = scene.page_by_id(ident)
                 self.assertEqual(tuple(page["canvas"][k] for k in ("width", "height", "capture_width", "capture_height")),
@@ -962,11 +1092,18 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                 for item in page["widgets"]:
                     self.assertLessEqual(item["x"] + item["w"], page["canvas"]["width"], item["name"])
                     self.assertLessEqual(item["y"] + item["h"], page["canvas"]["height"], item["name"])
-                self.assertTrue(any(w["style"].get("web_component") == f"sc:{key}:shields" for w in page["widgets"]))
+                self.assertEqual(any(w["style"].get("web_component") == f"sc:{key}:shields" for w in page["widgets"]),
+                                 key not in ("combat", "emotes", "ifcs", "environment"))
                 for destination in stations.values():
                     self.assertTrue(any(w["style"].get("web_target_page_id") == destination
                                         or destination in str(w.get("containers")) for w in page["widgets"]))
             main = scene.page_by_id(stations["main"])
+            faders, = [w for w in main["widgets"] if w["style"].get("web_component") == "sc:main:limiters"]
+            shields, = [w for w in main["widgets"] if w["style"].get("web_component") == "sc:main:shields"]
+            self.assertGreater(faders["x"], shields["x"] + shields["w"])
+            self.assertEqual((faders["y"], faders["h"]), (shields["y"], shields["h"]))
+            self.assertGreaterEqual(faders["w"], 360)
+            self.assertGreaterEqual(faders["h"], 700)
             self.assertFalse(any(w["name"] == "Vehicle class" for w in main["widgets"]))
             instruments = [w for w in main["widgets"] if w["name"] in ("Speed", "Altitude", "Heading")]
             self.assertEqual(len(instruments), 3)
@@ -1006,18 +1143,24 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             mapped = find_overlay_input(coupled["id"], profile=profile)
             self.assertEqual(next(iter(mapped.containers)).getActions()[0].command, "v_ifcs_vector_decoupling_toggle")
             ifcs = scene.page_by_id(stations["ifcs"])
-            indicator = next(w for w in ifcs["widgets"] if w["name"] == "Coupled flight")
-            for item in (coupled, indicator):
-                self.assertEqual(item["flash_binding"]["telemetry_address"], item["binding_y"]["telemetry_address"])
-                self.assertEqual(item["flash_binding"]["telemetry_match"], "off")
-                self.assertEqual(_annunciator_color(item["style"], False, True).name(), "#429cff")
-                for state, light, flashing in (("on", True, False), ("off", False, True), (None, False, False)):
-                    with patch.object(bindings, "_message_argument", return_value=state):
-                        value = bindings._push_button_state(item, pressed=False)
-                        self.assertEqual(value, (False, light))
-                        self.assertEqual(OverlayBlinkTracker().is_active(item, value), flashing)
+            self.assertEqual([w["style"].get("web_component") for w in ifcs["widgets"] if w["y"] >= 130],
+                             ["sc:ifcs:actions"])
+            self.assertEqual(coupled["flash_binding"]["telemetry_address"], coupled["binding_y"]["telemetry_address"])
+            self.assertEqual(coupled["flash_binding"]["telemetry_match"], "off")
+            self.assertEqual(_annunciator_color(coupled["style"], False, True).name(), "#429cff")
+            for state, light, flashing in (("on", True, False), ("off", False, True), (None, False, False)):
+                with patch.object(bindings, "_message_argument", return_value=state):
+                    value = bindings._push_button_state(coupled, pressed=False)
+                    self.assertEqual(value, (False, light))
+                    self.assertEqual(OverlayBlinkTracker().is_active(coupled, value), flashing)
             lamp = lamps["Toggle exterior lights"]
             self.assertEqual(lamp["label"], "LIGHTS")
+            self.assertEqual(lamp["style"]["annunciator_icon_opacity"], .75)
+            ping = lamps["Ping"]
+            self.assertEqual(ping["style"]["web_component"], "control:v_invoke_ping")
+            self.assertGreater(ping["x"], lamps["ATC loading"]["x"] + lamps["ATC loading"]["w"])
+            native_ping = find_overlay_input(ping["id"], profile=profile)
+            self.assertEqual(next(iter(native_ping.containers)).getActions()[0].command, "v_invoke_ping")
             self.assertEqual(lamp["binding_y"]["telemetry_address"], "/star-citizen/lights")
             self.assertEqual(lamp["binding_y"]["telemetry_match"], "on")
             native_light = find_overlay_input(lamp["id"], profile=profile)
@@ -1045,27 +1188,80 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertFalse(any(w["name"] in ("Vehicle status background", "Operator stations background",
                                               "Live switches and game actions") for w in main["widgets"]))
             self.assertTrue(Path(main["widgets"][0]["style"]["image_path"]).is_file())
-            flight = scene.page_by_id(stations["flight"])
             data = scene.page_by_id(stations["debug"])
             self.assertEqual(data["name"], "SC · Data")
-            self.assertFalse(any(w["type"] == "segment_display" and w["name"] != "Ship name"
-                                 for w in flight["widgets"]))
             readings = {w["name"] for w in data["widgets"] if w["type"] == "segment_display"}
             self.assertTrue({"Speed", "Heading", "Boost reserves", "Destination", "Ping (ms)"} <= readings)
             for unit in ("speed", "altitude"):
                 self.assertTrue(any(w["style"].get("web_component") == f"sc:debug:{unit}-units"
                                     for w in data["widgets"]))
-            gear = next(w for w in flight["widgets"] if w["name"] == "Toggle landing gear")
-            self.assertGreater(gear["w"], 203)
-            self.assertGreater(gear["h"], 69)
+            gear = lamps["Landing gear"]
             self.assertEqual(gear["style"]["annunciator_button_mode"], "momentary")
             self.assertEqual(gear["binding_y"]["telemetry_address"], "/star-citizen/gear")
             self.assertTrue(find_overlay_input(gear["id"], profile=profile).hasContainers)
-            salute = next(w for w in scene.page_by_id(stations["emotes"])["widgets"] if w["name"] == "Salute")
-            native = find_overlay_input(salute["id"], profile=profile)
-            self.assertTrue(native.hasContainers)
-            self.assertEqual(next(iter(native.containers)).getActions()[0].command, "emote_salute")
+            for station, expected in (("emotes", {"actions"}), ("scanning", {"scanner", "shields"}),
+                                      ("environment", {"readings"}),
+                                      ("mining", {"scanner", "shields", "limiters"}), ("salvage", {"scanner", "shields"}),
+                                      ("combat", {"target", "actions", "limiters", "countermeasure-counts"})):
+                widgets = [w for w in scene.page_by_id(stations[station])["widgets"] if w["y"] >= 130]
+                components = [w["style"].get("web_component", "") for w in widgets]
+                self.assertCountEqual([c for c in components if c.startswith("sc:")],
+                                      [f"sc:{station}:{part}" for part in expected])
+                if station == "environment":
+                    self.assertEqual({w["name"] for w in widgets if w["type"] == "segment_display"},
+                                     {"Pressure", "Atmospheric density"})
+                    helmet = next(w for w in widgets if w["name"] == "Toggle helmet")
+                    self.assertTrue(helmet["style"]["svg_annunciator"])
+                    self.assertEqual(helmet["binding_y"]["telemetry_address"], "/star-citizen/actor/state/helmet-equipped")
+                    self.assertTrue(find_overlay_input(helmet["id"], profile=profile).hasContainers)
+                else:
+                    self.assertFalse(any(w["type"] == "segment_display" for w in widgets))
+                if station == "emotes":
+                    self.assertEqual(len(widgets), 1)
+            combat_widgets = scene.page_by_id(stations["combat"])["widgets"]
+            for name in ("Toggle gimbal lock", "Toggle staggered fire", "Toggle lead / lag PIP"):
+                button = next(w for w in combat_widgets if w["name"] == name)
+                self.assertTrue(button["style"]["svg_annunciator"])
+                self.assertTrue(button["binding_y"]["telemetry_address"])
+                self.assertTrue(find_overlay_input(button["id"], profile=profile).hasContainers)
             self.assertEqual(scene.page_by_id(first["id"])["name"], "My custom Star Citizen panel")
+
+            # Simulate a saved v13 profile with a customized Flight layout and stale Debug page.
+            from gremlin.ui import obs_overlay
+            from gremlin.ui.obs_overlay.model import OVERLAY_CONFIG_KEY
+
+            old = scene.add_page("SC · Flight", activate=False, output_mode="web")
+            old["id"] = panel_assets["RETIRED_FLIGHT_ID"]
+            data["name"] = "SC · Debug"
+            speed = next(w for w in data["widgets"] if w["name"] == "Speed")
+            data["widgets"].remove(speed)
+            speed.update(x=42)
+            speed["binding"]["telemetry_address"] = "/custom/speed"
+            old["widgets"].append(speed)
+            scene.set_active_page(old["id"])
+            previous = plugin.to_xml()
+            previous.set("cockpit-layout-version", "13")
+            with tempfile.TemporaryDirectory() as folder, patch.object(obs_overlay.OverlayManager, "instance", manager):
+                filename = Path(folder) / "cockpit.xml"
+                profile.setProfileFile(str(filename))
+                plugin.from_xml(previous)
+                plugin._install_web_panels()
+                self.assertTrue(plugin._panels_installed)
+                self.assertIn('cockpit-layout-version="20"', filename.read_text(encoding="utf-8"))
+                saved = json.loads(filename.with_suffix(".json").read_text(encoding="utf-8"))[OVERLAY_CONFIG_KEY]
+                for snapshot in (profile.overlay_layout_at_load, saved):
+                    pages = {p["id"]: p for p in snapshot["pages"]}
+                    self.assertNotIn(old["id"], pages)
+                    self.assertEqual(pages[stations["debug"]]["name"], "SC · Data")
+                    moved = next(w for w in pages[stations["debug"]]["widgets"] if w["id"] == speed["id"])
+                    self.assertEqual(moved["binding"]["telemetry_address"], "/custom/speed")
+                reopened = OverlayScene(bind_events=False)
+                with patch.object(profile, "overlay_layout_at_load", None):
+                    self.assertTrue(reopened.load_for_profile(profile))
+                self.assertIsNone(reopened.page_by_id(old["id"]))
+                self.assertEqual(reopened.page_by_id(stations["debug"])["name"], "SC · Data")
+                self.assertEqual(reopened.widget_by_id(speed["id"])["binding"]["telemetry_address"], "/custom/speed")
+                profile.setProfileFile(None)
 
             name = "Landing gear"
             plugin.set_game_command(name, "landing", 250)
@@ -2263,6 +2459,7 @@ class StarCitizenInputTests(unittest.TestCase):
         self.assertEqual(received, [(app_thread, initial), (app_thread, changed), (app_thread, initial)])
 
     def test_client_connects_after_service_starts_and_reconnects_after_restart(self):
+        from gremlin import shared_state
         import socket
         import threading
         import time
@@ -2316,6 +2513,18 @@ class StarCitizenInputTests(unittest.TestCase):
             cleanup.enter_context(patch.object(telemetry, "saved_telemetry_passphrase", return_value=""))
             client = telemetry.get_client()
             cleanup.callback(client.close)
+            cleanup.enter_context(patch.object(shared_state, "is_running", True))
+            client._profile_started()
+            pulses = []
+
+            def record(event):
+                if event.identifier in telemetry.CONNECTION_BUTTONS and event.device_guid == client.device_guid:
+                    pulses.append((event.extra_data["osc_address"], event.is_pressed))
+
+            client._listener.joystick_event.connect(record)
+            cleanup.callback(client._listener.joystick_event.disconnect, record)
+            connected = [("/star-citizen/telemetry_connected", edge) for edge in (True, False)]
+            disconnected = [("/star-citizen/telemetry_disconnected", edge) for edge in (True, False)]
             snapshots = []
             client.snapshot_changed.connect(snapshots.append)
 
@@ -2323,17 +2532,26 @@ class StarCitizenInputTests(unittest.TestCase):
             wait_for(lambda: client._channel is None, "the first attempt to fail without a server")
             self.assertEqual(client.status, f"Waiting for Star Citizen at {address}")
             self.assertEqual(snapshots, [])
+            self.assertEqual(pulses, [])
 
             reservation.close()
             first_server = start_service("first-ship")
             wait_for(lambda: len(snapshots) >= 1, "the first live snapshot")
+            wait_for(lambda: len(pulses) >= 2, "the connection pulse")
+            self.assertEqual(pulses, connected)
             self.assertTrue(client.status.startswith("Connected to Star Citizen"))
 
             self.assertTrue(first_server.stop(0).wait(5))
             wait_for(lambda: len(snapshots) >= 2, "the snapshot to clear after shutdown")
+            wait_for(lambda: len(pulses) >= 4, "the disconnection pulse")
+            wait_for(lambda: client._channel is not None, "a retry while the server is down")
+            wait_for(lambda: client._channel is None, "the failed retry to finish")
+            self.assertEqual(pulses, connected + disconnected)
 
             start_service("restarted-ship")
             wait_for(lambda: len(snapshots) >= 3, "a snapshot from the restarted service")
+            wait_for(lambda: len(pulses) >= 6, "the reconnection pulse")
+            self.assertEqual(pulses, connected + disconnected + connected)
             self.assertIs(telemetry.get_client(), client)
             self.assertTrue(client.status.startswith("Connected to Star Citizen"))
             self.assertEqual(
@@ -2600,7 +2818,7 @@ class StarCitizenInputTests(unittest.TestCase):
         self.assertFalse(service.is_pressed(engine))
         self.assertEqual(pulses, [
             (item.button, pressed, pressed)
-            for item in (telemetry.TELEMETRY_CONNECTED, telemetry.TELEMETRY_DISCONNECT) * 3
+            for item in (telemetry.TELEMETRY_CONNECTED, telemetry.TELEMETRY_DISCONNECTED) * 3
             for pressed in (True, False)
         ])
 

@@ -152,7 +152,7 @@ class ProfileStatisticsDialog(BaseDialogUi):
                         item.setData(QtCore.Qt.ItemDataRole.DisplayRole, value)
                     if isinstance(value, int) or is_percentage:
                         item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
-                    if title in ("Conditions", "Output Bindings", "State and Loopback Mappings", "Template References"):
+                    if title in ("Conditions", "Output Bindings", "State and Loopback Mappings", "Template References", "Named Controls"):
                         item.setToolTip(value)
                     table.setItem(row_index, column, item)
             header = table.horizontalHeader()

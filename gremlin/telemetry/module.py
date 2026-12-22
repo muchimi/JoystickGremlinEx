@@ -110,6 +110,8 @@ class TelemetryModuleHost(QtCore.QObject):
                 self._include_old = False
             else:
                 self._include_old = True
+        if handler.button_inputs or handler.axis_inputs:
+            self.plugin._register_module_inputs(handler)
         if selected and str(path) not in trusted:
             config._set_data(_TRUSTED, [*trusted, str(path)])
         self.path = str(path)

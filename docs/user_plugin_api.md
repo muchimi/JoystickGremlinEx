@@ -138,6 +138,30 @@ Define one subclass of `gremlin.telemetry.TelemetryModule` in the file. If the f
 
 The handler runs on the plugin’s Qt thread. Keep the hooks short. Use `self.plugin` to access the owner and its profile, and `self.sources` for current telemetry publishers. Call `self.trigger_input(key)` to pulse an existing mapped button, `self.trigger_output(name)` to execute a registered trigger, or `self.send_osc(address, value)` to send a value through the configured OSC client. The normal GEX imports, relative imports, and decorators from `gremlin.input_devices` work in the file. Use decorators on module functions or instance methods. GEX installs them when the profile runs.
 
+#### Mappable telemetry inputs
+
+Declare stable keys beginning with `module:` and a display label for each input.
+GEX adds them to the owning plugin's input list on selection. Assign actions there
+and save the profile. The keys and their action containers remain in the profile
+if the script is missing or cleared, so selecting it again preserves the mappings.
+
+```python
+class Monitor(TelemetryModule):
+    button_inputs = {"module:alarm": "Alarm", "module:hold": "Hold"}
+    axis_inputs = {"module:level": "Level"}
+
+    def telemetry_changed(self, command, args):
+        if command.path == "level":
+            level = args[0] if args else 0.0
+            self.set_axis("module:level", max(-1.0, min(1.0, level)))
+            self.set_button("module:hold", level > 0.5)
+```
+
+Use `trigger_input("module:alarm")` for a press and release. Use `set_button` for
+individual edges and `set_axis` for finite values from −1 to 1. Release held outputs
+when data clears and in `profile_stop`. The `has_mapping(key)` method checks for
+configured containers. Individual actions can still have their own conditions.
+
 ### Module conditions
 
 The plugin can define optional module conditions that allow a profile to test for a plugin specific feature.  The condition will show when the module is loaded in the list of available module conditions.  The callback has no parameters and returns True if the condition succeeds, or False if it fails (which will terminate the mapping).

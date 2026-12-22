@@ -546,6 +546,7 @@ class VisualizationSelector(QtWidgets.QWidget):
 
         # Restore each saved visualizer once, after all selectors exist.
         for key, widget in self._selector_widgets.items():
+            widget.addViewButton(lambda k: self.viewer.scrollToVisualizer(k), self.focus_icon_size)
             if Shiboken.isValid(widget) and widget.isChecked():
                 callback = self._selector_callbacks.get(key, None)
                 if callback:
@@ -957,6 +958,7 @@ class PluginViewerSelector(QtWidgets.QGroupBox):
         for key, (label, _, _) in entries.items():
             if key not in self.selectors:
                 selector = QActionCheckbox(label, data=key, action_callback=self._focus, action_size=self.viewer.focus_icon_size)
+                selector.addViewButton(lambda k: self.viewer.scrollToVisualizer(("plugin", k)), self.viewer.focus_icon_size)
                 selector.setIgnoreKeyboard(True)
                 selector.clicked.connect(lambda checked, k=key: self.toggle(k, checked))
                 self.layout().addWidget(selector)
@@ -1121,6 +1123,7 @@ class InputViewerDialog(BaseDialogUi):
             data=key,
         )
         self.keyboard_widget_selector.setIgnoreKeyboard(True)
+        self.keyboard_widget_selector.addViewButton(self.scrollToVisualizer, self.focus_icon_size)
         self._visualizer_widgets[key] = self.keyboard_widget_selector
 
         show_keyboard = checked
@@ -1139,6 +1142,7 @@ class InputViewerDialog(BaseDialogUi):
             data=key,
         )
         self.state_widget_selector.setIgnoreKeyboard(True)
+        self.state_widget_selector.addViewButton(self.scrollToVisualizer, self.focus_icon_size)
         self._visualizer_widgets[key] = self.state_widget_selector
 
         show_state = checked
@@ -2218,8 +2222,18 @@ class InputViewerArea(QtWidgets.QWidget):
                 self.remove_widget(key)
 
     def scrollToVisualizer(self, key: tuple):
-        if key in self._viewer_widgets:
-            self.scroll_area.ensureWidgetVisible(self._viewer_widgets[key])
+        widget = self._viewer_widgets.get(key)
+        if widget is None or not Shiboken.isValid(widget):
+            return
+        viewport = self.scroll_area.viewport()
+        top = widget.mapTo(viewport, QtCore.QPoint()).y()
+        bottom = top + widget.height()
+        if top >= 0 and bottom <= viewport.height():
+            return
+        bar = self.scroll_area.verticalScrollBar()
+        # A tall visualizer cannot fit in full. Bring its title into view.
+        offset = top if top < 0 or widget.height() > viewport.height() else bottom - viewport.height()
+        bar.setValue(bar.value() + offset)
 
 
 _visualization_config = VisualizationConfig()

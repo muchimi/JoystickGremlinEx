@@ -2167,6 +2167,7 @@ class OverlayInspector(QtWidgets.QWidget):
                         lambda _index, wid=item["id"]: self._style(wid, annunciator_effect=effect.currentData())
                     )
                     look.addRow("Lens effect", effect)
+                    self._opacity_slider(look, item, icon=True)
                     if item["style"].get("blink_transition_only"):
                         self._style_bool(look, item, "blink_transition_only", "Blink on transition only",
                                          tooltip="Legacy setting. Treat only transition values as on for lamp triggers.")
@@ -3739,8 +3740,9 @@ class OverlayInspector(QtWidgets.QWidget):
         label.setStyleSheet("font-weight: bold; padding-top: 8px;")
         form.addRow(label)
 
-    def _opacity_slider(self, form, item: dict):
-        raw = (item.get("style") or {}).get("opacity")
+    def _opacity_slider(self, form, item: dict, *, icon=False):
+        key = "annunciator_icon_opacity" if icon else "opacity"
+        raw = (item.get("style") or {}).get(key)
         try:
             value = 100 if raw is None else int(round(float(raw) * 100.0))
         except (TypeError, ValueError):
@@ -3748,12 +3750,12 @@ class OverlayInspector(QtWidgets.QWidget):
         value = max(0, min(100, value))
         self._slider_int(
             form,
-            "Opacity",
+            "Icon opacity" if icon else "Opacity",
             value,
             0,
             100,
-            lambda v, wid=item["id"]: self._style(wid, opacity=max(0.0, min(1.0, float(v) / 100.0))),
-            tooltip="Widget opacity (percent).",
+            lambda v, wid=item["id"]: self._style(wid, **{key: max(0.0, min(1.0, float(v) / 100.0))}),
+            tooltip="Icon opacity (percent). Leaves the label and lens unchanged." if icon else "Widget opacity (percent).",
         )
 
     def _deadzone_field(self, form, item: dict):

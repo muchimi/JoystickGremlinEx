@@ -84,6 +84,7 @@ from gremlin.module_conditions import available_module_conditions, get_module_co
 from gremlin.plugin_manager import ActionPlugins, ContainerPlugins
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ActivationRule, ContainerViewTypes, DeviceType, EventSourceType, Interactions, SendType
+from gremlin import device_profiles
 from gremlin.ui import virtual_button
 from gremlin.ui.ui_common import (
     ActionLabel,
@@ -1311,6 +1312,12 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
                 self._input_name = input_name
                 self.fieldChanged.emit("input_name", self)
             return input_name
+        if not self.editor_only and self._input_type in (InputType.JoystickAxis, InputType.JoystickButton) and self.input_id:
+            device = gremlin.joystick_handling.getDevice(self.device_guid)
+            if device_profiles.model(device):
+                if self._input_type == InputType.JoystickAxis:
+                    return device.get_axis_name(self.input_id)
+                return device.get_button_name(self.input_id)
         return self._input_name
 
     @property
@@ -1847,7 +1854,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
         """gets a display name for this input"""
         device = gremlin.joystick_handling.getDevice(self.device_guid)
         if device:
-            device_name = device.name
+            device_name = device_profiles.device_label(device) if include_device_name else device.name
         else:
             device_name = "Unknown Device"
 
@@ -2873,6 +2880,17 @@ class InputItemWidget(QBoxFrame):
 
     def _connect_events(self):
         el = gremlin.event_handler.EventListener()
+        self._name_model = None
+        if (
+            not self._config_external
+            and not self._input_item.editor_only
+            and self._input_item.input_type in (InputType.JoystickAxis, InputType.JoystickButton)
+        ):
+            self._name_model = device_profiles.model(gremlin.joystick_handling.getDevice(self._input_item.device_guid))
+            if self._name_model:
+                self.enable_edit()
+                self._edit_button_widget.setToolTip("Edit device and input names across profiles")
+                el.device_names_changed.connect(self._names_changed)
         el.curve_deleted.connect(self._curve_changed_cb)
         el.curve_added.connect(self._curve_changed_cb)
         el.calibration_added.connect(self._calibration_changed_cb)
@@ -2885,6 +2903,8 @@ class InputItemWidget(QBoxFrame):
 
     def _disconnect_events(self):
         el = gremlin.event_handler.EventListener()
+        if self._name_model:
+            el.device_names_changed.disconnect(self._names_changed)
         el.curve_deleted.disconnect(self._curve_changed_cb)
         el.curve_added.disconnect(self._curve_changed_cb)
         el.calibration_added.disconnect(self._calibration_changed_cb)
@@ -3716,10 +3736,22 @@ class InputItemWidget(QBoxFrame):
 
         self.closed.emit(self)
 
-    QtCore.Slot()
+    @QtCore.Slot(str)
+    def _names_changed(self, key):
+        if key == self._name_model:
+            self._update_title_ui()
 
     def _edit_button_cb(self):
         """edit button clicked"""
+        if self._name_model:
+            from gremlin.ui.joystick_device import DeviceNamesDialog
+
+            device = gremlin.joystick_handling.getDevice(self.input_item.device_guid)
+            if device_profiles.model(device) == self._name_model:
+                dialog = DeviceNamesDialog(device, self.input_item, self)
+                dialog.exec()
+                dialog.deleteLater()
+            return
         self.edit.emit(self)
 
     QtCore.Slot()

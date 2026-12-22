@@ -2884,6 +2884,9 @@ def paint_annunciator_legend(painter, item, lens, *, outlines=False):
             icon_rect.setHeight(text_rect.height() * .55)
             text_rect.setTop(icon_rect.bottom() + side * .025)
         painter.save()
+        opacity = style.get("annunciator_icon_opacity", 1)
+        if isinstance(opacity, (float, int)) and 0 <= opacity <= 1:
+            painter.setOpacity(painter.opacity() * opacity)
         # Some key artwork includes transparent margins above and below the icon.
         zoom = style.get("annunciator_icon_scale", 1)
         if isinstance(zoom, (float, int)) and 1 < zoom <= 3:

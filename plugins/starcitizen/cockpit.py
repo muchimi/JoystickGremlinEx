@@ -29,6 +29,9 @@ from gremlin import shared_state
 from gremlin.config import Configuration
 from gremlin.input_types import InputType
 from gremlin.telemetry import TelemetryHub
+from gremlin.ui.obs_overlay import OverlayManager
+from gremlin.ui.obs_overlay.bindings import read_axis, virtual_binding_writable, widget_is_enabled, write_axis
+from gremlin.ui.obs_overlay.widget_outputs import PRIMARY, owns_widget_output
 from gremlin.ui.obs_overlay.overlay_input import (
     emit_overlay_button_event,
     emit_overlay_event,
@@ -57,7 +60,7 @@ from .cockpit_layout import (
 from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.10"
+COCKPIT_VERSION = "1.11"
 
 MIME = {
     **{f"icons/{name}.svg": (f"icons/{name}.svg", "image/svg+xml") for name in ANNUNCIATOR_ICONS.values()},
@@ -66,10 +69,11 @@ MIME = {
     "cockpit.css": ("cockpit.css", "text/css; charset=utf-8"),
     "cockpit.js": ("cockpit.js", "text/javascript; charset=utf-8"),
     "star-citizen.svg": ("star-citizen.svg", "image/svg+xml"),
+    "emote-key.svg": ("emote-key.svg", "image/svg+xml"),
 }
 LEGACY_PATHS = frozenset(command.path for command in telemetry.TELEMETRY_COMMANDS)
 EXTRA_CATEGORIES = {"spaceship_power", "spaceship_mining", "spaceship_scanning", "spaceship_radar", "spaceship_salvage"}
-PAGE_LINKS = [{"id": page, "label": details[0]} for page, details in PAGES.items()]
+PAGE_LINKS = [{"id": page, "label": PAGES[page][0]} for page in COCKPIT_IDS]
 INSTRUMENT_PATHS = {
     "vehicle/flight/instruments/" + path for path in ("speed", "altitude", "heading")
 } | {
@@ -151,6 +155,7 @@ STATION_ICONS = {"mining": "mining", "scanning": "radar", "salvage": "salvage", 
 SHIELD_ICONS = {"Top": "vertical", "Front": "up", "Bottom": "down", "Port": "left",
                 "Balance": "reset", "Starboard": "right", "Aft": "down"}
 CONTROL_FEEDBACK = {
+    "toggleEquipHelmet": ("actor/state/helmet-equipped", "actor/state/helmet-status"),
     COUPLED_MODE.toggle: ("vehicle/flight/settings/ifcs-coupled/enabled", "vehicle/flight/settings/ifcs-coupled/active"),
     "v_flightready": ("flight-ready",),
     "v_toggle_landing_system": ("gear",),
@@ -169,6 +174,7 @@ CONTROL_FEEDBACK = {
     "v_lock_all_doors": ("vehicle/doors/lock-state",),
     "v_weapon_gimbals_state_toggle": ("weapons/settings/gimbals-locked",),
     "v_weapon_staggered_fire_toggle": ("weapons/settings/staggered-fire",),
+    "v_weapon_pip_toggle_lead_lag": ("weapons/settings/use-lag-pips",),
 }
 DEPLOYMENT_CONTROLS = {"v_transform_cycle"}
 LAMP_ON = {"on", "active", "powered", "deployed", "landed", "open", "opened", "locked", "engaged", "nominal", "traveling"}
@@ -615,6 +621,11 @@ class StarCitizenCockpit(QtCore.QObject):
             _reading_graphics(reading, values)
             if image := instruments.get(reading["path"]):
                 reading["image"] = image
+        if page == "environment":
+            # Gauge limits are used for scaling only. The helmet command carries its own lamp.
+            for group in groups:
+                group["readings"] = [r for r in group["readings"]
+                                     if not r["path"].endswith(("/max", "/min")) and r["label"] != "Helmet equipped"]
         actions = []
         for name, group in _action_groups(page, selection.actions):
             buttons = []
@@ -661,7 +672,11 @@ class StarCitizenCockpit(QtCore.QObject):
         axes = []
         for key, (label, widget) in LIMITERS.get(page, {}).items():
             item = self._axis_item(widget) if live else None
-            axes.append({"id": key, "label": label, "value": item.getAxisValue() if item is not None else None})
+            if isinstance(item, dict):
+                value = read_axis(item, item["input_id"], bool(item.get("invert")))
+            else:
+                value = item.getAxisValue() if item is not None else None
+            axes.append({"id": key, "label": label, "value": value})
         vehicle = ship_name(
             _reading(("Vehicle class", "vehicle/class"), selection, live, disabled)["value"],
             _reading(("Vehicle", "vehicle/name"), selection, live, disabled)["value"],
@@ -710,8 +725,20 @@ class StarCitizenCockpit(QtCore.QObject):
 
     def _axis_item(self, widget):
         item = self._mapped_item(widget)
-        if item is not None and item.getOverrideInputType() == InputType.JoystickAxis:
-            return item
+        if item is not None:
+            return item if item.getOverrideInputType() == InputType.JoystickAxis else None
+        # Legacy Flight Operations faders can write directly to a virtual axis.
+        # A native output's input binding is feedback only.
+        manager = OverlayManager.instance
+        if not self._active() or manager is None:
+            return None
+        fader = manager.scene.widget_by_id(widget)
+        if not fader or fader["type"] != "axis_fader" or owns_widget_output(fader, PRIMARY):
+            return None
+        binding = fader["binding"]
+        if (binding.get("source") == "vjoy" and binding.get("input_type") == "axis"
+                and widget_is_enabled(fader) and virtual_binding_writable(binding)):
+            return binding
         return None
 
     @QtCore.Slot(str, object, object, float)
@@ -719,7 +746,10 @@ class StarCitizenCockpit(QtCore.QObject):
         client = self.plugin.service
         live = client.cockpit_frame() if client is not None else None
         if live and live.session == session and self._axis_item(widget) is item:
-            emit_overlay_event(item, value)
+            if isinstance(item, dict):
+                write_axis(item, value)
+            else:
+                emit_overlay_event(item, value)
 
     def post(self, path, payload):
         if path == "units":

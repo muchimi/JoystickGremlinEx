@@ -3836,6 +3836,30 @@ class Configuration(QtCore.QObject):
         self._set_data("star_citizen_viewer_lines", lines)
 
     @property
+    def star_citizen_viewer_hide_time(self) -> bool:
+        return self._get_data("star_citizen_viewer_hide_time", False)
+
+    @star_citizen_viewer_hide_time.setter
+    def star_citizen_viewer_hide_time(self, hide: bool):
+        self._set_data("star_citizen_viewer_hide_time", hide)
+
+    @property
+    def star_citizen_viewer_hide_sequence(self) -> bool:
+        return self._get_data("star_citizen_viewer_hide_sequence", False)
+
+    @star_citizen_viewer_hide_sequence.setter
+    def star_citizen_viewer_hide_sequence(self, hide: bool):
+        self._set_data("star_citizen_viewer_hide_sequence", hide)
+
+    @property
+    def star_citizen_viewer_filters(self) -> dict[str, str]:
+        return self._get_data("star_citizen_viewer_filters", {})
+
+    @star_citizen_viewer_filters.setter
+    def star_citizen_viewer_filters(self, filters: dict[str, str]):
+        self._set_data("star_citizen_viewer_filters", filters)
+
+    @property
     def input_viewer_button_size(self) -> int:
         return self._get_data("input_viewer_button_size", 16)
 

@@ -11,6 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gremlin.input_types import InputType
+from gremlin import device_profiles
 from gremlin.types import (
     ActivationRule,
     ButtonOutputMode,
@@ -347,6 +348,7 @@ class ProfileStatisticsTests(unittest.TestCase):
             BaseModeCondition=type("ModeCondition", (), {}), BaseInputActionCondition=type("InputCondition", (), {}),
             getInputIdKey=lambda input_id: input_id,
             joystick_handling=SimpleNamespace(all_joystick_devices=lambda: [bridge], virtual_device_map=dict),
+            device_profiles=device_profiles,
             macro=SimpleNamespace(StateAction=StateStep, **{
                 name: type(name, (), {}) for name in (
                     "VJoyMacroAction", "JoystickAction", "KeyAction", "MouseButtonAction", "MouseMotionAction", "StreamDeckAction",

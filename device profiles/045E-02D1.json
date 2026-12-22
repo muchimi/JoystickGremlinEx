@@ -1,0 +1,24 @@
+{
+  "vendor_id": "0x045E",
+  "product_id": "0x02D1",
+  "name": "Xbox One",
+  "axes": {
+    "1": "Left stick X",
+    "2": "Left stick Y",
+    "3": "Combined triggers",
+    "4": "Right stick X",
+    "5": "Right stick Y"
+  },
+  "buttons": {
+    "1": "A",
+    "2": "B",
+    "3": "X",
+    "4": "Y",
+    "5": "Left bumper",
+    "6": "Right bumper",
+    "7": "View / Back",
+    "8": "Menu / Start",
+    "9": "Left stick press",
+    "10": "Right stick press"
+  }
+}

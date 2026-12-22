@@ -49,7 +49,10 @@ LEGACY_LINKS = {
     "80d99dfd-2d5f-4e41-bb0e-132a476e3443": ("Scanning", "scanning"),
     "12f96828-25d4-402e-ab6f-188b32630b0f": ("Mining", "mining"),
 }
-COCKPIT_IDS = {key: str(uuid5(NAMESPACE_URL, f"gex:star-citizen:cockpit:{key}")) for key in STATIONS}
+COCKPIT_LAYOUT_VERSION = "20"
+RETIRED_FLIGHT_ID = str(uuid5(NAMESPACE_URL, "gex:star-citizen:cockpit:flight"))
+RETIRED_SHIP_ID = str(uuid5(NAMESPACE_URL, "gex:star-citizen:cockpit:ship"))
+COCKPIT_IDS = {key: str(uuid5(NAMESPACE_URL, f"gex:star-citizen:cockpit:{key}")) for key in STATIONS if key not in ("flight", "ship")}
 PAGES = {**LEGACY_LINKS, **{ident: (f"SC · {STATIONS[key][0]}", key) for key, ident in COCKPIT_IDS.items()}}
 
 # Geometry of the original variable-height stations. Never rearrange a user's custom layout.
@@ -115,37 +118,54 @@ def _upgrade_main_light(page, template):
     return False
 
 
-def _upgrade_flight_data(scene, templates):
-    """Move the original widgets together so saved bindings and artwork follow them."""
-    flight, data = COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]
-    pages = [scene.page_by_id(key) for key in (flight, data)]
-    for page, expected in zip(pages, ("7eac50d2181bbd21", "08f57d47cf79d018")):
-        if not page or (page["canvas"]["width"], page["canvas"]["height"]) != (1920, 1080):
-            return False
-        geometry = sorted((w["id"], *(int(w[k]) for k in ("x", "y", "w", "h"))) for w in page["widgets"])
-        if sha256(repr(geometry).encode()).hexdigest()[:16] != expected:
-            return False
-    previous = {w["id"]: w for page in pages for w in page["widgets"]}
-    if previous.keys() != {w["id"] for key in (flight, data) for w in templates[key]["widgets"]}:
+def _upgrade_data(page, template, flight):
+    """Upgrade Debug independently of the retired Flight page or its geometry."""
+    current = {w["id"]: w for w in page["widgets"]}
+    previous = {w["id"]: w for w in flight["widgets"]} if flight else {}
+    if all(w["id"] in current for w in template["widgets"]):
         return False
-    for page in pages:
-        widgets = []
-        for new in templates[page["id"]]["widgets"]:
-            widget = previous[new["id"]]
-            widget.update({key: new[key] for key in ("x", "y", "w", "h", "z")})
-            style = widget["style"]
-            if style.get("font_size") in (14, 16, 18):
-                style["font_size"] = new["style"]["font_size"]
-            if style.get("web_component") in ("sc:flight:speed-units", "sc:flight:altitude-units"):
-                style["web_component"] = new["style"]["web_component"]
-            widgets.append(widget)
-        page["widgets"] = widgets
+    widgets = []
+    for new in template["widgets"]:
+        widget = current.pop(new["id"], None) or previous.get(new["id"], new)
+        widget.update({key: new[key] for key in ("x", "y", "w", "h", "z")})
+        style = widget["style"]
+        if style.get("web_component") in ("sc:flight:speed-units", "sc:flight:altitude-units"):
+            style["web_component"] = new["style"]["web_component"]
+        widgets.append(widget)
+    # Keep any user-added widgets and their mappings.
+    page["widgets"][:] = widgets + list(current.values())
     return True
+
+
+def _retired_link(widget):
+    style = widget["style"]
+    return style.get("cockpit_sound") == "navigation" and (
+        style.get("web_target_page_id") in (RETIRED_FLIGHT_ID, RETIRED_SHIP_ID)
+        or (widget["name"] == "Ship" and widget["y"] == 64 and widget["x"] in (362, 491))
+        or (widget["name"] == "Flight" and widget["y"] == 64 and widget["x"] == 177)
+    )
+
+
+def _update_navigation(page, template, retired):
+    from gremlin.ui.obs_overlay.widget_outputs import remove_widget_outputs
+
+    defaults = {w["id"]: w for w in template["widgets"] if w["style"].get("cockpit_sound") == "navigation"}
+    changed = bool(retired)
+    for widget in retired:
+        remove_widget_outputs(widget)
+    if retired:
+        page["widgets"][:] = [w for w in page["widgets"] if not _retired_link(w)]
+    for widget in page["widgets"]:
+        if widget["id"] in defaults and widget["y"] == 64 and widget["w"] in (151, 165):
+            new = defaults[widget["id"]]
+            widget.update(x=new["x"], w=new["w"])
+            changed = True
+    return changed
 
 
 def _rename_debug(page, template):
     changed = False
-    if page["id"] == COCKPIT_IDS["debug"] and page["name"] == "SC · Debug":
+    if page["id"] == COCKPIT_IDS["debug"] and page["name"] in ("SC · Debug", "Debug"):
         page["name"] = template["name"]
         changed = True
     defaults = {w["id"]: w for w in template["widgets"]}
@@ -159,10 +179,50 @@ def _rename_debug(page, template):
     return changed
 
 
+_PREVIOUS_STATIONS = {
+    "environment": "40f4bfcfcec902db",
+    "mining": "78414a7d8f0a0cd3", "salvage": "3c458d9749ee040b",
+    "combat": "e620a0db5f70bc3e", "scanning": "c018eee5612a6145",
+    "ifcs": "1d1534440c37c4e0", "emotes": "bc63c781fa2930c5",
+}
+
+
+def _upgrade_station(page, template):
+    """Upgrade only recognized stock geometry. Retain navigation and native command mappings."""
+    station = PAGES[page["id"]][1]
+    if station not in _PREVIOUS_STATIONS:
+        return False
+    geometry = ("x", "y", "w", "h")
+    items = sorted((w["id"], *(int(w[k]) for k in geometry)) for w in page["widgets"])
+    signature = sha256(repr(items).encode()).hexdigest()[:16]
+    # Version 18 introduced the dual mining gauges before the laser fader.
+    if signature != _PREVIOUS_STATIONS[station] and not (station == "mining" and signature == "ef6bc67bbe83aee3"):
+        return False
+    previous = {w["id"]: w for w in page["widgets"]}
+    widgets = []
+    for new in template["widgets"]:
+        old = previous.get(new["id"])
+        if old and old["y"] < 130:
+            new = old
+        elif old:
+            if old.get("containers"):
+                new["containers"] = old["containers"]
+            for field in ("binding", "binding_y", "flash_binding"):
+                if binding_is_configured(old.get(field) or {}):
+                    new[field] = old[field]
+            if old["style"].get("image_path"):
+                new["style"]["image_path"] = old["style"]["image_path"]
+        widgets.append(new)
+    page["widgets"] = widgets
+    return True
+
+
 def _upgrade_lamps(page, template):
     station = PAGES[page["id"]][1]
     if station not in _LANDSCAPE_LAYOUTS or page["canvas"]["height"] != 1080:
         return False
+    if _upgrade_station(page, template):
+        return True
     # The old night-vision button has a different ID from the exterior light.
     # Normalize it before comparing geometry, even on the first profile load.
     light_updated = _upgrade_main_light(page, template)
@@ -177,7 +237,8 @@ def _upgrade_lamps(page, template):
     signature = sha256(repr(sorted(items)).encode()).hexdigest()[:16]
     # Stock layouts before the Flight Ready button was retired.
     if (station == "main" and signature in ("27c8652665648f44", "9c33fa6d443412ba", "f551a944bbf429a9",
-                                            "6985dd9cec1ada79", "b8ba1ca57f23c994")
+                                            "6985dd9cec1ada79", "b8ba1ca57f23c994", "96c7a0da1e949dea",
+                                            "37fed6be30af7282")
             or station == "flight" and signature == "77c848437d35f6c6"):
         retired = None
     else:
@@ -189,6 +250,8 @@ def _upgrade_lamps(page, template):
             return light_updated
     previous = {w["id"]: w for w in page["widgets"]}
     ids = {w["id"] for w in template["widgets"]}
+    # The navigation migration handles these separately from retired controls.
+    ids.update(w["id"] for w in page["widgets"] if _retired_link(w))
     # The watermark ID used to depend on the number of controls on the page.
     if station == "main" and retired is None:
         backdrop = next(w for w in template["widgets"] if w["name"] == "Cockpit watermark")
@@ -295,7 +358,7 @@ def open_page(prefix, page, path):
 
 def configure_instruments(page: dict) -> bool:
     """Upgrade stock readouts in place without moving widgets or replacing user bindings."""
-    if page["id"] not in (COCKPIT_IDS["main"], COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]):
+    if page["id"] not in (COCKPIT_IDS["main"], COCKPIT_IDS["debug"]):
         return False
     station = PAGES[page["id"]][1]
     changed = False
@@ -331,11 +394,33 @@ _OLD_ICONS = {
 }
 
 
+def _upgrade_main_ping(page, template):
+    """Split the stock ATC row without replacing either native mapping."""
+    if page["id"] != COCKPIT_IDS["main"]:
+        return False
+    current = {w["style"].get("web_component"): w for w in page["widgets"]}
+    defaults = {w["style"].get("web_component"): w for w in template["widgets"]}
+    ping = "control:v_invoke_ping"
+    if ping in current or ping not in defaults:
+        return False
+    geometry = ("x", "y", "w", "h")
+    atc = ("control:v_atc_request", "control:v_atc_loading_area_request")
+    for index, key in enumerate(atc):
+        if key not in current or key not in defaults or current[key]["id"] != defaults[key]["id"]:
+            return False
+        if tuple(current[key][k] for k in geometry) != (30 + index * 432, 928, 426, 120):
+            return False
+    for key in atc:
+        current[key].update({k: defaults[key][k] for k in geometry})
+    page["widgets"].append(dict(defaults[ping], z=max(w["z"] for w in page["widgets"]) + 1))
+    return True
+
+
 def _upgrade_surfaces(page, template):
     """Retain existing positions, bindings and custom artwork on earlier 16:9 stations."""
     if (page["canvas"]["width"], page["canvas"]["height"]) != (1920, 1080):
         return False
-    changed = False
+    changed = _upgrade_main_ping(page, template)
     defaults = {item["id"]: item for item in template["widgets"]}
     for widget in page["widgets"]:
         new = defaults.get(widget["id"])
@@ -343,6 +428,10 @@ def _upgrade_surfaces(page, template):
             continue
         style = widget["style"]
         image = style.get("image_path")
+        if ("annunciator_icon_opacity" in new["style"] and "annunciator_icon_opacity" not in style
+                and image and Path(image).name == Path(new["style"]["image_path"]).name):
+            style["annunciator_icon_opacity"] = new["style"]["annunciator_icon_opacity"]
+            changed = True
         # Replace only the stock amber decoupling warning, preserving user bindings.
         flash = new.get("flash_binding") or {}
         if (flash.get("telemetry_match") == "off"
@@ -403,20 +492,32 @@ def install_panels(profile):
                     assets = {}
                 upgraded = []
                 templates = {p["id"]: scene._normalize_page(p) for p in layout["pages"] if p["id"] in existing}
-                moved = _upgrade_flight_data(scene, templates)
+                flight = scene.page_by_id(RETIRED_FLIGHT_ID)
                 for normalized in templates.values():
                     current = scene.page_by_id(normalized["id"])
                     if not current:
                         continue
+                    retired = [w for w in current["widgets"] if _retired_link(w)]
                     upgrade = _upgrade_geometry if current["canvas"]["width"] == 1560 else _upgrade_lamps
-                    if current["id"] in (COCKPIT_IDS["flight"], COCKPIT_IDS["debug"]):
-                        updated = moved
+                    if current["id"] == COCKPIT_IDS["debug"]:
+                        updated = _upgrade_data(current, normalized, flight)
                     else:
                         updated = current["canvas"]["width"] in (1560, 1920) and upgrade(current, normalized)
+                    updated |= _update_navigation(current, normalized, retired)
                     updated |= _rename_debug(current, normalized)
                     updated |= _upgrade_surfaces(current, normalized)
                     if configure_instruments(current) or updated:
                         upgraded.append(current)
+                for retired_id in (RETIRED_FLIGHT_ID, RETIRED_SHIP_ID):
+                    retired_page = scene.page_by_id(retired_id)
+                    if not retired_page or len(scene.pages) <= 1:
+                        continue
+                    # Keep outputs transferred to another station, including Data readouts.
+                    retained = {w["id"] for p in scene.pages if p is not retired_page for w in p["widgets"]}
+                    retired_page["widgets"][:] = [w for w in retired_page["widgets"] if w["id"] not in retained]
+                    active = scene.active_page_id
+                    scene.delete_page(retired_id)
+                    scene.set_active_page(COCKPIT_IDS["main"] if active == retired_id else active)
                 if upgraded:
                     restore_overlay_mappings_from_widgets(scene, pages=upgraded, profile=profile, prefer_native=True)
                     scene._dirty = True
@@ -429,4 +530,8 @@ def install_panels(profile):
     except (OSError, ValueError, RuntimeError):
         syslog.exception("Could not install the Star Citizen web panels")
         return False
-    return PAGES.keys() <= existing
+    if not PAGES.keys() <= existing:
+        return False
+    # load_for_profile prefers this snapshot over the sidecar, even after a save.
+    profile.overlay_layout_at_load = scene.to_dict()
+    return True

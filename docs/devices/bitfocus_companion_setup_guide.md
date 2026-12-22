@@ -57,34 +57,75 @@ to use local admin discovery for this session. The token is never saved in profi
 Page exports on 5.2 use a one-time download token. GEX imports existing OSC connections by
 reference and checks the connection list before publishing.
 
-1. Choose **Load from Companion...** to search the live page list by name or number. Pick the
-   target panel and select **Load page**. You can use a layout preset while a device is offline.
-   The designer opens an editable draft. **Save draft** adds it to **Profile pages**. Save the
-   GEX profile to keep it. Publishing creates a new Companion page and leaves the source intact.
+1. Select a page in **Companion pages** to open it immediately, including pages created outside GEX.
+   Use **Refresh** to pick up changes made in Companion. **Browse...** lets you search by name
+   or number, choose a target panel, or load a copy. You can use a layout preset while a device is offline.
+   **Update Companion page** asks for confirmation, checks for changes in Companion, saves a
+   backup and updates the same page number. The designer displays the backup path after saving.
+   If the page has changed, reload it before editing again.
+   **Load copy** opens a separate draft. **Save draft** adds it to **Profile pages**. Save the
+   GEX profile to keep it. **Publish new page** leaves the source intact.
    Layered buttons retain their action sequences. The inspector edits the first step. Embedded
    and library PNGs become local files. Back up the artwork folder with the profile because
-   paths are absolute. For a blank grid, use **Connect**, select a surface and choose **New**.
+   paths are absolute. For a blank grid, select a surface and choose **New**.
 2. Select a key and choose its released and pressed artwork. Use **Library** beside either image to choose Companion artwork or **…** for a local file. Enter a label, position, pixel size
    and color. Use `\n` for a line break. **Preview pressed / maximum** shows the alternate state.
    The Loupedeck Live uses Companion's logical 8 × 4 grid. The outer columns of the first three
    rows contain dial inputs. Configure the push command and the two rotation commands separately.
    Existing encoder action sequences are preserved until you replace that gesture.
-3. **Suggest two-way OSC** pairs the command and feedback addresses. A new push command sends
+3. Click **Actions...** beside a blank gesture to generate an OSC address. Confirm the proposed
+   address to create the input and open its action editor. Left and right rotations get separate addresses.
+   **Suggest two-way OSC** pairs the command and feedback addresses. A new push command sends
    float 1 on press and 0 on release. A newly configured dial sends 1 followed by 0 on the chosen direction's
    address. Choose a separate feedback address when a game reports actual state independently.
    The first OSC argument drives the display by default. A nonzero number, `on`, or `deployed` lights the key.
    A green outline indicates activity when no alternate image is set.
-4. Choose **Readout**, **Ring** or **Bar** for numeric data. Set the bounds and use a label
-   such as `ALT {value} ft` or `{value}%`. **Keys across** renders a single image or label across
-   adjacent empty keys. GEX clips the result into tiles. Hardware gaps remain visible.
-5. **Save draft** keeps a local version. **Publish new page** appends a uniquely named GEX
-   page. To revise a published page, rename the revision before publishing. Earlier pages remain
-   available. **Go to page** creates an internal page switch for the selected group.
+4. Click **Telemetry...** beside the feedback address to select a live value, or enter an OSC
+   feedback address. Set the range and decimal places. Use a label such as `ALT {value} ft`
+   or `{value}%`. Select the top-left key and set **Keys across** and **Keys down** to span
+   adjacent empty keys. Click any tile to edit the whole widget.
+   - Try a 2 × 2 **Gauge** or a 1 × 3 **Fader**. A fader runs horizontally when wider than tall.
+     It displays the reported value. Configure press or dial commands separately for control.
+     **Ring** and **Bar** are also available.
+   - Try **Readout**, **7-segment** or **14-segment** across three or four keys. GEX fits
+     whole characters onto each key and keeps decimal points with their digits.
+5. For navigation, select a key and use **Page…** to choose a Companion page, **Back** to
+   return to the previous page, or **Index** to open the profile's published navigation page.
+   If there is no unique index, choose one from the page list. These shortcuts act on the
+   surface where you press the key. **Save draft** keeps a local version. **Publish new page**
+   appends a uniquely named GEX page. **Update Companion page** applies edits in place.
 6. **Publish navigation** adds a separate page with jump keys for published layouts. Select a
    published layout and click **Show on device** to run its verified jump key. Publish another
    uniquely named navigation page after adding more layouts. Save the GEX profile after editing.
    Activate it to start feedback. Keep Companion open. GEX samples values every 125 ms and
    combines pending updates. Very short pulses can fall between samples.
+
+### Key spacing
+
+Select a panel model in the designer and click **Key spacing…**. GEX saves separate
+horizontal and vertical gaps for each model on this computer. The settings apply to
+the startup banner, multi-key images and graphical widgets. GEX draws the full image
+across the grid and omits the parts behind the bezels. Text readouts still keep
+characters on individual keys.
+
+Measure the gap between **visible image edges** and divide it by the visible image
+width for horizontal spacing or height for vertical spacing. Multiply by 100.
+For example, a 4 mm gap between 16 mm images is 25%. Set both values to zero for
+edge-to-edge tiles. **Restore Defaults** returns to the starting estimates.
+
+Companion reports bitmap sizes and logical positions. Its grid offsets move a
+surface within a group. For the physical gaps, the Stream Deck XL estimate uses
+36 pixels per 96-pixel image, following the [Stream Deck tiling example](https://github.com/abcminiuser/python-elgato-streamdeck/blob/master/src/example_tileimage.py).
+The Loupedeck Live estimate uses 10 pixels per 80-pixel image. Adjust these values
+to match the hardware. Use **Update Companion page** or publish again to replace
+static images on an existing panel.
+
+### Startup animation
+
+With Companion running when GEX starts, **Made with GEX on startup** displays a short wipe
+on connected panels. GEX fits the banner to each surface's image keys, then returns each
+group to its previous page and removes the temporary startup pages. Clear the checkbox in
+the designer to disable the animation across profiles.
 
 ### Star Citizen demo
 

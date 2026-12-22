@@ -6,7 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from gremlin import joystick_handling, keyboard, macro
+from gremlin import device_profiles, joystick_handling, keyboard, macro
 from gremlin.base_buttons import VirtualAxisButton, VirtualHatButton
 from gremlin.base_profile import AbstractContainerAction
 from gremlin.gated_handler import GateConditionType
@@ -48,6 +48,8 @@ def _markdown_table(headers, rows):
 
 def _control_label(device, kind, index):
     label = f"{kind} {index}"
+    if kind in ("Axis", "Button") and device_profiles.model(device):
+        return device_profiles.input_label(device, "axes" if kind == "Axis" else "buttons", index, label)
     if device and device.device_type == DeviceType.Loopback and kind in ("Axis", "Button"):
         names = device.axis_names if kind == "Axis" else device.data.get("button_names", {})
         if name := names.get(index):
@@ -88,6 +90,7 @@ class MappedAction:
 class ProfileStatistics:
     name: str
     inputs: dict = field(default_factory=dict)
+    named_controls: dict = field(default_factory=dict)
     outputs: dict = field(default_factory=dict)
     actions: Counter = field(default_factory=Counter)
     containers: Counter = field(default_factory=Counter)
@@ -184,6 +187,10 @@ class ProfileStatistics:
             ("State and Loopback Mappings", ("Device", "Mode", "Input", "Maps to"), device_mappings),
             ("Output Bindings", ("Output", "Input device", "Input", "Mode", "Mapping chain"), self.output_bindings),
         )
+        if self.named_controls:
+            keys = sorted(self.named_controls, key=lambda key: (self.inputs[key[0]][0].casefold(), *key))
+            rows = [(self.inputs[key[0]][0], self.named_controls[key]) for key in keys]
+            sections += (("Named Controls", ("Device", "Input"), rows),)
         if templates:
             sections += (("Template References", ("Mode", "Input device", "Input", "Template", "Secondary inputs"), templates),)
         return sections
@@ -257,7 +264,7 @@ class ProfileStatistics:
             case "play-sound":
                 return (action.audio_device or "Default audio device",)
             case "virpil-led":
-                return (action.device.name,) if action.device else ()
+                return (device_profiles.device_label(action.device),) if action.device else ()
             case "map-to-mouse" | "map_to_mouse_ex":
                 motion = action.motion_input or getattr(action, "action_mode", None) == MouseAction.MouseRelativeMotion
                 return ("Mouse movement" if motion else f"Mouse {action.button_id.name}",)
@@ -322,7 +329,9 @@ class ProfileStatistics:
             for source in action.merge_data:
                 if source.device_guid and source.input_id:
                     for output in outputs:
-                        yield output, str(source.device_guid), f"Axis {source.input_id}", f"{chain} (merged input)"
+                        key = str(source.device_guid)
+                        control = self.named_controls.get((key, "Axis", source.input_id), f"Axis {source.input_id}")
+                        yield output, key, control, f"{chain} (merged input)"
 
     def _action_label(self, action):
         if action.tag == "vjoyremap":
@@ -384,7 +393,7 @@ class ProfileStatistics:
             )
         return sorted(rows, key=lambda row: tuple(value.casefold() for value in row))
 
-    def condition_label(self, condition):
+    def condition_label(self, condition, source=None):
         comparison = getattr(condition, "comparison", "")
         if isinstance(condition, BaseStateCondition):
             target = f"State {condition.key}"
@@ -399,6 +408,8 @@ class ProfileStatistics:
             loopback = self.loopback_device
             if isinstance(condition, BaseJoystickCondition) and loopback and condition.device_guid == loopback.device_guid:
                 target = f"{loopback.name} {_control_label(loopback, control, index)}"
+            elif device_profiles.model(source):
+                target = f"{device_profiles.device_label(source)} {_control_label(source, control, index)}"
             else:
                 target = f"{device or 'Joystick'} {control} {index}"
             if control == "Axis" and (limits := getattr(condition, "range", None)):
@@ -517,7 +528,7 @@ class _Collector:
         self.mapped_states = set()
         self.resolved_outputs = {}
 
-    def input_device(self, guid, name=None, device_type=DeviceType.NotSet):
+    def input_device(self, guid, name=None, device_type=DeviceType.NotSet, input_type=None, input_id=None):
         if not guid or device_type in INTERNAL_TYPES:
             return
         guid = str(guid)
@@ -525,7 +536,13 @@ class _Collector:
         if device:
             device_type = device.device_type
         name = (device.name if device else None) or name or guid
-        self.stats.inputs[guid] = (name, _input_kind(device_type, device, name))
+        label = device_profiles.device_label(device, name) if device else name
+        self.stats.inputs[guid] = (label, _input_kind(device_type, device, name))
+        kind = CONTROL_NAMES.get(input_type)
+        if kind in ("Axis", "Button") and input_id and device_profiles.model(device):
+            control = _control_label(device, kind, input_id)
+            if control != f"{kind} {input_id}":
+                self.stats.named_controls[guid, kind, input_id] = control
 
     def output(self, kind, name):
         if name:
@@ -556,7 +573,8 @@ class _Collector:
     def conditions(self, owner, mode_counts, binding, *, count):
         labels = []
         for condition in owner.conditions:
-            labels.append(self.stats.condition_label(condition))
+            source = self.devices.get(str(condition.device_guid)) if isinstance(condition, BaseJoystickCondition) else None
+            labels.append(self.stats.condition_label(condition, source))
             if not count:
                 continue
             self.stats.totals["conditions"] += 1
@@ -568,7 +586,10 @@ class _Collector:
             elif isinstance(condition, BaseVJoyCondition):
                 self.virtual_input(condition.vjoy_id)
             elif isinstance(condition, BaseJoystickCondition):
-                self.input_device(condition.device_guid, condition.device_name, DeviceType.Joystick)
+                self.input_device(
+                    condition.device_guid, condition.device_name, DeviceType.Joystick,
+                    getattr(condition, "input_type", None), getattr(condition, "input_id", None),
+                )
             elif isinstance(condition, BaseKeyboardCondition) and condition.key:
                 self.input_device("keyboard", "Keyboard", DeviceType.Keyboard)
                 self.condition_keys.add((condition.scan_code, condition.is_extended))
@@ -588,7 +609,7 @@ class _Collector:
         elif isinstance(step, macro.VJoyMacroAction):
             self.virtual_output(step.device_guid or step.vjoy_id)
         elif isinstance(step, macro.JoystickAction):
-            self.input_device(step.device_guid, device_type=DeviceType.Joystick)
+            self.input_device(step.device_guid, device_type=DeviceType.Joystick, input_type=step.input_type, input_id=step.input_id)
         elif isinstance(step, macro.KeyAction):
             self.output("Keyboard", "Keyboard")
         elif isinstance(step, (macro.MouseButtonAction, macro.MouseMotionAction)):
@@ -615,7 +636,10 @@ class _Collector:
                 if not VjoyAction.is_command(action.action_mode):
                     self.virtual_output(device=action.virtual_device)
                 for entry in action.merge_data:
-                    self.input_device(entry.device_guid, device_type=DeviceType.Joystick)
+                    self.input_device(
+                        entry.device_guid, device_type=DeviceType.Joystick,
+                        input_type=InputType.JoystickAxis, input_id=getattr(entry, "input_id", None),
+                    )
             case "remap":
                 self.virtual_output(action.vjoy_id)
             case "split-axis":
@@ -650,7 +674,7 @@ class _Collector:
                 self.stats.totals["tts_phrases"] += sum(bool(phrase.strip()) for phrase in (action.text or "").split("|"))
             case "virpil-led":
                 if action.device:
-                    self.stats.outputs["Controller", str(action.device.device_guid)] = (action.device.name, "Controller")
+                    self.stats.outputs["Controller", str(action.device.device_guid)] = (device_profiles.device_label(action.device), "Controller")
             case _:
                 if action.tag in SIMPLE_OUTPUTS:
                     name, kind = SIMPLE_OUTPUTS[action.tag]
@@ -777,7 +801,7 @@ class _Collector:
             guid = f"streamdeck:{item.device_id}"
             name = item.device_id or "Stream Deck"
         self.input_keys[label].add((guid, label if label == "Keyboard" else input_type, identity))
-        self.input_device(guid, name, device_type)
+        self.input_device(guid, name, device_type, input_type, item.input_id)
         device_name = self.stats.inputs.get(guid, (name, None))[0]
         binding = InputBinding(guid, device_name or str(guid), mode or "Profile-wide", item, device_type=device_type)
         self.stats.bindings.append(binding)

@@ -83,6 +83,7 @@ import gremlin.input_devices
 import gremlin.input_item
 import gremlin.input_types
 import gremlin.joystick_handling
+from gremlin import device_profiles
 import gremlin.keyboard
 import gremlin.macro_handler  # reference needed for packaging
 import gremlin.maestro
@@ -404,6 +405,7 @@ class GremlinUi(QRememberMainWindow):
 
         # hook config changes
         el.config_changed.connect(self._config_changed_cb)
+        el.device_names_changed.connect(self._refresh_device_names)
 
         # hook changes
         eh = gremlin.event_handler.EventHandler()
@@ -632,7 +634,7 @@ class GremlinUi(QRememberMainWindow):
 
         position = len(self._tab_index_map)
 
-        tab_name = override_name if override_name else device_name
+        tab_name = override_name if override_name else device_profiles.device_label(device)
         with QtCore.QSignalBlocker(self.ui.devices_tab_header_widget):
             if index is None:
                 position = self.ui.devices_tab_header_widget.addTab(tab_name)
@@ -880,7 +882,7 @@ class GremlinUi(QRememberMainWindow):
                 syslog.warning(f"TABS: Skipping tab [{index}] without device data while rebuilding the index.")
                 continue
             device_guid = gremlin.util.to_guid(data.device_guid)
-            device_name = self._get_device_name(device_guid)
+            device_name = self.ui.devices_tab_header_widget.tabText(index)
             self._tab_index_map[index] = device_guid
             self._tab_device_map[device_guid] = index
             self._tab_name_map[device_guid] = device_name
@@ -3268,7 +3270,7 @@ class GremlinUi(QRememberMainWindow):
                     tooltip += f"\n\n{description}"
             else:
                 status = "Connected" if device.connected else "Disconnected - referenced by this profile"
-                tooltip = f"{device.name}\nGUID: {device_id}\n{status}"
+                tooltip = f"{device_profiles.device_label(device)}\nGUID: {device_id}\n{status}"
                 if other_names := device.data.get("xinput_other_names"):
                     tooltip += f"\n\nOther possible names\n{other_names}"
             self.ui.devices_tab_header_widget.setTabToolTip(position, tooltip)
@@ -3306,6 +3308,16 @@ class GremlinUi(QRememberMainWindow):
                     icon = load_icon("mdi.puzzle", qta_color=icon_color)
                 self.ui.devices_tab_header_widget.setTabTextColor(position, color)
                 self.ui.devices_tab_header_widget.setTabIcon(position, icon)
+
+    def _refresh_device_names(self, key):
+        tabs = self.ui.devices_tab_header_widget
+        for index in range(tabs.count()):
+            data = tabs.tabData(index)
+            if data and device_profiles.model(data.device) == key:
+                name = device_profiles.device_label(data.device)
+                self._tab_name_map[data.device_guid] = name
+                tabs.setTabText(index, name)
+                self._update_tab(data.device)
 
     def _rename_plugin_input_tab(self, device):
         index = self.getTabIndexForDevice(device.device_guid)
@@ -4544,6 +4556,9 @@ class GremlinUi(QRememberMainWindow):
     @QtCore.Slot()
     def _ui_ready(self):
         """UI loop is about to start"""
+        # UI readiness precedes the asynchronous startup profile and device tabs.
+        from gremlin.bitfocus_banner import schedule
+        schedule(self)
 
         # update the UI widgets that listen to inputs to disable the ones not visible
         device_guid, input_type, input_id = self.restore_input

@@ -712,7 +712,8 @@ def _lamp_legend(item, previous):
     key = (w, h, _label_text(item), tuple((k, v) for k, v in style.items()
                                         if k.startswith("font_") or k in ("image_path", "show_label", "auto_scale_font",
                                                                          "annunciator_round", "annunciator_effect",
-                                                                         "annunciator_icon_scale", "annunciator_icon_position")))
+                                                                         "annunciator_icon_scale", "annunciator_icon_position",
+                                                                         "annunciator_icon_opacity")))
     if previous and previous[0] == key:
         return previous
     inset = min(w, h) * .075

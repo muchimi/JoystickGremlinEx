@@ -21,7 +21,9 @@ Activate the Loopback profile to hear the button and switch sounds. Open **SVG F
 
 **Main** groups ship power and flight configuration. **Ship** separates shield power from shield health. **IFCS** groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to **Main** or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable **Blinking** and select **During transition**.
 
-**Flight** groups the flight controls, power switches and paired power adjustments. Open **Data** (formerly Debug) for flight instruments, quantum travel, network readings and frame rate charts. Existing links to `#debug` still open Data.
+Open **Data** (formerly Debug) for flight instruments, quantum travel, network readings and frame rate charts. Existing links to `#debug` still open Data.
+
+On **Main**, drag the blue **Speed** or green **Accel** fader beside the shield display. Drag up to raise the limit and down to lower it. The percentages show the selected limits. A dash indicates that the game is disconnected or the corresponding Flight Operations axis is unmapped in the active profile mode.
 
 The Main panel’s **Ship status** section shows Landed, Breathable Air, Sensors and Life Support. On the shield display, the top circles show hydrogen fuel on the left and quantum fuel on the right. The lower circles show hull health on the left and remaining boost on the right. A dash means no reading is available. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a shield face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
 

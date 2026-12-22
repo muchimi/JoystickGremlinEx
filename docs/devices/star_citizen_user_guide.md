@@ -66,6 +66,17 @@ Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **S
 * Shields, charts, limiters, equipment lists and discovered game controls are Web components. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is `sc:main:shields`. Use `sc-shields-demo` for a standalone simulator.
 * To customize feedback lamps and resource bars, open the page's [JavaScript and CSS editors](../web_overlay_user_guide.md#customize-a-web-page-with-javascript-and-css). If you change a telemetry binding, update its **Web component** name to match, for example `reading:vehicle/health`.
 
+## Filter the telemetry viewer
+
+In **Input Viewer → Star Citizen Telemetry**, enter comma-separated terms in **Include**
+to show readings that match any term. For example, enter `shield, fuel` and put
+`target` in **Exclude** to hide target readings. Matches ignore case and search the
+label, address, parameter names and values. Exclusions take precedence.
+
+**Clear filters** resets both fields and the time and sequence checkboxes. The viewer
+remembers these settings. Filtering affects only the viewer. Hidden incoming events
+do not consume the line cache or interrupt mappings, custom handlers or web panels.
+
 ## Run a custom telemetry handler
 
 With the profile stopped, open **Plugins → Star Citizen → Settings → Telemetry module → Browse**. Select a trusted Python file defining a `TelemetryModule` subclass and save the profile. **Clear** removes the handler from this plugin instance. Other mappings continue to work without a handler.

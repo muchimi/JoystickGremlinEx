@@ -92,6 +92,7 @@ import gremlin.config
 import gremlin.error
 import gremlin.event_handler
 import gremlin.joystick_handling
+from gremlin import device_profiles
 import gremlin.keyboard
 import gremlin.remote
 import gremlin.shared_state
@@ -2076,6 +2077,10 @@ class Icons:
     @staticmethod
     def focusIcon(qta_color=None):
         return Icons._icon("msc.debug-stackframe-focused", qta_color=qta_color)
+
+    @staticmethod
+    def viewIcon(qta_color=None):
+        return Icons._icon("mdi.eye-outline", qta_color=qta_color)
 
     @staticmethod
     def circleArrowLeft(qta_color=None):
@@ -4154,6 +4159,9 @@ class AbstractInputSelector(QWidget):
                                 # translate 0 based to actual axis index
                                 input_id = device.axis_sequence_to_input_id(i)
                                 s_ui = device.get_axis_name(input_id)
+                            elif input_type == InputType.JoystickButton and device_profiles.model(device):
+                                input_id = i + 1
+                                s_ui = device.get_button_name(input_id)
                             else:
                                 input_id = i + 1
                                 s_ui = gremlin.common.input_to_ui_string(input_type, input_id)
@@ -4248,7 +4256,7 @@ class JoystickSelector(AbstractInputSelector):
                 self.device_list.append(dev)
 
     def _format_device_name(self, device):
-        return device.name
+        return device_profiles.device_label(device)
 
     def _device_identifier(self, device):
         return device.device_guid
@@ -5916,6 +5924,18 @@ class QActionCheckbox(QWidget):
             layout.addWidget(self._action_widget, alignment=QtCore.Qt.AlignVCenter)
             layout.addStretch()
         self.setLayout(layout)
+
+    def addViewButton(self, callback, size=20):
+        """Add a separate navigation action for the currently selected item."""
+        button = QIconButton(icon=Icons.viewIcon(), parent=self, icon_size=size - 2)
+        button.setFixedSize(size, size)
+        button.setToolTip("Scroll to this widget")
+        button.setAccessibleName(f"View {self._checkbox.text()}")
+        button.setEnabled(self.isChecked())
+        self._checkbox.toggled.connect(button.setEnabled)
+        button.clicked.connect(lambda: callback(self.data()))
+        self.layout().insertWidget(1, button, alignment=QtCore.Qt.AlignVCenter)
+        return button
 
     def _handle_checkbox_clicked(self, checked):
         self._update_action_icon()
@@ -8463,7 +8483,7 @@ class JoystickDeviceAxisStateWidget(QtWidgets.QGroupBox):
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
 
-        self.setTitle(f"{device.name} - Axes")
+        self.setTitle(f"{device_profiles.device_label(device)} - Axes")
         self._readonly = not device.is_virtual or device.data.get("maestro_inventory_only", False)
 
         self.show_raw = True  # show raw value
@@ -8870,10 +8890,7 @@ class HatState(QtWidgets.QGroupBox):
         self._event_times = {}
         self.device = device
 
-        if device.is_virtual:
-            self.setTitle(f"{device.name} - Hats")
-        else:
-            self.setTitle(f"{device.name} - Hats")
+        self.setTitle(f"{device_profiles.device_label(device)} - Hats")
 
         jep = gremlin.event_handler.JoystickEventProcessor()
 
@@ -8950,7 +8967,7 @@ class AxesTimeline(QtWidgets.QGroupBox):
         super().__init__(parent)
 
         self.device = device
-        self.setTitle(f"{device.name} - Axes")
+        self.setTitle(f"{device_profiles.device_label(device)} - Axes")
 
         self.setLayout(QtWidgets.QVBoxLayout())
         layout = self.layout()
@@ -9900,7 +9917,7 @@ class JoystickDeviceButtonStateWidget(QtWidgets.QGroupBox):
         usage_state = gremlin.joystick_handling.VirtualDeviceUsageState()
         used_buttons = usage_state.used_button_list(device.device_guid) if device.is_virtual else []
 
-        self.setTitle(f"{device.name} - Buttons")
+        self.setTitle(f"{device_profiles.device_label(device)} - Buttons")
         is_disabled = not device.is_virtual or device.data.get("maestro_inventory_only", False)
 
         css = Color().cssRepeater()
@@ -9923,7 +9940,7 @@ class JoystickDeviceButtonStateWidget(QtWidgets.QGroupBox):
             widget = QUsedPushButton(
                 str(input_id),
                 input_id,
-                tooltip=device.get_button_name(input_id) if device.data.get("button_names") else None,
+                tooltip=device.get_button_name(input_id) if device.data.get("button_names") or device_profiles.model(device) else None,
                 used=is_used,
                 marker=is_marked,
                 used_device_guid=used_device_guid,
@@ -14770,7 +14787,7 @@ class QAxisSourceSelector(QWidget):
             for device in gremlin.joystick_handling.axis_input_devices():
                 if device.device_id in self._exclude_list or device.axis_count == 0:
                     continue  # skip this one
-                self._device_selector_widget.addItem(device.name, device)
+                self._device_selector_widget.addItem(device_profiles.device_label(device), device)
 
             if device is not None:
                 index = self._device_selector_widget.findData(device)
@@ -16466,7 +16483,7 @@ class QJoystickSelectorWidget(QWidget):
             self.device_selector_widget.clear()
             dev: dinput.DeviceSummary
             for dev in self._devices:
-                self.device_selector_widget.addItem(dev.name, dev)
+                self.device_selector_widget.addItem(device_profiles.device_label(dev), dev)
 
             # select the current entry
             if self._selected_device:
