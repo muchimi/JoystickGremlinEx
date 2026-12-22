@@ -101,17 +101,52 @@ def profile_icons_dir() -> str:
     return dest
 
 
+def _safe_icon_basename(name: str) -> str:
+    """Return a single icon filename, or empty if the name can leave that folder."""
+    base = os.path.basename((name or "").replace("\\", "/").strip())
+    if not base or base in (".", ".."):
+        return ""
+    if os.path.splitext(base)[1].lower() not in _ICON_FILE_EXTS:
+        return ""
+    return base
+
+
 def _streamdeck_rel_suffix(path: str) -> str:
-    """``streamdeck_icons/...`` suffix, or empty if the path is not under that folder."""
+    """``streamdeck_icons/...`` suffix, or empty if the path is not a safe icon path."""
     norm = (path or "").replace("\\", "/").strip()
     if not norm:
         return ""
     idx = norm.lower().find(_ICON_MARKER)
     if idx >= 0:
-        return norm[idx + 1 :]
-    if norm.lower() == STREAMDECK_ICONS_DIRNAME or norm.lower().startswith(STREAMDECK_ICONS_DIRNAME + "/"):
-        return norm
-    return ""
+        suffix = norm[idx + 1 :]
+    elif norm.lower() == STREAMDECK_ICONS_DIRNAME or norm.lower().startswith(STREAMDECK_ICONS_DIRNAME + "/"):
+        suffix = norm
+    else:
+        return ""
+    parts = suffix.split("/")
+    if not parts or parts[0].casefold() != STREAMDECK_ICONS_DIRNAME:
+        return ""
+    for part in parts:
+        if part in ("", ".", "..") or ":" in part:
+            return ""
+    if not _safe_icon_basename(parts[-1]):
+        return ""
+    return "/".join(parts)
+
+
+def _contained_profile_icon_path(rel_suffix: str = "", name: str = "") -> str:
+    """Absolute destination under the open profile ``streamdeck_icons`` folder."""
+    icons_dir = os.path.abspath(os.path.join(profile_file_dir(), STREAMDECK_ICONS_DIRNAME))
+    dest = ""
+    if rel_suffix:
+        dest = os.path.abspath(os.path.join(profile_file_dir(), rel_suffix.replace("/", os.sep)))
+    else:
+        safe_name = _safe_icon_basename(name)
+        if safe_name:
+            dest = os.path.abspath(os.path.join(icons_dir, safe_name))
+    if not dest or dest == icons_dir or not _path_under_dir(dest, icons_dir):
+        return ""
+    return dest
 
 
 def _ensure_icon_basename_index() -> dict[str, str]:
@@ -151,12 +186,10 @@ def _materialize_icon_into_profile(source: str, rel_suffix: str, name: str) -> s
     """Copy a recovered icon into the open profile's streamdeck_icons folder."""
     if not source or not os.path.isfile(source):
         return ""
-    prof = profile_file_dir()
-    if rel_suffix:
-        dest = os.path.join(prof, rel_suffix.replace("/", os.sep))
-    elif name:
-        dest = os.path.join(prof, STREAMDECK_ICONS_DIRNAME, name)
-    else:
+    dest = _contained_profile_icon_path(rel_suffix, name)
+    if not dest:
+        dest = _contained_profile_icon_path("", name)
+    if not dest:
         return os.path.abspath(source)
     dest_dir = os.path.dirname(dest)
     try:
@@ -188,19 +221,23 @@ def resolve_icon_path(path: str) -> str:
     if alt != path and os.path.isfile(alt):
         return os.path.abspath(alt)
 
-    name = os.path.basename(path.replace("\\", "/"))
+    name = _safe_icon_basename(os.path.basename(path.replace("\\", "/")))
     rel_suffix = _streamdeck_rel_suffix(path)
     prof = profile_file_dir()
+    icons_dir = os.path.abspath(os.path.join(prof, STREAMDECK_ICONS_DIRNAME))
     candidates = []
-    if rel_suffix:
-        candidates.append(os.path.join(prof, rel_suffix.replace("/", os.sep)))
+    contained = _contained_profile_icon_path(rel_suffix, name)
+    if contained:
+        candidates.append(contained)
     if not os.path.isabs(path):
-        candidates.append(os.path.join(prof, path.replace("/", os.sep)))
+        rel_cand = os.path.abspath(os.path.join(prof, path.replace("/", os.sep)))
+        if _path_under_dir(rel_cand, prof):
+            candidates.append(rel_cand)
     if name:
-        candidates.append(os.path.join(prof, STREAMDECK_ICONS_DIRNAME, name))
-        candidates.append(os.path.join(prof, STREAMDECK_ICONS_DIRNAME, "companion_import", name))
+        candidates.append(os.path.join(icons_dir, name))
+        candidates.append(os.path.join(icons_dir, "companion_import", name))
     for cand in candidates:
-        if cand and os.path.isfile(cand):
+        if cand and os.path.isfile(cand) and _path_under_dir(cand, icons_dir):
             return os.path.abspath(cand)
 
     found = ""
@@ -210,8 +247,9 @@ def resolve_icon_path(path: str) -> str:
             for folder in os.listdir(home):
                 if not folder.lower().startswith("joystick gremlin"):
                     continue
-                cand = os.path.join(home, folder, rel_suffix.replace("/", os.sep))
-                if os.path.isfile(cand):
+                version_icons = os.path.abspath(os.path.join(home, folder, STREAMDECK_ICONS_DIRNAME))
+                cand = os.path.abspath(os.path.join(home, folder, rel_suffix.replace("/", os.sep)))
+                if os.path.isfile(cand) and _path_under_dir(cand, version_icons):
                     found = cand
                     break
         except OSError:
@@ -329,8 +367,8 @@ def ensure_icon_in_profile(source_file: str, preferred_path: str = "") -> str:
     if _path_under_dir(source_file, icons_dir):
         return icon_path_relative_for_xml(source_file) or source_file.replace("\\", "/")
     suffix = _streamdeck_rel_suffix(preferred_path or source_file)
-    if suffix:
-        dest = os.path.join(profile_file_dir(), suffix.replace("/", os.sep))
+    dest = _contained_profile_icon_path(suffix, os.path.basename(source_file))
+    if dest:
         dest_dir = os.path.dirname(dest)
         try:
             os.makedirs(dest_dir, exist_ok=True)
@@ -347,10 +385,15 @@ def ensure_icon_in_profile(source_file: str, preferred_path: str = "") -> str:
 def write_data_url_file(data_url: str, dest: str) -> bool:
     if not data_url or not str(data_url).startswith("data:") or "," not in data_url:
         return False
+    icons_dir = os.path.abspath(os.path.join(profile_file_dir(), STREAMDECK_ICONS_DIRNAME))
+    dest_abs = os.path.abspath(dest or "")
+    if not dest_abs or dest_abs == icons_dir or not _path_under_dir(dest_abs, icons_dir):
+        syslog.warning(f"STREAMDECK: refused embedded icon write outside profile icons folder: {dest}")
+        return False
     try:
         raw = base64.b64decode(str(data_url).split(",", 1)[1])
-        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-        with open(dest, "wb") as fh:
+        os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
+        with open(dest_abs, "wb") as fh:
             fh.write(raw)
         _invalidate_icon_index()
         return True
@@ -415,13 +458,10 @@ def _materialize_slot(item, path_attr: str, source_attr: str, image_attr: str) -
         return
     if image and str(image).startswith("data:"):
         suffix = _streamdeck_rel_suffix(path)
-        if suffix:
-            dest = os.path.join(profile_file_dir(), suffix.replace("/", os.sep))
-        else:
-            name = os.path.basename(str(path).replace("\\", "/")) if path else ""
-            if os.path.splitext(name)[1].lower() not in _ICON_FILE_EXTS:
-                name = f"embedded_{uuid.uuid4().hex[:10]}.png"
-            dest = os.path.join(profile_icons_dir(), name)
+        name = _safe_icon_basename(os.path.basename(str(path).replace("\\", "/"))) if path else ""
+        dest = _contained_profile_icon_path(suffix, name)
+        if not dest:
+            dest = os.path.join(profile_icons_dir(), f"embedded_{uuid.uuid4().hex[:10]}.png")
         if write_data_url_file(image, dest):
             rel = icon_path_relative_for_xml(dest)
             if rel:
