@@ -1953,6 +1953,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Edit the live cockpit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-speed-and-accel-synchronized-with-physical-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep Speed and Accel synchronized with physical controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2559,6 +2576,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Edit the live cockpit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keep-speed-and-accel-synchronized-with-physical-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep Speed and Accel synchronized with physical controls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2718,6 +2752,10 @@
 <li>Shields, charts, limiters, equipment lists and discovered game controls are Web components. On any Web page, drag a preset from <a href="../../overlay_widget_showcase/#custom-web-components">Widgets → Web components</a>. <strong>SC Flight Limits</strong> adds the Main panel’s Speed and Accel sliders together. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is <code>sc:main:shields</code>. Use <code>sc-shields-demo</code> for a standalone simulator.</li>
 <li>To customize feedback lamps and resource bars, open the page's <a href="../../web_overlay_user_guide/#customize-a-web-page-with-javascript-and-css">JavaScript and CSS editors</a>. If you change a telemetry binding, update its <strong>Web component</strong> name to match, for example <code>reading:vehicle/health</code>.</li>
 </ul>
+<h3 id="keep-speed-and-accel-synchronized-with-physical-controls">Keep Speed and Accel synchronized with physical controls<a class="headerlink" href="#keep-speed-and-accel-synchronized-with-physical-controls" title="Permanent link">¶</a></h3>
+<p>Map <strong>SPEED LIMIT / Axis</strong> and <strong>ACCELERATION LIMIT / Axis</strong> in Overlay/Web to the same virtual outputs used by your physical controls. Give each slider one <strong>Virtual Remap</strong> axis destination. The Main and Flight panels read the final output, including intermediate steps as a PID ramp moves. No OSC mapping is needed.</p>
+<p>For example, in the SC Ex Flight Decks profile, left-stick button 24 increases the speed limit and its latched partner 23 decreases it. Both drive Maestro 1 axis 1. <strong>Speed</strong> follows that axis. <strong>Accel</strong> independently follows Maestro 1 axis 2. A value of −1 displays 0%, zero displays 50%, and +1 displays 100%. These percentages show the commanded limits, separate from the ship’s measured speed.</p>
+<p>Keep the profile running and game telemetry connected. Dragging a slider still sends its mapped input. Reading the output never triggers another action. If a slider has no single virtual axis destination, it shows its last mapped input value.</p>
 <h2 id="filter-the-telemetry-viewer">Filter the telemetry viewer<a class="headerlink" href="#filter-the-telemetry-viewer" title="Permanent link">¶</a></h2>
 <p>Use the <a href="../../plugins/star%20citizen%20telemetry%20reference/">SDK telemetry reference</a> to look up an address, its units and the source field.</p>
 <p>In <strong>Input Viewer → Star Citizen Telemetry</strong>, enter comma-separated terms in <strong>Include</strong>
@@ -2732,6 +2770,7 @@ do not consume the line cache or interrupt mappings, custom handlers or web pane
 <p><a href="../../examples/star_citizen_voice_cues.py">Download the voice cue sample</a> and follow the <a href="../star_citizen_module_api/">backing module API walkthrough</a>. It announces pilot seat entry and warns once below 25% starboard shield strength. When starboard data is unavailable, it checks overall shield strength and gives a general warning.</p>
 <p>For an OSC example, select <code>examples/star_citizen_telemetry_handler.py</code> in the source tree with OSC output enabled. It sends the current gear state to <code>/cockpit/gear</code> at startup if available, then sends each change. See the <a href="../../user_plugin_api/#optional-telemetry-modules">telemetry module API</a> for events, output helpers and saved settings.</p>
 <h2 id="choose-the-right-input">Choose the right input<a class="headerlink" href="#choose-the-right-input" title="Permanent link">¶</a></h2>
+<p>To initialize a panel or mapping once telemetry is available, open <strong>Map Plugin Inputs</strong>, select <strong>telemetry_start</strong> and run the action on press. It works whether the game or the profile starts first. The <a href="../star_citizen_module_api/#telemetry-start">backing module example</a> shows how to read the current crew role at that point.</p>
 <p>See the <a href="../star_citizen_inputs/">complete 5.0 input and trigger list</a> for connection events, the six game events, held inputs, state pulses and callable commands.</p>
 <p>For OSC triggers, conditions, and Counter bindings, see <a href="../../telemetry_user_guide/">Use game telemetry</a>.</p>
 <p>Open the <strong>Star Citizen</strong> device tab or <strong>Map Plugin Inputs</strong> in the plugin settings. The standard inputs apply in every mode. To map a particular mode, select the telemetry input and mode under <strong>Settings</strong>, click <strong>Add input for this mode</strong>, and map the resulting mode-labeled row.</p>

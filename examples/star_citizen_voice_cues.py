@@ -30,6 +30,7 @@ class CockpitVoice(TelemetryModule):
     RIGHT = "vehicle/shields/faces/starboard"
     OVERALL = "vehicle/shields/level"
     # A button event carries the full address, including the source prefix.
+    START = "/star-citizen/telemetry_start"
     ENTER = "/star-citizen/events/actor-enter-seat"
 
     def profile_start(self):
@@ -86,7 +87,14 @@ class CockpitVoice(TelemetryModule):
         # Entering a gunner or crew seat sends the same event. Check the role
         # and use only the press edge of the press/release pair.
         address = (event.extra_data or {}).get("osc_address")
-        if event.is_pressed and address == self.ENTER and self.pilot:
+        if not event.is_pressed:
+            return
+        if address == self.START:
+            # Seed the current role on either startup order and every reconnect.
+            # Being seated already does not mean a new seat entry occurred.
+            role = TelemetryHub().latest("/star-citizen/" + self.ROLE)
+            self.pilot = bool(role and role[0] == "pilot")
+        elif address == self.ENTER and self.pilot:
             if USE_SEAT_WAV:
                 self.worker.submit(self.play_cue, self.wav)
             else:

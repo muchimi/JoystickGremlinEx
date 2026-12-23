@@ -2352,6 +2352,10 @@
 </thead>
 <tbody>
 <tr>
+<td>telemetry_start</td>
+<td><code>/star-citizen/telemetry_start</code></td>
+</tr>
+<tr>
 <td>telemetry_connected</td>
 <td><code>/star-citizen/telemetry_connected</code></td>
 </tr>
@@ -2385,6 +2389,7 @@
 </tr>
 </tbody>
 </table>
+<p>Use <a href="../star_citizen_module_api/#telemetry-start">telemetry_start</a> to initialize a running profile with current readings. It fires once when the profile and stream are both ready, including after a reconnect. Use <code>telemetry_connected</code> for a new stream’s first frame and <code>telemetry_disconnected</code> when that stream ends. Starting a profile on an existing stream produces only <code>telemetry_start</code> among these three inputs. A manual refresh produces none of them.</p>
 <h2 id="state-inputs">State inputs<a class="headerlink" href="#state-inputs" title="Permanent link">¶</a></h2>
 <p>The SDK 5.0 catalog contains <strong>376 button inputs</strong> including the eight events above. Each suffix in the table represents one button. Append it to <code>/star-citizen/&lt;path&gt;/</code>. For example, <code>/star-citizen/gear/deployed</code> pulses on deployment and <code>/star-citizen/gear/state</code> stays pressed while deployed.</p>
 <ul>

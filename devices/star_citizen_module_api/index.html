@@ -1890,6 +1890,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#telemetry-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Initialize when telemetry is ready
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build-your-own-module" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2302,6 +2313,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#telemetry-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Initialize when telemetry is ready
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build-your-own-module" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2428,6 +2450,60 @@
 <li>Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Recovery to 25% rearms the warning. Try a bubble shield to hear the general cue.</li>
 </ol>
 <p>For new phrases, <a href="../../actions/play_sound_user_guide/#ai-edge-tts">AI (Edge-TTS)</a> sends the text to an online speech service. GEX uses FFmpeg to convert the result and caches it for later playback. If speech is silent, generate and preview the same phrase in Play Sound with the same voice. The bundled WAV plays locally. Check the plugin connection and telemetry viewer, then the Gremlin log for module errors. Restart the profile after editing the file.</p>
+<h2 id="telemetry-start">Initialize when telemetry is ready<a class="headerlink" href="#telemetry-start" title="Permanent link">¶</a></h2>
+<p>GEX generates <strong><code>telemetry_start</code></strong> internally. It sends a press and release at <code>/star-citizen/telemetry_start</code> once per profile activation and stream session. You can map it in <strong>Map Plugin Inputs</strong> or listen through <code>service.input_event</code>. Use the press edge for one-time setup.</p>
+<table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>What the running profile receives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The profile starts first</td>
+<td>The first frame publishes its readings, then GEX sends <code>telemetry_connected</code> and <code>telemetry_start</code>.</td>
+</tr>
+<tr>
+<td>The game is already streaming when the profile starts</td>
+<td>GEX sends <code>telemetry_start</code> using the current frame. If the frame is three seconds old or older, GEX waits for a fresh one.</td>
+</tr>
+<tr>
+<td>The game disconnects and reconnects</td>
+<td>GEX sends <code>telemetry_disconnected</code>, then another connected and start pair when data resumes.</td>
+</tr>
+<tr>
+<td>You trigger <code>refresh_telemetry</code></td>
+<td>GEX replays current state inputs without repeating startup or past game events.</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>profile_start</code> to subscribe even when the game is offline. The following standalone module reads the initial crew role, then tracks changes. The first frame may have no actor or vehicle data, so treat a missing reading as unknown.</p>
+<pre><code class="language-python">from gremlin.telemetry import TelemetryHub, TelemetryModule
+
+
+class SeatMonitor(TelemetryModule):
+    def profile_start(self):
+        self.role = None
+        self.service = self.plugin.service
+        if self.service is not None:
+            self.service.input_event.connect(self.on_input)
+
+    def on_input(self, event):
+        address = (event.extra_data or {}).get("osc_address")
+        if event.is_pressed and address == "/star-citizen/telemetry_start":
+            reading = TelemetryHub().latest("/star-citizen/actor/state/crew-role")
+            self.role = reading[0] if reading else None
+
+    def telemetry_changed(self, command, args):
+        if command.path == "actor/state/crew-role":
+            self.role = args[0] if args else None
+
+    def profile_stop(self):
+        if self.service is not None:
+            self.service.input_event.disconnect(self.on_input)
+</code></pre>
+<p>If the pilot entered a seat before GEX subscribed, the SDK cannot replay that event. Use the current role to initialize the display. Reserve the spoken entry cue for a real <code>actor-enter-seat</code> event. The <a href="../../examples/star_citizen_voice_cues.py">voice cue sample</a> follows this pattern.</p>
 <h2 id="build-your-own-module">Build your own module<a class="headerlink" href="#build-your-own-module" title="Permanent link">¶</a></h2>
 <h3 id="1-define-a-handler">1. Define a handler<a class="headerlink" href="#1-define-a-handler" title="Permanent link">¶</a></h3>
 <p>Define one subclass of <code>TelemetryModule</code>. Gremlin creates it and supplies <code>self.plugin</code>. If your file defines several subclasses, assign the intended class to <code>telemetry_class</code>. Initialize per-run state in <code>profile_start</code>.</p>

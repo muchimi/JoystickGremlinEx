@@ -1,4 +1,4 @@
-"""Select this Python file in Tools > Bitfocus manager > Profile backing module.
+"""Select this Python file in Tools > Bitfocus manager > Devices & settings > Profile backing module.
 
 Each key supplies the argument selected under Feedback. The return value
 changes the display only. Press and dial mappings remain independent.
