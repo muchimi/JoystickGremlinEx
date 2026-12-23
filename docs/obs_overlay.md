@@ -2,7 +2,15 @@
 
 Build display-only instruments or interactive controls in the **Overlay/Web** tab. Each page has its own canvas, widgets, output type, and **Interactive** setting. Pages can show controller inputs, GEX states, telemetry, OSC, or values from a page’s Python module.
 
-![Star Citizen panel displayed in a browser](assets/sc_web_overlay_example.png)
+## How an overlay appears over a game
+
+An **On-screen** page creates a transparent window that stays above the selected monitor’s desktop. The game shows through the spaces between widgets. GEX positions the HUD relative to the monitor, so moving the game to another monitor leaves the HUD on the original display.
+
+![GremlinEx m77 overlay architecture showing controller and telemetry inputs flowing through the designer to airspeed, gear, throttle and lights widgets over a simulated runway approach](assets/gremlinex-overlays.png)
+
+[Open the full-size diagram](assets/gremlinex-overlays.png) · [Set up an on-screen HUD](#on-screen-hud)
+
+In the example, the throttle bar follows a physical axis. The green **GEAR DOWN** lamp follows the simulator’s reported gear position, so it can confirm that the gear has finished moving. The **LIGHTS** button sends a mapped command when **Interactive** is enabled and the profile is running.
 
 ## Open the designer
 
@@ -75,15 +83,19 @@ Chroma/image windows remember their **screen position**. **Reset position** (Can
 
 ### On-screen HUD
 
-1. Select or create a page under **On-screen**.
-2. Pick the **Monitor**. The canvas width and height update to that monitor’s resolution.
-3. Click **Show Overlay/Web** or enable **Show at profile start**. The overlay covers that monitor and stays on top. With **Interactive** off it is click-through. With **Interactive** on it captures supported input on that screen.
+1. Run the game in a window or in borderless mode. In **Overlay/Web**, choose **On-screen → New Page**.
+2. Click empty canvas space and set **Monitor** to the display running the game. The canvas follows that monitor’s resolution. Place the widgets near the edges to keep the center clear.
+3. To try the throttle example, add **Single axis → Bar** and select the throttle axis under **Input Bindings…**. Leave **Interactive** off so clicks pass through to the game.
+4. Click **Show Overlay/Web**, return to the game and move the throttle. Check that the bar follows it. To show the HUD automatically, enable **Show at profile start** and save the profile.
+5. To add a clickable control, enable **Interactive**, add a **Button** named **LIGHTS** and assign the game’s lighting command under **Output mappings…**. Activate the profile to test it. Empty space still passes clicks to the game. Physical input bindings remain display-only.
 
-Use **Hide Overlay/Web** to close the selected page’s HUD.
+Use **Hide Overlay/Web** to close the selected HUD. If it appears on the desktop but disappears when the game takes focus, switch from exclusive full-screen to borderless mode and check the selected monitor. For a dedicated OBS capture source, use a [Windowed page](#windowed-for-obs).
 
 ### Web panel
 
 Select or create a page under **Web**. Enable **Enable web services** in **Options → Overlay/Web**, or use **Configure…** near the Web page’s **LAN URL**. **Web server port** is a saved HTTP port shared by all Web pages, with a fresh-install default of `9100`. Use **Find available port** if you need to choose a different one. See the [Web Overlay User Guide](web_overlay_user_guide.md#create-and-open-a-web-page) for opening the panel, browser navigation, and firewall setup.
+
+![Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits](assets/sc_panel_main_page.png)
 
 ### Discord / application share
 
@@ -117,6 +129,7 @@ Check **Show at profile start** on a page (Canvas). Activating the profile opens
 
 ## Designer
 
+- **Web components** appear only on Web pages. Drag a preset onto the canvas, resize its placeholder and choose **Open in browser**. [Browse the Web component showcase](overlay_widget_showcase.md#custom-web-components).
 - **Palette:** click to add a widget at the center of the current canvas view. With a widget selected, most palette buttons convert it and keep compatible settings. **Custom Gauge** opens its own designer to create a gauge, and **Cockpit Panel** adds a new widget.
 - Hover over a widget in the palette to see a preview. The **Widgets** palette defaults to **Icons**, which shows image tiles grouped by type. Use the **List** or **Wrap** radio buttons to see widget names.
 - **Templates:** dual-stick HUD, Xbox-style gamepad, throttle pair. Saved templates live globally under the GEX data folder (`overlay_templates/`), not in the profile. Use **+** next to **Saved templates** to store the current widgets. An empty canvas is the default for a new profile. Built-in templates are click-to-apply only. Right-click a **saved** template to overwrite it with the current widgets and properties, or to delete it.

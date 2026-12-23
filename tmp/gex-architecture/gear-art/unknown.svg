@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+<rect x="4" y="4" width="136" height="136" rx="16" fill="#101e2c" stroke="#a6b3c6" stroke-width="5"/>
+<path d="M55 38 Q55 20 72 20 Q99 20 86 42 L72 55 M72 68 V69" stroke="#a6b3c6" stroke-linecap="round" stroke-linejoin="round" stroke-width="8" fill="none"/>
+<g text-anchor="middle" font-family="Arial" font-weight="bold"><text x="72" y="99" font-size="17" fill="#e8f4ff">GEAR</text>
+<text x="72" y="125" font-size="23" fill="#a6b3c6">NO DATA</text></g></svg>

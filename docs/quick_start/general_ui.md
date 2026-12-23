@@ -55,7 +55,7 @@ The **File** menu lets you create a new profile, load an existing profile from a
 
 **Open Web page Index...** Opens the browser to the currently served GEX web panel pages (GEX Web services must be enabled).
 
-**Profile Statistics...** Opens the GEX reporting window that shows various statistics about the profile.  You can save this data to PDF.
+**Profile Statistics...** Opens the profile statistics window. Click **Export Report...** and select **Unused inputs** to list controls with no mapping in any mode, grouped by device. This includes devices with no mappings at all. An input referenced only by a condition still appears. Virtual devices must be enabled as inputs. You can preview this section alone or combine it with the other sections, then export Markdown or PDF.
 
 **Profile Visualization** Opens up the GEX visual profile structure window, which is a graphical representation of the profile.
 

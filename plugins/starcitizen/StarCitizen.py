@@ -527,7 +527,7 @@ class StarCitizenPanel(pluginPanelWidget):
         if next((module for module in plugin.profile.plugin_input_modules() if isinstance(module, StarCitizenPlugin)), None) is not plugin:
             return
         build = service.build
-        if build.revision in self._prompted_revisions or build.revision in starcitizen_telemetry.schema_revisions():
+        if build.revision in self._prompted_revisions or build.revision in starcitizen_telemetry.schema_revisions(include_sdk=False):
             return
         self._prompted_revisions.add(build.revision)
         dialog = QtWidgets.QMessageBox(self.window())

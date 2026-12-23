@@ -1,3 +1,23 @@
+.md-header__button.md-logo {
+  display: block;
+  padding: .15rem;
+  margin: .2rem;
+}
+
+.md-header__button.md-logo img {
+  height: 1.7rem;
+}
+
+@media screen and (max-width: 76.234375em) {
+  .md-header__button.md-logo {
+    margin-inline: 0;
+  }
+
+  .md-header__button[for="__drawer"] {
+    order: -1;
+  }
+}
+
 .gex-watermark {
   position: fixed;
   right: calc(12px + env(safe-area-inset-right, 0px));

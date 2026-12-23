@@ -62,6 +62,7 @@ from .model import (
     ANNUNCIATOR_GRID_LIMIT,
     DEFAULT_SIZES,
     PALETTE_GROUPS,
+    WEB_COMPONENTS,
     WIDGET_PRESETS,
     annunciator_grid_items,
     SQUARE_BUTTON_TYPES,
@@ -1801,12 +1802,24 @@ class DesignerCanvas(OverlayView):
             hit = self.scene.hit_test(scene_pos.x(), scene_pos.y())
         return self._place_image(path, image, scene_pos, hit)
 
+    def _palette_drop_kind(self, mime):
+        kind = bytes(mime.data(_PALETTE_MIME)).decode("ascii", errors="replace")
+        if kind in WEB_COMPONENTS and not is_websocket_mode(self.scene.canvas):
+            return None
+        return kind if kind in WIDGET_PRESETS else None
+
     def dragEnterEvent(self, event: QtGui.QDragEnterEvent):
         if self._runtime_locked():
             event.ignore()
             return
         mime = event.mimeData()
-        if mime.hasFormat(_PALETTE_MIME) or local_image_path_from_mime(mime) or qimage_from_mime(mime) is not None:
+        if mime.hasFormat(_PALETTE_MIME):
+            if self._palette_drop_kind(mime):
+                event.acceptProposedAction()
+            else:
+                event.ignore()
+            return
+        if local_image_path_from_mime(mime) or qimage_from_mime(mime) is not None:
             event.acceptProposedAction()
             return
         event.ignore()
@@ -1824,8 +1837,7 @@ class DesignerCanvas(OverlayView):
         mime = event.mimeData()
         scene_pos = self.map_to_scene(event.position())
         if mime.hasFormat(_PALETTE_MIME):
-            kind = bytes(mime.data(_PALETTE_MIME)).decode("ascii", errors="replace")
-            if kind in WIDGET_PRESETS:
+            if kind := self._palette_drop_kind(mime):
                 x, y = self._image_origin(*WIDGET_PRESETS[kind][2], scene_pos)
                 self.scene.add_widget(kind, x, y)
                 self.setFocus()
@@ -2323,6 +2335,7 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         has_page = bool(self._selected_page_id())
         self._delete_page_button.setEnabled(has_page and len(self.scene.pages) > 1)
         self._canvas_stack.setCurrentWidget(self._canvas_page if has_page else self._empty_output)
+        self._refresh_web_palette()
         self._palette_panel.setVisible(has_page)
         self.inspector.setVisible(has_page)
         self._interactive_box.setVisible(has_page)
@@ -2760,7 +2773,14 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
         preset = WIDGET_PRESETS.get(widget_type)
         title = preset[0] if preset else WIDGET_TITLES.get(widget_type, widget_type)
         tip = WIDGET_TOOLTIPS.get(widget_type) or f"Add a {title}."
-        if preset:
+        if widget_type in WEB_COMPONENTS:
+            component = WEB_COMPONENTS[widget_type][1]
+            tip = f"{title}. Drag onto a Web page or click to add. Open in browser to use it."
+            if component.startswith("sc:"):
+                tip += " Requires the Star Citizen cockpit plugin."
+            elif component == "sc-shields-demo":
+                tip += " Standalone simulation with no game input."
+        elif preset:
             tip += "\n\nDrag onto the canvas or click to add. Configure actions in Output mappings."
             if preset[3].get("svg_annunciator"):
                 tip = f"{title}. Bind the lamp under Input Bindings > Status light. Drag onto the canvas or click to add."
@@ -2787,7 +2807,9 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             if child is not None:
                 gremlin.util.clear_layout(child)
         wrap_mode = getattr(self, "_palette_view", _palette_view_mode()) != "list"
+        self._web_palette_widgets = []
         for index, (title, types) in enumerate(PALETTE_GROUPS):
+            first = layout.count()
             if wrap_mode and index > 0:
                 layout.addWidget(QHorizontalLine())
             layout.addWidget(QtWidgets.QLabel(title))
@@ -2799,9 +2821,17 @@ class OverlayDesignerWidget(QtWidgets.QWidget):
             else:
                 for widget_type in types:
                     layout.addWidget(self._palette_type_button(widget_type))
+            if all(key in WEB_COMPONENTS for key in types):
+                self._web_palette_widgets.extend(layout.itemAt(i).widget() for i in range(first, layout.count()))
+        self._refresh_web_palette()
+
+    def _refresh_web_palette(self):
+        visible = is_websocket_mode(self.scene.canvas)
+        for widget in self._web_palette_widgets:
+            widget.setVisible(visible)
 
     def _add_widget(self, widget_type: str):
-        if gremlin.shared_state.is_running:
+        if gremlin.shared_state.is_running or (widget_type in WEB_COMPONENTS and not is_websocket_mode(self.scene.canvas)):
             return
         if widget_type in ("custom_gauge", "custom_button"):
             self._add_designed_widget(widget_type)

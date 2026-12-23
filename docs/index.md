@@ -163,15 +163,23 @@ The project's [home is on GitHub](https://github.com/muchimi/JoystickGremlinEx) 
 
 ## Support and chat
 
-The project has a dedicated [Discord server](https://discord.com/channels/1279461873317707827) where you can lookup solutions to typical mapping questions, view how-to guides and setup screenshots, ask questions and report any issues.  You can also report issues on GitHub if you wish.
+The project has a dedicated [Discord server](https://discord.com/channels/1279461873317707827) where you can lookup solutions to typical mapping questions, view how-to guides and setup screenshots, ask questions and report any issues.  You can also report issues on GitHub if you wish.  The preferred issue reporting should be placed in the [Discord Testing And bug Discussion channel](https://discord.com/channels/1279461873317707827/1341211588404842547).  General binding questions can be asked in the [Discord Binding Discussions Channel](https://discord.com/channels/1279461873317707827/1342271810338553896).  Please note the general channel is not frequently monitored due to bot traffic.
 
 ## General Architecture
 
-![general_architecture](assets/gremlinex_diagram.png)
+Follow the arrows from left to right to see how GremlinEx m77 processes local and network inputs. The active profile uses modes, states and conditions to decide which actions run. One control can trigger several actions, several controls can share an output, and a condition can suppress an action entirely.
 
-GremlinEx takes inputs from multiple sources, local and network, performs the transformations and mappings specififed in the profile based on the current profile options, container and action configurations, and sends the output as required.
+![GremlinEx m77 architecture showing input sources, profile processing, virtual drivers, target applications, overlays, interactive web panels and Bitfocus feedback](assets/gremlinex-architecture.png)
 
-There should be no expectation that a single input always results in a single output. A single input can produce multiple outputs, and multiple inputs can provide a single output.  It's also possible that no output is produced if the input(s) should be ignored based on the particular context.
+[Open the full-size image](assets/gremlinex-architecture.png)
+
+GEX Bridge provides virtual controller, keyboard and mouse input to games and simulators. HidHide controls which applications can see the physical controllers. Overlays display information on top of the game window. Web panels show live data and send controls back to GremlinEx from any browser-enabled device. Bitfocus Companion sends feedback to Stream Deck and other supported devices.
+
+[See how an on-screen overlay works](obs_overlay.md#how-an-overlay-appears-over-a-game) and [set up a HUD over your game](obs_overlay.md#on-screen-hud).
+
+[See the Web panel architecture and example index](web_overlay_user_guide.md#how-web-panels-connect) to connect a phone, iPad, Android tablet or touchscreen computer and follow a command from the browser to the simulator and back.
+
+Compare the [Bitfocus Companion diagram](streamdeck.md#bitfocus-companion-recommended) (recommended for Stream Deck, Loupedeck and other supported panels) with the [direct GEX Stream Deck bridge diagram](streamdeck.md#direct-gex-stream-deck-bridge).
 
 ## Differences with Joystick Gremlin
 
@@ -229,7 +237,7 @@ While GremlinEx releases are provided as self-contained Python packages, you can
 
 OSC (Open Sound Control) is a very important feature support in GremlinEx that allows it to communicate hardware panels like Elgato Streamdeck via [Bitfocus Companion](https://bitfocus.io/companion).  The feature also provides support for glass surfaces (touch screens) via tools like [Open Stage Control](https://openstagecontrol.ammd.net/).  While supported in the box, it does require some ports to be specified.
 
-For Elgato Stream Deck specifically, GremlinEx also supports a direct [Stream Deck plugin bridge](streamdeck.md) that keeps Stream Deck software running (no Companion required for those keys).
+For Elgato Stream Deck specifically, GremlinEx also supports a direct [Stream Deck plugin bridge](streamdeck.md#direct-gex-stream-deck-bridge) that keeps Stream Deck software running (no Companion required for those keys).
 
 Joystick axes and buttons can be drawn on a chromakey window for OBS, or as an on-screen HUD, without Touch OSC. See the [overlay](obs_overlay.md) guide.
 

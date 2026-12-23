@@ -5264,7 +5264,7 @@ class Profile:
         :return True if the profile is empty, False otherwise
         """
         is_empty = not any(self.loopback.controls.values())
-        if self._bitfocus is not None and self._bitfocus.pages:
+        if self._bitfocus is not None and (self._bitfocus.pages or self._bitfocus.module_path):
             return False
         is_empty &= len(self.merge_axes) == 0
 

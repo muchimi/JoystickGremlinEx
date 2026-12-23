@@ -83,7 +83,7 @@ def _write_report_pdf(path, markdown, title):
     while block.isValid():
         style = block.blockFormat()
         if style.headingLevel() == 2:
-            if seen_section and block.text() in ("Input Keybinds", "Bindings by Device"):
+            if seen_section and block.text() in ("Input Keybinds", "Bindings by Device", "Unused Inputs"):
                 style.setPageBreakPolicy(QtGui.QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
                 QtGui.QTextCursor(block).setBlockFormat(style)
             seen_section = True
@@ -211,6 +211,7 @@ class ProfileMarkdownDialog(QOperationDialog):
             ("statistics", "GEX Profile statistics"),
             ("keybinds", "Input keybinds"),
             ("bindings", "Bindings by device"),
+            ("unused_inputs", "Unused inputs"),
         ):
             check = QDataCheckbox(label, checked=key == "statistics", callback=self._update_preview)
             self._options[key] = check

@@ -31,7 +31,7 @@ from gremlin.input_types import InputType
 from gremlin.telemetry import TelemetryHub
 from gremlin.ui.obs_overlay import OverlayManager
 from gremlin.ui.obs_overlay.bindings import read_axis, virtual_binding_writable, widget_is_enabled, write_axis
-from gremlin.ui.obs_overlay.widget_outputs import PRIMARY, owns_widget_output
+from gremlin.ui.obs_overlay.widget_outputs import PRIMARY, mapped_axis_output, owns_widget_output
 from gremlin.ui.obs_overlay.overlay_input import (
     emit_overlay_button_event,
     emit_overlay_event,
@@ -669,14 +669,7 @@ class StarCitizenCockpit(QtCore.QObject):
             images = self.graphics.charts(live, charts, disabled)
             for chart in charts:
                 chart["image"] = images.get(chart["label"])
-        axes = []
-        for key, (label, widget) in LIMITERS.get(page, {}).items():
-            item = self._axis_item(widget) if live else None
-            if isinstance(item, dict):
-                value = read_axis(item, item["input_id"], bool(item.get("invert")))
-            else:
-                value = item.getAxisValue() if item is not None else None
-            axes.append({"id": key, "label": label, "value": value})
+        axes = self._limiter_axes(page, live)
         vehicle = ship_name(
             _reading(("Vehicle class", "vehicle/class"), selection, live, disabled)["value"],
             _reading(("Vehicle", "vehicle/name"), selection, live, disabled)["value"],
@@ -703,6 +696,21 @@ class StarCitizenCockpit(QtCore.QObject):
             "charts": charts,
         }
 
+    def _limiter_axes(self, page, live):
+        axes = []
+        for key, (label, widget) in LIMITERS.get(page, {}).items():
+            item = self._axis_item(widget) if live else None
+            if isinstance(item, dict):
+                value = read_axis(item, item["input_id"], bool(item.get("invert")))
+            elif item is not None:
+                value = mapped_axis_output(item)
+                if value is None:
+                    value = item.getAxisValue()
+            else:
+                value = None
+            axes.append({"id": key, "label": label, "value": value})
+        return axes
+
     def get(self, path):
         if path in MIME:
             filename, content_type = MIME[path]
@@ -714,6 +722,11 @@ class StarCitizenCockpit(QtCore.QObject):
                     return 200, png, "image/png"
                 return _json(503, {"error": "Widget artwork is temporarily unavailable."})
         route = path.split("/")
+        if len(route) == 2 and route[0] == "axes" and route[1] in LIMITERS:
+            # Faders follow PID movement faster than the full cockpit snapshot.
+            client = self.plugin.service
+            live = client.cockpit_frame() if client is not None else None
+            return _json(200, {"session": getattr(live, "session", None), "axes": self._limiter_axes(route[1], live)})
         if len(route) == 3 and route[0] == "state" and route[1] in PAGES:
             _, page, requested = route
             client = self.plugin.service

@@ -537,7 +537,7 @@ function renderLimiters(axes) {
                 if (!sending) flush();
             });
             slider.sync = value => {
-                if (sending || slider.matches(":active") || (lastEdit && performance.now() - lastEdit < 1200)) return;
+                if (sending || slider.matches(":active") || (lastEdit && performance.now() - lastEdit < 200)) return;
                 slider.value = String(Math.round(((value ?? 0) + 1) * 50));
                 display();
             };
@@ -1074,6 +1074,13 @@ async function poll(view) {
     const signal = request.signal;
     const timeout = setTimeout(() => request?.signal === signal && request.abort(), 5000);
     try {
+        if (component === "limiters") {
+            const reply = await fetch("axes/" + view.page, {cache: "no-store", signal});
+            if (!reply.ok) throw new Error("Limiter feedback unavailable.");
+            const data = await reply.json();
+            if (view === currentView) renderComponent(data);
+            return;
+        }
         const cached = embeddedSnapshot(view);
         if (cached) {
             render(cached, view);
@@ -1115,7 +1122,9 @@ async function poll(view) {
         }
     } finally {
         clearTimeout(timeout);
-        if (view === currentView) refreshTimer = setTimeout(() => poll(view), Math.max(250, 1000 - (performance.now() - started)));
+        const fast = component === "limiters" && connection && !document.hidden;
+        const interval = fast ? 100 : 1000;
+        if (view === currentView) refreshTimer = setTimeout(() => poll(view), Math.max(fast ? 50 : 250, interval - (performance.now() - started)));
     }
 }
 

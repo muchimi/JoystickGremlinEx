@@ -80,7 +80,7 @@ class OscValueWidget(QtWidgets.QWidget):
         self.enabled_widget.setChecked(enabled)
         self.enabled_widget.clicked.connect(self._enabled_changed)
 
-        if not value:
+        if value is None:
             value = 1.0
 
         self._value_float_widget = QFloatLineEdit()
@@ -162,6 +162,10 @@ class OscValueWidget(QtWidgets.QWidget):
         """value changed"""
         self.valueChanged.emit()
 
+    def value(self):
+        widget = self._value_int_widget if self.is_integer else self._value_float_widget
+        return float(widget.value())
+
     def setValue(self, value):
         if self.is_integer:
             if value < 0:
@@ -187,12 +191,14 @@ class OscValueWidget(QtWidgets.QWidget):
         self._is_integer = True
         self._update()
         self.typeChanged.emit()
+        self.valueChanged.emit()
 
     @QtCore.Slot(bool)
     def _float_selected(self, checked: bool):
         self._is_integer = False
         self._update()
         self.typeChanged.emit()
+        self.valueChanged.emit()
 
 
 class OscInputWidget(QtWidgets.QWidget):
@@ -264,21 +270,21 @@ class OscInputWidget(QtWidgets.QWidget):
 
         self._container_widget, self._container_layout = getHContainer()
 
-        self._value_press_widget = OscValueWidget(label="Press Value:", is_integer=is_press_integer, enabled=enable_press)
-        self._value_release_widget = OscValueWidget(label="Release Value:", is_integer=is_release_integer, enabled=enable_release)
-
-        self._value_press = value_press if value_press is not None else 1.0
-        self._value_release = value_release if value_release is not None else 0.0
-
-        self._value_press_widget.setValue(value_press)
-        self._value_release_widget.setValue(value_release)
+        self._value_press_widget = OscValueWidget(
+            label="Press Value:", value=value_press if value_press is not None else 1.0,
+            is_integer=is_press_integer, enabled=enable_press,
+        )
+        self._value_release_widget = OscValueWidget(
+            label="Release Value:", value=value_release if value_release is not None else 0.0,
+            is_integer=is_release_integer, enabled=enable_release,
+        )
 
         self._value_press_widget.valueChanged.connect(self._value_press_changed)
         self._value_press_widget.typeChanged.connect(self._press_type_changed)
         self._value_press_widget.enableValueOnPressChanged.connect(self._enable_press_changed)
         self._value_release_widget.valueChanged.connect(self._value_release_changed)
         self._value_release_widget.typeChanged.connect(self._release_type_changed)
-        self._value_press_widget.enableValueOnReleaseChanged.connect(self._enable_release_changed)
+        self._value_release_widget.enableValueOnReleaseChanged.connect(self._enable_release_changed)
         self._value_press_widget.enabledChanged.connect(self._enable_press_changed)
         self._value_release_widget.enabledChanged.connect(self._enable_release_changed)
 
@@ -514,7 +520,7 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
             enable_release=self.action_data.v1_is_send_on_release_enabled,
         )
         self._v1_widget.valuePressChanged.connect(self._v1_value_press_changed)
-        self._v1_widget.valuePressChanged.connect(self._v1_value_release_changed)
+        self._v1_widget.valueReleaseChanged.connect(self._v1_value_release_changed)
         self._v1_widget.enabledChanged.connect(self._v1_enabled_changed)
         self._v1_widget.typePressChanged.connect(self._v1_press_type_changed)
         self._v1_widget.typeReleaseChanged.connect(self._v1_release_type_changed)
@@ -537,7 +543,7 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
         )
 
         self._v2_widget.valuePressChanged.connect(self._v2_value_press_changed)
-        self._v2_widget.valuePressChanged.connect(self._v2_value_release_changed)
+        self._v2_widget.valueReleaseChanged.connect(self._v2_value_release_changed)
         self._v2_widget.enabledChanged.connect(self._v2_enabled_changed)
         self._v2_widget.typePressChanged.connect(self._v2_press_type_changed)
         self._v2_widget.typeReleaseChanged.connect(self._v2_release_type_changed)
@@ -642,11 +648,11 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
 
     @QtCore.Slot()
     def _v1_value_press_changed(self):
-        self.action_data.v1_press = self._v1_widget.valuePress()
+        self.action_data.v1_press = self._v1_widget.valuePressed()
 
     @QtCore.Slot()
     def _v1_value_release_changed(self):
-        self.action_data.v1_release = self._v1_widget.valueRelease()
+        self.action_data.v1_release = self._v1_widget.valueReleased()
 
     @QtCore.Slot(int)
     def _v1_press_type_changed(self, index):
@@ -687,11 +693,11 @@ class MapToOscWidget(gremlin.input_item.AbstractActionWidget):
 
     @QtCore.Slot()
     def _v2_value_press_changed(self):
-        self.action_data.v2_press = self._v2_widget.valuePress()
+        self.action_data.v2_press = self._v2_widget.valuePressed()
 
     @QtCore.Slot()
     def _v2_value_release_changed(self):
-        self.action_data.v2_release = self._v2_widget.valueRelease()
+        self.action_data.v2_release = self._v2_widget.valueReleased()
 
     @QtCore.Slot(bool)
     def _v2_enabled_changed(self, enabled):

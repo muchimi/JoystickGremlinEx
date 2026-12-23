@@ -104,6 +104,9 @@ class ProfileStatistics:
     profile_output_bindings: list = field(default_factory=list)
     virtual_names: dict = field(default_factory=dict)
     loopback_device: object = None
+    input_devices: dict = field(default_factory=dict)
+    declared_inputs: dict = field(default_factory=dict)
+    mapped_controls: set = field(default_factory=set)
 
     def sections(self):
         """Return the table data shared by the dialog and the Markdown export."""
@@ -195,8 +198,8 @@ class ProfileStatistics:
             sections += (("Template References", ("Mode", "Input device", "Input", "Template", "Secondary inputs"), templates),)
         return sections
 
-    def to_markdown(self, *, statistics=True, keybinds=False, bindings=False):
-        title = "Profile Report" if keybinds or bindings else "Profile Statistics"
+    def to_markdown(self, *, statistics=True, keybinds=False, bindings=False, unused_inputs=False):
+        title = "Profile Report" if keybinds or bindings or unused_inputs else "Profile Statistics"
         lines = [f"# {title}", "", f"Profile: {_markdown_text(self.name)}", ""]
         if statistics:
             lines.extend((COUNTING_NOTE, ""))
@@ -206,6 +209,8 @@ class ProfileStatistics:
             lines.extend(self.keybind_report)
         if bindings:
             lines.extend(self.binding_report)
+        if unused_inputs:
+            lines.extend(self.unused_input_report)
         return "\n".join(lines)
 
     def _virtual_name(self, key):
@@ -467,6 +472,75 @@ class ProfileStatistics:
             lines.extend(("No input bindings are defined.", ""))
         return lines
 
+    @cached_property
+    def unused_input_report(self):
+        """Enumerate hardware only when the optional section is requested."""
+        groups = defaultdict(dict)
+        for guid, device in self.input_devices.items():
+            name = device_profiles.device_label(device)
+            for kind, ids, label in _device_controls(device):
+                for index in ids:
+                    key = (guid, kind, str(index))
+                    if key in self.mapped_controls:
+                        continue
+                    default = f"{CONTROL_NAMES.get(kind, 'Button')} {index}"
+                    text = label(index) if label else _control_label(device, CONTROL_NAMES.get(kind, "Button"), index)
+                    if not text:
+                        text = default
+                    elif text != default and not text.startswith(default + " "):
+                        text = f"{default} ({text})"
+                    groups[name, guid][key] = (InputType.to_name(kind), text)
+        for key, binding in self.declared_inputs.items():
+            if key in self.mapped_controls:
+                continue
+            guid, kind, _ = key
+            item = binding.item
+            device = self.input_devices.get(guid)
+            name = device_profiles.device_label(device) if device else getattr(item, "plugin_name", None) or binding.device_name
+            if key in groups[name, guid]:
+                continue
+            text = getattr(item, "plugin_input_name", None) or binding.input_name
+            groups[name, guid][key] = (InputType.to_name(kind), text)
+
+        lines = ["## Unused Inputs", "",
+                 "These inputs have no mapping in any mode. References in conditions alone do not count as mappings.", ""]
+        duplicates = Counter(name for name, _ in groups)
+        for name, guid in sorted(groups, key=lambda pair: (pair[0].casefold(), pair[1])):
+            rows = groups[name, guid]
+            heading = f"{name} ({guid})" if duplicates[name] > 1 else name
+            lines.extend((f"### {_markdown_text(heading)} ({len(rows)})", ""))
+            lines.extend(_markdown_table(("Type", "Input"), [rows[key] for key in sorted(rows, key=_control_order)]))
+        if not groups:
+            lines.extend(("No unused inputs found.", ""))
+        return lines
+
+
+def _control_order(key):
+    _, kind, identity = key
+    return (kind, 0, int(identity)) if identity.isdecimal() else (kind, 1, identity.casefold())
+
+
+def _device_controls(device):
+    """Use native IDs for sparse axes, buttons and hats, including Loopback."""
+    axes = getattr(device, "getAxisInputIdList", None) or getattr(device, "axis_index_list", None)
+    buttons = getattr(device, "get_button_input_ids", None)
+    hats = getattr(device, "get_hat_input_ids", None)
+    yield (
+        InputType.JoystickAxis,
+        axes() if axes else range(1, getattr(device, "axis_count", 0) + 1),
+        getattr(device, "get_axis_name", None),
+    )
+    yield (
+        getattr(device, "button_input_type", InputType.JoystickButton),
+        buttons() if buttons else range(1, getattr(device, "button_count", 0) + 1),
+        getattr(device, "get_button_name", None),
+    )
+    yield (
+        InputType.JoystickHat,
+        hats() if hats else range(1, getattr(device, "hat_count", 0) + 1),
+        getattr(device, "get_hat_input_name", None),
+    )
+
 
 COUNTING_NOTE = (
     "Overview: Distinct inputs across all modes. "
@@ -521,6 +595,13 @@ class _Collector:
             self.stats.loopback_device = loopback.device
             self.devices[str(loopback.device.device_guid)] = loopback.device
         self.virtuals = joystick_handling.virtual_device_map()
+        self.excluded_devices = set()
+        for guid, device in self.devices.items():
+            kind = device.device_type
+            if getattr(device, "disabled", False) or (kind in VIRTUAL_TYPES and not profile.settings.getVirtualAsInput(device)):
+                self.excluded_devices.add(guid)
+            elif kind in (*VIRTUAL_TYPES, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.Loopback, DeviceType.StarCitizen):
+                self.stats.input_devices[guid] = device
         self.input_keys = defaultdict(set)
         self.osc_commands = set()
         self.condition_keys = set()
@@ -636,6 +717,8 @@ class _Collector:
                 if not VjoyAction.is_command(action.action_mode):
                     self.virtual_output(device=action.virtual_device)
                 for entry in action.merge_data:
+                    if getattr(entry, "input_id", None) is not None:
+                        self.stats.mapped_controls.add((str(entry.device_guid), InputType.JoystickAxis, str(entry.input_id)))
                     self.input_device(
                         entry.device_guid, device_type=DeviceType.Joystick,
                         input_type=InputType.JoystickAxis, input_id=getattr(entry, "input_id", None),
@@ -777,12 +860,33 @@ class _Collector:
         self.stats.mapping_usage.update(("Action", name) for name in {mapping.name for mapping in binding.actions})
 
     def input_mapping(self, item, mode, guid=None, device_type=DeviceType.NotSet, name=None):
-        if item is None or not item.containers:
+        if item is None:
             return
         input_type = item.input_type
+        identity = str(getInputIdKey(item.input_id))
+        if input_type in KEYBOARD_TYPES:
+            guid, name = "keyboard", "Keyboard"
+        elif input_type == InputType.Midi:
+            name = item.port_name or "MIDI input"
+            guid = f"midi:{name}"
+        elif input_type == InputType.StreamDeck:
+            guid = f"streamdeck:{item.device_id}"
+            name = item.device_id or "Stream Deck"
+        plugin_guid = getattr(item, "plugin_device_guid", None)
+        source = str(plugin_guid or guid)
+        key = (source, InputType.Keyboard if input_type in KEYBOARD_TYPES else input_type, identity)
+        if not item.containers:
+            # Fixed controls come from the device, even if their mode rows were never created.
+            device = self.stats.input_devices.get(source)
+            count = CONTROL_NAMES.get(input_type, "Button" if input_type == InputType.StarCitizen else None)
+            fixed = device is not None and count and getattr(device, f"{count.lower()}_count", 0)
+            internal = device_type in INTERNAL_TYPES and not plugin_guid
+            if not fixed and not internal and source not in self.excluded_devices and item.input_id is not None:
+                self.stats.declared_inputs[key] = InputBinding(source, name or source, "", item, device_type)
+            return
+        self.stats.mapped_controls.add(key)
         mode_counts = self.stats.modes.setdefault(mode, Counter())
         mode_counts["inputs"] += 1
-        identity = str(getInputIdKey(item.input_id))
         label = {
             InputType.JoystickAxis: "Axes",
             InputType.JoystickButton: "Buttons",
@@ -792,14 +896,6 @@ class _Collector:
             InputType.State: "States",
         }.get(input_type, "Keyboard" if input_type in KEYBOARD_TYPES else "Other")
         mode_counts[label] += 1
-        if input_type in KEYBOARD_TYPES:
-            guid, name = "keyboard", "Keyboard"
-        elif input_type == InputType.Midi:
-            name = item.port_name or "MIDI input"
-            guid = f"midi:{name}"
-        elif input_type == InputType.StreamDeck:
-            guid = f"streamdeck:{item.device_id}"
-            name = item.device_id or "Stream Deck"
         self.input_keys[label].add((guid, label if label == "Keyboard" else input_type, identity))
         self.input_device(guid, name, device_type, input_type, item.input_id)
         device_name = self.stats.inputs.get(guid, (name, None))[0]
@@ -830,7 +926,7 @@ class _Collector:
                 self.used_states.update(token for token in tokens if token != key and token in self.state_keys)
             if state.containers:
                 self.mapped_states.add(id(state))
-                self.input_mapping(state, None, "states", DeviceType.State, "State")
+            self.input_mapping(state, None, "states", DeviceType.State, "State")
         for item in self.profile.voice.getVoices():
             self.input_mapping(item, None, "voice", DeviceType.Voice, "Voice")
         for entry in self.profile.merge_axes:
@@ -841,6 +937,7 @@ class _Collector:
                 for side in ("lower", "upper"):
                     if source := entry.get(side):
                         guid = str(source["device_guid"])
+                        self.stats.mapped_controls.add((guid, InputType.JoystickAxis, str(source["axis_id"])))
                         self.input_device(guid, device_type=DeviceType.Joystick)
                         name = self.stats.inputs.get(guid, (guid, None))[0]
                         mode = entry.get("mode")

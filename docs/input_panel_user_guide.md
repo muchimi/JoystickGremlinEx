@@ -14,6 +14,30 @@ The same container controls appear in [Gated Axis condition tabs](actions/gated_
 
 ![Dark-mode Loopback input panel showing named inputs, the action area, and page controls](assets/input-panel-pagination-dark.png)
 
+## Axis filtering
+
+If an axis keeps sending small changes while your hand is still, open **Options → Filter → Joystick Axis Filter**. These settings affect joystick movement events across devices. The funnel on a device tab only changes which rows you see. [Muting](#mute-a-controller-or-individual-inputs) blocks input from the selected controls.
+
+### How movement reaches a mapping
+
+GEX tracks each axis separately. With **Filter DirectInput and XInput axes in DILL** enabled, the native input library processes readings before they reach GEX. If you clear the checkbox or use an older library, GEX handles filtering itself. Clearing the checkbox does not turn off filtering.
+
+1. **Start moving.** The first reading establishes the position. For small changes, an exponential moving average gives the newest reading 25% of the weight and the previous average 75%. A brief spike has less influence than sustained movement.
+2. **Move slowly.** The native filter compares the average with the last accepted position. Ordinary changes must exceed 1% of full travel and be at least 10 ms apart before the additional output checks below. Small movements can accumulate until they cross the threshold.
+3. **Move quickly.** A jump of at least 1.5% of full travel from the previous raw or last accepted reading bypasses smoothing and timing limits. A quick stick deflection therefore responds immediately.
+4. **Stop moving.** After about 25 ms without another reading, the filter checks the axis again. If it is stable and differs from the last output, it sends the final position. This lets a slow throttle adjustment finish between regular updates.
+
+### Tune a noisy axis
+
+| Setting | Default | Effect on ordinary updates |
+| --- | --- | --- |
+| **Delay (ms)** | 1 ms | Sets the minimum time between output events. Raising it reduces the update rate and can make movement feel less responsive. |
+| **Threshold** | 0.001 | Sets the minimum change from the last output in normalized axis units. Raising it suppresses small changes and can make fine adjustments feel stepped. |
+
+Set either value to **0** to remove that particular output check. The earlier smoothing and movement checks still apply. For example, a 1 ms delay does not guarantee a new event every millisecond.
+
+Start with the defaults. Watch the input and mapped output in **Input Viewer** while holding the control still, moving it slowly, then sweeping it quickly. Change one setting at a time and repeat the test. If the stick drifts only around neutral, [calibrate the center and add a small deadzone](usage.md#axis-calibration). To change how much output a given deflection produces, use the [Curve Editor](curve_editor_user_guide.md).
+
 ## Hide or restore joystick inputs
 
 Click the funnel icon (**Input Filter Options**) on the joystick tab to show **Input Filter Configuration**. Toggle individual controls, or use a shortcut to change which rows are visible.

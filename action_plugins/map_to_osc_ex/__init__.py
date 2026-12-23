@@ -1684,10 +1684,7 @@ class MapToOscEx(gremlin.input_item.AbstractAction):
                 params.append(arg_value)
 
         if verbose:
-            stub = ""
-            for value in params:
-                stub += f"{value:0.3f} "
-            syslog.info(f"OSC SEND: sending {self.command} {stub} ")
+            syslog.info("OSC SEND: sending %s %s", self.command, params)
         self.osc_client.sendEx(self.command, params)
 
         return True

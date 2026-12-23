@@ -7,9 +7,9 @@ description: "See how GremlinEx maps HOTAS buttons, merges joystick axes, serves
 
 GremlinEx (GEX) handles Windows joystick and HOTAS remapping for games and simulators. It turns physical controls and software inputs into virtual joystick, gamepad, keyboard, and mouse outputs. Start with one mapping, such as a joystick button that sends a keyboard shortcut. The same profile can later combine a stick, throttle, and pedals into one virtual joystick or use an interactive Web panel to control a game.
 
-Inputs can come from joysticks, gamepads, throttles, pedals, keyboards, mice, Stream Deck keys and dials, or controls on an interactive Web page. A profile can also react to voice commands, named states, game telemetry, and incoming Open Sound Control (OSC) messages.
+Use the [supported inputs](#supported-inputs) list to find a setup guide or [choose an editor](#choose-an-editor) to design a panel, instrument or axis response.
 
-This overview covers the m77 series.
+See the [GremlinEx m77 architecture diagram](index.md#general-architecture) for the input, mapping and output paths.
 
 ## Common use cases
 
@@ -36,8 +36,8 @@ This overview covers the m77 series.
 | Game displays and cockpit panels | Show game data and control status in a desktop HUD, an OBS capture layout, or a Web overlay on a tablet. Drive Stream Deck key feedback or play audio and spoken cues from the same profile. |
 | OSC messages | Send values and feedback to external control surfaces with **Map to OSC Ex**. |
 | Outputs on another PC | Route supported controller, keyboard, or mouse outputs to a GremlinEx client on the local network. |
-| Graphical overlays | GEX includes a full editor to let you design custom interactive overlays that support chroma key for streaming or just regular game window overlays. |
-| Custom web based control panels | GEX includes a full editor to design web pages with buttons, knobs, sliders, custom gauges including a gauge editor, that send inputs to a game, and provide real time data back via telemetry from a game. |
+| Graphical overlays | Use the [Overlay Designer](obs_overlay.md) for game overlays or chroma key capture in OBS. |
+| Custom web based control panels | Build [interactive Web panels](web_overlay_user_guide.md) with buttons, knobs, sliders and [custom gauges](gauge_designer_user_guide.md) that display live game data. |
 | Telemetry support | GEX supports game telemetry to read data from games like Microsoft Flight Simulator 2024 and Star Citizen, as well as hardware sensors like GPU usage and CPU temperature. |
 
 For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/muchimi/GEXMaestroBridgeService). Existing vJoy profiles can continue using vJoy or migrate their outputs to Maestro. Run one virtual controller stack at a time because Maestro and vJoy/ViGEm can conflict at the driver level. See the [Virtual Remap guide](actions/map_to_virtual_user_guide.md) and the [Keyboard/Mouse Ex guide](actions/keyboard_ex_user_guide.md).
@@ -46,19 +46,42 @@ For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/
 
 | Input | What GremlinEx can receive |
 | --- | --- |
-| physical Joystick and gamepads | GEX supports all game controllers compatible with the Microsoft DINPUT (joystick) or XINPUT (gamepad) standard regardless of manufacturer. |
-| OSC messages | GEX can recognize OSC network traffic and trigger on received OSC commands.  For example, this enables GEX and BitFocus Companion to work together and lets GEX use input from any supported BitFocus Companion device. |
-| Voice commands | Use spoken phrases to trigger profile actions through local voice recognition. [Voice Commands User Guide](devices/voice_commands_user_guide.md) |
-| **[Interactive graphical panels](#interactive-graphical-panels)** | Turn a browser on your PC, phone, or tablet into a GEX control surface. Touch or click a control to run a profile mapping, and display live feedback from the game on the same panel. [Try the bundled demo](use_cases_and_solutions.md#loopback-demo-profile) |
-| Input from a master GEX instance on the network | Clients can receive joystick, button, hat, keyboard and mouse output from a master instance on the network. |
-| Input from telemetry modules | These modules are game specific and interface with the game's API or SDK to publish telemetry data to be used as inputs.  Currently supported modules are Star Citizen and Microsoft Flight Simulator. [Game Telemetry User Guide](telemetry_user_guide.md) |
-| Specialty devices | GremlinEx supports the Octavi IFR1, SpaceMouse, and head tracking through the delivered OpenTrack plugin. [SpaceMouse and head tracking](usage.md#spacemouse-and-head-tracking) · [Octavi IFR1 output](actions.md#map-to-octavi-ifr1) |
+| [Joysticks and gamepads](devices/joystick_gamepad_user_guide.md) | Map DirectInput and XInput axes, buttons and hats on sticks, throttles, pedals, wheels and gamepads. |
+| [Keyboard and mouse](devices/keyboard_mouse_user_guide.md) | Trigger an action with a key, shortcut or mouse button. |
+| [Stream Deck](streamdeck.md#how-stream-deck-works-with-gex) | Choose Bitfocus Companion (recommended) or the direct GEX Stream Deck bridge. |
+| [Bitfocus Companion devices](devices/bitfocus_companion_setup_guide.md) | Receive key presses and dial turns from Companion surfaces such as Stream Deck and Loupedeck Live. |
+| [MIDI](devices/midi_device_user_guide.md) | Use notes, knobs and faders as buttons, change triggers or axes. |
+| [OSC messages](devices/osc_device_user_guide.md) | Map an incoming network address and its arguments to a control. |
+| [Voice commands](devices/voice_commands_user_guide.md) | Run a mapping when local recognition matches a spoken phrase. |
+| [Interactive graphical panels](web_overlay_user_guide.md#add-and-test-a-touch-control) | Operate buttons, switches and knobs from a browser. [Try a sample panel](#interactive-graphical-panels). |
+| [Networked GEX instances](remote_control.md) | Receive controller, keyboard and mouse outputs sent by a master instance. |
+| [Game telemetry](telemetry_user_guide.md) | Use values and events from [Star Citizen](devices/star_citizen_inputs.md) or [Microsoft Flight Simulator](devices/msfs_simconnect_user_guide.md). |
+| [Octavi IFR1](devices/octavi_ifr1_user_guide.md) | Assign panel keys, knob presses and encoder turns. |
+| [SpaceMouse](devices/spacemouse_user_guide.md) | Map translation, rotation and buttons on supported 3Dconnexion devices. |
+| [OpenTrack](devices/opentrack_user_guide.md) | Use head movement as profile input. |
+| [Loopback](devices/loopback_device_user_guide.md) | Share a named axis or button between mappings and panels. |
+| [State](devices/state_device_user_guide.md) | React to changes in a named flag or value. |
+| [Mode and profile events](profile_startup_user_guide.md) | Run actions at profile startup or when entering or leaving a mode. |
+| [Plugin inputs](user_plugin_api.md#mappable-telemetry-inputs) | Map telemetry published by a user plugin. |
 
-GEX also has advanced filtering of input for devices that are "chatty" or "noisy" with full deadzone and curve support.
+Open the [input panel guide](input_panel_user_guide.md) to find, hide or mute controls. If a stick jitters at rest or a throttle sends frequent updates, see [how axis filtering works](input_panel_user_guide.md#axis-filtering).
 
-#### Interactive graphical panels
+### Choose an editor
 
-Build a touchscreen cockpit panel or flight sim button box in the **Overlay/Web** designer and serve it from GEX’s built-in Web server. Drag in switches, knobs, faders, gauges, and displays, or create your own controls with the **Button Designer** and **Gauge Designer**. A tablet button can run the same mapping as a physical switch. Returning telemetry can move a needle or light an indicator, and the same profile can play a click or speak a warning. [Button Designer User Guide](button_designer_user_guide.md) · [Gauge Designer User Guide](gauge_designer_user_guide.md) · [Add a touch control](web_overlay_user_guide.md#add-and-test-a-touch-control)
+| Editor | What to build |
+| --- | --- |
+| [Bitfocus Companion page designer](devices/bitfocus_companion_setup_guide.md#design-companion-pages-from-gex) | Lay out keys, assign commands, preview feedback and publish a page to Companion. |
+| [Direct Stream Deck designer](streamdeck.md#design-a-flight-page) | Arrange pages, keys and feedback for the Elgato plugin bridge. |
+| [Overlay Designer](obs_overlay.md) | Place a HUD over a game window or design a windowed display for OBS. |
+| [Web panel editor](web_overlay_user_guide.md) | Use the Web section of Overlay/Web to build interactive surfaces for browser-enabled devices. [Browse the controls](overlay_widget_showcase.md). |
+| [Button Designer](button_designer_user_guide.md) | Customize a button or switch with artwork for its different positions. |
+| [Gauge Designer](gauge_designer_user_guide.md) | Build a dial or linear gauge and bind its needles to live values. |
+| [Curve Editor](curve_editor_user_guide.md) | Tune how a physical axis responds at the center and ends of its travel. |
+| [AFCS axis flow designer](usage.md#afcs-axis-flow-designer) | Combine several axes and connect processing steps in a graph. |
+
+### Interactive graphical panels
+
+Build a touchscreen cockpit panel or flight sim button box in the [Overlay/Web designer](obs_overlay.md) and serve it from GEX’s built-in Web server. Drag in switches, knobs, faders, gauges, and displays, or create your own controls with the [Button Designer](button_designer_user_guide.md) and [Gauge Designer](gauge_designer_user_guide.md). A tablet button can run the same mapping as a physical switch. Returning telemetry can move a needle or light an indicator, and the same profile can play a click or speak a warning. [Add a touch control](web_overlay_user_guide.md#add-and-test-a-touch-control)
 
 The bundled **Overlay Demo** profile is ready to use. Try a Stream Deck–style **Button Panel**, turn an encoder in the **Knob Gallery**, or run the A320 landing gear lamp test. The demos use the built-in Loopback device, so you can try the controls with just GEX and a browser. [Load the demo and wire a panel key to a game input](use_cases_and_solutions.md#loopback-demo-profile)
 
@@ -93,9 +116,13 @@ OSC also works in both directions. Receive a panel's button or fader as a mappab
 
 The [Overlay Designer](obs_overlay.md) supports desktop and browser layouts. Use single, dual, or triple **LED Status Lights** to show items such as landing gear position and transition. Use horizontal or vertical HUD tapes for speed, altitude, and heading. Bind widgets to a compatible source, including physical controls, Maestro, vJoy, Loopback, states, telemetry, and OSC.
 
+[See how an on-screen overlay works](obs_overlay.md#how-an-overlay-appears-over-a-game) and [set up a HUD over your game](obs_overlay.md#on-screen-hud).
+
+[View the Web panel architecture](web_overlay_user_guide.md#how-web-panels-connect) and [example page index](web_overlay_user_guide.md#open-the-panel-index). Compare [design and runtime modes](web_overlay_user_guide.md#design-mode-and-runtime-mode) and [trace a landing gear command and its feedback](web_overlay_user_guide.md#two-way-communication).
+
 A browser can open the Web page chooser or go straight to an overlay with its copied URL. Enable **Interactive** to operate writable controls. Use design mode to keep pages available while the profile is stopped, and export a `.gexoverlay` package to share the layout and its local assets. See the [Web Overlay User Guide](web_overlay_user_guide.md).
 
-![Star Citizen Web overlay with cockpit controls and status lights](assets/sc_web_overlay_example.png)
+![Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits](assets/sc_panel_main_page.png)
 
 ### Gauge Designer
 

@@ -79,6 +79,7 @@ Source: "..\sounds\*"; DestDir: "{app}\_internal\sounds"; Flags: ignoreversion r
 Source: "..\examples\*.gexoverlay"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\examples\*.py"; DestDir: "{app}\_internal\examples"; Flags: ignoreversion
 Source: "..\plugins\starcitizen\panels\*.gexoverlay"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
+Source: "..\plugins\starcitizen\panels\*.gexbitfocus"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
 Source: "..\plugins\starcitizen\panels\star_citizen_panel.xml"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
 Source: "..\plugins\starcitizen\panels\star_citizen_panel.json"; DestDir: "{app}\_internal\examples\plugins\starcitizen"; Flags: ignoreversion
 Source: "..\examples\train cab\GEX Train Cab.gexoverlay"; DestDir: "{app}\_internal\examples\train cab"; Flags: ignoreversion; Tasks: gexrail

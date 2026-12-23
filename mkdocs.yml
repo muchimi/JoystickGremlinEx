@@ -1,8 +1,14 @@
 site_name: GremlinEx
 site_url: https://muchimi.github.io/JoystickGremlinEx/
 site_description: "Advanced Windows game controller and keyboard/mouse mapping with voice recognition for HOTAS, HOSAS, simpits, interactive glass surfaces, custom panels, game overlays and telemetry, virtual device drivers, supports the OSC protocol for stage control devices, Streamdeck,  manufacturer agnostic, supports network remote control, integrates with various joysticks, gamepads, custom HID devices, and extensible via game modules and plugins, AI text to speech, advanced transforms and input splitting or merging."
+exclude_docs: |
+  **/__pycache__/
+  **/*.pyc
+  **/*.[vV][sS][dD]*
+  **/*.[vV][dD][xX]
 theme:
   name: material
+  logo: assets/gex-logo.png
   custom_dir: docs_overrides
   features:
       - navigation.tabs
@@ -42,7 +48,13 @@ nav:
       - Profile Startup and States: profile_startup_user_guide.md
       - Input Panel, Filters, and Pagination: input_panel_user_guide.md
       - Devices:
+          - Joysticks and gamepads: devices/joystick_gamepad_user_guide.md
+          - Keyboard and mouse inputs: devices/keyboard_mouse_user_guide.md
+          - MIDI inputs: devices/midi_device_user_guide.md
+          - Octavi IFR1 inputs: devices/octavi_ifr1_user_guide.md
+          - SpaceMouse inputs: devices/spacemouse_user_guide.md
           - Bitfocus Companion Setup Guide: devices/bitfocus_companion_setup_guide.md
+          - Stream Deck and Button Panels: streamdeck.md
           - Loopback Device User Guide: devices/loopback_device_user_guide.md
           - OSC Device User Guide: devices/osc_device_user_guide.md
           - State Device User Guide: devices/state_device_user_guide.md
@@ -69,7 +81,11 @@ nav:
           - Overlay Widget Showcase: overlay_widget_showcase.md
           - Web Overlay User Guide: web_overlay_user_guide.md
       - Telemetry: telemetry_user_guide.md
-      - Star Citizen Module: devices/star_citizen_user_guide.md
+      - Star Citizen:
+          - Plugin User Guide: devices/star_citizen_user_guide.md
+          - Inputs and Triggers: devices/star_citizen_inputs.md
+          - Backing Module API: devices/star_citizen_module_api.md
+          - Telemetry Reference: plugins/star citizen telemetry reference.md
       - OpenTrack: devices/opentrack_user_guide.md
       - MSFS (Microsoft Flight Simulator) SimConnect: devices/msfs_simconnect_user_guide.md
       - Screenshot Module: plugins/screenshot_user_guide.md

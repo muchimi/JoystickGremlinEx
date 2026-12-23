@@ -125,7 +125,7 @@ A plugin can let the user select a Python file with `self.registerTelemetryModul
 
 Select only trusted files. GEX imports the file to inspect its classes, so top-level Python executes at selection and profile load. GEX remembers locally selected paths separately from the profile. When moving the profile to another machine, select the file there before use.
 
-Define one subclass of `gremlin.telemetry.TelemetryModule` in the file. If the file defines several, export the desired class as `telemetry_class`. See the [Star Citizen gear monitor](../examples/star_citizen_telemetry_handler.py) for a runnable example.
+Define one subclass of `gremlin.telemetry.TelemetryModule` in the file. If the file defines several, export the desired class as `telemetry_class`. See the [Star Citizen backing module walkthrough](devices/star_citizen_module_api.md) and [commented voice cue example](examples/star_citizen_voice_cues.py) for a runnable handler.
 
 | Hook | When GEX calls it |
 | --- | --- |

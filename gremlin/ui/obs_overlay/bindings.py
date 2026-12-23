@@ -1969,6 +1969,12 @@ def read_widget_value(item: dict[str, Any], *, now=None):
     if widget_type == "led":
         return _read_led(item)
     binding = item.get("binding") or {}
+    if widget_type == "axis_fader" and not binding_is_configured(binding):
+        from .widget_outputs import fader_output_value
+
+        output = fader_output_value(item.get("id"))
+        if output is not None:
+            return output
     if widget_type == "segment_display":
         return _read_segment_display(item, binding)
     if widget_type == "gps_button" or push_button_indicator(item):

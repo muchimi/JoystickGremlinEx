@@ -6,42 +6,66 @@ The integration is experimental. The available telemetry fields and commands dep
 
 ## Enable telemetry in Star Citizen 5.0
 
+With the profile stopped, open **Plugins → Add Plugin** and select `starcitizen/StarCitizen.py` from the delivered plugins folder if it is not already installed.
+
 1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking** and scroll to the telemetry options. Enable **Game Telemetry**, then select **Game Telemetry Passphrase** to copy it.
 2. In the GremlinEx profile’s **Plugins** tab, open **Star Citizen → Settings → Telemetry Configuration...**. Choose the passphrase scope and click **Paste**, or type the passphrase and press **Tab**. GremlinEx tests the connection, saves a working passphrase in Windows Credential Manager and reconnects. A failed test leaves the saved passphrase unchanged. Use **Test Connection** to retry.
 3. To supply the passphrase through the environment instead, set `STAR_CITIZEN_TELEMETRY_PASSPHRASE` for GremlinEx. Clear the dialog field and click **Apply Passphrase** to use the environment value. Restart GremlinEx if you changed the variable outside the running process. If you regenerate the passphrase in the game, update the same setting in GremlinEx.
+4. Under **Telemetry Configuration → Import / Update Schema**, select the running game executable if Gremlin requests it. Check the connection in **Settings** and activate your profile for mapped actions. Star Citizen 4.10 telemetry is retired. Use a 5.x build.
 
-## Enable telemetry in Star Citizen 4.10.3 Live
+### Custom port
 
-4.10.3 Live provides a subset of the telemetry available in newer game versions. It uses no telemetry passphrase and exposes no game actions.
-
-1. Exit Star Citizen, close the RSI Launcher completely, including its system tray icon, and exit GEX.
-2. Search Windows for **Edit environment variables for your account**. Under **User variables**, click **New** and set the variable name to `GRPC_CLIENT_SERVER_ENABLED` and the value to `true`. If the variable already exists, edit it. [Windows environment variables](https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables)
-3. If you configured Star Citizen to listen on a custom port, set `GRPC_CLIENT_SERVER_PORT` to that number in GEX’s environment. GEX connects to `127.0.0.1` on that port. If the port variable is missing or invalid, GEX checks `GRPC_CLIENT_SERVER_ADDRESS` for a loopback address. Use a host alone, such as `localhost`, to use port `2942`, or include a port, such as `127.0.0.1:12942`. If neither setting is usable, GEX uses `127.0.0.1:2942`.
-4. Quit and restart the RSI Launcher, start Star Citizen, and enter the pilot seat of a ship. Open GEX and load the profile. The launcher and the game client both need the new environment variables.
-5. In the profile’s **Plugins** tab, click **Add Plugin** and select `starcitizen/StarCitizen.py` from the delivered plugins folder. GEX adds the plugin automatically when upgrading a version 18 profile with legacy Star Citizen device mappings. The upgrade keeps the existing mapping modes and saves a `.v18` backup.
-6. Open the plugin’s **Settings** for connection status and vehicle name. A telemetry connection enables the readings and mapped events. Newer clients may also supply game actions. The **Star Citizen installed** module condition reports whether the current profile contains the plugin. The game’s telemetry environment flag is still required for a connection.
+If you configured a custom port, set `GRPC_CLIENT_SERVER_PORT` in the Gremlin environment. If missing or invalid, Gremlin checks `GRPC_CLIENT_SERVER_ADDRESS` for a loopback address such as `127.0.0.1:12942`. The default is `127.0.0.1:2942`.
 
 If Windows reserves port 2942 and the game’s log reports a gRPC startup failure, configure the game to use a free loopback port and set the matching port in GEX. Fully exit the RSI Launcher, Star Citizen, and GEX before restarting them so they pick up your changes.
 
 ## Open the cockpit panels
 
-[View screenshots of Main, Flight, Combat, and Ship](../use_cases_and_solutions.md#star-citizen-cockpit-examples)
+Enable **Web Services** under **Options → Overlay/Web** and open **Star Citizen Cockpit** from the Web Services index. Activate the profile to operate the controls. Use the top row to move between ten stations. Changing tabs alone leaves the in-game mode unchanged.
 
-Enable **Web Services** under **Options → Overlay/Web**, then open **Star Citizen Cockpit** from the plugin’s web panels or the Web Services index. On **Main**, the **Components** panel has push buttons for main power, engines, shields, and weapons. Each light follows game telemetry. Other components have read-only indicators below the buttons. Every page links back to Main and the web index. The Debug page plots the last 60 seconds of game and server FPS while it is open.
+[Main](#main) · [Scan](#scan) · [IFCS](#ifcs) · [Emotes](#emotes) · [Environment](#environment)
 
-The touchscreen cockpit uses GEX’s Overlay/Web widget library for status lamps, instrument readouts, and history charts. Green LEDs indicate an active system, dark LEDs indicate off, and pulsing amber indicates a reported transition such as landing gear deploying. A pale lamp indicates that the game has supplied no usable state. The game’s telemetry drives the LEDs, so they can update after a tap or after a change made in the game.
+### Main
 
-Tap the illuminated buttons for power, engines, shields, weapons, landing gear, and VTOL to toggle each system. The gear button shows **Down** in green, **Transit** in flashing amber, and **Up** in blue. Gray indicates missing gear telemetry. On **Main**, speed, altitude and heading appear above the shield display. The **Flight Ready** lamp follows ship power and engines. **Doors** and **Door Locks** toggle the ship doors and locks. Green means closed or locked, amber means open or unlocked, and gray means no usable telemetry. **LAMP** controls night vision. Use **ATC Landing** and **ATC Loading** for the two clearance requests. The green bar under a navigation button identifies the current station.
+Use **Power**, **Engines**, **Shields** and **Weapons** to switch systems. Check **Landed**, **Breathable Air**, **Sensors** and **Life Support** below them. **Gear**, **VTOL**, **Doors**, **Door Locks** and the two ATC requests are in the flight controls. The green underline marks the selected tab.
 
-The **Ship power** bank shows main power, engines, shields and weapons separately. Look at **Ship** for shield health and auxiliary power. **Flight configuration** groups gear, VTOL and wings. The SVG lenses show green when deployed, blue when stowed and flashing amber during deployment or retraction. Gray means the state is unavailable.
+![Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits](../assets/sc_panel_main_page.png)
 
-On **Main**, the **Ship status** and **Ship mode** lamps show Landed, Breathable Air, Lights, NAV and SCM. They are read-only. The **Operator stations** buttons light up according to the current operator mode. **Guns** and **Missile** open Combat. **Scan**, **Mining**, **Salvage** and **Emotes** open their respective pages without changing the in-game mode. Every station includes a shield display and a navigation row with a **Main** button.
+### Scan
 
-**IFCS** groups flight control, limits and stability, and environmental assists. The active-state lamps are separate from the game controls.
+Use **Scan mode** to change the in-game mode, then **Ping** to look for contacts. Step between contacts with **Contact −** and **Contact +**. Choose **Narrow**, **Medium** or **Wide** focus. The example shows **No contact data**. The shield and resource gauges remain visible while you scan.
 
-Tap a shield arc or its percentage to reinforce that face. Tap the ship to balance directional shields. The inner ring tracks hull health. Each outer arc animates as its strength changes. A white pulse indicates a gain and red indicates a loss. Available actions depend on the current shield layout and profile mappings. You can try these gestures without the game on **Star Citizen Telemetry** in the Loopback demo.
+![Scan page showing no contact data, Ping and Scan buttons, three focus settings and directional shields](../assets/sc_panel_scanning.png)
 
-All 12 stations use a 1920 × 1080 landscape canvas. **Fit to screen** is on by default on landscape displays at 4∶3 or wider. Flight has speed and acceleration limiters. Combat has turret speed, gimbal controls, shield allocation and countermeasure counts. Ship shows weapon and countermeasure details and the remaining game actions. Slider percentages represent the mapped axis position. The sliders require matching Overlay/Web axis mappings in the active profile.
+### IFCS
+
+Check **Coupled**, **G-Safe**, **Speed Limiter** and **ESP** before takeoff. **Proximity** and **Landing Prox** are independent assists. For a custom indicator, use the IFCS **enabled** reading to check whether the feature is available and **active** to see whether it is engaged.
+
+![IFCS switches for coupled flight, G-Safe, speed limiter, ESP, proximity, stability and environmental assists](../assets/sc_panel_ifcs.png)
+
+### Emotes
+
+Tap a named button such as **Wave** or **Salute**. Which emotes work depends on the active profile, character state and actions available in the current game build.
+
+![Emotes grid with labeled buttons including Agree, Laugh, Salute, Wave and Whistle](../assets/sc_panel_emotes.png)
+
+### Environment
+
+Compare **Body Temp** with the outside **Temperature**. Check **Breathable Air** alongside pressure and atmospheric density. **Helmet** and **Wipe Visor** are controls. The SDK does not provide a helmet-worn reading.
+
+![Environment gauges for health, oxygen, hunger, thirst, body temperature, outside temperature, radiation and intoxication](../assets/sc_panel_environment.png)
+
+### Other stations
+
+Open **Combat** for weapons and countermeasures, **Mining** or **Salvage** for tool controls, and **Contract** for the current objective and completion counts. **Data** shows flight instruments, quantum travel, network readings and the last minute of game and server frame rates while open.
+
+### Using the controls
+
+On **Main**, drag the blue **Speed** or green **Accel** fader up to raise a limit. These percentages show mapped axis positions. The faders require matching Overlay/Web axis mappings in the active mode.
+
+On **Main** or **Scan**, tap a shield arc to reinforce that face or tap the ship to balance directional shields. Single bubble shields have no directional controls. The four small gauges around the ship show hydrogen, quantum fuel, hull and boost. A dash indicates an unavailable reading. Try the [Loopback simulator](../use_cases_and_solutions.md#loopback-demo-profile) to practice without the game.
+
+The stations use a 1920 × 1080 landscape canvas. **Fit to screen** is on by default on landscape displays at 4∶3 or wider.
 
 The unofficial cockpit uses the Star Citizen logo from [Cloud Imperium Games’ Fan Kit page](https://robertsspaceindustries.com/en/fankit) as a local SVG watermark.
 
@@ -51,22 +75,30 @@ Hull, shields, fuel, boost reserves, and suit resources show a percentage and a 
 
 Choose **Automatic** in the cockpit’s **Telemetry schema** selector to follow the detected game build. Before a build is detected, the cockpit uses the profile’s mapping schema. You can select any imported major/minor revision to view its capabilities. If the running version differs, common readings and advertised actions remain available. Fields can also show **No current data** when the game has yet to send them in the current vehicle, seat, or environment. The page selection is independent of the profile mapping schema.
 
-![Six directional shield faces with a hull meter and balance control](../assets/sc-shields-demo.png)
-
-Activate the profile to use controls. The cockpit uses the game’s advertised action where available and can use the current profile’s matching Overlay/Web mapping for controls such as power distribution, shield allocation, and target selection. This also makes mapped controls usable with 4.10.3 Live. The original Overlay/Web layouts remain editable and include keyboard and mouse mappings. Check those mappings against your in-game bindings in the Overlay/Web designer.
+The cockpit uses the game’s advertised action where available and can use the current profile’s matching Overlay/Web mapping for controls such as power distribution, shield allocation, and target selection. The original Overlay/Web layouts remain editable and include keyboard and mouse mappings. Check those mappings against your in-game bindings in the Overlay/Web designer.
 
 The current 5.0 telemetry reports the tracked contract and its current objective plus completion counts, weapon readiness, and countermeasure counts. The cockpit indicates when the selected schema has no data for the full objective list, helmet state, gun ammo, or numeric convergence distance.
 
 ## Edit the live cockpit
 
-Open **Overlay/Web** and select **SC · Main**, **SC · Flight**, or another **SC ·** page. These 12 pages drive the live cockpit. The plugin adds them to older profiles once. Save your profile to keep your edits. Open **GremlinEx Examples** and browse to `plugins/starcitizen` for **SC Cockpit.gexoverlay**, **SC Flight Operations.gexoverlay**, **SC Ex Example.gexoverlay** and the standalone `star_citizen_panel.xml` profile. Keep the matching JSON beside the XML. The live plugin loads its own copy from `plugins/starcitizen/panels/SC Cockpit.gexoverlay`. Importing it again with **Append** creates additional copies.
+Open **Overlay/Web** and select **SC · Main**, **SC · Scan**, or another **SC ·** page. These ten pages drive the live cockpit. The plugin adds them to older profiles once. Save your profile to keep your edits. Open **GremlinEx Examples** and browse to `plugins/starcitizen` for **SC Cockpit.gexoverlay**, **SC Flight Operations.gexoverlay**, **SC Ex Example.gexoverlay** and the standalone `star_citizen_panel.xml` profile. Keep the matching JSON beside the XML. The live plugin loads its own copy from `plugins/starcitizen/panels/SC Cockpit.gexoverlay`. Importing it again with **Append** creates additional copies.
 
 * Move and resize individual controls and change their mappings in the inspector. Buttons marked **Assign** need a local mapping. **Star Citizen Command** sends a command supported by the running game. Check keyboard mappings against your own game bindings.
 * The ship display uses `/star-citizen/vehicle/display-name`. **Telemetry Configuration… → Refresh Ship Names** updates the catalog independently of schema import.
-* Shields, charts, limiters, equipment lists and discovered game controls are Web components. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is `sc:main:shields`. Use `sc-shields-demo` for a standalone simulator.
+* Shields, charts, limiters, equipment lists and discovered game controls are Web components. On any Web page, drag a preset from [Widgets → Web components](../overlay_widget_showcase.md#custom-web-components). **SC Flight Limits** adds the Main panel’s Speed and Accel sliders together. Move a component by selecting its label in the editor. Copy the label to reuse the component on another Web page. The live shield component for Main is `sc:main:shields`. Use `sc-shields-demo` for a standalone simulator.
 * To customize feedback lamps and resource bars, open the page's [JavaScript and CSS editors](../web_overlay_user_guide.md#customize-a-web-page-with-javascript-and-css). If you change a telemetry binding, update its **Web component** name to match, for example `reading:vehicle/health`.
 
+### Keep Speed and Accel synchronized with physical controls
+
+Map **SPEED LIMIT / Axis** and **ACCELERATION LIMIT / Axis** in Overlay/Web to the same virtual outputs used by your physical controls. Give each slider one **Virtual Remap** axis destination. The Main and Flight panels read the final output, including intermediate steps as a PID ramp moves. No OSC mapping is needed.
+
+For example, in the SC Ex Flight Decks profile, left-stick button 24 increases the speed limit and its latched partner 23 decreases it. Both drive Maestro 1 axis 1. **Speed** follows that axis. **Accel** independently follows Maestro 1 axis 2. A value of −1 displays 0%, zero displays 50%, and +1 displays 100%. These percentages show the commanded limits, separate from the ship’s measured speed.
+
+Keep the profile running and game telemetry connected. Dragging a slider still sends its mapped input. Reading the output never triggers another action. If a slider has no single virtual axis destination, it shows its last mapped input value.
+
 ## Filter the telemetry viewer
+
+Use the [SDK telemetry reference](../plugins/star%20citizen%20telemetry%20reference.md) to look up an address, its units and the source field.
 
 In **Input Viewer → Star Citizen Telemetry**, enter comma-separated terms in **Include**
 to show readings that match any term. For example, enter `shield, fuel` and put
@@ -81,9 +113,15 @@ do not consume the line cache or interrupt mappings, custom handlers or web pane
 
 With the profile stopped, open **Plugins → Star Citizen → Settings → Telemetry module → Browse**. Select a trusted Python file defining a `TelemetryModule` subclass and save the profile. **Clear** removes the handler from this plugin instance. Other mappings continue to work without a handler.
 
-Try the [gear monitor example](../../examples/star_citizen_telemetry_handler.py) with OSC output enabled. It sends the current gear state to `/cockpit/gear` at startup if available, then sends each change. See the [telemetry module API](../user_plugin_api.md#optional-telemetry-modules) for events, output helpers and saved settings.
+[Download the voice cue sample](../examples/star_citizen_voice_cues.py) and follow the [backing module API walkthrough](star_citizen_module_api.md). It announces pilot seat entry and warns once below 25% starboard shield strength. When starboard data is unavailable, it checks overall shield strength and gives a general warning.
+
+For an OSC example, select `examples/star_citizen_telemetry_handler.py` in the source tree with OSC output enabled. It sends the current gear state to `/cockpit/gear` at startup if available, then sends each change. See the [telemetry module API](../user_plugin_api.md#optional-telemetry-modules) for events, output helpers and saved settings.
 
 ## Choose the right input
+
+To initialize a panel or mapping once telemetry is available, open **Map Plugin Inputs**, select **telemetry_start** and run the action on press. It works whether the game or the profile starts first. The [backing module example](star_citizen_module_api.md#telemetry-start) shows how to read the current crew role at that point.
+
+See the [complete 5.0 input and trigger list](star_citizen_inputs.md) for connection events, the six game events, held inputs, state pulses and callable commands.
 
 For OSC triggers, conditions, and Counter bindings, see [Use game telemetry](../telemetry_user_guide.md).
 
@@ -102,7 +140,7 @@ Use **Passphrase scope** if newer channels use different passphrases. Channel-sp
 | **Landing gear — deployed** | Sends one press and release when the gear finishes deploying. | Announce that the gear is down. |
 | **Landing gear — changed** | Sends one press and release at each reported change, including the start and end of movement. | Refresh a display whenever gear state changes. |
 
-The same patterns apply to inputs such as **Lights**, **VTOL**, and **Wing transformation** where the corresponding rows are available. Other rows cover power systems, shields, quantum spool and drive status, and master mode. The first telemetry snapshot establishes the starting state without sending change pulses. Held inputs can synchronize to that state while a profile is active. A single transition can fire both the **changed** row and a specific state row, so use one of them for a cue you want to hear once.
+The same patterns apply to inputs such as **Lights**, **VTOL**, and **Wing transformation** where the corresponding rows are available. Other rows cover power systems, shields, quantum spool and drive status, and master mode. Starting a profile with live readings, connecting while active or requesting a refresh can pulse current values and their **changed** rows. Held inputs synchronize to the reported state. For a unique occurrence such as entering a seat, use the game event. A single transition can fire both the **changed** row and a specific state row, so use one of them for a cue you want to hear once.
 
 ## Play a cue when the landing gear is down
 
@@ -133,11 +171,34 @@ The schema reflects the selected build’s factory defaults. Refresh it after up
 
 | What you see | What to check |
 | --- | --- |
-| **Set GRPC_CLIENT_SERVER_ENABLED=true to enable telemetry** | Check the Windows variable name and value, then fully restart the launcher, game, and GEX. |
-| **Waiting for Star Citizen** or a gRPC error | Check that the game is running on the same PC and was started after the variable was set. GEX retries the local connection automatically. |
+| **Set a passphrase in Telemetry Configuration** | Enable Game Telemetry and save the current game passphrase for the correct channel. |
+| **Waiting for Star Citizen** or a gRPC error | Check that the game is running on the same PC and that Game Telemetry is enabled. GEX retries the local connection automatically. |
 | **Star Citizen requires or rejected the telemetry passphrase** | Copy the current passphrase from Star Citizen and apply it in **Telemetry Configuration**, or update the environment variable if you use it. |
 | **Waiting for vehicle telemetry** | Enter a pilot seat. Some fields are available only on certain ships or in certain flight states. |
 | An input lights up but its action does not run | Activate the profile in the mode containing the mapping and check its conditions and press/release settings. |
 | **Game action** has no options | Check whether the running build advertises game actions. Telemetry readings and mapped events can still be available. |
 
 For more detail, open **Options → Verbosity**, turn on **Enable Verbose Log Mode**, and select **StarCitizen**. Restart GEX to capture telemetry changes in `system.log`. [Log file location](../usage.md#log-file)
+
+
+## Star Citizen 5.0 offline mapping
+
+To configure mappings before installing the game, compile your local copy of the 5.0 SDK.
+The import tool needs a Python environment with `grpcio-tools`. From the Gremlin source folder, run
+
+```powershell
+python tools/import_star_citizen_sdk.py "C:\Star Citizen Sdk\starcitizen-sdk-sc-5.0.4"
+```
+
+Restart Gremlin and select **5.0** for mapping. The compiler is only needed during import.
+The descriptor stays under `%LOCALAPPDATA%\Joystick Gremlin Ex\starcitizen`.
+An imported game schema takes precedence. Use **Import / Update Schema** for live telemetry.
+Available game actions still come from the connected game.
+
+Each occurrence of spawn, death, seat entry, seat exit, respawn or incapacitation produces a
+button pulse under `/star-citizen/events/`. Repeated frames and manual refreshes do not replay events.
+
+The outputs `/star-citizen/actor/state/location/hierarchy/display-name` and
+`/star-citizen/actor/state/location/hierarchy/id` list locations from outermost to innermost,
+separated by ` / `. The game may omit levels. Tracked mission details persist between frames
+until the revision changes, tracking stops or the session ends.

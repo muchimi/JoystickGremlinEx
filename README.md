@@ -66,6 +66,19 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T136)
+
+- Change: Profile Statistics report: added an option to include defined inputs that are unmapped in any mode.  The report provides tabular statistics on the profile and includes a list of inputs mappings, and mappings to inputs.  
+
+- Change: Star citizen documentation: updated the users guide on how to use the demo web panels, telemetry inputs and write a custom backing module with example code.  The GEX Star Citizen custom plugin extends the existing GEX module API specific to Star Citizen telemetry to make it easier to run custom logic/actions that cannot be done via a simple input mapping.  
+
+- Change: Overlay: polish and widget layout.  
+
+- Change: Documentation: updates for telemetry, star citizen, widget showcase, architecture diagram.  
+
+- Change: Bitfocus Editor: polish, import/export of .gexbitfocus exchange/configuration files for configured panels.  Note this is still experimental and the user interface and features still in development.
+
+
 
 ### (m77T135)
 
@@ -97,10 +110,11 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 - New: API (Conditions):  Added a pair of new base conditions for numeric comparison adding equal, not equal, within range (2 values), outside of range (2 values), greater than, less than, greater or equal to, less or equal to.  
 
-- New: API (Star citizen plugin): defines a pair of new inputs:  
+- The Star Citizen plugin exposes three connection inputs.
 
-1. telemetry_connected - fires when the game connects.
-2. telemetry_disconnected - fires when the game disconnects.  
+1. `telemetry_start` fires once when both the profile and a fresh telemetry stream are ready, in either order. It fires again on reconnect or profile restart.
+2. `telemetry_connected` fires on the first frame of a new connection.
+3. `telemetry_disconnected` fires when a stream that delivered data ends.
 
 - New: API (Star citizen plugin): registers telemetry conditions for every reported telemetry data point.
 

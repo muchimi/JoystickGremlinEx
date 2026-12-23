@@ -117,7 +117,7 @@ class ProfileStatisticsTests(unittest.TestCase):
             devices={node.device_guid: node for node in devices},
             state=SimpleNamespace(getStates=lambda: {state.key: state for state in (ready, expr, unused)}),
             voice=SimpleNamespace(getVoices=list), merge_axes=[], _start_state={},
-            settings=SimpleNamespace(getVirtualAsInputList=lambda kind: [0] if kind == DeviceType.Maestro else []),
+            settings=SimpleNamespace(getVirtualAsInput=lambda dev: dev is bridge, getVirtualAsInputList=lambda kind: [0] if kind == DeviceType.Maestro else []),
         )
         stats = self._collector(bridge)(profile, "Master")
         summary = dict(stats.sections()[0][2])
@@ -261,7 +261,7 @@ class ProfileStatisticsTests(unittest.TestCase):
             name="Hat Test", devices={node.device_guid: node}, get_modes=lambda: ["Default"],
             modeTree=lambda: mode_tree(Default=None),
             state=SimpleNamespace(getStates=dict), voice=SimpleNamespace(getVoices=list),
-            settings=SimpleNamespace(getVirtualAsInputList=lambda kind: []), merge_axes=[], _start_state={},
+            settings=SimpleNamespace(getVirtualAsInput=lambda dev: False, getVirtualAsInputList=lambda kind: []), merge_axes=[], _start_state={},
         )
         rows = self._collector(bridge)(profile, "Master").output_bindings
         self.assertEqual([row[:4] for row in rows], [
@@ -335,6 +335,54 @@ class ProfileStatisticsTests(unittest.TestCase):
              "Loopback Axis 1 (Trim) inside [-0.5, 0.5] (raw axis) (delay 0.25 s)"),
         ])
 
+    def test_unused_inputs_across_modes_and_devices(self):
+        stick = device("Stick | Left", DeviceType.Joystick, axes=2)
+        stick.axis_index_list = lambda: [1, 6]
+        stick.get_button_input_ids = lambda: [1, 3, 12]
+        stick.get_button_name = lambda index: "Trigger" if index == 3 else f"Button {index}"
+        stick.hat_count = 1
+        idle = device("Pedals", DeviceType.Joystick, axes=2)
+        virtual = device("Output", DeviceType.VJoy, virtual=True, axes=1)
+        plugin = device("Plugins", DeviceType.Plugins)
+        pause = container("basic", [action("Pause")])
+        nodes = [
+            profile_device(stick, Default=[input_item(InputType.JoystickButton, 1), input_item(InputType.JoystickButton, 3)],
+                           Flight=[input_item(InputType.JoystickButton, 1, pause), input_item(InputType.JoystickButton, 3)]),
+            profile_device(idle),
+            profile_device(plugin, Master=[
+                input_item(InputType.JoystickButton, 25, plugin_device_guid="abc", plugin_name="Radio", plugin_input_name="Tune"),
+                input_item(InputType.JoystickButton, 26, pause, plugin_device_guid="abc", plugin_name="Radio", plugin_input_name="Mute"),
+            ]),
+        ]
+        profile = SimpleNamespace(
+            name="Unused", devices={node.device_guid: node for node in nodes}, get_modes=lambda: ["Default", "Flight"],
+            modeTree=lambda: mode_tree(Default=None, Flight="Default"),
+            state=SimpleNamespace(getStates=dict), voice=SimpleNamespace(getVoices=list),
+            settings=SimpleNamespace(getVirtualAsInputList=lambda kind: [], getVirtualAsInput=lambda dev: False),
+            merge_axes=[{"vjoy": {"vjoy_id": 1, "axis_id": 1}, "lower": {"device_guid": stick.device_guid, "axis_id": 1}}],
+            _start_state={},
+        )
+        collect = self._collector(virtual)
+        stats = collect(profile, "Master")
+        self.assertNotIn("## Unused Inputs", stats.to_markdown())
+        report = stats.to_markdown(statistics=False, unused_inputs=True)
+        self.assertNotIn("## Overview", report)
+        self.assertIn("### Pedals (2)", report)
+        self.assertNotIn("Output", report)
+        self.assertIn("### Radio (1)", report)
+        self.assertIn("| Button | Tune |", report)
+        self.assertNotIn("Mute", report)
+        section = report.split(r"### Stick \| Left (4)")[1]
+        self.assertEqual(section.strip().splitlines()[2:], [
+            "| Axis | Axis 6 |", "| Button | Button 3 (Trigger) |", "| Button | Button 12 |", "| Hat | Hat 1 |",
+        ])
+        self.assertEqual(stats.input_types["Buttons"], 2)
+        self.assertIn("## Unused Inputs", stats.to_markdown(bindings=True, unused_inputs=True))
+        profile.devices.clear()
+        self.assertIn("No unused inputs found.", collect(profile, "Master").to_markdown(unused_inputs=True))
+        profile.settings.getVirtualAsInput = lambda dev: True
+        self.assertIn("### Output (1)", collect(profile, "Master").to_markdown(unused_inputs=True))
+
     def _collector(self, bridge):
         path = ROOT / "gremlin" / "profile_statistics.py"
         tree = ast.parse(path.read_bytes())
@@ -347,7 +395,7 @@ class ProfileStatisticsTests(unittest.TestCase):
             BaseKeyboardCondition=KeyboardCondition, BaseJoystickCondition=JoystickCondition,
             BaseModeCondition=type("ModeCondition", (), {}), BaseInputActionCondition=type("InputCondition", (), {}),
             getInputIdKey=lambda input_id: input_id,
-            joystick_handling=SimpleNamespace(all_joystick_devices=lambda: [bridge], virtual_device_map=dict),
+            joystick_handling=SimpleNamespace(all_joystick_devices=lambda: [bridge], virtual_device_map=dict, get_output_target=lambda key: None),
             device_profiles=device_profiles,
             macro=SimpleNamespace(StateAction=StateStep, **{
                 name: type(name, (), {}) for name in (

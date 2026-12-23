@@ -19,20 +19,26 @@
 
 """One-shot startup animation for Companion surfaces with bitmap keys (this started as an experiment to verify on the device GEX is connected)"""
 
+import hashlib
+import json
 import logging
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui
 
-from gremlin.bitfocus import PNG, Button, Companion, Page, _post, _surface_model, _verify
+from gremlin.bitfocus import PNG, Button, Companion, Page, _post, _surface_model, _verify, layer, new_control, option
 from gremlin.bitfocus_widgets import key_gap
 
 log = logging.getLogger("system")
 ARTWORK = Path(__file__).resolve().parents[1] / "docs" / "assets" / "made-with-gex.png"
 running = threading.Event()
+WIPE_SECONDS = 0.45
+HOLD_SECONDS = 1.1
+_CACHE_VERSION = 1
 
 
 def banner_enabled():
@@ -126,6 +132,43 @@ def encode(image):
     return PNG + bytes(buffer.data().toBase64()).decode()
 
 
+def _cached_tiles(cells, artwork, gaps):
+    """Reuse PNG pairs across launches. A spacing or artwork edit replaces the grid's cache."""
+    root = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.CacheLocation)
+    if not root:
+        return banner_tiles(cells, artwork, gaps)
+    positions = sorted(cells)
+    geometry = [(pos, cells[pos]) for pos in positions]
+    grid = hashlib.sha256(json.dumps(geometry).encode()).hexdigest()
+    path = Path(root) / "bitfocus-banner" / (grid + ".json")
+    signature = hashlib.sha256(artwork.constBits())
+    signature.update(json.dumps([_CACHE_VERSION, artwork.width(), artwork.height(),
+                                 [gaps.get(pos, (0, 0)) for pos in positions]]).encode())
+    key = signature.hexdigest()
+    try:
+        if path.stat().st_size <= 16 * 1024 * 1024: # @IgnoreException
+            saved = json.loads(path.read_bytes())
+            if isinstance(saved, dict) and saved.get("key") == key:
+                frames = saved.get("frames")
+                if (isinstance(frames, list) and len(frames) == len(positions)
+                        and all(isinstance(pair, list) and len(pair) == 2
+                                and all(isinstance(png, str) and png.startswith(PNG) for png in pair)
+                                for pair in frames)):
+                    return dict(zip(positions, map(tuple, frames)))
+    except (OSError, ValueError, RecursionError):
+        pass
+    tiles = banner_tiles(cells, artwork, gaps)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        output = QtCore.QSaveFile(str(path))
+        if output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
+            output.write(json.dumps({"key": key, "frames": [tiles[pos] for pos in positions]}).encode())
+            output.commit()
+    except OSError:
+        log.debug("Companion banner cache unavailable", exc_info=True)
+    return tiles
+
+
 def _targets(client):
     layouts = client.call("surfaces.watchSurfaceLayouts", method="subscription")
     groups = client.call("surfaces.watchSurfaces", method="subscription")
@@ -155,10 +198,21 @@ def _temporary_page(group, cells, number):
     rows = 1 + max(y for y, x in cells)
     cols = max(2, 1 + max(x for y, x in cells))
     page = Page("GEX Startup " + uuid.uuid4().hex, f"Companion · {rows}×{cols}", group)
-    page.buttons = {f"{y},{x}": Button() for y, x in cells}
     page.buttons["0,0"] = Button(destination=number)
     page.buttons["0,1"] = Button(destination=-1)
     return page
+
+
+def _initial_frame(page, tiles):
+    """Include every lit tile in the import so the first visible frame is complete."""
+    data = page.build({})
+    controls = data["page"]["controls"]
+    for (row, col), (glow, _) in tiles.items():
+        line = controls.setdefault(str(row), {})
+        if str(col) not in line:
+            line[str(col)] = new_control()
+        layer(line[str(col)], "image")["base64Image"] = option(glow)
+    return data
 
 
 def _play(client, artwork):
@@ -166,9 +220,9 @@ def _play(client, artwork):
     shown = set()
     try:
         for group, cells, gaps in _targets(client):
-            tiles = banner_tiles(cells, artwork, gaps)
+            tiles = _cached_tiles(cells, artwork, gaps)
             page = _temporary_page(group, cells, len(client.pages()) + 1)
-            page.number, page.identity = client.append(page.build({}))
+            page.number, page.identity = client.append(_initial_frame(page, tiles))
             displays.append((page, tiles))
             if page.number != page.buttons["0,0"].destination:
                 raise ValueError("Companion page order changed during startup")
@@ -179,25 +233,30 @@ def _play(client, artwork):
             _verify(pages, page.number, page.identity, page.name)
             _post(page.number, 0, 0, "press", {})
             shown.add(page.identity)
-        # Advance one luminous scan line at a time, finishing each row behind it.
+        # Clear the glow one band at a time. Only independent key writes overlap.
         bands = []
         for page, tiles in displays:
             axis = 0 if len({r for r, c in tiles}) > 1 else 1
             lines = sorted({pos[axis] for pos in tiles})
-            bands.append([{pos: entry for pos, entry in tiles.items() if pos[axis] == line} for line in lines])
+            bands.append([[pos for pos in tiles if pos[axis] == line] for line in lines])
         count = max(map(len, bands))
-        for step in range(count + 1):
-            started = time.monotonic()
-            pages = client.pages()
-            for (page, tiles), lines in zip(displays, bands):
-                _verify(pages, page.number, page.identity, page.name)
-                for frame in (1, 0):
-                    if 0 <= step - frame < len(lines):
-                        for (row, col), frames in lines[step - frame].items():
-                            _post(page.number, row, col, "style", {"png64": frames[frame], "text": ""})
-            time.sleep(max(0, 1.4 / count - (time.monotonic() - started)))
+        started = time.monotonic()
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="GEX-banner") as pool:
+            for step in range(count):
+                time.sleep(max(0, started + WIPE_SECONDS * (step + 1) / count - time.monotonic()))
+                pages = client.pages()
+                pending = []
+                for (page, tiles), lines in zip(displays, bands):
+                    if step >= len(lines):
+                        continue
+                    _verify(pages, page.number, page.identity, page.name)
+                    for row, col in lines[step]:
+                        style = {"png64": tiles[row, col][1], "text": ""}
+                        pending.append(pool.submit(_post, page.number, row, col, "style", style))
+                for job in pending:
+                    job.result()
         log.info("Companion: Made with GEX sent to %d display groups (%s image keys)", len(displays), ", ".join(str(len(tiles)) for _, tiles in displays))
-        time.sleep(3.0)
+        time.sleep(HOLD_SECONDS)
         return True
     finally:
         for page, _ in reversed(displays):
@@ -267,7 +326,7 @@ def schedule(window):
         else:
             start()
 
-    QtCore.QTimer.singleShot(750, window, after_load)
+    QtCore.QTimer.singleShot(250, window, after_load)
 
 
 def start():

@@ -699,6 +699,34 @@ class OverlayWidgetOutputTests(unittest.TestCase):
             self.assertEqual(gate_node.parent.parent.nodeType, ExecutionGraphNodeType.Gate)
             self.assertEqual(by_id[output_containers[0].id].parent.parent.nodeType, ExecutionGraphNodeType.InputItem)
 
+    def test_fader_tracks_mapped_output_unless_explicit_feedback_is_configured(self):
+        from action_plugins.map_to_vjoy import VjoyRemap
+        from container_plugins.basic import BasicContainer
+        from gremlin.types import VjoyAction
+        from gremlin.ui.obs_overlay.bindings import read_widget_value
+
+        fader = self.scene.add_widget("axis_fader")
+        item = find_overlay_input(fader["id"])
+        container = BasicContainer(item)
+        item.containers.addContainer(container)
+        output = self.profile.loopback.add(InputType.JoystickAxis, "Limit")
+        action = VjoyRemap(container)
+        action.virtual_device = self.profile.loopback.device
+        action.action_mode = VjoyAction.VJoyAxis
+        action.vjoy_input_id = action.vjoy_axis_id = output
+        container.add_action(action)
+        with (patch.object(shared_state, "is_running", True),
+              patch.object(shared_state, "runtime_mode", "Default"),
+              patch.object(joystick_handling, "get_virtual_output_axis", return_value=.6) as read):
+            self.assertEqual(read_widget_value(fader), .6)
+            read.assert_called_once_with(action.virtual_device, output)
+            read.return_value = -.5
+            self.assertEqual(read_widget_value(fader), -.5)
+            fader["binding"].update(source="physical", device_guid="other", input_id=1)
+            with patch("gremlin.ui.obs_overlay.bindings.read_axis", return_value=.1):
+                self.assertEqual(read_widget_value(fader), .1)
+            self.assertEqual(read.call_count, 2)
+
     def test_overlay_axis_can_sync_virtual_remap_on_profile_start(self):
         from action_plugins.map_to_vjoy import VjoyRemap, VJoyRemapFunctor
         from container_plugins.basic import BasicContainer

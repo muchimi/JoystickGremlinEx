@@ -26,7 +26,7 @@ from PySide6 import QtCore, QtGui
 
 from gremlin.util import load_icon
 
-from .model import annunciator_grid_items, default_graph_series, new_widget
+from .model import WEB_COMPONENTS, annunciator_grid_items, default_graph_series, new_widget
 from .shapes import default_shape_points
 from .widgets import paint_widget
 
@@ -80,6 +80,7 @@ _SAMPLE_VALUES = {
 # Source-dependent widgets get static artwork so browsing the palette never
 # opens a window, starts a capture, or contacts a device.
 _STATIC_ICONS = {
+    **{key: spec[3] for key, spec in WEB_COMPONENTS.items()},
     "image": "mdi.image-outline",
     "application": "mdi.application",
     "remote_view": "mdi.monitor-share",

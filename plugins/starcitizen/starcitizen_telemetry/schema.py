@@ -23,6 +23,7 @@ import mmap
 import re
 from dataclasses import dataclass
 from hashlib import blake2s
+from itertools import chain
 from math import isfinite
 
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
@@ -223,6 +224,43 @@ def _read_path(message, path):
     return message
 
 
+class ContractCache:
+    """The server sends contract details once per revision, sometimes after the revision changes."""
+
+    def __init__(self):
+        self.details = None
+        self.revision = None
+
+    def restore(self, frame):
+        try:
+            state = frame.actor.state
+            contract = state.tracked_contract
+            if not state.HasField("tracked_contract"):
+                self.details = None
+                return
+            revision = contract.revision
+            present = contract.HasField("details")
+        except (AttributeError, ValueError):
+            self.details = None
+            return
+        if revision != self.revision:
+            self.details = None
+            self.revision = revision
+        if present:
+            self.details = contract.details
+        elif self.details is not None:
+            contract.details.CopyFrom(self.details)
+
+
+def _collection(message, *names):
+    for index, name in enumerate(names):
+        field = message.fields_by_name.get(name)
+        if field is None or field.message_type is None or field.is_repeated != (index == len(names) - 1):
+            return None
+        message = field.message_type
+    return message
+
+
 @dataclass(frozen=True)
 class InputCatalog:
     frame_class: type
@@ -236,6 +274,9 @@ class InputCatalog:
     output_fields: dict
     commands: tuple
     supports_actions: bool
+    event_names: dict
+    location_paths: dict
+    shield_paths: dict
 
     def supports_reading(self, path):
         if path == "vehicle/display-name":
@@ -244,7 +285,9 @@ class InputCatalog:
             return bool(self.identity[0])
         if path == "vehicle/class":
             return bool(self.identity[1])
-        return path in self.fields or path in self.derived or path in self.output_fields
+        return any(path in group for group in (
+            self.fields, self.derived, self.output_fields, self.location_paths, self.shield_paths,
+        ))
 
     def vehicle_identity(self, frame):
         vehicle = _read_path(frame, self.vehicle_path)
@@ -254,6 +297,21 @@ class InputCatalog:
 
     def output_values(self, frame, enabled):
         values = {}
+        requested = self.shield_paths.keys() & enabled
+        if requested:
+            vehicle = _read_path(frame, self.vehicle_path)
+            faces = vehicle.shields.faces if vehicle is not None else ()
+            # A single bubble has no direction. Never guess the order of unknown layouts.
+            if len(faces) in (2, 4, 6):
+                for name in requested:
+                    index = self.shield_paths[name]
+                    if index < len(faces) and 0 <= faces[index] <= 1:
+                        values[name] = (faces[index],)
+        for name in self.location_paths.keys() & enabled:
+            hierarchy = frame.actor.state.location.hierarchy
+            field = self.location_paths[name]
+            if hierarchy:
+                values[name] = (" / ".join(getattr(place, field) for place in hierarchy),)
         for name in self.output_fields.keys() & enabled:
             value = _read_path(frame, self.output_fields[name])
             if value is not None and (not isinstance(value, float) or isfinite(value)):
@@ -342,14 +400,39 @@ def build_catalog(schema):
     derived = {name: deps for name, deps in _DERIVED.items() if all(dep in fields for dep in deps)}
     states.extend((name, _LABELS[name], ON_OFF) for name in derived)
     inputs, held, buttons = {}, {}, dict(CONNECTION_BUTTONS)
-    for name, value, label in _make_inputs(states):
+    shield_paths = {}
+    shields = message.fields_by_name.get("shields")
+    if shields is not None and not shields.is_repeated and shields.message_type is not None:
+        faces = shields.message_type.fields_by_name.get("faces")
+        if faces is not None and faces.is_repeated and faces.type in (faces.TYPE_FLOAT, faces.TYPE_DOUBLE):
+            for index, direction in enumerate(("front", "aft", "port", "starboard")):
+                path = f"vehicle/shields/faces/{direction}"
+                shield_paths[path] = index
+                label = f"{direction.capitalize()} shield fraction"
+                commands[path] = TelemetryCommand(path, label, (TelemetryArgument(label, "number"),))
+
+    location_paths = {}
+    location = _collection(frame_class.DESCRIPTOR, "actor", "state", "location", "hierarchy")
+    if location is not None:
+        for field in location.fields:
+            if field.name in ("id", "display_name") and field.type == field.TYPE_STRING and not field.is_repeated:
+                path = "actor/state/location/hierarchy/" + field.name.replace("_", "-")
+                location_paths[path] = field.name
+                label = "Location hierarchy " + ("IDs" if field.name == "id" else "names")
+                commands[path] = TelemetryCommand(path, label, (TelemetryArgument(label, "text"),))
+
+    event = _collection(frame_class.DESCRIPTOR, "events", "events")
+    kind = event.fields_by_name.get("type") if event is not None else None
+    event_names = _enum_values(kind, None) if kind is not None and kind.enum_type and not kind.is_repeated else {}
+    pulses = (("events", value, "Game event - " + value.replace("-", " ")) for value in event_names.values())
+    for name, value, label in chain(_make_inputs(states), pulses):
         address = f"/star-citizen/{name}/{value}"
         item = _inputs_by_state.get((name, value))
         if item is None:
             # Keep new IDs stable across builds and within Qt's signed int range.
             digest = blake2s(address.encode(), digest_size=4).digest()
             button = (1 << 30) | (int.from_bytes(digest, "big") & ((1 << 30) - 1))
-            item = TelemetryInput(button, label, address, name)
+            item = TelemetryInput(button, label, address, f"events/{value}" if name == "events" else name)
         if item.button in buttons:
             raise ValueError("The telemetry schema generated conflicting input IDs.")
         buttons[item.button] = item
@@ -357,4 +440,7 @@ def build_catalog(schema):
             held[name] = item
         else:
             inputs[name, value] = item
-    return InputCatalog(frame_class, vehicle_path, identity, fields, derived, inputs, held, buttons, output_fields, tuple(commands.values()), supports_actions)
+    return InputCatalog(
+        frame_class, vehicle_path, identity, fields, derived, inputs, held, buttons, output_fields,
+        tuple(commands.values()), supports_actions, event_names, location_paths, shield_paths,
+    )

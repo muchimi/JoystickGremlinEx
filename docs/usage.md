@@ -58,7 +58,7 @@ You can also gate an unrelated input with a level test. For example, add **Press
 
 ### Axis calibration
 
-Open the axis calibration controls and move the physical axis through its full travel. Set the center for a self-centering axis and add a deadzone if it moves while idle. Use the input curve to shape response in the selected mode. Compare the live input with the processed output in **Input Viewer** before assigning that output in the game. For linked axis processing, see [AFCS](#afcs-axis-flow-designer).
+Open the axis calibration controls and move the physical axis through its full travel. Set the center for a self-centering axis and add a deadzone if it moves while idle. Use the input curve to shape response in the selected mode. Compare the live input with the processed output in **Input Viewer** before assigning that output in the game. For jitter or repeated axis events, see [Axis filtering](input_panel_user_guide.md#axis-filtering). For linked axis processing, see [AFCS](#afcs-axis-flow-designer).
 
 ![Calibration control in the input toolbar.](assets/calibration_button.png)
 
@@ -167,7 +167,9 @@ Stop the profile and use the yellow **Export overlay…** button to save an **Ov
 
 ## Stream Deck device
 
-Enable the **StreamDeck Bridge** module. In **Options → Stream Deck**, enable the bridge and use **Install Stream Deck plugin…**. Keep the Elgato app running and place **JG Ex Button** or **JG Ex Dial** on the physical deck's layout. Use the connected deck's tab in GremlinEx to add virtual pages, assign actions, and configure feedback. **Map to Stream Deck** can change pages at runtime. See the [Stream Deck guide](streamdeck.md).
+For Stream Deck, Loupedeck and other supported button panels, start with [Bitfocus Companion](devices/bitfocus_companion_setup_guide.md). [Compare both connection diagrams](streamdeck.md#how-stream-deck-works-with-gex).
+
+For the direct Elgato connection, enable the **StreamDeck Bridge** module. In **Options → Stream Deck**, enable the bridge and use **Install Stream Deck plugin…**. Keep the Elgato app running and place **JG Ex Button** or **JG Ex Dial** on the physical deck's layout. Use the connected deck's tab in GremlinEx to add virtual pages, assign actions, and configure feedback. **Map to Stream Deck** can change pages at runtime. See the [Stream Deck guide](streamdeck.md).
 
 ## Voice recognition device
 

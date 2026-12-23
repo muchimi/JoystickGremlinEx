@@ -146,6 +146,43 @@ def owns_widget_output(item, key):
     return binding_source(binding) != "mode"
 
 
+def mapped_axis_output(item):
+    """Sample a single virtual axis destination without dispatching a new input."""
+    from gremlin import joystick_handling
+    from gremlin.types import VjoyAction
+
+    target = None
+    for container in item.containers:
+        for action in container.getActions():
+            if action.tag != "vjoyremap" or action.action_mode != VjoyAction.VJoyAxis:
+                continue
+            axis = (action.virtual_device, action.vjoy_input_id)
+            if not all(axis) or (target is not None and target != axis):
+                return None
+            target = axis
+    if target is not None:
+        try:
+            return joystick_handling.get_virtual_output_axis(*target)
+        except (AssertionError, KeyError, IndexError, RuntimeError, ValueError):
+            # A virtual device may disappear while its output target is being rebuilt.
+            return None
+    return None
+
+
+def fader_output_value(widget_id):
+    """Resolve the active mapping, including inherited profile modes."""
+    state = gremlin.shared_state
+    if not state.is_running or state.current_profile is None or not widget_id:
+        return None
+    mode = state.runtime_mode or state.master_mode
+    while mode:
+        item = find_overlay_input(widget_id, mode)
+        if overlay_input_has_mappings(item):
+            return mapped_axis_output(item)
+        mode = state.current_profile.get_parent_mode(mode) if mode != state.master_mode else None
+    return None
+
+
 def dispatch_widget_output(item, key, value, *, target_hwnd=None, cancel_navigation=False):
     """Return True when the trigger handled a value, even in an inactive preview."""
     if not has_widget_output(item, key):

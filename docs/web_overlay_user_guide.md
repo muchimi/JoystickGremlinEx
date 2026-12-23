@@ -7,6 +7,47 @@ description: "Build touchscreen cockpit panels for a flight simulator or Star Ci
 
 Turn a phone, tablet, or another computer into an interactive cockpit panel, a flight sim button box, or a live telemetry dashboard. Build the panel in the **Overlay/Web** tab on the Windows computer running GremlinEx, then open the page's **LAN URL** on a device connected to the same local network.
 
+## How Web panels connect
+
+GremlinEx runs the Web server on your Windows PC. A phone, iPad, Android tablet or touchscreen PC or laptop needs only a browser on the same local network. For example, you can keep the instruments open on an iPad and use a phone for switches while the simulator fills the PC display.
+
+![GremlinEx m77 Web panel architecture. Browser devices send touch input to GEX over the LAN. GEX runs mappings and returns simulator feedback to the displays.](assets/gremlinex-web-panels.png)
+
+[Open the full-size diagram](assets/gremlinex-web-panels.png)
+
+### Open the panel index
+
+1. On the GEX computer, open a profile with Web pages, such as the [Overlay Demo](#loopback-demo-profile). In **Options → Overlay/Web**, select **Enable web services**. Activate the profile or enable **Keep web server running in design mode**.
+2. Connect the other devices to the same trusted network over Wi-Fi or Ethernet. In **Overlay/Web**, find **LAN URL**. If GEX lists several addresses, choose the one on the network your devices share.
+3. In each browser, enter the address through the port number, for example `http://192.168.1.95:9100/`. Substitute your GEX computer’s address and configured port. On a phone or tablet, `localhost` points to that device itself.
+4. Choose a page under **Overlays**. If a panel opens directly, tap **Pages** in the browser toolbar to see the index. Bookmark the index to choose each time, or save a [direct page link](#link-directly-to-a-page) for a dedicated display.
+
+The example below uses the 26 Web pages in the bundled **Overlay Demo** profile. **Visible** marks a page already being shown. Try **Switch Gallery** on a phone or **Cessna 172 Instruments** on a larger screen. **Demo Home** is a panel with its own navigation, separate from this automatically generated index.
+
+![Example Overlays index in design mode with Demo Home marked Visible and buttons for the 26 demo pages](assets/web-panel-index.png)
+
+The server uses plain HTTP without a sign-in. Keep it on a trusted LAN and avoid forwarding its ports to the internet.
+
+### Design mode and runtime mode
+
+| | Design mode | Runtime mode |
+| --- | --- | --- |
+| Profile | Stopped. The browser shows **Design mode**. | Active. GEX runs the profile’s mappings. |
+| What to test | Check layout, orientation, legibility and touch targets on the actual device. | Check commands, conditions, press and release behavior, and live feedback. |
+| What a tap does | On an **Interactive** page, you can test **Map to Overlay → Switch Page** in a **Basic** container. Other mapped actions wait for activation. | On an **Interactive** page, a mapped control can operate a virtual device, send a shortcut or issue a supported simulator command. |
+
+Use **Open in browser** for a quick preview. With **Keep web server running in design mode** enabled, stopping the profile returns browsers to the index at the same address. To open specific panels automatically at runtime, see [Start the panel with your profile](#start-the-panel-with-your-profile).
+
+### Two-way communication
+
+A panel can send a command and display the result independently. For example, a landing gear switch requests movement, while a green lamp confirms that the gear has locked down.
+
+1. **Browser to game.** Enable **Interactive** on the page. Select the gear control and use **Output mappings…** to assign the simulator’s gear command or a virtual button bound to that command. Activate the profile and tap the control.
+2. **Game to browser.** Add an **LED Status Light**. In **Input Bindings…**, select the simulator’s gear-down-and-locked indication if the integration provides it. Bind a separate transit indication if available. The green lamp should stay off while the gear is moving.
+3. **Check both directions.** Operate the gear from a physical switch or inside the simulator. The panel should follow the reported position even when nobody touches the screen. If the game provides no position feedback, label a local indicator as a command or request.
+
+For a display-only instrument panel, leave **Interactive** off. Gauges, labels and lamps can still follow their inputs. To practice without a simulator, try the [A320 gear and lamp test](overlay_widget_showcase.md#a320-gear-and-exterior-lights).
+
 ## Load and try the Overlay Demo profile { #loopback-demo-profile }
 
 To edit the 26 demo pages in an existing profile, use **Import Overlay/Web** and select `examples/Overlay Demo.gexoverlay`. Append the pages to keep your existing layout. The package includes the artwork. For the original Loopback devices, startup values and profile actions, open `examples/Overlay Demo Profile/Overlay Demo.xml`. An import into a different profile may require you to match or reassign missing inputs.
@@ -19,13 +60,39 @@ Activate the Loopback profile to hear the button and switch sounds. Open **SVG F
 
 ## Live Star Citizen cockpit
 
-**Main** groups ship power and flight configuration. **Ship** separates shield power from shield health. **IFCS** groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to **Main** or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable **Blinking** and select **During transition**.
+[Connect the Star Citizen plugin](devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50), enable Web Services and open **Star Citizen Cockpit**. The live cockpit uses a top navigation row. The standalone demo profile has its own bottom navigation.
+
+![Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits](assets/sc_panel_main_page.png)
 
 Open **Data** (formerly Debug) for flight instruments, quantum travel, network readings and frame rate charts. Existing links to `#debug` still open Data.
 
 On **Main**, drag the blue **Speed** or green **Accel** fader beside the shield display. Drag up to raise the limit and down to lower it. The percentages show the selected limits. A dash indicates that the game is disconnected or the corresponding Flight Operations axis is unmapped in the active profile mode.
 
 The Main panel’s **Ship status** section shows Landed, Breathable Air, Sensors and Life Support. On the shield display, the top circles show hydrogen fuel on the left and quantum fuel on the right. The lower circles show hull health on the left and remaining boost on the right. A dash means no reading is available. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a shield face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
+
+### Scan
+
+Use **Scan mode** to change the in-game mode, then **Ping** to look for contacts. Step between contacts with **Contact −** and **Contact +**. Choose **Narrow**, **Medium** or **Wide** focus. The example shows **No contact data**. The shield and resource gauges remain visible while you scan.
+
+![Scan page showing no contact data, Ping and Scan buttons, three focus settings and directional shields](assets/sc_panel_scanning.png)
+
+### IFCS
+
+Check **Coupled**, **G-Safe**, **Speed Limiter** and **ESP** before takeoff. **Proximity** and **Landing Prox** are independent assists. For a custom indicator, use the IFCS **enabled** reading to check whether the feature is available and **active** to see whether it is engaged.
+
+![IFCS switches for coupled flight, G-Safe, speed limiter, ESP, proximity, stability and environmental assists](assets/sc_panel_ifcs.png)
+
+### Emotes
+
+Tap a named button such as **Wave** or **Salute**. Which emotes work depends on the active profile, character state and actions available in the current game build.
+
+![Emotes grid with labeled buttons including Agree, Laugh, Salute, Wave and Whistle](assets/sc_panel_emotes.png)
+
+### Environment
+
+Compare **Body Temp** with the outside **Temperature**. Check **Breathable Air** alongside pressure and atmospheric density. **Helmet** and **Wipe Visor** are controls. The SDK does not provide a helmet-worn reading.
+
+![Environment gauges for health, oxygen, hunger, thirst, body temperature, outside temperature, radiation and intoxication](assets/sc_panel_environment.png)
 
 ## Add the Star Citizen button panel demo { #try-the-star-citizen-example }
 
@@ -121,6 +188,8 @@ While the profile runs, GEX plays **switch6.wav** for press or toggle on and **c
 Choose **examples/annunciator_colors.py** as the demo page's Python module in the Canvas inspector and start the profile. Press **PITOT HEAT** to see the custom green light. The decorator matches the widget name or ID. Its callback receives the page context, the state (`off`, `on` or `transition`), and a Boolean for cover depression. Return a color such as `#36de92` to illuminate the lamp, or `None` to use the inspector settings. GEX evaluates the callback while polling inputs, so keep it quick and free of side effects.
 
 ## Customize a Web page with JavaScript and CSS
+
+For a ready-made component, select a Web page and drag a preset from [Widgets → Web components](overlay_widget_showcase.md#custom-web-components). **Local Clock** and **Shield Simulator** run on their own. The **SC** presets use the Star Citizen plugin. Choose **Open in browser** to preview the result.
 
 Stop the profile, select a **Web** page in Overlay/Web, then click empty canvas space. Under **Canvas**, choose **JavaScript** or **CSS**. Use **Load file…** to copy a UTF-8 file into the page, or edit the source there. **Save file…** writes a separate copy. Changes to an external file require loading it again.
 

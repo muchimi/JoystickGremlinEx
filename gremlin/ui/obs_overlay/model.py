@@ -487,7 +487,32 @@ SVG_AIRCRAFT_PRESETS = {
     )
 }
 SVG_AIRCRAFT_PRESETS["svg_boeing_vs_wheel"] = ("SVG Boeing V/S Wheel", "boeing_vs_wheel", (72, 132), {"web_svg": True})
-WIDGET_PRESETS = {**AIRCRAFT_CONTROL_PRESETS, **COCKPIT_PRESETS, **SVG_CONTROL_PRESETS, **SVG_AIRCRAFT_PRESETS}
+# Web components use an ordinary label for geometry and the editor placeholder.
+# The browser resolves the component ID without importing a game plugin in the designer.
+WEB_COMPONENTS = {
+    "web_clock": ("Local Clock", "gex-clock", (240, 72), "mdi.clock-outline"),
+    "web_shield_demo": ("Shield Simulator", "sc-shields-demo", (360, 590), "mdi.shield-outline"),
+    "web_sc_limits": ("SC Flight Limits", "sc:main:limiters", (256, 500), "mdi.tune-vertical"),
+    "web_sc_shields": ("SC Shields", "sc:main:shields", (400, 492), "mdi.shield"),
+    "web_sc_scanner": ("SC Scanner", "sc:scanning:scanner", (540, 500), "mdi.radar"),
+    "web_sc_vitals": ("SC Vitals", "sc:environment:readings", (720, 465), "mdi.heart-pulse"),
+    "web_sc_emotes": ("SC Emotes", "sc:emotes:actions", (940, 460), "mdi.emoticon-outline"),
+    "web_sc_ifcs": ("SC Flight Assist", "sc:ifcs:actions", (940, 460), "mdi.airplane"),
+    "web_sc_target": ("SC Target", "sc:combat:target", (464, 356), "mdi.crosshairs-gps"),
+    "web_sc_counts": ("SC Countermeasures", "sc:combat:countermeasure-counts", (464, 140), "mdi.counter"),
+    "web_sc_turret": ("SC Turret Speed", "sc:combat:limiters", (110, 560), "mdi.speedometer"),
+    "web_sc_laser": ("SC Laser Power", "sc:mining:limiters", (100, 580), "mdi.flash"),
+    "web_sc_mining": ("SC Mining Gauges", "sc:mining:scanner", (606, 252), "mdi.pickaxe"),
+    "web_sc_salvage": ("SC Salvage Gauges", "sc:salvage:scanner", (606, 252), "mdi.recycle"),
+    "web_sc_charts": ("SC Frame Rate", "sc:debug:charts", (480, 320), "mdi.chart-line"),
+    "web_sc_modes": ("SC Combat Modes", "sc:combat:actions", (940, 80), "mdi.toggle-switch"),
+}
+WEB_COMPONENT_PRESETS = {
+    key: (title, "label", size, dict(web_component=component, fill="#132635", font_color="#83d6d3", font_size=16))
+    for key, (title, component, size, _) in WEB_COMPONENTS.items()
+}
+WIDGET_PRESETS = {**AIRCRAFT_CONTROL_PRESETS, **COCKPIT_PRESETS, **SVG_CONTROL_PRESETS,
+                  **SVG_AIRCRAFT_PRESETS, **WEB_COMPONENT_PRESETS}
 
 PALETTE_GROUPS = (
     ("Buttons", ("custom_button", "button", "push_button", "gps_button", "display_button", "toggle", "rocker_2way", "rocker_3way", "metal_rocker",
@@ -504,6 +529,7 @@ PALETTE_GROUPS = (
     ("Meters", ("custom_gauge", "led", "segment_display", *TAPE_WIDGET_TYPES, "history", "sys_stats", "stopwatch")),
     ("Special", ("fcu_speed_knob", "fcu_heading_knob", "fcu_altitude_knob", "efis_baro_knob", "efis_range_knob",
                  *BOEING_ROTARY_TYPES)),
+    ("Web components", tuple(WEB_COMPONENTS)),
     ("Other", ("axis_graph", "axis_bars", "label", "backlit_label", "input_display",
                "shape", "image", "svg", "application", "remote_view", "streamdeck", "browser", "efb", "ocr")),
 )
@@ -3011,7 +3037,9 @@ def new_widget(widget_type: str, x: int = 40, y: int = 40) -> dict[str, Any]:
     if preset:
         item.update(name=title, w=size[0], h=size[1])
         item["style"].update(style)
-        if widget_type == "gps_button" and item["style"].get("gps_indicator") == "annunciator":
+        if preset_name in WEB_COMPONENTS:
+            item["label"] = title
+        elif widget_type == "gps_button" and item["style"].get("gps_indicator") == "annunciator":
             item["label"] = {
                 "svg_master_caution": "MASTER\nCAUTION", "svg_master_warning": "MASTER\nWARNING",
                 "svg_boeing_ap": "AP", "svg_airbus_ap": "AP 1", "svg_garmin_ap": "AP",

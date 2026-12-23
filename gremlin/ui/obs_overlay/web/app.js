@@ -209,6 +209,7 @@
       width: canvasW + "px", height: canvasH + "px"});
     hitEl.after(webLayer);
     const components = [];
+    const clocks = [];
     const cockpit = session.pages?.find(page => page.name === "Star Citizen Cockpit" && page.href);
     for (const item of session.components || []) {
       if (item.layer !== undefined) {
@@ -248,6 +249,13 @@
         url.searchParams.set("schema", new URL(location.href).searchParams.get("schema") || "auto");
         src = url.href;
       }
+      if (item.component === "gex-clock") {
+        box.style.cssText += ";display:grid;place-items:center;background:#101e29;color:#80e1d6;font:24px Consolas,monospace";
+        clocks.push(box);
+      } else if (match && !cockpit) {
+        box.style.cssText += ";display:grid;place-items:center;background:#132635;color:#83d6d3;text-align:center";
+        box.textContent = "Star Citizen cockpit unavailable";
+      }
       if (src) {
         box.style.pointerEvents = "auto";
         const view = document.createElement("iframe");
@@ -265,6 +273,15 @@
     lampStates = "";
     updateLamps(initialLamps);
     pageAbort = new AbortController();
+    if (clocks.length) {
+      const tick = () => {
+        const time = new Date().toLocaleTimeString();
+        for (const clock of clocks) clock.textContent = time;
+      };
+      tick();
+      const timer = setInterval(tick, 1000);
+      pageAbort.signal.addEventListener("abort", () => clearInterval(timer), {once: true});
+    }
     window.gexOverlay = {pageId: session.page_id, pages: session.pages, layer: webLayer, components, signal: pageAbort.signal};
     if (session.web_css) {
       pageStyle = document.createElement("style");

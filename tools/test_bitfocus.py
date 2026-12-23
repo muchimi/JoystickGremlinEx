@@ -40,6 +40,323 @@ class CompanionTests(unittest.TestCase):
         self.connections = {"osc": dict(moduleId="generic-osc", label="osc")}
         self.page.buttons["1,3"] = Button(command="/gear", feedback="/star-citizen/gear")
 
+    def test_package_exchange_after_removing_sources(self):
+        from gremlin import bitfocus_module, bitfocus_package as package
+        from gremlin.config import Configuration
+        from PySide6 import QtCore
+
+        self.enterContext(patch.object(Configuration(), "_data", {}))
+        self.enterContext(patch.object(Configuration(), "save"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "flight.gexbitfocus"
+            with tempfile.TemporaryDirectory() as source:
+                images = []
+                for color in ("red", "green"):
+                    path = Path(source, color, "lamp.svg")
+                    path.parent.mkdir()
+                    path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="{color}"/></svg>')
+                    images.append(str(path))
+                module = Path(source, "example.py")
+                module.write_text("def gear(value): return ('down', value * 2)\n")
+                approved, _ = bitfocus_module.approve(module)
+                button = self.page.buttons["1,3"]
+                button.image, button.active = images
+                button.state_images = {"down": images[1]}
+                button.callback = "gear"
+                self.page.identity, self.page.number = "old-id", 12
+                other = Page("Navigation", "Stream Deck", buttons={
+                    "0,0": Button(image=images[0], destination=12, target_group="old-surface")})
+                package.export_package([self.page, other], archive, approved)
+                self.assertEqual(button.image, images[0])
+                self.assertEqual(self.page.identity, "old-id")
+            pages, files = package.read_package(archive)
+            self.assertEqual(len(files), 3)
+            self.assertEqual(pages[1].buttons["0,0"].target_group, "")
+            self.assertEqual(pages[1].buttons["0,0"].destination, 12)
+            manager = Bitfocus()
+            editor = Designer(manager)
+            self.addCleanup(editor.deleteLater)
+            with patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(str(archive), "")), \
+                    patch.object(QtCore.QStandardPaths, "writableLocation", return_value=str(root)), \
+                    patch.object(editor, "_choose_panels", return_value=pages), patch.object(editor, "_client") as client:
+                editor._import_panels()
+                client.assert_not_called()
+            self.assertEqual(len(manager.pages), 2)
+            self.assertEqual((editor.draft.identity, editor.draft.number, editor.draft.group), ("", 0, ""))
+            xml = etree.Element("profile")
+            manager.to_xml(xml)
+            restored = Bitfocus()
+            restored.from_xml(xml)
+            key = restored.pages[0].buttons["1,3"]
+            self.assertEqual(key.command, "/gear")
+            self.assertEqual(key.callback, "gear")
+            self.assertEqual(key.image, restored.pages[1].buttons["0,0"].image)
+            self.assertEqual(key.active, key.state_images["down"])
+            self.assertNotEqual(Path(key.image).read_bytes(), Path(key.active).read_bytes())
+            self.assertFalse(key.render("down").isNull())
+            with self.assertRaises(ValueError):
+                bitfocus_module.load(restored.module_path)
+            bitfocus_module.approve(restored.module_path)
+            self.assertEqual(bitfocus_module.load(restored.module_path)[key.callback](3), ("down", 6))
+            drafts, same = package.install(pages[:1], files, root, restored.module_path)
+            self.assertEqual(len(drafts), 1)
+            self.assertEqual(same, restored.module_path)
+            files[package.MODULE] = b"def gear(x): return 0"
+            with self.assertRaisesRegex(ValueError, "different backing"):
+                package.install(pages, files, root, same)
+
+    def test_package_rejects_bad_assets_without_replacing_previous_export(self):
+        import json
+        import zipfile
+        from gremlin import bitfocus_package as package
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "one.gexbitfocus")
+            package.export_package([self.page], path)
+            valid = path.read_bytes()
+            self.page.buttons["1,3"].image = str(Path(folder, "missing.png"))
+            with self.assertRaises(FileNotFoundError):
+                package.export_package([self.page], path)
+            self.assertEqual(path.read_bytes(), valid)
+            with zipfile.ZipFile(path) as archive:
+                data = json.loads(archive.read(package.MANIFEST))
+            for name in ("../outside.png", "assets/missing.png", "C:/local.png", "backing.py"):
+                data["pages"][0]["buttons"]["1,3"]["image"] = name
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr(package.MANIFEST, json.dumps(data))
+                with self.assertRaises(ValueError):
+                    package.read_package(path)
+
+    def test_package_selection_and_cancel(self):
+        from gremlin import bitfocus_package as package
+        from PySide6 import QtCore
+
+        manager = Bitfocus()
+        manager.pages = [self.page]
+        editor = Designer(manager)
+        self.addCleanup(editor.deleteLater)
+        def select_second():
+            dialog = QtWidgets.QApplication.activeModalWidget()
+            choices = dialog.findChild(QtWidgets.QTreeWidget)
+            choices.topLevelItem(0).setCheckState(0, QtCore.Qt.CheckState.Unchecked)
+            dialog.accept()
+        QtCore.QTimer.singleShot(0, select_second)
+        second = Page("Other", "Stream Deck")
+        self.assertEqual(editor._choose_panels([self.page, second], False), [second])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "one.gexbitfocus")
+            package.export_package([self.page], path)
+            with patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(str(path), "")), \
+                    patch.object(QtCore.QStandardPaths, "writableLocation", return_value=folder), \
+                    patch.object(editor, "_choose_panels", side_effect=[[], [self.page]]):
+                editor._import_panels()
+                self.assertEqual(manager.pages, [self.page])
+                editor._import_panels()
+                self.assertEqual(editor.draft.name, "GEX Cockpit (2)")
+                self.assertIs(manager.pages[0], self.page)
+
+    def test_package_matches_connected_grids_without_losing_offline_pages(self):
+        from gremlin.bitfocus import QtCore, panel_fits
+        editor = Designer(Bitfocus())
+        self.addCleanup(editor.deleteLater)
+        editor._populate_devices([("deck", "Stream Deck XL", "Cockpit")], {})
+        small = Page("Flight", "Stream Deck", buttons={"0,0": Button(span=3)})
+        dial = Page("Live", "Loupedeck Live", buttons={"0,0": Button(left="/decrease")})
+        self.assertTrue(panel_fits(small, "Stream Deck XL"))
+        self.assertFalse(panel_fits(small, "Companion · 4×2"))
+        self.assertFalse(panel_fits(dial, "Stream Deck XL"))
+        QtCore.QTimer.singleShot(0, lambda: QtWidgets.QApplication.activeModalWidget().accept())
+        selected = editor._choose_panels([dial, small], False)
+        self.assertEqual([(p.name, p.panel, p.group) for p in selected], [("Flight", "Stream Deck XL", "deck")])
+        self.assertEqual(small.panel, "Stream Deck")
+        editor._populate_devices([], {})
+        QtCore.QTimer.singleShot(0, lambda: QtWidgets.QApplication.activeModalWidget().accept())
+        self.assertEqual(editor._choose_panels([dial, small], False), [dial, small])
+
+    def test_package_maps_each_draft_to_a_local_alias_or_offline(self):
+        from gremlin import bitfocus_package as package
+        from PySide6 import QtCore
+
+        manager = Bitfocus()
+        editor = Designer(manager)
+        self.addCleanup(editor.deleteLater)
+        devices = [("pilot", "Stream Deck XL", "SDXL"), ("copilot", "Stream Deck XL", "AUX"),
+                   ("instruments", "Loupedeck Live", "LD")]
+        editor._populate_devices(devices, {})
+        options = []
+
+        def map_devices():
+            dialog = QtWidgets.QApplication.activeModalWidget()
+            tree = dialog.findChild(QtWidgets.QTreeWidget)
+            for i in range(tree.topLevelItemCount()):
+                combo = tree.itemWidget(tree.topLevelItem(i), 2)
+                options.append([combo.itemText(j) for j in range(combo.count())])
+                combo.setCurrentIndex(i)
+            dialog.accept()
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "flight.gexbitfocus")
+            package.export_package([Page(name, "Stream Deck XL") for name in ("Flight", "Systems", "Spare")], path)
+            with patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(str(path), "")), \
+                    patch.object(QtCore.QStandardPaths, "writableLocation", return_value=folder):
+                QtCore.QTimer.singleShot(0, map_devices)
+                editor._import_panels()
+        self.assertEqual(options, [["SDXL", "AUX", "Layout only (offline)"]] * 3)
+        root = etree.Element("profile")
+        manager.to_xml(root)
+        restored = Bitfocus()
+        restored.from_xml(root)
+        self.assertEqual([p.group for p in restored.pages], ["pilot", "copilot", ""])
+        editor._load(1)
+        self.assertEqual(editor.devices.currentText(), "AUX")
+        editor._load(2)
+        self.assertEqual(editor.devices.currentData(), ("Stream Deck XL", ""))
+
+    def test_distributed_star_citizen_packages_render_and_rebind(self):
+        from gremlin import bitfocus_package as package, bitfocus_module
+        from PySide6 import QtCore
+        from gremlin.config import Configuration
+
+        self.enterContext(patch.object(Configuration(), "_data", {}))
+        self.enterContext(patch.object(Configuration(), "save"))
+        root = Path(__file__).resolve().parents[1] / "plugins/starcitizen/panels"
+        local = {"new-osc": dict(moduleId="generic-osc", label="Local", enabled=True)}
+        for model, count in (("Stream Deck", 1), ("Stream Deck XL", 4), ("Loupedeck Live", 3)):
+            with self.subTest(model=model), tempfile.TemporaryDirectory() as folder:
+                pages, files = package.read_package(root / f"SC {model}.gexbitfocus")
+                self.assertEqual(len(pages), count)
+                manager = Bitfocus()
+                editor = Designer(manager)
+                self.addCleanup(editor.deleteLater)
+                editor._populate_devices([("local", model, "Local panel")], local)
+                QtCore.QTimer.singleShot(0, lambda: QtWidgets.QApplication.activeModalWidget().accept())
+                selected = editor._choose_panels(pages, package.MODULE in files)
+                self.assertEqual(len(selected), count)
+                manager.pages, manager.module_path = package.install(selected, files, folder)
+                if manager.module_path:
+                    bitfocus_module.approve(manager.module_path)
+                editor = Designer(manager)
+                self.addCleanup(editor.deleteLater)
+                editor._populate_devices([("local", model, "Local panel")], local)
+                for i, page in enumerate(manager.pages):
+                    self.assertEqual(page.panel, model)
+                    self.assertTrue(all(b.destination <= 0 for b in page.buttons.values()))
+                    editor._load(i)
+                    editor._prepare()
+                    self.assertEqual(editor.draft.group, "local")
+                    built = editor.draft.build(local)
+                    self.assertEqual(set(built["instances"]), {"new-osc"})
+                    self.assertTrue(built["page"]["controls"])
+
+    def test_profile_module_requires_local_approval_and_preserves_callback(self):
+        from gremlin import bitfocus_module
+        from gremlin.config import Configuration
+
+        config = Configuration()
+        self.enterContext(patch.object(config, "_data", {}))
+        self.enterContext(patch.object(config, "save"))
+        manager = Bitfocus()
+        manager.pages = [self.page]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "feedback.py")
+            path.write_text("def gear(value): return value\n", encoding="utf8")
+            with self.assertRaises(ValueError):
+                bitfocus_module.load(str(path))
+            editor = Designer(manager)
+            self.addCleanup(editor.deleteLater)
+            editor._set_module(*bitfocus_module.approve(path))
+            editor._pick("1,3")
+            editor.callback_box.setCurrentText("gear")
+            self.assertEqual(editor.draft.buttons["1,3"].callback, "gear")
+            editor._pick("0,0")
+            self.assertEqual(editor.callback_box.currentText(), "Direct feedback")
+            editor._pick("1,3")
+            self.assertEqual(editor.callback_box.currentText(), "gear")
+            editor._save()
+            root = etree.Element("profile")
+            manager.to_xml(root)
+            restored = Bitfocus()
+            restored.from_xml(root)
+            self.assertEqual(restored.module_path, str(path.resolve()))
+            self.assertEqual(restored.pages[0].buttons["1,3"].callback, "gear")
+            self.assertEqual(bitfocus_module.load(restored.module_path)["gear"](7), 7)
+            path.write_text("raise RuntimeError('changed')\ndef gear(value): return value", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                bitfocus_module.load(restored.module_path)
+            # Selecting a file only parses its function names in the editor.
+            self.assertEqual(bitfocus_module.approve(path)[1], ["gear"])
+
+    def test_example_feedback_updates_image_and_number_independently(self):
+        from unittest.mock import Mock
+        from gremlin import bitfocus_module
+        from gremlin.config import Configuration
+
+        config = Configuration()
+        self.enterContext(patch.object(config, "_data", {}))
+        self.enterContext(patch.object(config, "save"))
+        sample = Path(__file__).resolve().parents[1] / "docs/examples/bitfocus_panel_feedback.py"
+        manager = Bitfocus()
+        manager.module_path, _ = bitfocus_module.approve(sample)
+        manager._callbacks = bitfocus_module.load(manager.module_path)
+        manager._live = [{"id": "test"}]
+        manager._job = Mock()
+        manager._job.done.return_value = False
+        manager._hub = Mock()
+        manager._osc = Mock()
+        self.page.number, self.page.identity = 1, "test"
+        manager.pages = [self.page]
+        gear = self.page.buttons["1,3"]
+        gear.callback = "gear_image"
+        speed = "/star-citizen/vehicle/flight/instruments/speed"
+        self.page.buttons["0,0"] = Button(feedback=speed, callback="speed_kmh", decimals=1)
+        self.page.buttons["0,1"] = Button(feedback=speed, callback="speed_image_and_value", decimals=1)
+        readings = {gear.feedback: ("deploying",), speed: (100.04,)}
+        manager._hub.latest.side_effect = readings.get
+        manager._tick()
+        def values():
+            return {key[-2:]: data[1] for key, data in manager._pending.items()}
+        self.assertEqual(values(), {(1, 3): "moving", (0, 0): 360.1,
+                                    (0, 1): bitfocus_module.KeyDisplay("warning", 360.1)})
+        manager._pending.clear()
+        manager._tick()
+        self.assertFalse(manager._pending)
+        readings.clear()
+        manager._tick()
+        self.assertEqual(values(), {(1, 3): "unknown", (0, 0): None,
+                                    (0, 1): bitfocus_module.KeyDisplay("unknown", None)})
+        manager._callbacks["gear_image"] = Mock(side_effect=ValueError("bad gear"))
+        readings.update({gear.feedback: ("deployed",), speed: (0,)})
+        with self.assertLogs("system", level="ERROR"):
+            manager._tick()
+        self.assertIsNone(values()[1, 3])
+        self.assertEqual(values()[0, 0], 0)
+        manager._osc.latest_message.assert_not_called()
+
+    def _ensure_test_font(self):
+        from PySide6.QtGui import QFontDatabase
+        if not QFontDatabase.families():
+            # Windows Qt's offscreen platform does not enumerate system fonts.
+            font = Path(os.environ["WINDIR"]) / "Fonts" / "segoeuib.ttf"
+            font_id = QFontDatabase.addApplicationFont(str(font))
+            self.assertGreaterEqual(font_id, 0)
+            self.addCleanup(QFontDatabase.removeApplicationFont, font_id)
+
+    def test_callback_selects_artwork_and_formats_a_value_on_the_same_key(self):
+        self._ensure_test_font()
+        from gremlin.bitfocus_module import KeyDisplay
+        from PySide6.QtGui import QImage
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "warning.png")
+            image = QImage(144, 144, QImage.Format_RGB32)
+            image.fill(0xFFAB1200)
+            self.assertTrue(image.save(str(path)))
+            key = Button(label="{value}", state_images={"warning": str(path)}, decimals=1)
+            first = key.render(KeyDisplay("warning", 385))
+            self.assertEqual(first.pixelColor(7, 7).name(), "#ab1200")
+            self.assertNotEqual(first, key.render(KeyDisplay("warning", 400)))
+            self.assertNotEqual(first.pixelColor(7, 7), key.render(KeyDisplay("normal", 385)).pixelColor(7, 7))
+
     def test_manager_requires_installed_companion_52_or_newer(self):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "Companion.exe"
@@ -139,13 +456,7 @@ class CompanionTests(unittest.TestCase):
 
     def test_segment_and_text_keys_keep_characters_together(self):
         from gremlin.bitfocus_widgets import split_line
-        from PySide6.QtGui import QFontDatabase
-        if not QFontDatabase.families():
-            # Windows Qt's offscreen platform does not enumerate system fonts.
-            font = Path(os.environ["WINDIR"]) / "Fonts" / "segoeuib.ttf"
-            font_id = QFontDatabase.addApplicationFont(str(font))
-            self.assertGreaterEqual(font_id, 0)
-            self.addCleanup(QFontDatabase.removeApplicationFont, font_id)
+        self._ensure_test_font()
         self.assertEqual(split_line("1234", 4, True), ["1", "2", "3", "4"])
         self.assertEqual(split_line("123.456", 3, True), ["12", "3.4", "56"])
         self.assertEqual(split_line("A\u0301B🚀", 3), ["A\u0301", "B", "🚀"])
@@ -269,17 +580,18 @@ class CompanionTests(unittest.TestCase):
         manager.pages = [self.page, other]
         editor = Designer(manager)
         self.addCleanup(editor.close)
-        self.assertFalse(editor.startup.isChecked())
-        editor.startup.click()
-        editor._load(1)
-        self.assertFalse(editor.startup.isChecked())
-        editor.startup.click()
+        settings = editor.settings
+        settings._populate({})
+        self.assertEqual(settings.startup_page.currentIndex(), 0)
+        settings.startup_page.setCurrentIndex(1)
+        self.assertEqual(manager.startup_pages, {"group:deck": "first"})
+        settings.startup_page.setCurrentIndex(2)
         root = etree.Element("profile")
         manager.to_xml(root)
         loaded = Bitfocus()
         loaded.from_xml(root)
         self.assertEqual(loaded.startup_pages, {"group:deck": "second"})
-        editor.startup.click()
+        settings.startup_page.setCurrentIndex(0)
         self.assertEqual(manager.startup_pages, {})
         loaded.from_xml(etree.Element("profile"))
         self.assertEqual(loaded.startup_pages, {})
@@ -312,6 +624,169 @@ class CompanionTests(unittest.TestCase):
             stopped.set()
             Bitfocus._show_startup_pages(layout, {"group:deck": "first"}, stopped)
             navigate.assert_called_once_with(layout, 1, stopped)
+
+    def test_internal_osc_loopback_select_and_back(self):
+        from gremlin.ui.osc_device import OscClient, OscInterface
+        from gremlin import bitfocus_banner
+        from unittest.mock import call
+
+        manager = Bitfocus()
+        self.page.number, self.page.identity = 1, "flight"
+        other = Page("GEX Radio", "Stream Deck", "group:other", number=2, identity="radio")
+        nav = navigation([self.page, other], "GEX Navigation")
+        nav.number, nav.identity = 3, "navigation"
+        manager.pages = [self.page, other, nav]
+        interface = OscInterface()
+        sender = OscClient(interface.hostIp, interface.hostPort)
+        sender.start()
+        self.addCleanup(sender.stop)
+        self.assertTrue(sender.isLoopback)
+        with patch.object(Bitfocus, "_tick"):
+            manager.start()
+        self.addCleanup(manager.stop)
+        manager._live = [dict(id=p.identity, name=p.name) for p in manager.pages]
+        from action_plugins.map_to_osc import MapToOscFunctor, MapToOscWidget, OscInputWidget
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        parameter = OscInputWidget(enabled=True, is_press_integer=True, value_press=1, value_release=0)
+        self.addCleanup(parameter.deleteLater)
+        action = SimpleNamespace(command="/gex/bitfocus/select", input_is_axis=lambda: False, v1_enabled=True,
+                                 v2_enabled=False, v1_is_send_on_press_enabled=True, v1_is_send_on_release_enabled=True,
+                                 v1_is_press_integer=True, v1_is_release_integer=False)
+        editor = SimpleNamespace(action_data=action, _v1_widget=parameter)
+        parameter.setValuePressed(2)
+        parameter._value_release_widget._is_int_widget.click()
+        self.assertEqual(parameter.valueReleased(), 0)
+        MapToOscWidget._v1_value_press_changed(editor)
+        MapToOscWidget._v1_value_release_changed(editor)
+        self.assertEqual((action.v1_press, action.v1_release), (2, 0))
+        functor = SimpleNamespace(action_data=action, osc_client=sender, _start_client=Mock(return_value=True))
+        for pressed in (True, False):
+            MapToOscFunctor.process_event(functor, SimpleNamespace(is_pressed=pressed), None)
+        sender.send("/gex/bitfocus/previous", 1)
+        sender.send("/gex/bitfocus/previous", 0)
+        sender.sendEx("/gex/bitfocus/select", ["gex cockpit"])
+        sender.send("/gex/bitfocus/previous/2", 1)
+        sender.send("/gex/bitfocus/select/1", 1)
+        sender.send("/gex/bitfocus/select/1", 0)
+        sender.send("/gex/bitfocus/select", 1.5)
+        sender.send("/other", 1)
+        self.assertEqual(list(manager._navigation_commands),
+                         [(False, 2), (True, None), (False, "gex cockpit"), (True, 2), (False, 1)])
+        manager._pending.clear()
+        self.page.buttons.clear()
+        with (patch("gremlin.bitfocus.Companion") as api, patch("gremlin.bitfocus._post") as post,
+              patch.object(bitfocus_banner.running, "is_set", return_value=False)):
+            client = api.return_value.__enter__.return_value
+            client.pages.return_value = manager._live
+            client.export.return_value = nav.build({})
+            for _ in range(5):
+                manager._tick()
+                manager._job.result(timeout=2)
+            manager._tick()
+            self.assertEqual(post.call_args_list, [call(3, "0", str(col), "press", {}) for col in (1, 3, 0, 3, 0)])
+            self.assertEqual(manager._last_surface, "group:deck")
+            manager.stop()
+            sender.send("/gex/bitfocus/previous", 1)
+            self.assertFalse(manager._navigation_commands)
+
+    def test_named_device_and_page_from_editor_and_map_to_osc_ex(self):
+        from action_plugins.map_to_osc_ex import MapToOscEx, OscArg
+        from gremlin.ui.osc_device import OscClient, OscInterface
+        from gremlin import bitfocus_banner
+        from types import SimpleNamespace
+        from unittest.mock import Mock, call
+
+        manager = Bitfocus()
+        first = Page("GEX Flight / Power", "Stream Deck", "left", number=1, identity="first")
+        second = Page(first.name, first.panel, "right", number=2, identity="second")
+        nav = navigation([first, second], "GEX Navigation")
+        nav.number, nav.identity = 3, "nav"
+        manager.pages = [first, second, nav]
+        devices = [("left", first.panel, "Pilot"), ("right", second.panel, "Co Pilot")]
+        editor = Designer(manager)
+        self.addCleanup(editor.deleteLater)
+        self.assertTrue(editor.osc_selection.isReadOnly())
+        self.assertEqual(editor.osc_selection.text(), "/gex/bitfocus/select/1")
+        editor._populate_devices(devices, {})
+        self.assertIn("/select/Pilot/", editor.osc_selection.text())
+        editor._new()
+        self.assertFalse(editor.osc_selection.text())
+        self.assertFalse(editor.copy_osc.isEnabled())
+        editor._load(1)
+        editor._populate_devices(devices + [("duplicate", second.panel, "Co Pilot")], {})
+        self.assertEqual(editor.osc_selection.text(), "/gex/bitfocus/select/2")
+        editor._populate_devices(devices, {})
+        self.assertTrue(editor.copy_osc.isEnabled())
+        with patch.object(QtWidgets.QApplication, "clipboard") as clipboard:
+            from PySide6 import QtCore, QtTest
+            QtTest.QTest.mouseClick(editor.copy_osc, QtCore.Qt.MouseButton.LeftButton)
+            address = clipboard.return_value.setText.call_args.args[0]
+        self.assertEqual(address, editor.osc_selection.text())
+        self.assertEqual(address, "/gex/bitfocus/select/Co%20Pilot/GEX%20Flight%20%2F%20Power")
+        interface = OscInterface()
+        sender = OscClient(interface.hostIp, interface.hostPort)
+        sender.start()
+        self.addCleanup(sender.stop)
+        with patch.object(Bitfocus, "_tick"):
+            manager.start()
+        self.addCleanup(manager.stop)
+        manager._live = [dict(id=p.identity, name=p.name) for p in manager.pages]
+        sender.send(address, 1)
+        sender.send(address, 0)
+        args = [OscArg(0, "PILOT"), OscArg(1, "gex flight / power")]
+        for arg in args:
+            arg.setSourceMode("value")
+        action = SimpleNamespace(command="/gex/bitfocus/select", args=args, osc_client=sender,
+                                 input_is_axis=lambda: False, _start_client=Mock(return_value=True),
+                                 exec_on_press=True, exec_on_release=False)
+        for edge in (True, False):
+            MapToOscEx.process_event(action, edge, None)
+        sender.sendEx("/gex/bitfocus/select", ["Pilot", ""])
+        self.assertEqual(len(manager._navigation_commands), 2)
+        with (patch("gremlin.bitfocus.Companion") as api, patch("gremlin.bitfocus._post") as post,
+              patch("gremlin.bitfocus.surfaces", return_value=[(*d, d[0]) for d in devices]) as discover,
+              patch.object(bitfocus_banner.running, "is_set", return_value=False)):
+            client = api.return_value.__enter__.return_value
+            client.pages.return_value = manager._live
+            client.export.return_value = nav.build({})
+            for _ in range(2):
+                manager._tick()
+                manager._job.result(timeout=2)
+            manager._tick()
+            self.assertEqual(post.call_args_list, [call(3, "0", "1", "press", {}), call(3, "0", "0", "press", {})])
+            self.assertEqual(manager._last_surface, "left")
+            with self.assertLogs("system", level="WARNING"):
+                for selector in [("Offline", first.name), ("Pilot", "Missing")]:
+                    manager._run_navigation(manager.pages, False, selector, None, manager._stopped)
+                discover.return_value = [(*d, d[0]) for d in devices] + [("other", first.panel, "pilot", "third")]
+                manager._run_navigation(manager.pages, False, ("Pilot", first.name), None, manager._stopped)
+            self.assertEqual(post.call_count, 2)
+
+    def test_osc_navigation_rejects_ambiguous_or_modified_targets(self):
+        from threading import Event
+
+        self.page.number, self.page.identity = 1, "flight"
+        other = Page("GEX Radio", "Stream Deck", "group:other", number=2, identity="radio")
+        nav = navigation([self.page, other], "GEX Navigation")
+        nav.number, nav.identity = 3, "navigation"
+        layout = [self.page, other, nav, Page("Draft", "Stream Deck")]
+        stop = Event()
+        with (patch("gremlin.bitfocus.Companion") as api, patch("gremlin.bitfocus._post") as post,
+              self.assertLogs("system", level="WARNING")):
+            Bitfocus._run_navigation(layout, True, None, None, stop)
+            Bitfocus._run_navigation(layout, False, "Draft", None, stop)
+            Bitfocus._run_navigation(layout, False, 99, None, stop)
+            api.assert_not_called()
+            client = api.return_value.__enter__.return_value
+            client.pages.return_value = [dict(id=p.identity, name=p.name) for p in layout[:3]]
+            data = nav.build({})
+            action_sets(data["page"]["controls"]["0"]["2"])["down"][0]["options"]["page"]["value"] = 2
+            client.export.return_value = data
+            Bitfocus._run_navigation(layout, True, 1, None, stop)
+            stop.set()
+            Bitfocus._run_navigation(layout, False, 1, None, stop)
+            post.assert_not_called()
 
     def test_navigation_and_guard(self):
         self.page.number, self.page.identity = 1, "uid"
@@ -420,6 +895,63 @@ class CompanionTests(unittest.TestCase):
               patch.object(banner, "_play", side_effect=[False, True]) as play):
             banner._run()
             self.assertEqual(play.call_count, 2)
+
+    def test_banner_cache_reuses_frames_and_rebuilds_after_changes(self):
+        from gremlin import bitfocus_banner as banner
+        from PySide6.QtGui import QImage, QColor
+
+        cells = {(0, 0): (72, 72), (0, 1): (72, 72)}
+        image = QImage(str(banner.ARTWORK))
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(banner.QtCore.QStandardPaths, "writableLocation", return_value=folder),
+              patch.object(banner, "banner_tiles", wraps=banner.banner_tiles) as render):
+            first = banner._cached_tiles(cells, image, {})
+            self.assertEqual(first, banner._cached_tiles(dict(reversed(cells.items())), QImage(str(banner.ARTWORK)), {}))
+            self.assertEqual(render.call_count, 1)
+            gaps = {(0, 0): (20, 0)}
+            self.assertNotEqual(first, banner._cached_tiles(cells, image, gaps))
+            image.fill(QColor("red"))
+            red = banner._cached_tiles(cells, image, gaps)
+            self.assertEqual(render.call_count, 3)
+            next(Path(folder).rglob("*.json")).write_bytes(b"truncated")
+            self.assertEqual(red, banner._cached_tiles(cells, image, gaps))
+            self.assertEqual(render.call_count, 4)
+            banner._cached_tiles({(0, 0): (96, 96)}, image, {})
+            self.assertEqual(render.call_count, 5)
+
+    def test_banner_preloads_all_keys_and_only_posts_final_tiles(self):
+        from gremlin import bitfocus_banner as banner
+        from gremlin.bitfocus import layer
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        pages = []
+        client.pages.side_effect = lambda: list(pages)
+        def append(data):
+            pages.append(data["page"])
+            return len(pages), data["page"]["id"]
+        client.append.side_effect = append
+        client.call.return_value = "ok"
+        cells = {(0, 0): (96, 96), (0, 1): (96, 96), (1, 2): (72, 72)}
+        frames = {pos: (f"glow{pos}", f"final{pos}") for pos in cells}
+        with (patch.object(banner, "_targets", return_value=[("deck", cells, {})]),
+              patch.object(banner, "_cached_tiles", return_value=frames),
+              patch.object(banner, "_post") as post, patch.object(banner.time, "sleep")):
+            self.assertTrue(banner._play(client, None))
+        controls = pages[0]["controls"]
+        for (row, col), (glow, _) in frames.items():
+            control = controls[str(row)][str(col)]
+            self.assertEqual(layer(control, "image")["base64Image"]["value"], glow)
+            self.assertTrue(control["options"]["canModifyStyleInApis"])
+        for col, destination in (("0", 1), ("1", "back")):
+            action = action_sets(controls["0"][col])["down"][0]
+            self.assertEqual(action["options"]["page"]["value"], destination)
+        self.assertEqual(post.call_args_list[0].args, (1, 0, 0, "press", {}))
+        self.assertEqual(post.call_args_list[-1].args, (1, 0, 1, "press", {}))
+        writes = [call.args for call in post.call_args_list if call.args[3] == "style"]
+        self.assertEqual(len(writes), len(cells))
+        self.assertEqual({(r, c): data["png64"] for _, r, c, _, data in writes},
+                         {pos: pair[1] for pos, pair in frames.items()})
 
     def test_banner_cleanup_after_failed_frame(self):
         from gremlin import bitfocus_banner as banner
@@ -530,11 +1062,94 @@ class CompanionTests(unittest.TestCase):
             self.assertEqual(editor.fields["active"].text(), "gear.png")
         editor.close()
 
+    def test_device_settings_aliases_persist_and_route_by_id(self):
+        from gremlin.bitfocus import device_aliases, _device_labels, _named_surface, surfaces
+        from PySide6 import QtCore
+        from threading import Event
+        from unittest.mock import Mock
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        path = str(Path(folder, "bitfocus.ini"))
+        self.enterContext(patch("gremlin.bitfocus._alias_settings",
+                                side_effect=lambda: QtCore.QSettings(path, QtCore.QSettings.Format.IniFormat)))
+        manager = Bitfocus()
+        self.page.number, self.page.identity = 1, "flight"
+        manager.pages = [self.page]
+        editor = Designer(manager)
+        self.addCleanup(editor.deleteLater)
+        dialog = editor.settings
+        client = Mock(token="test")
+        deck = dict(type="Elgato Stream Deck XL", groupId="group:deck", displayName="Captain", id="usb1", isConnected=True)
+        live = dict(type="Loupedeck Live", groupId="group:live", displayName="Copilot", id="usb2", isConnected=True)
+        client.collection.return_value = [deck, live, dict(live, id="gone", isConnected=False)]
+        dialog.discover(client)
+        dialog._populate({})
+        self.assertEqual(dialog.table.rowCount(), 2)
+        dialog.table.cellWidget(0, 3).setText(" SDXL ")
+        field = dialog.table.cellWidget(1, 3)
+        for duplicate in ("sdxl", "CAPTAIN"):
+            field.setText(duplicate)
+            with self.assertRaisesRegex(ValueError, "unique alias"):
+                dialog._save()
+            self.assertFalse(device_aliases())
+        field.setText("LD")
+        dialog._save()
+        self.assertEqual(device_aliases()["usb1"][0], "SDXL")
+        self.assertEqual(device_aliases()["usb2"][0], "LD")
+        from gremlin.bitfocus import LoadPageDialog
+        client.collection.return_value = [deck, deck, live]
+        devices = dialog.discover(client)
+        dialog._populate(device_aliases())
+        self.assertEqual(dialog.table.rowCount(), 2)
+        self.assertEqual(dialog.startup_group.currentText(), "SDXL")
+        editor._populate_devices(devices, {})
+        editor._select_device()
+        self.assertEqual(editor.devices.currentText(), "SDXL")
+        self.assertEqual([editor.devices.itemText(i) for i in range(editor.devices.count())
+                          if editor.devices.itemData(i)[1]], ["SDXL", "LD"])
+        self.assertTrue(editor.heading.text().startswith("SDXL "))
+        browser = LoadPageDialog([], devices, editor.devices.currentData(), editor)
+        self.assertEqual(browser.panel.currentText(), "SDXL")
+        self.assertIn("/select/SDXL/GEX%20Cockpit", editor.osc_selection.text())
+        client.collection.return_value = []
+        editor._populate_devices(dialog.discover(client), {})
+        editor._select_device()
+        self.assertEqual(editor.devices.currentText(), "SDXL (offline)")
+        self.assertEqual(editor.osc_selection.text(), "/gex/bitfocus/select/1")
+        deck["displayName"] = "Pilot"
+        client.collection.return_value = [deck]
+        self.assertEqual(dialog.discover(client), [("group:deck", "Stream Deck XL", "SDXL")])
+        dialog._populate(device_aliases())
+        self.assertEqual(dialog.table.item(1, 0).text(), "Offline")
+        self.assertEqual(dialog.table.cellWidget(1, 3).text(), "LD")
+        with patch("gremlin.bitfocus.Companion") as api, patch.object(Bitfocus, "_press_navigation") as press:
+            api.return_value.__enter__.return_value = client
+            for name in ("sDxL", "Pilot"):
+                result = Bitfocus._run_navigation(manager.pages, False, (name, self.page.name), None, Event())
+                self.assertEqual(result, "group:deck")
+            self.assertEqual(press.call_count, 2)
+        client.token = ""
+        client.call.return_value = [dict(type="init", info={"group:deck": dict(
+            id="group:deck", displayName="Pilot", surfaces=[deck])})]
+        records = surfaces(client, details=True)
+        self.assertEqual(_named_surface(_device_labels(records, device_aliases()), "sdxl"), "group:deck")
+        dialog.table.cellWidget(0, 3).clear()
+        dialog._save()
+        self.assertNotIn("usb1", device_aliases())
+        self.assertEqual(dialog.discover(client)[0][2], "Pilot")
+        with patch.object(dialog, "prepare"), patch.object(dialog, "exec", return_value=1), patch.object(editor, "discover_pages"):
+            editor._device_settings()
+        self.assertEqual(editor.devices.currentText(), "Pilot")
+        self.assertTrue(editor.heading.text().startswith("Pilot "))
+        self.assertEqual(device_aliases()["usb2"][0], "LD")
+
     def test_companion_credential_dialog(self):
         os.environ["GEX_COMPANION_TOKEN"] = "environment-token"
         manager = Bitfocus()
         manager.pages = [self.page]
-        editor = Designer(manager)
+        designer = Designer(manager)
+        self.addCleanup(designer.deleteLater)
+        editor = designer.settings
         self.assertEqual(editor.token.text(), "environment-token")
         self.assertFalse(editor.forget_token.isEnabled())
         editor.token.setText("  stored-token  ")
@@ -544,7 +1159,9 @@ class CompanionTests(unittest.TestCase):
         self.assertEqual(Companion().token, "stored-token")
         self.assertEqual(Companion("http://another-host:8010").token, "")
         editor.close()
-        editor = Designer(manager)
+        designer = Designer(manager)
+        self.addCleanup(designer.deleteLater)
+        editor = designer.settings
         self.assertEqual(editor.token.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
         self.assertEqual(editor.token.text(), "stored-token")
         self.assertTrue(editor.forget_token.isEnabled())

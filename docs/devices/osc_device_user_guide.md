@@ -11,6 +11,8 @@ Use the **OSC** device tab to map controls from a touch panel, another app, scri
 
 ![Options dialog on the OSC/MIDI tab showing Enable OSC, GremlinEx IP, and Input port.](../assets/gex-options-osc.png)
 
+To switch Bitfocus pages from a GEX action, see [Bitfocus internal OSC commands](bitfocus_companion_setup_guide.md#internal-osc-commands). Use **Map to OSC** with the GremlinEx IP and input port for local loopback.
+
 **Output IP** and **Output port** are defaults for messages sent from GEX. The default output port is `8001`. Use the receiving app’s listen port when sending feedback.
 
 ## Telemetry support

@@ -75,6 +75,180 @@ def make_game_schema(*, lights=True, boost=False, idle=False, actions=False):
     return descriptor_pb2.FileDescriptorSet(file=[api, types])
 
 
+class StarCitizenSdkTests(unittest.TestCase):
+    def setUp(self):
+        self.catalog = telemetry._sdk_catalog()
+        if self.catalog is None:
+            self.skipTest("Install the optional 5.0 descriptor with tools/import_star_citizen_sdk.py")
+        self.changes = telemetry.StateChanges(self.catalog)
+
+    def test_events_are_pulses_and_do_not_replay(self):
+        frame = self.catalog.frame_class()
+        frame.header.sequence = 12
+        for number in (1, 2, 3, 4, 5, 6, 0, 99, 3):
+            frame.events.events.add(type=number)
+        transitions = self.changes.update(frame, 0)
+        self.assertEqual([value for _, _, value in transitions], [
+            "actor-spawn", "actor-dead", "actor-enter-seat", "actor-leave-seat",
+            "actor-respawn", "actor-downed", "actor-enter-seat",
+        ])
+        self.assertEqual(self.changes.update(frame, 1), [])
+        self.assertEqual(self.changes.initial_transitions(), [])
+        frame.header.sequence += 1
+        filtered = self.changes.update(frame, 2, {"events/actor-spawn"})
+        self.assertEqual([item.address for item, _, _ in filtered], ["/star-citizen/events/actor-spawn"])
+
+    def test_contract_revision_and_session_boundaries(self):
+        path = "actor/state/tracked-contract/details/title"
+
+        def sample(revision, title=None):
+            frame = self.catalog.frame_class()
+            if revision is not None:
+                contract = frame.actor.state.tracked_contract
+                contract.revision = revision
+                if title is not None:
+                    contract.details.title = title
+            self.changes.update(frame, 0)
+            return self.catalog.output_values(frame, {path}).get(path)
+
+        self.assertEqual(sample(1, "Delivery"), ("Delivery",))
+        self.assertEqual(sample(1), ("Delivery",))
+        self.assertIsNone(sample(2))
+        self.assertEqual(sample(2, "Patrol"), ("Patrol",))
+        self.assertEqual(sample(2), ("Patrol",))
+        self.assertIsNone(sample(None))
+        self.assertIsNone(sample(2))
+        sample(2, "New")
+        self.changes = telemetry.StateChanges(self.catalog)
+        self.assertIsNone(sample(2))
+
+    def test_ordered_location_names_and_ids(self):
+        frame = self.catalog.frame_class()
+        root = "actor/state/location/hierarchy/"
+        paths = {root + "id", root + "display-name"}
+        self.assertEqual(self.catalog.output_values(frame, paths), {})
+        for key, name in (("sys", "Stanton"), ("planet", "Hurston")):
+            frame.actor.state.location.hierarchy.add(id=key, display_name=name)
+        self.assertEqual(self.catalog.output_values(frame, paths), {
+            root + "id": ("sys / planet",), root + "display-name": ("Stanton / Hurston",),
+        })
+        self.assertTrue(all(self.catalog.supports_reading(path) for path in paths))
+
+    def test_directional_shield_readings(self):
+        frame = self.catalog.frame_class()
+        faces = frame.vehicle.state.shields.faces
+        prefix = "vehicle/shields/faces/"
+        paths = {prefix + side for side in ("front", "aft", "port", "starboard")}
+        self.assertTrue(all(self.catalog.supports_reading(path) for path in paths))
+        for layout, expected in (
+            ([0.5], {}),
+            ([1, 0.5], {"front": 1, "aft": 0.5}),
+            ([1, 0.5, 0.25, 0], {"front": 1, "aft": 0.5, "port": 0.25, "starboard": 0}),
+            ([1, 1, 1, float("nan")], {"front": 1, "aft": 1, "port": 1}),
+        ):
+            faces[:] = layout
+            self.assertEqual(self.catalog.output_values(frame, paths),
+                             {prefix + key: (value,) for key, value in expected.items()})
+        self.assertEqual(self.catalog.output_values(frame, set()), {})
+
+    def test_offline_mapping_yields_to_imported_build(self):
+        config = telemetry.gremlin.config.Configuration()
+        settings = {}
+        with patch.dict(config._data, {"star_citizen_telemetry_schema": settings}):
+            self.assertIn("5.0", telemetry.schema_revisions())
+            self.assertNotIn("5.0", telemetry.schema_revisions(include_sdk=False))
+            self.assertIs(telemetry.mapping_catalog("5.0"), self.catalog)
+            self.assertFalse(telemetry.has_synchronized_schema())
+            descriptor = make_game_schema().SerializeToString().hex()
+            settings["schema_revisions"] = {"5.0": {"build": descriptor}}
+            self.assertIsNot(telemetry.mapping_catalog("5.0"), self.catalog)
+
+
+class StarCitizenVoiceTests(unittest.TestCase):
+    def test_backing_module_cues_and_cleanup(self):
+        from lxml import etree
+        from gremlin.telemetry.module import TelemetryModuleHost
+        from gremlin.telemetry import PluginTelemetrySource, TelemetryCommand, TelemetryArgument
+        from PySide6.QtWidgets import QApplication
+        from action_plugins import play_sound
+        from gremlin import base_profile, joystick_handling, shared_state
+        from gremlin.types import PlayMode
+        from gremlin.input_item import InputItem
+
+        app = QApplication.instance() or QApplication(["sc-audio", "-platform", "offscreen"])
+        joystick_handling.registerSpecialDevices()
+        self.enterContext(patch.object(joystick_handling, "_joystick_initialized", True))
+        profile = base_profile.Profile()
+        self.enterContext(patch.object(shared_state, "current_profile", profile))
+        mode = profile.getModeNode(shared_state.plugins_tab_guid, shared_state.master_mode, is_system=True, autocreate=True)
+        item = InputItem(mode, input_type=InputType.JoystickButton, input_id=1)
+        self.enterContext(patch.object(play_sound, "Sound"))
+        played = []
+
+        def record(action, blocking):
+            played.append((action.mode, action.text, action.sound_file, blocking))
+
+        path = Path(__file__).resolve().parents[1] / "docs/examples/star_citizen_voice_cues.py"
+        role = "actor/state/crew-role"
+        right = "vehicle/shields/faces/starboard"
+        overall = "vehicle/shields/level"
+        source = PluginTelemetrySource("star-citizen", commands=[
+            TelemetryCommand(overall, "Shield", (TelemetryArgument("Shield", "number"),)),
+            TelemetryCommand(role, "Role", (TelemetryArgument("Role", "text"),)),
+            TelemetryCommand(right, "Right", (TelemetryArgument("Right", "number"),)),
+        ])
+        self.addCleanup(source.close)
+        service = Mock()
+        plugin = SimpleNamespace(id="voice-test", service=service, _register_module_inputs=Mock(),
+                                 _inputs={"module:cockpit-audio": (item, None)}, _telemetry_sources={"test": source})
+        host = TelemetryModuleHost(plugin, etree.Element("telemetry-module", {"file-name": str(path)}))
+        with patch("gremlin.telemetry.module.Configuration") as config, patch.object(play_sound.PlaySound, "play", record):
+            config.return_value._get_data.return_value = [str(path)]
+            host.load()
+            source.publish_frame({role: ("pilot",), right: (0.25,)})
+            host.start()
+            self.addCleanup(host.stop)
+            plugin._register_module_inputs.assert_called_once_with(host.handler)
+            receive = service.input_event.connect.call_args.args[0]
+            host.handler.pilot = False
+            receive(SimpleNamespace(is_pressed=True, extra_data={"osc_address": "/star-citizen/telemetry_start"}))
+            self.assertTrue(host.handler.pilot)
+            event = SimpleNamespace(is_pressed=True, extra_data={"osc_address": "/star-citizen/events/actor-enter-seat"})
+            self.assertFalse(played)
+            receive(event)
+            event.is_pressed = False
+            receive(event)
+            source.publish_frame({role: ("gunner",)})
+            event.is_pressed = True
+            receive(event)
+            for value in (0.25, 0.24, 0.1, 0, 0.25, 0):
+                source.publish_frame({right: (value,)})
+            source.clear()
+            source.publish_frame({right: (0.1,)})
+            source.publish_frame({overall: (0.1,), right: (0.8,)})  # Right takes priority.
+            source.publish_frame({overall: (0.1,)})  # Right disappears, overall is already low.
+            source.publish_frame({overall: (0.0,)})
+            source.publish_frame({overall: (0.0,), right: (0.0,)})  # Same low episode.
+            source.clear()
+            source.publish_frame({overall: (0.1,), right: (0.0,)})
+            host.handler.worker.submit(lambda: None).result(timeout=5)
+            expected = ["pilot entered the seat", *(["warning, right shield low"] * 3),
+                        "warning, shield low", "warning, right shield low"]
+            self.assertEqual(played, [(PlayMode.EdgeAI, text, None, False) for text in expected])
+            with patch.dict(receive.__func__.__globals__, USE_SEAT_WAV=True):
+                source.publish_frame({role: ("pilot",)})
+                receive(event)
+                host.handler.worker.submit(lambda: None).result(timeout=5)
+            self.assertEqual(len(played), len(expected) + 1)
+            mode, text, sound_file, blocking = played[-1]
+            self.assertEqual((mode, text, blocking), (PlayMode.AudioFile, None, False))
+            self.assertEqual(Path(sound_file).name, "click1.wav")
+            self.assertTrue(Path(sound_file).is_file())
+            host.stop()
+            self.assertIsNone(host.handler.worker)
+            service.input_event.disconnect.assert_called_once_with(receive)
+
+
 class StarCitizenCockpitTests(unittest.TestCase):
     def setUp(self):
         from PySide6 import QtWidgets
@@ -682,8 +856,49 @@ class StarCitizenCockpitTests(unittest.TestCase):
             native.return_value = True
             self.assertEqual(self.cockpit.post("axis", payload)[0], 409)
 
+    def test_flight_limits_follow_independent_virtual_outputs_without_echo(self):
+        from gremlin import joystick_handling
+        from gremlin.types import VjoyAction
+
+        device = object()
+        values = {1: -.8, 2: .5}
+        mapped = {}
+        for axis, name in enumerate(("speed", "acceleration"), 1):
+            widget = self.cockpit_module.LIMITERS["main"][name][1]
+            action = SimpleNamespace(tag="vjoyremap", virtual_device=device, action_mode=VjoyAction.VJoyAxis,
+                                     vjoy_input_id=axis)
+            container = Mock()
+            container.getActions.return_value = [action]
+            mapped[widget] = Mock(containers=[container], getOverrideInputType=lambda: InputType.JoystickAxis,
+                                  getAxisValue=lambda: .33)
+
+        def read(output, axis):
+            self.assertIs(output, device)
+            return values[axis]
+
+        def sample(page):
+            status, body, _ = self.cockpit.get("axes/" + page)
+            self.assertEqual(status, 200)
+            return {entry["id"]: entry["value"] for entry in json.loads(body)["axes"]}
+
+        with (patch.object(self.cockpit, "_mapped_item", side_effect=mapped.get),
+              patch.object(joystick_handling, "get_virtual_output_axis", side_effect=read),
+              patch.object(self.cockpit_module, "emit_overlay_event") as emit,
+              patch.object(self.cockpit_module, "write_axis") as write):
+            self.assertEqual(sample("main"), {"speed": -.8, "acceleration": .5})
+            for position in (-.65, -.35, 0, -.2):
+                values[1] = position
+                self.assertEqual(sample("flight"), {"speed": position, "acceleration": .5})
+            values[2] = -.7
+            self.assertEqual(sample("main"), {"speed": -.2, "acceleration": -.7})
+            self.assertEqual([axis["value"] for axis in self.state("main")["axes"]], [-.2, -.7])
+            self.live = None
+            self.assertEqual(sample("main"), {"speed": None, "acceleration": None})
+            emit.assert_not_called()
+            write.assert_not_called()
+
     def test_limiter_axes_validate_page_session_mapping_and_range(self):
-        mapped = {widget: Mock(getOverrideInputType=lambda: InputType.JoystickAxis, getAxisValue=lambda: -.25)
+        mapped = {widget: Mock(containers=[], getOverrideInputType=lambda: InputType.JoystickAxis, getAxisValue=lambda: -.25)
                   for controls in self.cockpit_module.LIMITERS.values() for _, widget in controls.values()}
         with (
             patch.object(self.cockpit, "_mapped_item", side_effect=mapped.get),
@@ -2524,6 +2739,7 @@ class StarCitizenInputTests(unittest.TestCase):
             client._listener.joystick_event.connect(record)
             cleanup.callback(client._listener.joystick_event.disconnect, record)
             connected = [("/star-citizen/telemetry_connected", edge) for edge in (True, False)]
+            connected += [("/star-citizen/telemetry_start", edge) for edge in (True, False)]
             disconnected = [("/star-citizen/telemetry_disconnected", edge) for edge in (True, False)]
             snapshots = []
             client.snapshot_changed.connect(snapshots.append)
@@ -2537,20 +2753,20 @@ class StarCitizenInputTests(unittest.TestCase):
             reservation.close()
             first_server = start_service("first-ship")
             wait_for(lambda: len(snapshots) >= 1, "the first live snapshot")
-            wait_for(lambda: len(pulses) >= 2, "the connection pulse")
+            wait_for(lambda: len(pulses) >= 4, "the connection pulse")
             self.assertEqual(pulses, connected)
             self.assertTrue(client.status.startswith("Connected to Star Citizen"))
 
             self.assertTrue(first_server.stop(0).wait(5))
             wait_for(lambda: len(snapshots) >= 2, "the snapshot to clear after shutdown")
-            wait_for(lambda: len(pulses) >= 4, "the disconnection pulse")
+            wait_for(lambda: len(pulses) >= 6, "the disconnection pulse")
             wait_for(lambda: client._channel is not None, "a retry while the server is down")
             wait_for(lambda: client._channel is None, "the failed retry to finish")
             self.assertEqual(pulses, connected + disconnected)
 
             start_service("restarted-ship")
             wait_for(lambda: len(snapshots) >= 3, "a snapshot from the restarted service")
-            wait_for(lambda: len(pulses) >= 6, "the reconnection pulse")
+            wait_for(lambda: len(pulses) >= 10, "the reconnection pulse")
             self.assertEqual(pulses, connected + disconnected + connected)
             self.assertIs(telemetry.get_client(), client)
             self.assertTrue(client.status.startswith("Connected to Star Citizen"))
@@ -2717,6 +2933,7 @@ class StarCitizenInputTests(unittest.TestCase):
             service._profile_started()
             self.app.processEvents()
             expected = {
+                telemetry.TELEMETRY_START.button: "started",
                 catalog.inputs["vehicle/boost", "changed"].button: "idle",
                 catalog.inputs["vehicle/boost", "idle"].button: "idle",
                 catalog.inputs["lights", "changed"].button: "off",
@@ -2735,6 +2952,7 @@ class StarCitizenInputTests(unittest.TestCase):
             service._profile_started()
             self.app.processEvents()
             self.assertCountEqual([event.identifier for event in events if event.is_pressed], [
+                telemetry.TELEMETRY_START.button,
                 catalog.inputs["lights", "changed"].button, catalog.inputs["lights", "on"].button, catalog.held["lights"].button,
             ])
             events.clear()
@@ -2758,13 +2976,66 @@ class StarCitizenInputTests(unittest.TestCase):
             with patch.object(TelemetryHub, "_disabled", frozenset({"/star-citizen/lights"})):
                 service._profile_started()
                 self.app.processEvents()
-            self.assertFalse(events)
+            self.assertEqual([(e.identifier, e.is_pressed) for e in events],
+                             [(telemetry.TELEMETRY_START.button, edge) for edge in (True, False)])
+            events.clear()
             service._profile_stopping()
             service._cockpit_frame = telemetry.CockpitFrame("session", "5.0", catalog, frame, {}, telemetry.time.monotonic() - 10)
             service._profile_started()
             self.app.processEvents()
             self.assertFalse(events)
             self.assertFalse(service.refresh_telemetry())
+
+    def test_first_sdk_frame_delivers_event_and_connection_with_current_state(self):
+        from gremlin import shared_state
+
+        catalog = telemetry._sdk_catalog()
+        if catalog is None:
+            self.skipTest("Install the optional Star Citizen SDK descriptor")
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            service = StarCitizenClient.klass()
+        self.addCleanup(service.close)
+        service.set_input_catalog(catalog)
+        frame = catalog.frame_class()
+        frame.header.sequence = 173
+        frame.actor.state.seat_name = "Pilot seat"
+        frame.events.events.add(type=3)  # Actor entered a seat in the first delivered frame.
+        wire = protocol.TelemetryFrame.FromString(frame.SerializeToString())
+        channel = Mock()
+        channel.unary_unary.return_value.return_value = protocol.ActionList()
+        pulses = []
+
+        def record(event):
+            if event.is_pressed:
+                pulses.append(event.extra_data["osc_address"])
+
+        def responses():
+            yield wire
+            self.app.processEvents()
+            self.assertEqual(service.cockpit_frame().frame.actor.state.seat_name, "Pilot seat")
+            self.assertEqual(pulses.count("/star-citizen/telemetry_connected"), 1)
+            self.assertEqual(pulses.count("/star-citizen/telemetry_start"), 1)
+            self.assertEqual(pulses.count("/star-citizen/events/actor-enter-seat"), 1)
+            yield wire
+            self.assertTrue(service.refresh_telemetry())
+            self.app.processEvents()
+            self.assertEqual(pulses.count("/star-citizen/telemetry_connected"), 1)
+            self.assertEqual(pulses.count("/star-citizen/telemetry_start"), 1)
+            self.assertEqual(pulses.count("/star-citizen/events/actor-enter-seat"), 1)
+
+        service.input_event.connect(record)
+        channel.unary_stream.return_value.return_value = responses()
+        with (
+            patch.object(shared_state, "is_running", True),
+            patch("grpc.insecure_channel", return_value=channel),
+            patch.object(telemetry, "running_build", return_value=None),
+            patch.object(telemetry, "_wait_for_channel", return_value=True),
+            patch.object(service._closed, "wait", side_effect=lambda delay: service._closed.set()),
+        ):
+            service._profile_started()
+            service._read_telemetry()
+            self.app.processEvents()
+        self.assertEqual(pulses.count("/star-citizen/telemetry_disconnected"), 1)
 
     def test_stream_pulses_once_per_connection_and_releases_held_inputs(self):
         from gremlin import shared_state
@@ -2818,7 +3089,7 @@ class StarCitizenInputTests(unittest.TestCase):
         self.assertFalse(service.is_pressed(engine))
         self.assertEqual(pulses, [
             (item.button, pressed, pressed)
-            for item in (telemetry.TELEMETRY_CONNECTED, telemetry.TELEMETRY_DISCONNECTED) * 3
+            for item in (telemetry.TELEMETRY_CONNECTED, telemetry.TELEMETRY_START, telemetry.TELEMETRY_DISCONNECTED) * 3
             for pressed in (True, False)
         ])
 

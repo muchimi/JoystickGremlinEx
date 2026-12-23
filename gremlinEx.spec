@@ -62,6 +62,7 @@ added_files = [
     ("examples/*.gexoverlay", "examples"),
     # Keep the importable examples in sync with the live plugin's panel sources.
     ("plugins/starcitizen/panels/*.gexoverlay", "examples/plugins/starcitizen"),
+    ("plugins/starcitizen/panels/*.gexbitfocus", "examples/plugins/starcitizen"),
     ("plugins/starcitizen/panels/star_citizen_panel.xml", "examples/plugins/starcitizen"),
     ("plugins/starcitizen/panels/star_citizen_panel.json", "examples/plugins/starcitizen"),
     ("examples/*.py", "examples"),
