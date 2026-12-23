@@ -1539,6 +1539,56 @@
   
   
   
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_10">
+        
+          
+          <label class="md-nav__link" for="__nav_4_10" id="__nav_4_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Star Citizen
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../devices/star_citizen_user_guide/" class="md-nav__link">
         
@@ -1547,7 +1597,7 @@
   <span class="md-ellipsis">
     
   
-    Star Citizen Module
+    Plugin User Guide
   
 
     
@@ -1556,6 +1606,98 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/star_citizen_inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inputs and Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/star_citizen_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/star%20citizen%20telemetry%20reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1852,10 +1994,43 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#input-viewer-widgets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input viewer widgets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#input-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#telemetry" class="md-nav__link">
     <span class="md-ellipsis">
       
         Telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#optional-telemetry-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional telemetry modules
       
     </span>
   </a>
@@ -2015,10 +2190,43 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#input-viewer-widgets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input viewer widgets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#input-handlers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input handlers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#telemetry" class="md-nav__link">
     <span class="md-ellipsis">
       
         Telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#optional-telemetry-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional telemetry modules
       
     </span>
   </a>
@@ -2165,12 +2373,20 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <td>Adds a Qt widget to the instance configuration pane. The name is shown above the widget.</td>
 </tr>
 <tr>
+<td><code>registerInputViewerWidget(name, factory)</code></td>
+<td>Lists a custom display under <strong>Input Viewer &gt; Plugin Inputs</strong>. The zero-argument factory creates a new Qt widget when the user selects it.</td>
+</tr>
+<tr>
 <td><code>registerTrigger(trigger_name, description=None, tooltip=None, callback=...)</code></td>
 <td>Adds a binding under <strong>Configure Triggers</strong>. The callback receives the registered name and returns whether it handled the request. Users can bind a keyboard key, a joystick or gamepad button, or a configured OSC or MIDI trigger input. They can also scope the binding to a profile mode.</td>
 </tr>
 <tr>
 <td><code>registerInputItem(name, mode="master", description=None, tooltip=None, callback=None, *, input_type=InputType.JoystickButton, input_key=None)</code></td>
 <td>Creates a mappable button or axis under <strong>Map Plugin Inputs</strong>. Pass <code>InputType.JoystickAxis</code> for an axis. The default <code>"master"</code> makes an input available in all modes. A named mode applies in that mode and its descendants. Set an optional stable input key when a display name can change.</td>
+</tr>
+<tr>
+<td><code>registerInputHandler(callback, *, input_key=None)</code></td>
+<td>Calls <code>callback(item, event)</code> for each active button press, release, or axis sample from this instance. Pass a registered key to observe only that input. A pulse produces two calls. Canceled pulses and preview-only samples produce none. Call the returned function to unsubscribe.</td>
 </tr>
 <tr>
 <td><code>setButtonInputState(name, pressed)</code></td>
@@ -2193,10 +2409,23 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <p>Each plugin instance with registered inputs gets its own device tab by default. Open that tab or click <strong>Map Plugin Inputs</strong> in the plugin settings to edit the same profile mappings. To hide plugin device tabs, clear <strong>Show plugin inputs as device tabs</strong> under <strong>Options &gt; Modules</strong>. Instances that only register panels or triggers stay in <strong>Plugins</strong>.</p>
 <p>Set the optional class attribute <code>description</code> to customize the device tab tooltip. GEX uses the plugin class docstring when this attribute is empty.</p>
 <p>Keep registered names stable across plugin versions. GEX uses them to restore the trigger bindings, input mappings, and panel XML saved for each instance.</p>
+<h3 id="input-viewer-widgets">Input viewer widgets<a class="headerlink" href="#input-viewer-widgets" title="Permanent link">¶</a></h3>
+<p>Call <code>self.registerInputViewerWidget("Telemetry", MyTelemetryWidget)</code> in the plugin constructor. If the widget needs the plugin instance, use <code>lambda: MyTelemetryWidget(self)</code>. The factory runs on the Qt UI thread. The viewer owns the returned widget and calls its optional <code>unhook()</code> method before removal. Use that method to stop timers and unsubscribe from any external data feeds.</p>
+<p>GEX remembers the selection by instance ID and viewer name. If the plugin is unloaded or the viewer is no longer registered, GEX skips the missing display. A plugin can offer a viewer without registering any mappable inputs.</p>
+<p>The <strong>Star Citizen Telemetry</strong> viewer starts with available readings and then lists changes to enabled telemetry points. Each line shows a timestamp, the reading, its parameter values and the telemetry address. Select <strong>10</strong>, <strong>30</strong>, <strong>50</strong> or <strong>100</strong> to set the history limit. The default is <strong>30</strong>.</p>
+<h3 id="input-handlers">Input handlers<a class="headerlink" href="#input-handlers" title="Permanent link">¶</a></h3>
+<pre><code class="language-python">from gremlin.event_handler import Event
+from gremlin.ui.user_plugin_management import pluginInputItem
+
+
+def on_input(item: pluginInputItem, event: Event) -&gt; None:
+    print(item.plugin_input_name, event.value)
+</code></pre>
+<p>Pass <code>on_input</code> to <code>self.registerInputHandler(on_input)</code>. The event value is a <code>bool</code> for a button edge or a normalized <code>float</code> for an axis sample.</p>
 <h3 id="telemetry">Telemetry<a class="headerlink" href="#telemetry" title="Permanent link">¶</a></h3>
-<p>Override <code>register_telemetry()</code> to declare points after GEX restores the plugin instance’s settings. Call <code>registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0)</code> with a single OSC namespace and one or more <code>TelemetryCommand</code> definitions. Each definition declares a relative path, display label, and ordered arguments with types such as <code>number</code>, <code>boolean</code>, or <code>text</code>.</p>
+<p>Override <code>register_telemetry()</code> to declare points after GEX restores the plugin instance’s settings. Call <code>registerTelemetrySource(module, commands=..., module_name=None, max_age=2.0, on_change=None)</code> with a single OSC namespace and one or more <code>TelemetryCommand</code> definitions. Each definition declares a relative path, display label, and ordered arguments with types such as <code>number</code>, <code>boolean</code>, or <code>text</code>.</p>
 <p>The returned source publishes read-only telemetry to GEX. Registered points appear in the telemetry picker for mappings, conditions, and overlays while the plugin is loaded.</p>
-<pre><code class="language-python">from gremlin.telemetry import TelemetryArgument, TelemetryCommand
+<pre><code class="language-python">from gremlin.telemetry import TelemetryArgs, TelemetryArgument, TelemetryCommand
 from gremlin.ui.user_plugin_management import AbstractPluginModule
 
 
@@ -2207,6 +2436,7 @@ class FlightMonitor(AbstractPluginModule):
         self.telemetry = self.registerTelemetrySource(
             "flight-monitor",
             module_name=self.name,
+            on_change=self.telemetry_changed,
             commands=(
                 TelemetryCommand(
                     "airspeed",
@@ -2216,13 +2446,80 @@ class FlightMonitor(AbstractPluginModule):
             ),
         )
 
-    def report_airspeed(self, knots):
+    def telemetry_changed(
+        self, command: TelemetryCommand, old_args: TelemetryArgs | None, new_args: TelemetryArgs | None
+    ) -&gt; None:
+        if command.path == "airspeed":
+            self.airspeed = new_args[0] if new_args is not None else None
+
+    def report_airspeed(self, knots: float) -&gt; None:
         self.telemetry.publish_frame({"airspeed": (knots,)})
 
 
 plugin_class = FlightMonitor
 </code></pre>
 <p>Use <code>send_message("/flight-monitor/airspeed", knots)</code> for an individual update, or <code>publish_frame(..., complete=False)</code> to update several points while retaining earlier readings. A complete frame clears absent points. Call <code>clear()</code> when the data source goes offline. Readings expire after <code>max_age</code> seconds without an update. GEX removes the catalog and cached readings when the final instance using that namespace unloads.</p>
+<p><code>TelemetryArgs</code> is <code>tuple[bool | int | float | str, ...]</code>. The handler receives the registered <code>TelemetryCommand</code> and two ordered argument tuples, matching <code>TelemetryHub.latest()</code>. The first reading or a reading after expiration has <code>old_args=None</code>. Clearing a point, disabling it, or leaving it out of a complete frame gives <code>new_args=None</code>. Repeating an unexpired value produces no call. Expiration alone does not schedule a callback.</p>
+<p>To subscribe after registering a source, use <code>self.registerTelemetryHandler(module, callback)</code>. Each subscribing instance sees updates from all publishers in that namespace. Closing the source removes its handlers. Code outside the plugin can use <code>TelemetryHub().register_change_handler(module, callback)</code>. Both registration methods return a function you can call to unsubscribe.</p>
+<p>Input and telemetry handlers run synchronously on the thread that emits the event or updates the reading. Keep them short and use a queued Qt signal for UI updates. GEX logs handler exceptions and continues dispatching.</p>
+<h3 id="optional-telemetry-modules">Optional telemetry modules<a class="headerlink" href="#optional-telemetry-modules" title="Permanent link">¶</a></h3>
+<p>A plugin can let the user select a Python file with <code>self.registerTelemetryModule(path)</code> while the profile is stopped. Pass <code>None</code> to clear the selection. The method returns the handler, also available as <code>self.telemetry_module</code>. The path and any load error are available as <code>self.telemetry_module_path</code> and <code>self.telemetry_module_error</code>. An unconfigured plugin has no handler or extra XML.</p>
+<p>Select only trusted files. GEX imports the file to inspect its classes, so top-level Python executes at selection and profile load. GEX remembers locally selected paths separately from the profile. When moving the profile to another machine, select the file there before use.</p>
+<p>Define one subclass of <code>gremlin.telemetry.TelemetryModule</code> in the file. If the file defines several, export the desired class as <code>telemetry_class</code>. See the <a href="../devices/star_citizen_module_api/">Star Citizen backing module walkthrough</a> and <a href="../examples/star_citizen_voice_cues.py">commented voice cue example</a> for a runnable handler.</p>
+<table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>When GEX calls it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>from_xml(self, node, data=None, extra_data=None)</code></td>
+<td>On restore, with the plugin’s <code>&lt;telemetry-module&gt;</code> element containing the saved attributes and children.</td>
+</tr>
+<tr>
+<td><code>to_xml(self, parent_node)</code></td>
+<td>On save, write attributes or children directly into the same kind of element. GEX owns <code>file-name</code>. A zero-argument hook can also return a child element.</td>
+</tr>
+<tr>
+<td><code>profile_start(self)</code></td>
+<td>Once per activation, before the initial readings.</td>
+</tr>
+<tr>
+<td><code>telemetry_changed(self, command, args)</code></td>
+<td>Once for each live reading already present at startup, then on new or changed readings and clears. Use <code>command.path</code> to identify the point. <code>args</code> is a <code>TelemetryArgs</code> tuple or <code>None</code> on clear.</td>
+</tr>
+<tr>
+<td><code>telemetry_changed(self, command, old_args, new_args)</code></td>
+<td>Alternative signature for comparing values. The first reading has <code>old_args=None</code>.</td>
+</tr>
+<tr>
+<td><code>profile_stop(self)</code></td>
+<td>Once after disconnecting the telemetry callbacks.</td>
+</tr>
+</tbody>
+</table>
+<p>The handler runs on the plugin’s Qt thread. Keep the hooks short. Use <code>self.plugin</code> to access the owner and its profile, and <code>self.sources</code> for current telemetry publishers. Call <code>self.trigger_input(key)</code> to pulse an existing mapped button, <code>self.trigger_output(name)</code> to execute a registered trigger, or <code>self.send_osc(address, value)</code> to send a value through the configured OSC client. The normal GEX imports, relative imports, and decorators from <code>gremlin.input_devices</code> work in the file. Use decorators on module functions or instance methods. GEX installs them when the profile runs.</p>
+<h4 id="mappable-telemetry-inputs">Mappable telemetry inputs<a class="headerlink" href="#mappable-telemetry-inputs" title="Permanent link">¶</a></h4>
+<p>Declare stable keys beginning with <code>module:</code> and a display label for each input.
+GEX adds them to the owning plugin's input list on selection. Assign actions there
+and save the profile. The keys and their action containers remain in the profile
+if the script is missing or cleared, so selecting it again preserves the mappings.</p>
+<pre><code class="language-python">class Monitor(TelemetryModule):
+    button_inputs = {"module:alarm": "Alarm", "module:hold": "Hold"}
+    axis_inputs = {"module:level": "Level"}
+
+    def telemetry_changed(self, command, args):
+        if command.path == "level":
+            level = args[0] if args else 0.0
+            self.set_axis("module:level", max(-1.0, min(1.0, level)))
+            self.set_button("module:hold", level &gt; 0.5)
+</code></pre>
+<p>Use <code>trigger_input("module:alarm")</code> for a press and release. Use <code>set_button</code> for
+individual edges and <code>set_axis</code> for finite values from −1 to 1. Release held outputs
+when data clears and in <code>profile_stop</code>. The <code>has_mapping(key)</code> method checks for
+configured containers. Individual actions can still have their own conditions.</p>
 <h3 id="module-conditions">Module conditions<a class="headerlink" href="#module-conditions" title="Permanent link">¶</a></h3>
 <p>The plugin can define optional module conditions that allow a profile to test for a plugin specific feature.  The condition will show when the module is loaded in the list of available module conditions.  The callback has no parameters and returns True if the condition succeeds, or False if it fails (which will terminate the mapping).</p>
 <p>Note that should the module not be loaded by the user, and the condition persist in the profile, that condition when evaluated by GEX will fail automatically.  GEX will always fail module conditions that cannot be located.</p>

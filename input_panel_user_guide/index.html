@@ -695,6 +695,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mute-a-controller-or-individual-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mute a controller or individual inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#move-through-pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1624,6 +1635,56 @@
   
   
   
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_10">
+        
+          
+          <label class="md-nav__link" for="__nav_4_10" id="__nav_4_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Star Citizen
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../devices/star_citizen_user_guide/" class="md-nav__link">
         
@@ -1632,7 +1693,7 @@
   <span class="md-ellipsis">
     
   
-    Star Citizen Module
+    Plugin User Guide
   
 
     
@@ -1641,6 +1702,98 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/star_citizen_inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inputs and Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/star_citizen_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/star%20citizen%20telemetry%20reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1953,6 +2106,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mute-a-controller-or-individual-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mute a controller or individual inputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#move-through-pages" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2026,6 +2190,15 @@
 </table>
 <p>Use <strong>Show</strong> or <strong>Hide</strong> for axes, buttons, or hats when those controls exist on the device. On supported shortcuts, <strong>Ctrl-click</strong> applies the filter across devices and <strong>Shift-click</strong> keeps existing visible inputs while adding matches. The dialog marks mapped controls with a green dot. Use <strong>Save as Default</strong> if you want to reuse a device filter as its default. Click <strong>OK</strong> to keep your selections. Filtering changes which rows are displayed and keeps their mappings active.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/input-filter-device-dark.png" data-desc-position="bottom"><img alt="Dark-mode Input Filter Configuration showing individual joystick buttons and Mapped, Show All, and Hide All shortcuts" src="../assets/input-filter-device-dark.png"></a></p>
+<h2 id="mute-a-controller-or-individual-inputs">Mute a controller or individual inputs<a class="headerlink" href="#mute-a-controller-or-individual-inputs" title="Permanent link">¶</a></h2>
+<p>Open <strong>Input Filter Configuration → Input muting</strong>, or use the mute button beside a controller in <strong>Order Devices</strong> or <strong>Device Information</strong>. In <strong>Order Devices</strong>, the checkbox beside the name controls tab visibility. You can mute a controller while keeping its tab visible.</p>
+<ol>
+<li>Choose <strong>All profiles</strong> or <strong>This profile</strong>. A profile override replaces the global selection for this controller only.</li>
+<li>Select <strong>Mute entire device</strong>, or click individual axes, buttons, and hats. Blue buttons are muted. Click again to unmute. To keep just one button active, choose <strong>Mute all inputs</strong> and click that button. <strong>Unmute all inputs</strong> lets everything through, even on an automatically muted interface.</li>
+<li>Click <strong>OK</strong> in each open dialog. Save the profile to keep a profile override. Choose <strong>Use global settings</strong> to remove it, or <strong>Restore automatic</strong> under <strong>All profiles</strong> to restore the device default.</li>
+</ol>
+<p>If Windows exposes one controller through both APIs, GEX keeps previously hidden DirectInput copies hidden and muted so existing XInput mappings continue to work. For other confirmed pairs, GEX mutes the duplicate XInput slot. Ambiguous matches stay active. XInput settings follow the Windows slot if you change controllers.</p>
+<p>If a controller appears to be flooding GEX, open <strong>system.log</strong> and search for <code>DILL:</code>. A <code>high input callback rate</code> warning includes the controller name, GUID, and counts for axes, buttons, and hats. Check the log while the controller is idle, since normal stick movement can also produce a high rate.</p>
 <h2 id="move-through-pages">Move through pages<a class="headerlink" href="#move-through-pages" title="Permanent link">¶</a></h2>
 <p>Choose <strong>8</strong>, <strong>16</strong>, <strong>32</strong>, or <strong>64</strong> beside the page controls beneath an input list to set the number of inputs per page. Use the <strong>First</strong>, <strong>Previous</strong>, <strong>Next</strong>, and <strong>Last</strong> buttons to move through the filtered list. GEX displays navigation arrows when the list spans more than one page. <strong>Off</strong> shows all visible rows on one page and can make a large input list slower to render.</p>
 <p>When an input seems missing, clear any search, choose <strong>Show All</strong> in the device filter, and check the edit mode and other pages. If an entire device tab is missing, check the device’s visibility or module setup. <a href="../usage/#set-up-an-m77-profile">Configure a profile</a> · <a href="../devices/star_citizen_user_guide/#choose-the-right-input">Star Citizen input filters</a></p>
