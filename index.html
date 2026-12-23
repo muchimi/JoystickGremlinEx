@@ -1038,6 +1038,146 @@
   
   
     <li class="md-nav__item">
+      <a href="devices/joystick_gamepad_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Joysticks and gamepads
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/keyboard_mouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keyboard and mouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/midi_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MIDI inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/octavi_ifr1_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Octavi IFR1 inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/spacemouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SpaceMouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="devices/bitfocus_companion_setup_guide/" class="md-nav__link">
         
   
@@ -1046,6 +1186,34 @@
     
   
     Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="streamdeck/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream Deck and Button Panels
   
 
     
@@ -2801,6 +2969,9 @@
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="assets/gremlinex-architecture.png" data-desc-position="bottom"><img alt="GremlinEx m77 architecture showing input sources, profile processing, virtual drivers, target applications, overlays, interactive web panels and Bitfocus feedback" src="assets/gremlinex-architecture.png"></a></p>
 <p><a href="assets/gremlinex-architecture.png">Open the full-size image</a></p>
 <p>GEX Bridge provides virtual controller, keyboard and mouse input to games and simulators. HidHide controls which applications can see the physical controllers. Overlays display information on top of the game window. Web panels show live data and send controls back to GremlinEx from any browser-enabled device. Bitfocus Companion sends feedback to Stream Deck and other supported devices.</p>
+<p><a href="obs_overlay/#how-an-overlay-appears-over-a-game">See how an on-screen overlay works</a> and <a href="obs_overlay/#on-screen-hud">set up a HUD over your game</a>.</p>
+<p><a href="web_overlay_user_guide/#how-web-panels-connect">See the Web panel architecture and example index</a> to connect a phone, iPad, Android tablet or touchscreen computer and follow a command from the browser to the simulator and back.</p>
+<p>Compare the <a href="streamdeck/#bitfocus-companion-recommended">Bitfocus Companion diagram</a> (recommended for Stream Deck, Loupedeck and other supported panels) with the <a href="streamdeck/#direct-gex-stream-deck-bridge">direct GEX Stream Deck bridge diagram</a>.</p>
 <h2 id="differences-with-joystick-gremlin">Differences with Joystick Gremlin<a class="headerlink" href="#differences-with-joystick-gremlin" title="Permanent link">¶</a></h2>
 <p>GremlinEx started as a fork of the excellent Joystick Gremlin by Lionel Ott years ago.  The initial goal of was to port that code to 64 bit and a more recent version of Python.  This quickly grew into updating underlying libraries including QT and others, and resolving incompatibilities.  Then came new actions and containers, a completely new execution engine and underlying data structures, etc...</p>
 <p>Fast forward to today: GremlinEx (GEX) at this point is not Joystick Gremlin <strong>nor a new version of Joystick Gremlin</strong>.  Very little remains from the original fork except for the concept.  GEX has been re-architected, redesigned, and is well over 90% new / replacement code.  The code that remains is mostly for compatibility with older profiles.  GEX offers a new UI experience, while keeping with the spirit of the original.</p>
@@ -2829,7 +3000,7 @@
 <p>While GremlinEx releases are provided as self-contained Python packages, you can run GremlinEx directly from source code, especially if you would like to contribute or just see how GremlinEx does what it does.  The recommended environment is <a href="https://code.visualstudio.com/">Visual Studio Code</a>.  When running in this mode, it is up to you to setup the environment and pre-requisites manually.  The GremlinEx project on GitHub includes a Python requirements file listing dependencies.  This is an advanced topic and requires a strong familiarity with Python development, working with Python and Python libraries, installing and configuring these environments, interfacing with C++, using the QT graphical environment, and working with low level hardware and network protocols. Also of note is the dependencies will vary with new releases as the project matures.</p>
 <h3 id="osc-configuration">OSC configuration<a class="headerlink" href="#osc-configuration" title="Permanent link">¶</a></h3>
 <p>OSC (Open Sound Control) is a very important feature support in GremlinEx that allows it to communicate hardware panels like Elgato Streamdeck via <a href="https://bitfocus.io/companion">Bitfocus Companion</a>.  The feature also provides support for glass surfaces (touch screens) via tools like <a href="https://openstagecontrol.ammd.net/">Open Stage Control</a>.  While supported in the box, it does require some ports to be specified.</p>
-<p>For Elgato Stream Deck specifically, GremlinEx also supports a direct <a href="streamdeck/">Stream Deck plugin bridge</a> that keeps Stream Deck software running (no Companion required for those keys).</p>
+<p>For Elgato Stream Deck specifically, GremlinEx also supports a direct <a href="streamdeck/#direct-gex-stream-deck-bridge">Stream Deck plugin bridge</a> that keeps Stream Deck software running (no Companion required for those keys).</p>
 <p>Joystick axes and buttons can be drawn on a chromakey window for OBS, or as an on-screen HUD, without Touch OSC. See the <a href="obs_overlay/">overlay</a> guide.</p>
 <p>Please see the <a href="usage/#osc-device-open-sound-control">OSC configuration section</a> for OSC specific setup to enable this feature.</p>
 <h3 id="virus-false-positives">Virus False positives<a class="headerlink" href="#virus-false-positives" title="Permanent link">¶</a></h3>

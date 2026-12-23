@@ -689,6 +689,146 @@
   
   
     <li class="md-nav__item">
+      <a href="../joystick_gamepad_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Joysticks and gamepads
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../keyboard_mouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keyboard and mouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../midi_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MIDI inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../octavi_ifr1_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Octavi IFR1 inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spacemouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SpaceMouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../bitfocus_companion_setup_guide/" class="md-nav__link">
         
   
@@ -697,6 +837,34 @@
     
   
     Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../streamdeck/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream Deck and Button Panels
   
 
     
@@ -1767,10 +1935,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-choose-outputs-and-release-resources" class="md-nav__link">
+  <a href="#4-play-a-wav-file-on-seat-entry" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Choose outputs and release resources
+        4. Play a WAV file on seat entry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-choose-outputs-and-release-resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Choose outputs and release resources
       
     </span>
   </a>
@@ -2168,10 +2347,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-choose-outputs-and-release-resources" class="md-nav__link">
+  <a href="#4-play-a-wav-file-on-seat-entry" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Choose outputs and release resources
+        4. Play a WAV file on seat entry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-choose-outputs-and-release-resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Choose outputs and release resources
       
     </span>
   </a>
@@ -2231,25 +2421,42 @@
 </table>
 <h2 id="install-and-try-the-sample">Install and try the sample<a class="headerlink" href="#install-and-try-the-sample" title="Permanent link">¶</a></h2>
 <ol>
-<li>Follow the <a href="../star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">connection and schema setup</a>. Keep the crew role, seat entry, starboard and overall shield readings enabled. The sample uses local speech and needs no OSC output or separate mappings.</li>
-<li>Save the linked file as <code>star_citizen_voice_cues.py</code> in a permanent folder. If the browser displays Python, use <strong>Save as</strong>. Review the file before selecting it. Gremlin runs it as local Python code.</li>
+<li>Follow the <a href="../star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">connection and schema setup</a>. Keep the crew role, seat entry, starboard and overall shield readings enabled. The sample creates temporary <strong>Play Sound</strong> actions. No OSC output or separate audio mapping is needed.</li>
+<li>Save the linked file as <code>star_citizen_voice_cues.py</code> in a permanent folder. If the browser displays Python, use <strong>Save as</strong>. Review the file before selecting it. To hear a click on seat entry, set <code>USE_SEAT_WAV = True</code> before loading it. Gremlin runs it as local Python code.</li>
 <li>Stop the profile. Open <strong>Plugins → Star Citizen → Settings → Telemetry module → Browse</strong>. Select the file, save the profile and activate it. Selecting a file replaces that instance’s handler. <strong>Clear</strong> detaches it.</li>
 <li>Enter a pilot seat. Try a gunner seat to check the role filter. Activating the profile while already seated should be silent for this cue.</li>
 <li>Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Recovery to 25% rearms the warning. Try a bubble shield to hear the general cue.</li>
 </ol>
-<p>If speech is silent, preview a local voice in <a href="../../actions/play_sound_user_guide/#tts-local">Play Sound/TTS</a>. Check the plugin connection and telemetry viewer, then the Gremlin log for module errors. Restart the profile after editing the file.</p>
+<p>For new phrases, <a href="../../actions/play_sound_user_guide/#ai-edge-tts">AI (Edge-TTS)</a> sends the text to an online speech service. GEX uses FFmpeg to convert the result and caches it for later playback. If speech is silent, generate and preview the same phrase in Play Sound with the same voice. The bundled WAV plays locally. Check the plugin connection and telemetry viewer, then the Gremlin log for module errors. Restart the profile after editing the file.</p>
 <h2 id="build-your-own-module">Build your own module<a class="headerlink" href="#build-your-own-module" title="Permanent link">¶</a></h2>
 <h3 id="1-define-a-handler">1. Define a handler<a class="headerlink" href="#1-define-a-handler" title="Permanent link">¶</a></h3>
 <p>Define one subclass of <code>TelemetryModule</code>. Gremlin creates it and supplies <code>self.plugin</code>. If your file defines several subclasses, assign the intended class to <code>telemetry_class</code>. Initialize per-run state in <code>profile_start</code>.</p>
-<pre><code class="language-python">from gremlin.telemetry import TelemetryHub, TelemetryModule
-from gremlin.tts import TextToSpeech
+<pre><code class="language-python">from concurrent.futures import ThreadPoolExecutor
+from action_plugins.play_sound import PlaySound
+from container_plugins.basic import BasicContainer
+from gremlin.telemetry import TelemetryHub, TelemetryModule
+from gremlin.types import PlayMode
 
 
 class Monitor(TelemetryModule):
+    AUDIO = "module:cockpit-audio"
+    button_inputs = {AUDIO: "Cockpit audio"}
+
     def profile_start(self):
         self.low = False
-        self.speaker = TextToSpeech()
+        item = self.plugin._inputs[self.AUDIO][0]
+        self.voice = PlaySound(BasicContainer(item))
+        self.voice.mode = PlayMode.EdgeAI
+        self.worker = ThreadPoolExecutor(max_workers=1)
+
+    def speak(self, text):
+        self.voice.text = text
+        self.voice.play(blocking=False)
+
+    def profile_stop(self):
+        self.worker.shutdown(wait=False, cancel_futures=True)
 </code></pre>
+<p>GEX registers <strong>Cockpit audio</strong> before startup. The module uses its input item to construct a temporary <strong>Basic</strong> container for the action. <code>PlayMode.EdgeAI</code> selects <strong>AI (Edge-TTS)</strong> and uses the default Edge voice. One worker processes phrases in order, keeping first-time generation off the telemetry thread. The <a href="../../examples/star_citizen_voice_cues.py">complete module</a> also logs playback exceptions and handles disconnection.</p>
 <h3 id="2-read-telemetry-and-choose-the-right-measurement">2. Read telemetry and choose the right measurement<a class="headerlink" href="#2-read-telemetry-and-choose-the-right-measurement" title="Permanent link">¶</a></h3>
 <p>Add this method to <code>Monitor</code>. Gremlin supplies current readings at startup, then calls the method on changes and clears. <code>command.path</code> is relative to the source. <code>args</code> is a tuple such as <code>(0.24,)</code> or <code>None</code> when cleared. To compare consecutive samples, use the alternative signature <code>telemetry_changed(self, command, old_args, new_args)</code>.</p>
 <pre><code class="language-python">    def telemetry_changed(self, command, args):
@@ -2262,7 +2469,7 @@ class Monitor(TelemetryModule):
         below = reading is not None and reading[0] &lt; 0.25
         if below and not self.low:
             cue = "warning, right shield low" if right is not None else "warning, shield low"
-            self.speaker.speak(cue)
+            self.worker.submit(self.speak, cue)
         self.low = below
 </code></pre>
 <p>The hub commits the frame before delivering changes. Looking up both full addresses keeps callback order from choosing the wrong phrase. The first low sample counts, including zero. One shared flag prevents duplicate warnings if the source changes while low. Losing both readings resets the flag.</p>
@@ -2273,10 +2480,21 @@ class Monitor(TelemetryModule):
         address = (event.extra_data or {}).get("osc_address")
         if (event.is_pressed and self.pilot
                 and address == "/star-citizen/events/actor-enter-seat"):
-            self.speaker.speak("pilot entered the seat")
+            self.worker.submit(self.speak, "pilot entered the seat")
 </code></pre>
 <p>Every seat sends the same entry event. Use only the press edge and check the latest role. The SDK includes drivers and helmsmen under pilot. An unknown role skips the cue. A role update alone never triggers it. See <a href="../star_citizen_inputs/">inputs and triggers</a> for other event addresses.</p>
-<h3 id="4-choose-outputs-and-release-resources">4. Choose outputs and release resources<a class="headerlink" href="#4-choose-outputs-and-release-resources" title="Permanent link">¶</a></h3>
+<h3 id="4-play-a-wav-file-on-seat-entry">4. Play a WAV file on seat entry<a class="headerlink" href="#4-play-a-wav-file-on-seat-entry" title="Permanent link">¶</a></h3>
+<p>To replace just the seat announcement, add these lines in <code>profile_start</code> after creating <code>item</code>. The <a href="../../actions/play_sound_user_guide/#audio-file">Audio file</a> mode uses <code>PlayMode.AudioFile</code> for WAV files.</p>
+<pre><code class="language-python">        self.wav = PlaySound(BasicContainer(item))
+        self.wav.mode = PlayMode.AudioFile
+        self.wav.sound_file = "sounds/click1.wav"  # Bundled with GEX
+        self.wav.playback_volume = 75
+</code></pre>
+<p>Inside the pilot-seat condition in <code>on_input</code>, replace the speech request with this call.</p>
+<pre><code class="language-python">            self.worker.submit(self.wav.play, blocking=False)
+</code></pre>
+<p>For your own recording, set <code>self.wav.sound_file = r"C:\Cockpit\seat.wav"</code> and keep the file accessible. In the download, set <code>USE_SEAT_WAV = True</code> and change <code>SEAT_WAV</code> if desired. Restart the profile after editing. Shield warnings still use EdgeAI.</p>
+<h3 id="5-choose-outputs-and-release-resources">5. Choose outputs and release resources<a class="headerlink" href="#5-choose-outputs-and-release-resources" title="Permanent link">¶</a></h3>
 <table>
 <thead>
 <tr>
@@ -2286,8 +2504,12 @@ class Monitor(TelemetryModule):
 </thead>
 <tbody>
 <tr>
-<td><code>TextToSpeech().speak(text)</code></td>
-<td>Speak using the local voice.</td>
+<td><code>PlayMode.EdgeAI</code></td>
+<td>Set the Play Sound action’s <code>text</code> and call <code>play(blocking=False)</code> on the worker.</td>
+</tr>
+<tr>
+<td><code>PlayMode.AudioFile</code></td>
+<td>Set <code>sound_file</code> to an existing WAV and call <code>play(blocking=False)</code>.</td>
 </tr>
 <tr>
 <td><code>self.trigger_input("module:alarm")</code></td>
@@ -2308,6 +2530,7 @@ class Monitor(TelemetryModule):
 </tbody>
 </table>
 <p>Callbacks run on the plugin’s Qt thread. Keep them short and avoid sleeps. Gremlin unsubscribes the reading callback automatically. In <code>profile_stop</code>, release held buttons and disconnect signals you connected yourself. The sample calls <code>self.service.input_event.disconnect(self.on_input)</code> to prevent duplicate callbacks after a restart.</p>
+<p>For visual feedback, see <a href="../bitfocus_companion_setup_guide/#change-a-key-image-from-a-backing-module">change a Companion key image from a telemetry callback</a>.</p>
 <p>See the <a href="../../user_plugin_api/#optional-telemetry-modules">general telemetry module API</a> for XML settings, custom inputs and decorators.</p>
 
 

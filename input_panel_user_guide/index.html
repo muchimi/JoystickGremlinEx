@@ -13,7 +13,7 @@
         <link rel="prev" href="../profile_startup_user_guide/">
       
       
-        <link rel="next" href="../devices/bitfocus_companion_setup_guide/">
+        <link rel="next" href="../devices/joystick_gamepad_user_guide/">
       
       
         
@@ -682,6 +682,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#axis-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Axis filtering
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Axis filtering">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-movement-reaches-a-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How movement reaches a mapping
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tune-a-noisy-axis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune a noisy axis
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#hide-or-restore-joystick-inputs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -780,6 +819,146 @@
   
   
     <li class="md-nav__item">
+      <a href="../devices/joystick_gamepad_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Joysticks and gamepads
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/keyboard_mouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keyboard and mouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/midi_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MIDI inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/octavi_ifr1_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Octavi IFR1 inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/spacemouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SpaceMouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../devices/bitfocus_companion_setup_guide/" class="md-nav__link">
         
   
@@ -788,6 +967,34 @@
     
   
     Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streamdeck/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream Deck and Button Panels
   
 
     
@@ -2093,6 +2300,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#axis-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Axis filtering
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Axis filtering">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-movement-reaches-a-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How movement reaches a mapping
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tune-a-noisy-axis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tune a noisy axis
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#hide-or-restore-joystick-inputs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2154,6 +2400,40 @@
 <li>Select the row and make changes in its action panel. Use <a href="../usage/#build-and-test-mappings">Input Viewer</a> to check input activity when you cannot identify a control in the editor.</li>
 </ol>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/input-panel-pagination-dark.png" data-desc-position="bottom"><img alt="Dark-mode Loopback input panel showing named inputs, the action area, and page controls" src="../assets/input-panel-pagination-dark.png"></a></p>
+<h2 id="axis-filtering">Axis filtering<a class="headerlink" href="#axis-filtering" title="Permanent link">¶</a></h2>
+<p>If an axis keeps sending small changes while your hand is still, open <strong>Options → Filter → Joystick Axis Filter</strong>. These settings affect joystick movement events across devices. The funnel on a device tab only changes which rows you see. <a href="#mute-a-controller-or-individual-inputs">Muting</a> blocks input from the selected controls.</p>
+<h3 id="how-movement-reaches-a-mapping">How movement reaches a mapping<a class="headerlink" href="#how-movement-reaches-a-mapping" title="Permanent link">¶</a></h3>
+<p>GEX tracks each axis separately. With <strong>Filter DirectInput and XInput axes in DILL</strong> enabled, the native input library processes readings before they reach GEX. If you clear the checkbox or use an older library, GEX handles filtering itself. Clearing the checkbox does not turn off filtering.</p>
+<ol>
+<li><strong>Start moving.</strong> The first reading establishes the position. For small changes, an exponential moving average gives the newest reading 25% of the weight and the previous average 75%. A brief spike has less influence than sustained movement.</li>
+<li><strong>Move slowly.</strong> The native filter compares the average with the last accepted position. Ordinary changes must exceed 1% of full travel and be at least 10 ms apart before the additional output checks below. Small movements can accumulate until they cross the threshold.</li>
+<li><strong>Move quickly.</strong> A jump of at least 1.5% of full travel from the previous raw or last accepted reading bypasses smoothing and timing limits. A quick stick deflection therefore responds immediately.</li>
+<li><strong>Stop moving.</strong> After about 25 ms without another reading, the filter checks the axis again. If it is stable and differs from the last output, it sends the final position. This lets a slow throttle adjustment finish between regular updates.</li>
+</ol>
+<h3 id="tune-a-noisy-axis">Tune a noisy axis<a class="headerlink" href="#tune-a-noisy-axis" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Effect on ordinary updates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Delay (ms)</strong></td>
+<td>1 ms</td>
+<td>Sets the minimum time between output events. Raising it reduces the update rate and can make movement feel less responsive.</td>
+</tr>
+<tr>
+<td><strong>Threshold</strong></td>
+<td>0.001</td>
+<td>Sets the minimum change from the last output in normalized axis units. Raising it suppresses small changes and can make fine adjustments feel stepped.</td>
+</tr>
+</tbody>
+</table>
+<p>Set either value to <strong>0</strong> to remove that particular output check. The earlier smoothing and movement checks still apply. For example, a 1 ms delay does not guarantee a new event every millisecond.</p>
+<p>Start with the defaults. Watch the input and mapped output in <strong>Input Viewer</strong> while holding the control still, moving it slowly, then sweeping it quickly. Change one setting at a time and repeat the test. If the stick drifts only around neutral, <a href="../usage/#axis-calibration">calibrate the center and add a small deadzone</a>. To change how much output a given deflection produces, use the <a href="../curve_editor_user_guide/">Curve Editor</a>.</p>
 <h2 id="hide-or-restore-joystick-inputs">Hide or restore joystick inputs<a class="headerlink" href="#hide-or-restore-joystick-inputs" title="Permanent link">¶</a></h2>
 <p>Click the funnel icon (<strong>Input Filter Options</strong>) on the joystick tab to show <strong>Input Filter Configuration</strong>. Toggle individual controls, or use a shortcut to change which rows are visible.</p>
 <table>
