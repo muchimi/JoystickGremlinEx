@@ -103,8 +103,7 @@
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="." title="GremlinEx" class="md-header__button md-logo" aria-label="GremlinEx" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+  <img src="assets/gex-logo.png" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -375,8 +374,7 @@
   <label class="md-nav__title" for="__drawer">
     <a href="." title="GremlinEx" class="md-nav__button md-logo" aria-label="GremlinEx" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+  <img src="assets/gex-logo.png" alt="logo">
 
     </a>
     GremlinEx
@@ -2797,11 +2795,11 @@
 <h2 id="project-home-on-github">Project Home on Github<a class="headerlink" href="#project-home-on-github" title="Permanent link">¶</a></h2>
 <p>The project's <a href="https://github.com/muchimi/JoystickGremlinEx">home is on GitHub</a> from where you can download the latest releases and view patch notes.</p>
 <h2 id="support-and-chat">Support and chat<a class="headerlink" href="#support-and-chat" title="Permanent link">¶</a></h2>
-<p>The project has a dedicated <a href="https://discord.com/channels/1279461873317707827">Discord server</a> where you can lookup solutions to typical mapping questions, view how-to guides and setup screenshots, ask questions and report any issues.  You can also report issues on GitHub if you wish.</p>
+<p>The project has a dedicated <a href="https://discord.com/channels/1279461873317707827">Discord server</a> where you can lookup solutions to typical mapping questions, view how-to guides and setup screenshots, ask questions and report any issues.  You can also report issues on GitHub if you wish.  The preferred issue reporting should be placed in the <a href="https://discord.com/channels/1279461873317707827/1341211588404842547">Discord Testing And bug Discussion channel</a>.  General binding questions can be asked in the <a href="https://discord.com/channels/1279461873317707827/1342271810338553896">Discord Binding Discussions Channel</a>.  Please note the general channel is not frequently monitored due to bot traffic.</p>
 <h2 id="general-architecture">General Architecture<a class="headerlink" href="#general-architecture" title="Permanent link">¶</a></h2>
 <p>Follow the arrows from left to right to see how GremlinEx m77 processes local and network inputs. The active profile uses modes, states and conditions to decide which actions run. One control can trigger several actions, several controls can share an output, and a condition can suppress an action entirely.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="assets/gremlinex-architecture.png" data-desc-position="bottom"><img alt="GremlinEx m77 architecture showing input sources, profile processing, virtual drivers, target applications, overlays, interactive web panels and Bitfocus feedback" src="assets/gremlinex-architecture.png"></a></p>
-<p><a href="assets/gremlinex-architecture.png">Open the full-size image</a> · <a href="gremlinex%20diagram.vsdx">Download the editable Visio diagram</a></p>
+<p><a href="assets/gremlinex-architecture.png">Open the full-size image</a></p>
 <p>GEX Bridge provides virtual controller, keyboard and mouse input to games and simulators. HidHide controls which applications can see the physical controllers. Overlays display information on top of the game window. Web panels show live data and send controls back to GremlinEx from any browser-enabled device. Bitfocus Companion sends feedback to Stream Deck and other supported devices.</p>
 <h2 id="differences-with-joystick-gremlin">Differences with Joystick Gremlin<a class="headerlink" href="#differences-with-joystick-gremlin" title="Permanent link">¶</a></h2>
 <p>GremlinEx started as a fork of the excellent Joystick Gremlin by Lionel Ott years ago.  The initial goal of was to port that code to 64 bit and a more recent version of Python.  This quickly grew into updating underlying libraries including QT and others, and resolving incompatibilities.  Then came new actions and containers, a completely new execution engine and underlying data structures, etc...</p>
