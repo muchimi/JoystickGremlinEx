@@ -1562,6 +1562,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Live Star Citizen cockpit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ifcs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IFCS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#emotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Emotes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2282,6 +2332,56 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Live Star Citizen cockpit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scan
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ifcs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IFCS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#emotes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Emotes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2508,10 +2608,23 @@
 <p>Activate the Loopback profile to hear the button and switch sounds. Open <strong>SVG Flight Controls</strong>, <strong>SVG Lamps and Autopilot</strong>, <strong>SVG Annunciators</strong>, <strong>SVG Aircraft Knob Gallery</strong> or <strong>SVG Ship Systems Gallery</strong> from Demo Home. Hold <strong>RADAR TEST</strong> over the moving sweep to light a contact. On <strong>Star Citizen Telemetry</strong>, tap a shield arc to reinforce it or tap the ship to balance all faces. Select <strong>Power up</strong> to see each face charge from zero. The simulator redistributes charge locally.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/svg-ship-systems.png" data-desc-position="bottom"><img alt="Loopback controls above a moving radar sweep" src="../assets/svg-ship-systems.png"></a></p>
 <h2 id="live-star-citizen-cockpit">Live Star Citizen cockpit<a class="headerlink" href="#live-star-citizen-cockpit" title="Permanent link">¶</a></h2>
-<p><strong>Main</strong> groups ship power and flight configuration. <strong>Ship</strong> separates shield power from shield health. <strong>IFCS</strong> groups flight control, limits and stability, and environmental assists. On every station, use the top row to jump to <strong>Main</strong> or another panel. The shield display stays available on each page. Gear, VTOL and wings show green when deployed, blue when stowed, flashing amber in transit and gray when telemetry is unavailable. To reproduce this behavior, set transition values, enable <strong>Blinking</strong> and select <strong>During transition</strong>.</p>
+<p><a href="../devices/star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">Connect the Star Citizen plugin</a>, enable Web Services and open <strong>Star Citizen Cockpit</strong>. The live cockpit uses a top navigation row. The standalone demo profile has its own bottom navigation.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_main_page.png" data-desc-position="bottom"><img alt="Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits" src="../assets/sc_panel_main_page.png"></a></p>
 <p>Open <strong>Data</strong> (formerly Debug) for flight instruments, quantum travel, network readings and frame rate charts. Existing links to <code>#debug</code> still open Data.</p>
 <p>On <strong>Main</strong>, drag the blue <strong>Speed</strong> or green <strong>Accel</strong> fader beside the shield display. Drag up to raise the limit and down to lower it. The percentages show the selected limits. A dash indicates that the game is disconnected or the corresponding Flight Operations axis is unmapped in the active profile mode.</p>
 <p>The Main panel’s <strong>Ship status</strong> section shows Landed, Breathable Air, Sensors and Life Support. On the shield display, the top circles show hydrogen fuel on the left and quantum fuel on the right. The lower circles show hull health on the left and remaining boost on the right. A dash means no reading is available. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a shield face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.</p>
+<h3 id="scan">Scan<a class="headerlink" href="#scan" title="Permanent link">¶</a></h3>
+<p>Use <strong>Scan mode</strong> to change the in-game mode, then <strong>Ping</strong> to look for contacts. Step between contacts with <strong>Contact −</strong> and <strong>Contact +</strong>. Choose <strong>Narrow</strong>, <strong>Medium</strong> or <strong>Wide</strong> focus. The example shows <strong>No contact data</strong>. The shield and resource gauges remain visible while you scan.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_scanning.png" data-desc-position="bottom"><img alt="Scan page showing no contact data, Ping and Scan buttons, three focus settings and directional shields" src="../assets/sc_panel_scanning.png"></a></p>
+<h3 id="ifcs">IFCS<a class="headerlink" href="#ifcs" title="Permanent link">¶</a></h3>
+<p>Check <strong>Coupled</strong>, <strong>G-Safe</strong>, <strong>Speed Limiter</strong> and <strong>ESP</strong> before takeoff. <strong>Proximity</strong> and <strong>Landing Prox</strong> are independent assists. For a custom indicator, use the IFCS <strong>enabled</strong> reading to check whether the feature is available and <strong>active</strong> to see whether it is engaged.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_ifcs.png" data-desc-position="bottom"><img alt="IFCS switches for coupled flight, G-Safe, speed limiter, ESP, proximity, stability and environmental assists" src="../assets/sc_panel_ifcs.png"></a></p>
+<h3 id="emotes">Emotes<a class="headerlink" href="#emotes" title="Permanent link">¶</a></h3>
+<p>Tap a named button such as <strong>Wave</strong> or <strong>Salute</strong>. Which emotes work depends on the active profile, character state and actions available in the current game build.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_emotes.png" data-desc-position="bottom"><img alt="Emotes grid with labeled buttons including Agree, Laugh, Salute, Wave and Whistle" src="../assets/sc_panel_emotes.png"></a></p>
+<h3 id="environment">Environment<a class="headerlink" href="#environment" title="Permanent link">¶</a></h3>
+<p>Compare <strong>Body Temp</strong> with the outside <strong>Temperature</strong>. Check <strong>Breathable Air</strong> alongside pressure and atmospheric density. <strong>Helmet</strong> and <strong>Wipe Visor</strong> are controls. The SDK does not provide a helmet-worn reading.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_environment.png" data-desc-position="bottom"><img alt="Environment gauges for health, oxygen, hunger, thirst, body temperature, outside temperature, radiation and intoxication" src="../assets/sc_panel_environment.png"></a></p>
 <h2 id="try-the-star-citizen-example">Add the Star Citizen button panel demo<a class="headerlink" href="#try-the-star-citizen-example" title="Permanent link">¶</a></h2>
 <p><a href="../use_cases_and_solutions/#try-the-star-citizen-example">See Import the Star Citizen button panel into a profile in Use Cases and Solutions</a>.</p>
 <h2 id="star-citizen-flight-operations-demo">Star Citizen Flight Operations demo<a class="headerlink" href="#star-citizen-flight-operations-demo" title="Permanent link">¶</a></h2>

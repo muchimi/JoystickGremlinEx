@@ -3653,7 +3653,7 @@ Let's call the vjoy buttons A, B and C.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/play-sound-edge-tts.png" data-desc-position="bottom"><img alt="Play Sound/TTS showing the Edge-TTS text, voice, generation, and preview controls" src="../assets/play-sound-edge-tts.png"></a></p>
 <p><a href="../actions/play_sound_user_guide/#ai-edge-tts">Generate speech with Edge-TTS</a> · <a href="../actions/play_sound_user_guide/#tts-local">Use local TTS</a> · <a href="../actions/play_sound_user_guide/#choose-the-playback-device">Choose the playback device</a></p>
 <h3 id="star-citizen-cockpit-examples">Open and use the Star Citizen Cockpit<a class="headerlink" href="#star-citizen-cockpit-examples" title="Permanent link">¶</a></h3>
-<p>The <strong>Star Citizen Cockpit</strong> entry in the Web Services index opens all 12 panels. Use the tabs along the top to move between them. You can add the cockpit to your existing profile without importing a demo layout.</p>
+<p>The <strong>Star Citizen Cockpit</strong> entry in the Web Services index opens all ten panels. Use the tabs along the top to move between them. You can add the cockpit to your existing profile without importing a demo layout.</p>
 <h4 id="connect-the-cockpit-to-your-ship">Connect the cockpit to your ship<a class="headerlink" href="#connect-the-cockpit-to-your-ship" title="Permanent link">¶</a></h4>
 <ol>
 <li>Stop the profile in GEX. Under <strong>Plugins</strong>, select <strong>Star Citizen</strong>. If it is missing, choose <strong>Add Plugin</strong> and open <code>starcitizen/StarCitizen.py</code>.</li>
@@ -3662,16 +3662,12 @@ Let's call the vjoy buttons A, B and C.</p>
 <li>Open <strong>Star Citizen Cockpit</strong> from the Web Services index. On a phone or tablet, use the <a href="#enable-the-server-and-copy-the-lan-url">LAN URL for the GEX PC</a>. Leave <strong>Telemetry schema</strong> on <strong>Automatic</strong>.</li>
 <li>On <strong>Main</strong>, switch the exterior lights on and off in the game. The <strong>Lights</strong> indicator should follow. This checks that the cockpit is receiving updates before you try a command.</li>
 </ol>
-<h4 id="tour-the-flight-panels">Tour the flight panels<a class="headerlink" href="#tour-the-flight-panels" title="Permanent link">¶</a></h4>
-<p>The screenshots use sample telemetry and mappings. Select an image to enlarge it.</p>
-<p><strong>Main</strong> — Check flight readiness, landing gear, door locks, and hull health before takeoff. The four buttons on the left control power to the ship, engines, shields, and weapons.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_main.png" data-desc-position="bottom"><img alt="Main panel showing the component switches and vehicle status for an Anvil Carrack" src="../assets/sc_cockpit_main.png"></a></p>
-<p><strong>Flight</strong> — Use the landing gear, VTOL, and ATC controls alongside the speed, altitude, heading, and fuel gauges.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_flight.png" data-desc-position="bottom"><img alt="Flight panel with gear up, flight controls, shield allocation, and digital instruments" src="../assets/sc_cockpit_flight.png"></a></p>
-<p><strong>Combat</strong> — Select a target and check the range and locked subsystem. The shield and power controls stay within reach while you monitor hull and shield levels.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_combat.png" data-desc-position="bottom"><img alt="Combat panel with a Drake Cutlass Black targeted, its engines selected, and shield and weapon controls" src="../assets/sc_cockpit_combat.png"></a></p>
-<p><strong>Ship</strong> — Adjust power distribution and check which components are online. In this example, the green lamps show that the coolers and life support are running.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_cockpit_ship.png" data-desc-position="bottom"><img alt="Ship panel with power distribution controls, component status lamps, and a hull health bar" src="../assets/sc_cockpit_ship.png"></a></p>
+<h4 id="tour-the-live-cockpit">Tour the live cockpit<a class="headerlink" href="#tour-the-live-cockpit" title="Permanent link">¶</a></h4>
+<p>On <strong>Main</strong>, check the ship power, status and flight limits. Tap a shield face to reinforce it or the ship to balance directional shields.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_main_page.png" data-desc-position="bottom"><img alt="Main cockpit with power switches, ship status, flight controls, shield arcs and speed and acceleration limits" src="../assets/sc_panel_main_page.png"></a></p>
+<p>Open <strong>Scan</strong> to ping, select contacts and adjust focus while keeping the shield display visible.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_scanning.png" data-desc-position="bottom"><img alt="Scan page showing no contact data, Ping and Scan buttons, three focus settings and directional shields" src="../assets/sc_panel_scanning.png"></a></p>
+<p><a href="../devices/star_citizen_user_guide/#ifcs">See IFCS, Emotes and Environment in the panel guide</a>.</p>
 <h4 id="explore-the-other-tabs">Explore the other tabs<a class="headerlink" href="#explore-the-other-tabs" title="Permanent link">¶</a></h4>
 <table>
 <thead>
@@ -3682,12 +3678,16 @@ Let's call the vjoy buttons A, B and C.</p>
 </thead>
 <tbody>
 <tr>
+<td><strong>Combat</strong></td>
+<td>Check the weapon preset and available countermeasures.</td>
+</tr>
+<tr>
 <td><strong>Mining</strong></td>
 <td>Select a rock and watch target charge as you change laser power.</td>
 </tr>
 <tr>
 <td><strong>Scan</strong></td>
-<td>Ping, adjust focus, and follow scan progress for the selected target.</td>
+<td>Ping, adjust focus and check for contact data.</td>
 </tr>
 <tr>
 <td><strong>Salvage</strong></td>
@@ -3710,14 +3710,14 @@ Let's call the vjoy buttons A, B and C.</p>
 <td>Track a contract in the game and follow its objectives here.</td>
 </tr>
 <tr>
-<td><strong>Debug</strong></td>
+<td><strong>Data</strong></td>
 <td>Leave the tab open to compare the last minute of game and server frame rates.</td>
 </tr>
 </tbody>
 </table>
-<p>Select <strong>Main</strong> to return to vehicle status or <strong>Index</strong> to choose another Web panel. If a reading is blank, check the selected vehicle and crew station. If a button is unavailable, check the active profile’s mappings and the <a href="../devices/star_citizen_user_guide/#open-the-cockpit-panels">actions supported by your game build</a>.</p>
+<p>Select <strong>Main</strong> to return to vehicle status. If a reading is blank, check the selected vehicle and crew station. If a button is unavailable, check the active profile’s mappings and the <a href="../devices/star_citizen_user_guide/#open-the-cockpit-panels">actions supported by your game build</a>.</p>
 <h3 id="set-up-the-star-citizen-demo-panel">Set up the Star Citizen demo panel<a class="headerlink" href="#set-up-the-star-citizen-demo-panel" title="Permanent link">¶</a></h3>
-<p>This walkthrough covers the standalone demo profile. For the plugin’s 12 tabs, follow <a href="#star-citizen-cockpit-examples">Open and use the Star Citizen Cockpit</a>.</p>
+<p>This walkthrough covers the standalone demo profile. For the plugin’s ten tabs, follow <a href="#star-citizen-cockpit-examples">Open and use the Star Citizen Cockpit</a>.</p>
 <h4 id="assumptions">Assumptions<a class="headerlink" href="#assumptions" title="Permanent link">¶</a></h4>
 <p>You have Star Citizen installed on the same machine you have GEX installed.  You can login Star Citizen and run it.</p>
 <p>The following legacy notes cover the retired 4.10.3 client. For current connections, follow the <a href="../devices/star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">5.0 setup guide</a>.</p>
@@ -3801,7 +3801,8 @@ Let's call the vjoy buttons A, B and C.</p>
 </li>
 <li>
 <p><strong>Scanning</strong> includes ping, active scan, focus, and navigation through scan contacts and pages.</p>
-<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_scanning.png" data-desc-position="bottom"><img alt="Scanning panel with ping, scan focus, and contact navigation controls" src="../assets/sc_scanning.png"></a></p>
+<p>The standalone demo uses contact and page controls. The <a href="../devices/star_citizen_user_guide/#scan">live Scan panel</a> shown below adds scan progress and the shield display.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/sc_panel_scanning.png" data-desc-position="bottom"><img alt="Live Scan panel with contact controls, focus settings and directional shields" src="../assets/sc_panel_scanning.png"></a></p>
 </li>
 <li>
 <p><strong>Mining</strong> includes fracture and extraction modes, laser controls, consumables, and survey ping.</p>
@@ -4519,7 +4520,7 @@ Let's call the vjoy buttons A, B and C.</p>
 <ul>
 <li><strong>Flight Control</strong> has speed and acceleration limit faders, NAV and SCM selection, quantum mode and engagement, space brake, and flight assists. <a href="../assets/sc_flight_control.png">Preview</a></li>
 <li><strong>Targeting</strong> has weapon presets, aim and gimbal modes, missile selection and salvo size, target cycling, subtargets, numbered pins, and remote turret controls with a speed limiter fader. <a href="../assets/sc_targeting.png">Preview</a></li>
-<li><strong>Scanning</strong> has scan mode, ping, active scan, focus, and navigation through contacts, pages, and tabs. <a href="../assets/sc_scanning.png">Preview</a></li>
+<li><strong>Scanning</strong> has scan mode, ping, active scan, focus, and navigation through contacts, pages, and tabs. <a href="../assets/sc_panel_scanning.png">Compare the live Scan panel</a></li>
 <li><strong>Mining</strong> has mining mode, fracture/extraction selection, laser on/off and power, consumables, and survey ping. <a href="../assets/sc_mining.png">Preview</a></li>
 </ul>
 <p>The demo faders default to the Maestro output <strong>gex-2</strong>. In the overlay package’s import review, confirm <strong>gex-2</strong> or select your own virtual output. Drag up to increase the axis value and down to decrease it.</p>
