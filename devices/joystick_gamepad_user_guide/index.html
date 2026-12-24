@@ -762,6 +762,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#map-individual-hat-positions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Map individual hat positions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Map individual hat positions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#assign-a-command-to-one-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assign a command to one direction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#check-axis-travel" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2241,6 +2269,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#map-individual-hat-positions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Map individual hat positions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Map individual hat positions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#assign-a-command-to-one-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Assign a command to one direction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#check-axis-travel" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2298,6 +2354,42 @@
 </tr>
 </tbody>
 </table>
+<h2 id="map-individual-hat-positions">Map individual hat positions<a class="headerlink" href="#map-individual-hat-positions" title="Permanent link">¶</a></h2>
+<p>GremlinEx keeps the original hat row and adds nine button rows for each hat switch. Existing profiles keep their whole-hat mappings. You can use both kinds of input at the same time.</p>
+<table>
+<thead>
+<tr>
+<th>Choose this row</th>
+<th>What the action receives</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whole hat</td>
+<td>The current direction, including diagonals and center</td>
+<td>Pass the hat through to a virtual joystick with <a href="../../actions/map_to_virtual_user_guide/#hat-to-virtual-hat">Virtual Remap</a>.</td>
+</tr>
+<tr>
+<td>Any direction</td>
+<td>A button press when the hat enters that position and a release when it leaves</td>
+<td>Hold <strong>North</strong> to trim up and <strong>South</strong> to trim down.</td>
+</tr>
+<tr>
+<td><strong>Center</strong></td>
+<td>A press when the hat returns to center and a release when it moves away</td>
+<td>Recenter the camera on press.</td>
+</tr>
+</tbody>
+</table>
+<p>Moving directly from <strong>North</strong> to <strong>North-East</strong> releases <strong>North</strong> and presses <strong>North-East</strong>. The center button stays released throughout that move.</p>
+<h3 id="assign-a-command-to-one-direction">Assign a command to one direction<a class="headerlink" href="#assign-a-command-to-one-direction" title="Permanent link">¶</a></h3>
+<ol>
+<li>Stop the profile and open the controller tab. With button highlighting enabled, move the hat and hold it in the desired direction. The editor selects that position's button row. Returning to center keeps that direction selected by default. To select <strong>Center</strong> instead, enable <strong>Highlight hat center on return</strong> under <strong>User Interface → Highlight Options</strong> in Global Options.</li>
+<li>Add a container and action just as you would for a joystick button. For example, use <a href="../../containers/tempoex_user_guide/">TempoEx</a> to give a tap and a hold in the same direction different commands.</li>
+<li>Save and activate the profile. Test the direction, a neighboring diagonal, and the return to center.</li>
+</ol>
+<p>Use <a href="../../input_panel_user_guide/#hide-or-restore-joystick-inputs">Input Filter Options</a> to show only the rows you need. Hiding a row leaves its mappings active.</p>
 <h2 id="check-axis-travel">Check axis travel<a class="headerlink" href="#check-axis-travel" title="Permanent link">¶</a></h2>
 <p><a href="../../usage/#axis-calibration">Calibrate</a> the endpoints first. Return a self-centering stick to neutral and check for drift. A throttle can rest anywhere along its travel, so avoid adding a center deadzone unless you need a detent there.</p>
 <p>For jitter across the range, follow <a href="../../input_panel_user_guide/#axis-filtering">Axis filtering</a>. For finer control near center, adjust the <a href="../../curve_editor_user_guide/">response curve</a>. If the game responds twice, check whether both the physical and virtual controls are bound to the same command.</p>

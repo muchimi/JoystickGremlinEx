@@ -1973,6 +1973,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#review-telemetry-and-diagnose-interruptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review telemetry and diagnose interruptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#filter-the-telemetry-viewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2596,6 +2607,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#review-telemetry-and-diagnose-interruptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review telemetry and diagnose interruptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#filter-the-telemetry-viewer" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2756,6 +2778,25 @@
 <p>Map <strong>SPEED LIMIT / Axis</strong> and <strong>ACCELERATION LIMIT / Axis</strong> in Overlay/Web to the same virtual outputs used by your physical controls. Give each slider one <strong>Virtual Remap</strong> axis destination. The Main and Flight panels read the final output, including intermediate steps as a PID ramp moves. No OSC mapping is needed.</p>
 <p>For example, in the SC Ex Flight Decks profile, left-stick button 24 increases the speed limit and its latched partner 23 decreases it. Both drive Maestro 1 axis 1. <strong>Speed</strong> follows that axis. <strong>Accel</strong> independently follows Maestro 1 axis 2. A value of −1 displays 0%, zero displays 50%, and +1 displays 100%. These percentages show the commanded limits, separate from the ship’s measured speed.</p>
 <p>Keep the profile running and game telemetry connected. Dragging a slider still sends its mapped input. Reading the output never triggers another action. If a slider has no single virtual axis destination, it shows its last mapped input value.</p>
+<h2 id="review-telemetry-and-diagnose-interruptions">Review telemetry and diagnose interruptions<a class="headerlink" href="#review-telemetry-and-diagnose-interruptions" title="Permanent link">¶</a></h2>
+<p>The cockpit footer shows <strong>Telemetry delayed</strong> when the game connection is open
+but GEX has no fresh frame for three seconds. <strong>Game disconnected</strong> means the
+game telemetry stream is unavailable. <strong>GEX disconnected</strong> means the browser
+could not retrieve the cockpit state from GEX.</p>
+<p>Enable <strong>Log telemetry</strong> in <strong>Star Citizen Telemetry Configuration</strong> to record
+timestamped changes to enabled readings and connection messages even with
+Input Viewer closed. GEX writes <code>star_citizen_telemetry.log</code> in its user profile
+folder alongside <code>system.log</code>. The first recording of a new GEX run starts a
+fresh file and keeps the previous two runs as <code>.1</code> and <code>.2</code>. The option defaults
+to off. Without it, the viewer uses a temporary file discarded when it closes.
+Each file is limited to <strong>10 MB</strong>. When the current file fills, GEX keeps the
+newest complete readings and frees space for more. This leaves the previous
+two runs intact. If the writer falls behind, a log entry reports skipped readings.</p>
+<p>In <strong>Input Viewer → Star Citizen Telemetry</strong>, choose <strong>10</strong>, <strong>30</strong>, <strong>50</strong> or
+<strong>100</strong> lines. <strong>Pause</strong> holds the display while new readings continue to be
+recorded. <strong>Previous</strong> and <strong>Next</strong> move by the selected number of matching
+lines. <strong>Last</strong> jumps to the latest readings without resuming. <strong>Resume</strong>
+returns to live updates.</p>
 <h2 id="filter-the-telemetry-viewer">Filter the telemetry viewer<a class="headerlink" href="#filter-the-telemetry-viewer" title="Permanent link">¶</a></h2>
 <p>Use the <a href="../../plugins/star%20citizen%20telemetry%20reference/">SDK telemetry reference</a> to look up an address, its units and the source field.</p>
 <p>In <strong>Input Viewer → Star Citizen Telemetry</strong>, enter comma-separated terms in <strong>Include</strong>
@@ -2763,8 +2804,7 @@ to show readings that match any term. For example, enter <code>shield, fuel</cod
 <code>target</code> in <strong>Exclude</strong> to hide target readings. Matches ignore case and search the
 label, address, parameter names and values. Exclusions take precedence.</p>
 <p><strong>Clear filters</strong> resets both fields and the time and sequence checkboxes. The viewer
-remembers these settings. Filtering affects only the viewer. Hidden incoming events
-do not consume the line cache or interrupt mappings, custom handlers or web panels.</p>
+remembers these settings. Filtering affects only the viewer. Hidden readings remain in the log and are available when you clear the filters.</p>
 <h2 id="run-a-custom-telemetry-handler">Run a custom telemetry handler<a class="headerlink" href="#run-a-custom-telemetry-handler" title="Permanent link">¶</a></h2>
 <p>With the profile stopped, open <strong>Plugins → Star Citizen → Settings → Telemetry module → Browse</strong>. Select a trusted Python file defining a <code>TelemetryModule</code> subclass and save the profile. <strong>Clear</strong> removes the handler from this plugin instance. Other mappings continue to work without a handler.</p>
 <p><a href="../../examples/star_citizen_voice_cues.py">Download the voice cue sample</a> and follow the <a href="../star_citizen_module_api/">backing module API walkthrough</a>. It announces pilot seat entry and warns once below 25% starboard shield strength. When starboard data is unavailable, it checks overall shield strength and gives a general warning.</p>

@@ -1173,10 +1173,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#set-up-a-button" class="md-nav__link">
+  <a href="#set-up-a-button-or-hat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Set up a button
+        Set up a button or hat
       
     </span>
   </a>
@@ -1199,6 +1199,17 @@
     <span class="md-ellipsis">
       
         Try all three gestures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-taps-and-holds-to-different-vjoy-hats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send taps and holds to different vJoy hats
       
     </span>
   </a>
@@ -2252,10 +2263,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
-  <a href="#set-up-a-button" class="md-nav__link">
+  <a href="#set-up-a-button-or-hat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Set up a button
+        Set up a button or hat
       
     </span>
   </a>
@@ -2278,6 +2289,17 @@
     <span class="md-ellipsis">
       
         Try all three gestures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-taps-and-holds-to-different-vjoy-hats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send taps and holds to different vJoy hats
       
     </span>
   </a>
@@ -2313,10 +2335,10 @@
 
 
 <h1 id="tempoex-user-guide">TempoEx User Guide<a class="headerlink" href="#tempoex-user-guide" title="Permanent link">¶</a></h1>
-<p>TempoEx assigns separate actions to a quick tap, a hold, and a double tap of the same button. Each gesture can run a group of GremlinEx actions.</p>
-<h2 id="set-up-a-button">Set up a button<a class="headerlink" href="#set-up-a-button" title="Permanent link">¶</a></h2>
+<p>TempoEx assigns separate actions to a quick tap, a hold, and a double tap of the same button or hat switch. Each gesture can run a group of GremlinEx actions.</p>
+<h2 id="set-up-a-button-or-hat">Set up a button or hat<a class="headerlink" href="#set-up-a-button-or-hat" title="Permanent link">¶</a></h2>
 <ol>
-<li>Select a joystick button in the GEX profile editor.</li>
+<li>Select a joystick button or hat in the GEX profile editor.</li>
 <li>
 <p>Choose <strong>TempoEx</strong> in the <strong>Container</strong> dropdown and click the adjacent <strong>Add</strong> button.</p>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/tempoex-container-selector.png" data-desc-position="bottom"><img alt="GEX container selector with TempoEx selected and the blue plus Add button outlined." src="../../assets/tempoex-container-selector.png"></a></p>
@@ -2427,6 +2449,10 @@
 </tr>
 </tbody>
 </table>
+<h2 id="send-taps-and-holds-to-different-vjoy-hats">Send taps and holds to different vJoy hats<a class="headerlink" href="#send-taps-and-holds-to-different-vjoy-hats" title="Permanent link">¶</a></h2>
+<p>Select the whole-hat row and add <strong>TempoEx</strong>. Add <strong>Virtual Remap</strong> to <strong>Short Press</strong> and choose a virtual hat. Add another <strong>Virtual Remap</strong> to <strong>Long Press</strong> and choose a different virtual hat. Select <strong>on press</strong> and keep <strong>Autorelease Delay</strong> above zero.</p>
+<p>A quick tap sends the direction to the short-press output, which centers after the autorelease delay. A hold moves the long-press output when the threshold is reached. That output follows direction changes until you center the physical hat. Choose <strong>on release</strong> to send a pulse when you let go instead.</p>
+<p>To time a single direction, add <strong>TempoEx</strong> to its <a href="../../devices/joystick_gamepad_user_guide/#map-individual-hat-positions">hat position button</a>. Moving to another direction ends the hold immediately, even if the hat never passes through center.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">¶</a></h2>
 <table>
 <thead>
@@ -2439,10 +2465,6 @@
 <tr>
 <td>Double tap runs the short action.</td>
 <td>Confirm <strong>on release</strong> is selected, the Double Tap group has an action, and the second press begins within the configured window. Keep that window shorter than the long-press delay.</td>
-</tr>
-<tr>
-<td>A hold runs the short action when Double Tap is inactive.</td>
-<td>Use <strong>on press</strong> for short/long mappings. The current <strong>on release</strong> implementation can classify a hold as short when Double Tap is inactive.</td>
 </tr>
 <tr>
 <td>An output stays pressed after a tap.</td>
