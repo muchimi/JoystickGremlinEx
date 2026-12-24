@@ -66,6 +66,11 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+
+### (m77T137A)
+
+- Fix: UI (Keyboard/Mouse device): Fix a possible QT desync when deleting a keyboard/mouse input.
+
 ### (m77T137)
  
 - New: GEX will now automatically breakdown hat inputs into individual hat positions that will show as separate inputs. Hats will thus have up to ten (10) inputs in the selectable device input list: the default multi-directional hat (as it was), plus nine  (9) new virtual button positions for each of the eight cardinal positions plus the center position.  These buttons do not exist on the device but GEX creates virtual entries for them automatically.

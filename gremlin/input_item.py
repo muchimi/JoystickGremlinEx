@@ -4965,25 +4965,25 @@ class InputItemListView(AbstractPaginatedView):
     def _close_item_cb(self, input_item: InputItem):
         """remove a particular input"""
 
-        index = self.model.indexOf(input_item)
-        widget: QtWidgets.QWidget = self.widget(index)
-        if hasattr(widget, "closed") and widget.receivers("closed"):
-            widget.closed.emit(self, index)
-            return
+        # The emitting widget may already have been destroyed during a redraw.
+        def current_index():
+            if not Shiboken.isValid(self) or self.model is None:
+                return -1
+            index = self.model.indexOf(input_item, filter=self.filter)
+            return index if index >= 0 and self.itemAt(index) is input_item else -1
 
-        # select the widget if it's not selected
-        index = self.model.indexOf(input_item)
-        data = self.itemAt(index)
-        if data and (data.containers or data.input_type == InputType.KeyboardLatched):
-            # prompt confirm
-            result = ConfirmBox(
+        index = current_index()
+        if index < 0:
+            return
+        if input_item.containers or input_item.input_type == InputType.KeyboardLatched:
+            if not ConfirmBox(
                 "Delete confirmation",
                 "This will delete associated actions for this entry.\nAre you sure?",
-            )
-            if result:
-                self._confirmed_close(index)
-        else:
-            # no need to confirm
+            ):
+                return
+            # The modal dialog runs a nested event loop and the row may have moved.
+            index = current_index()
+        if index >= 0:
             self._confirmed_close(index)
 
     def _confirmed_close(self, index):
