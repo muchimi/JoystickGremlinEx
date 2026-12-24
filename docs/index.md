@@ -11,7 +11,7 @@ description: "Remap a joystick, HOTAS, HOSAS or pedals on Windows. Build touchsc
 
 GremlinEx (GEX) is a Windows joystick, keyboard and mouse remapper for flight simulators, Star Citizen, and other games. Combine a stick, throttle, and pedals into a virtual joystick, or map a HOTAS button to a keyboard shortcut or a macro. Build touchscreen cockpit panels you design that run in a phone or tablet browser and show live game telemetry.  Use voice recognition to trigger commands.  Send joystick, gamepad output to other clients on the network.  Convert gamepads to joysticks and joysticks to gamepads.  Use conditions, state machines, modes.  Write your own custom modules.  Optimized for low latency and high performance.
 
-See the [feature overview](overview.md#key-features-what-is-gremlinex).
+See the [feature overview](overview.md#key-features-what-is-gremlinex) and the [architecture overview](#general-architecture).
 
 ### Where to get it
 
@@ -33,29 +33,47 @@ A more detailed look at features supported by GremlinEx can be found in the [ove
 
 GEX is optimized for low latency at profile runtime.  The algorithms and data structures used are all designed to minimize the processing time between an input and the resulting output to be suitable for real-time processing of concurrent inputs.  GEX in most cases performs this mapping in under two (2) milliseconds in benchmarks although this can vary with hardware and type.  The design goal is under 10 milliseconds.
 
-- targets high speed runtime processing in the millisecond range
+- targets high speed runtime processing in the sub millisecond range
 - low CPU overhead for most modes (varies with profile complexity)
-- built in Python but leverages native C++ libraries for fast execution
+- built in Python but leverages native C++ for fast execution, and contains specialized modules in C# and JavaScript/HTML for browser agnostic web content.
 - Note that complex profiles and displaying hundreds of inputs concurrently may increase CPU and memory usage by a significant amount.  To this end, GEX offers multiple UI filters to reduce the visible input count.   This usage is for design time only and does not typically carry over into the execution phase, although it is recommend once the profile is designed to limit the number of inputs displayed in the UI to reduce the overall footprint, and to disable modules that you do not use so they don't consume resources just by being loaded.
 
 ### What can you do with GEX?
 
-- GEX is hardware agnostic and lets you combine inputs from different controllers and unify them with a single profile, removing the need to program these devices separately using vendor specific software.
-- GEX provides advanced processing of linear (axis) and momentary (button/key) inputs and lets you combine them for specific behaviors
-- Rich set of containers and actions to simplify typical mapping tasks, each with basic and advanced functions.  GEX can thus handle simple mapping tasks or very advanced layered/branching for simulation/simpit applications.
-- Create a graphical game overlay that responds and displays your inputs on any game or application, for streaming, or instructional purposes or just visual feedback.
-- Build custom cockpit instruments and meters for desktop overlays and Web panels with the [Gauge Designer](gauge_designer_user_guide.md). Add your own artwork, generate tick marks, and bind each needle to a live input.
-- Trigger commands using your own voice using the voice recognition module (experimental)
-- Supplement actions with audio cues through the abilty to play multiple sounds at once, including text to speech
-- Design a state machine that branches profile execution extremely efficiently
-- Use hardware data or or states as input conditions to determine if an action should execute or not
-- Perform "setup" actions on profile start, or mode entry, to set buttons, axes or press/release keys just by start/stop or changing modes.
-- Works with any game/application that supports joysticks, keyboard or mouse input
-- Ability to send axis/buttons/keys to remote GEX clients on the local network with low latency to share hardware devices - this can be exclusive or concurrent
-- When used with HID Hide, lets your game or simulator only see the GEX outputs, so it does not get confused with your real hardware.
-- When used with Bitfocus Companion, lets you incorporate non tradditional control surfaces with buttons and faders into your simpit, including touch-screen (via OSC)
-- The new web overlay lets you use a networked phone or tablet to design and send control inputs to GEX that can then send it to your game/simulator.
-- The plugin architecture lets you use simulator APIs for two way communication.  GEX includes MSFS support built-in.
+To try GEX without a game or controller, [load the Overlay Demo profile](use_cases_and_solutions.md#loopback-demo-profile). Open [Demo Home](assets/loopback-demo-demo-home.png) to explore working buttons, switches, gauges and cockpit panels.
+
+#### Map your controls
+
+| What you can do | See an example | Learn how |
+| --- | --- | --- |
+| Combine a stick, throttle and pedals in one profile, even across different brands. | [Mapping workspace](assets/ui_overview_2.png) | [Set up a profile](usage.md#set-up-an-m77-profile) and [map a HOTAS axis](use_cases_and_solutions.md#map-a-joystick-or-hotas-axis) |
+| Merge pedal axes or trigger a button when a throttle crosses a detent. | [Merged pedals](assets/virtual-remap-merge-axes.png) and [throttle gates](assets/gated_axis_guide_editor.png) | [Merge axes](actions/map_to_virtual_user_guide.md#merge-axes) or [set up a gated axis](use_cases_and_solutions.md#gated-axis-examples) |
+| Give one button or hat separate actions for a tap, hold or double tap. | [TempoEx editor](assets/tempoex-editor-setup.png) | [Try all three gestures](containers/tempoex_user_guide.md#try-all-three-gestures) or browse [containers](containers.md) and [actions](actions.md) |
+| Send joystick, keyboard or mouse input to games and other applications. | [Virtual button mapping](assets/simple_button_mapping_sequence.png) and [keyboard pulse](assets/keyboard_ex_pulse_single.png) | [Map a button](use_cases_and_solutions.md#map-a-joystick-or-hotas-button) or [send keyboard and mouse commands](use_cases_and_solutions.md#keyboard-and-mouse-output-examples) |
+| Use HidHide to prevent a game from responding to both the physical and virtual controller. | [Physical and virtual input paths](assets/gremlinex-architecture.png) | [Configure HidHide](resources.md#hidhide) and [troubleshoot duplicate inputs](usage.md#troubleshooting) |
+| Share axes, buttons and keys with another GEX PC on your network, with optional local output. | [Remote Control setup](assets/remote_control_setup.png) | [Send a remote button command](use_cases_and_solutions.md#send-a-button-command-to-another-gex-pc) or [choose where outputs go](remote_control.md) |
+
+#### Automate actions and feedback
+
+| What you can do | See an example | Learn how |
+| --- | --- | --- |
+| Trigger a command by speaking a phrase (experimental). | [Voice command editor](assets/voice-input-editor.png) | [Set up a microphone and push-to-talk](devices/voice_commands_user_guide.md#set-up-your-microphone-and-push-to-talk) |
+| Play overlapping sound cues or speak a confirmation using text-to-speech. | [Sound editor](assets/play-sound-editor.png) and [speech controls](assets/play-sound-edge-tts.png) | [Try sound and speech examples](use_cases_and_solutions.md#play-sound-and-tts-examples) |
+| Build a state machine that changes how controls behave as you switch tasks. | [State editor](assets/state_device_editor_normal.png) | [Run actions when a state changes](devices/state_device_user_guide.md#run-actions-when-a-state-changes) and [try the state examples](use_cases_and_solutions.md#state-device-examples) |
+| Run an action only when a hardware input or saved state meets a condition. | [Conditions tab](assets/condition_tab.png) | [Combine conditions](conditions_user_guide.md#combine-conditions) or [test a state](devices/state_device_user_guide.md#use-a-state-as-a-condition) |
+| Set initial axis and button values or send keystrokes when a profile starts, stops or changes mode. | [Profile and mode events](assets/profile-mode-events-dark.png) | [Set startup values and actions](profile_startup_user_guide.md) |
+
+#### Build overlays and cockpit panels
+
+[Import a panel package](obs_overlay.md#share-an-overlay-package) to explore its layout in GEX. The simulator demos below include setup steps for their controls and live readings.
+
+| What you can do | Preview | Panel or guide |
+| --- | --- | --- |
+| Show live inputs over a game, in a training session or on an OBS stream. | [In-game overlay](assets/gremlinex-overlays.png) | [Open the overlay designer](obs_overlay.md#open-the-designer) and [browse the widget gallery](overlay_widget_showcase.md) |
+| Design gauges with custom artwork, tick marks and needles driven by live inputs. | [Dual-tank fuel gauge](assets/gauge-dual-tank-fuel.png) | [Build the fuel gauge](use_cases_and_solutions.md#dual-tank-aviation-fuel-gauge) with [Gauge Designer](gauge_designer_user_guide.md) or [download the Hardware Monitor panel](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/hardware%20monitor/Hardware%20Monitor.gexoverlay) |
+| Use a phone, tablet or touchscreen as a control panel over your local network. | [Touchscreen button panel](assets/loopback-demo-button-panel.png) | [Open a panel on your device](use_cases_and_solutions.md#open-a-web-panel-on-a-phone-or-tablet) or [download Button Panel](https://raw.githubusercontent.com/muchimi/JoystickGremlinEx/develop/examples/Button%20Panel.gexoverlay) |
+| Connect a Stream Deck or other control surface through Bitfocus Companion and OSC. | [Landing gear button states](assets/bitfocus-gear-states.png) | [Connect Companion](devices/bitfocus_companion_setup_guide.md) and [map a landing gear button](use_cases_and_solutions.md#map-a-stream-deck-gear-button) |
+| Send cockpit commands and display live telemetry through simulator APIs and plugins. | [A320 gear and lights](assets/a320-gear-and-exterior-lights.png) and [Star Citizen Flight Operations](assets/sc_flight_operations.png) | [Connect MSFS with SimConnect](devices/msfs_simconnect_user_guide.md), [try the A320 panel](use_cases_and_solutions.md#a320-gear-and-exterior-lights-demo) or [open the Star Citizen cockpit](use_cases_and_solutions.md#star-citizen-cockpit-examples) |
 
 ### Getting started
 
