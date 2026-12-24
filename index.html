@@ -2837,7 +2837,7 @@
 <p>(this documentation is a work in progress as new features and updates are made for the m77 version currently in testing).</p>
 <h2 id="what-is-gremlinex-gex">What is GremlinEx (GEX)?<a class="headerlink" href="#what-is-gremlinex-gex" title="Permanent link">¶</a></h2>
 <p>GremlinEx (GEX) is a Windows joystick, keyboard and mouse remapper for flight simulators, Star Citizen, and other games. Combine a stick, throttle, and pedals into a virtual joystick, or map a HOTAS button to a keyboard shortcut or a macro. Build touchscreen cockpit panels you design that run in a phone or tablet browser and show live game telemetry.  Use voice recognition to trigger commands.  Send joystick, gamepad output to other clients on the network.  Convert gamepads to joysticks and joysticks to gamepads.  Use conditions, state machines, modes.  Write your own custom modules.  Optimized for low latency and high performance.</p>
-<p>See the <a href="overview/#key-features-what-is-gremlinex">feature overview</a>.</p>
+<p>See the <a href="overview/#key-features-what-is-gremlinex">feature overview</a> and the <a href="#general-architecture">architecture overview</a>.</p>
 <h3 id="where-to-get-it">Where to get it<a class="headerlink" href="#where-to-get-it" title="Permanent link">¶</a></h3>
 <p>The project is on gitHub and the current stable test versions are located here <a href="https://github.com/muchimi/JoystickGremlinEx/releases/tag/m77_series">m77 release branch</a>.</p>
 <h3 id="audience">Audience<a class="headerlink" href="#audience" title="Permanent link">¶</a></h3>
@@ -2849,9 +2849,9 @@
 <h3 id="gex-performance">GEX performance<a class="headerlink" href="#gex-performance" title="Permanent link">¶</a></h3>
 <p>GEX is optimized for low latency at profile runtime.  The algorithms and data structures used are all designed to minimize the processing time between an input and the resulting output to be suitable for real-time processing of concurrent inputs.  GEX in most cases performs this mapping in under two (2) milliseconds in benchmarks although this can vary with hardware and type.  The design goal is under 10 milliseconds.</p>
 <ul>
-<li>targets high speed runtime processing in the millisecond range</li>
+<li>targets high speed runtime processing in the sub millisecond range</li>
 <li>low CPU overhead for most modes (varies with profile complexity)</li>
-<li>built in Python but leverages native C++ libraries for fast execution</li>
+<li>built in Python but leverages native C++ for fast execution, and contains specialized modules in C# and JavaScript/HTML for browser agnostic web content.</li>
 <li>Note that complex profiles and displaying hundreds of inputs concurrently may increase CPU and memory usage by a significant amount.  To this end, GEX offers multiple UI filters to reduce the visible input count.   This usage is for design time only and does not typically carry over into the execution phase, although it is recommend once the profile is designed to limit the number of inputs displayed in the UI to reduce the overall footprint, and to disable modules that you do not use so they don't consume resources just by being loaded.</li>
 </ul>
 <h3 id="what-can-you-do-with-gex">What can you do with GEX?<a class="headerlink" href="#what-can-you-do-with-gex" title="Permanent link">¶</a></h3>
