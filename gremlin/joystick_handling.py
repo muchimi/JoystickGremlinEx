@@ -29,11 +29,11 @@ from PySide6 import QtCore, QtWidgets
 
 import dinput
 import gremlin.config
-from gremlin import device_profiles
 import gremlin.shared_state
 import gremlin.singleton_decorator
 import gremlin.util
 from dinput import GUID, DeviceSummary
+from gremlin import device_profiles
 from gremlin.input_types import InputType
 from gremlin.module_conditions import module_conditions
 from gremlin.types import DeviceCategory, DeviceType
@@ -115,7 +115,7 @@ def _maestro_output_summary(device):
 
 def set_maestro_devices(devices, *, known_devices=None, inventory_devices=()):
     """Replace the Maestro service list and rebuild all virtual device maps."""
-    global _maestro_service_devices, _maestro_inventory_devices, _maestro_excluded_native_guids, _maestro_failover_map
+    global _maestro_service_devices, _maestro_inventory_devices, _maestro_excluded_native_guids, _maestro_failover_map  # noqa: PLW0602
     native_devices = None
     if getattr(dinput.DILL, "initialized", True):
         native_devices = {device.device_guid: device for device in dinput.DILL.getDevices()}
@@ -465,9 +465,8 @@ def display_devices(profile=None, *, refresh=False):
                 device = copy(device)
                 device.name = f"Unnamed device ({key})"
             devices.append(device)
-    if modules := getattr(profile, "plugin_input_modules", None):
-        if gremlin.config.Configuration().show_plugin_inputs_as_devices:
-            devices.extend(module.input_device for module in modules())
+    if (modules := getattr(profile, "plugin_input_modules", None)) and gremlin.config.Configuration().show_plugin_inputs_as_devices:
+        devices.extend(module.input_device for module in modules())
     return [device for device in devices if device.device_type != DeviceType.StarCitizen]
 
 
@@ -551,7 +550,7 @@ class VJoyProxy:
             except error.VJoyError as err:
                 msg = f"Failed accessing vJoy id={vid}\n{err}"
                 syslog.error(msg)
-                raise err
+                raise
 
     @classmethod
     def reset(self):
@@ -645,10 +644,10 @@ def axis_input_devices() -> list[DeviceSummary]:
 def button_input_devices() -> list[DeviceSummary]:
     """returns the list of devices that have buttons"""
     global _all_joystick_devices  # noqa: PLW0602
-    devices = [dev for dev in _all_joystick_devices if dev.button_count and dev.enabled and not dev.is_virtual]
-    devices.extend(dev for dev in virtual_input_devices() if dev.button_count)
+    devices = [dev for dev in _all_joystick_devices if (dev.button_count or dev.hat_count) and dev.enabled and not dev.is_virtual]
+    devices.extend(dev for dev in virtual_input_devices() if (dev.button_count or dev.hat_count))
     loopback = active_loopback()
-    if loopback is not None and loopback.device.button_count and not loopback.device.disabled:
+    if loopback is not None and (loopback.device.button_count or loopback.device.hat_count) and not loopback.device.disabled:
         devices.append(loopback.device)
     return devices
 
@@ -1140,6 +1139,8 @@ def get_button(device_guid: str | dinput.GUID | int | DeviceSummary, input_id: i
         # convert to guid from vjoy ID
         device_guid = getVjoyDeviceGuid(device_guid)
     device: DeviceSummary = get_device(device_guid)
+    if device and isinstance(input_id, int) and input_id >= 1000 and device.hat_button_position(input_id) is not None:
+        return device.get_button(input_id)
     if __debug__ and device and device.device_type in (DeviceType.VJoy, DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse):
         assert input_id > 0 and input_id <= device.button_count, f"Invalid button index for vjoy device [{device.name}] [{input_id}]"
     if device and input_id:
@@ -1673,8 +1674,7 @@ def unregisterDisconnectedDevice(dev):
         _joystick_devices.remove(dev)
     if device_guid in _all_devices_map:
         del _all_devices_map[device_guid]
-    if device_guid in _disconnected_devices_map:
-        del _disconnected_devices_map[device_guid]
+    _disconnected_devices_map.pop(device_guid, None)
     if dev in _disconnected_devices:
         _disconnected_devices.remove(dev)
 
@@ -1985,7 +1985,7 @@ def vjoy_device_map(connected_only=False) -> dict[int, DeviceSummary]:
 
 def maestro_device_map() -> dict[int, DeviceSummary]:
     """returns all maestro devices indexed by maestro_id -> device"""
-    global _maestro_devices_map
+    global _maestro_devices_map  # noqa: PLW0602
     # with _device_registry_lock:
     return _maestro_devices_map.copy()
 
@@ -2357,7 +2357,7 @@ def _create_vjoy_device(vid: int):
 
 def invalidDeviceGuid():
     """invalid device guid placeholder as a dinput.GUID"""
-    global _invalid_device_guid
+    global _invalid_device_guid  # noqa: PLW0602
     import gremlin.util
 
     return gremlin.util.parse_guid(_invalid_device_guid)
@@ -2797,7 +2797,7 @@ def _update_virtual_map():
 
 
 def joystick_initialized():
-    global _joystick_initialized
+    global _joystick_initialized  # noqa: PLW0602
     return _joystick_initialized
 
 

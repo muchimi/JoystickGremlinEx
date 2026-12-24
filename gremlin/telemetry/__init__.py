@@ -512,8 +512,8 @@ class TelemetryModule:
 
     # Stable module:<name> keys mapped to display labels. The owner saves the
     # action containers like ordinary plugin inputs, even if the script moves.
-    button_inputs: dict[str, str] = {}
-    axis_inputs: dict[str, str] = {}
+    button_inputs: ClassVar[dict[str, str]] = {}
+    axis_inputs: ClassVar[dict[str, str]] = {}
 
     def __init__(self, name: str = "") -> None:
         self._name = name or type(self).__name__

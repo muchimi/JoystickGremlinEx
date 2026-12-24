@@ -1037,6 +1037,25 @@ class EventListener(QtCore.QObject):
         """Keep one pending sample per axis so mapping is not a delayed replay."""
         if getattr(event, "is_axis", False):
             self._event_queue.put_coalesce(event, _axis_event_key)
+        elif event.event_type == InputType.JoystickHat:
+            # Mirror both position edges, including center. The original hat
+            # still drives its mappings and indicator, but only one row navigates.
+            button_id = gremlin.util.hat_button_id(event.identifier, event.value)
+            if event.source_input_type == InputType.Loopback:
+                device = gremlin.joystick_handling.getDevice(event.device_guid)
+                if not device or device.hat_button_position(button_id) is None:
+                    self._event_queue.put(event)
+                    return
+            metadata = event.extra_data or {}
+            event.extra_data = {**metadata, "hat_position_button": button_id}
+            button = Event(
+                InputType.JoystickButton, button_id, event.device_guid,
+                value=event.is_pressed, raw_value=event.is_pressed, is_pressed=event.is_pressed,
+                is_virtual=event.is_virtual, source=event.source,
+                extra_data={**metadata, "position_of_hat": event.identifier},
+            )
+            self._event_queue.put(event)
+            self._event_queue.put(button)
         else:
             self._event_queue.put(event)
 
@@ -1398,6 +1417,7 @@ class EventListener(QtCore.QObject):
                     is_virtual=device.is_virtual,
                     value=value,
                     raw_value=value,
+                    extra_data={"initial_hat_state": True},
                 )
                 event_list.append(event)
 
@@ -1835,7 +1855,13 @@ class EventListener(QtCore.QObject):
                 if verbose:
                     syslog.info(f"VJOY EVENT: loopback trigger (exec) {vjoyevent}")
                 event = Event.from_vjoyEvent(vjoyevent)
-                self.queueJoystickEvent(event)
+                if input_type == InputType.JoystickHat:
+                    if event.device_guid in self._valid_device_map:
+                        self.queueJoystickEventList(self._hat_transition(
+                            event.device_guid, input_id, value, True, event.extra_data
+                        ))
+                else:
+                    self.queueJoystickEvent(event)
 
                 # thread = threading.Thread(target = self._execute_loopback_callback, args = (event,))
                 # thread.name = "vjoy loopback"
@@ -2310,57 +2336,33 @@ class EventListener(QtCore.QObject):
             event_list.append(dinput_event)
 
         elif dinput_event.input_type == dinput.InputType.Hat:
-            # hats trigger two events, one for the changed from the original position (release)
-            # and the other for the move to the new position (press)
-
-            device_id = str(dinput_event.device_guid)
-            input_id = dinput_event.input_index
-            value = dill_hat_lookup[dinput_event.value]
-
-            key = (device_id, input_id)
-
-            if key not in self._hat_state:
-                self._hat_state[key] = False
-
-            current = self._hat_state[key]
-            if current != value:
-                # update the new state
-                self._hat_state[key] = value
-
-                # release the old value
-                release_event = Event(
-                    event_type=InputType.JoystickHat,
-                    device_guid=dinput_event.device_guid,
-                    identifier=dinput_event.input_index,
-                    is_pressed=False,
-                    is_virtual=is_virtual,
-                    value=current,
-                    raw_value=current,
-                    extra_data={"comments": f"Hat release event for position: {current}"},
-                )
-
-                event_list.append(release_event)
-
-                extra_data = {}
-                extra_data["comments"] = f"Hat press event - prior hat position: {current}  new position: {value}"
-                extra_data["old_position"] = current
-
-                # press the new value
-                new_event = Event(
-                    event_type=InputType.JoystickHat,
-                    device_guid=dinput_event.device_guid,
-                    identifier=dinput_event.input_index,
-                    is_pressed=True,
-                    is_virtual=is_virtual,
-                    value=value,
-                    raw_value=value,
-                    extra_data=extra_data,
-                )
-
-                event_list.append(new_event)
+            event_list.extend(self._hat_transition(
+                dinput_event.device_guid, dinput_event.input_index, dill_hat_lookup[dinput_event.value], is_virtual
+            ))
 
         if event_list:
             self.queueJoystickEventList(event_list)
+
+    def _hat_transition(self, device_guid, hat_id, position, is_virtual, extra_data=None):
+        """Share position state between DirectInput and internal vJoy reports."""
+        key = (str(device_guid), hat_id)
+        previous = self._hat_state.get(key, (0, 0))
+        if previous == position:
+            return ()
+        self._hat_state[key] = position
+        metadata = extra_data or {}
+        return (
+            Event(
+                InputType.JoystickHat, hat_id, device_guid, is_pressed=False, is_virtual=is_virtual,
+                value=previous, raw_value=previous,
+                extra_data={**metadata, "comments": f"Hat release event for position: {previous}"},
+            ),
+            Event(
+                InputType.JoystickHat, hat_id, device_guid, is_pressed=True, is_virtual=is_virtual,
+                value=position, raw_value=position,
+                extra_data={**metadata, "old_position": previous, "comments": f"Hat press event - prior hat position: {previous}  new position: {position}"},
+            ),
+        )
 
     def _dinput_device_change_handler(self, data, action):
         """Callback for device change events.

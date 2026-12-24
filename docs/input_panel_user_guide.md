@@ -42,6 +42,10 @@ Start with the defaults. Watch the input and mapped output in **Input Viewer** w
 
 Click the funnel icon (**Input Filter Options**) on the joystick tab to show **Input Filter Configuration**. Toggle individual controls, or use a shortcut to change which rows are visible.
 
+For a hat switch, **Hats** controls the whole-hat row. Under **Buttons**, you can show or hide each [hat position](devices/joystick_gamepad_user_guide.md#map-individual-hat-positions) separately, including **Center**. By default, returning to center leaves the last direction selected. To select **Center** on return, enable **Highlight currently triggered button** and **Highlight hat center on return** in **Global Options → User Interface → Highlight Options**. This setting only changes navigation. Center mappings still run.
+
+When highlighting a hidden position, the editor reveals its row if automatic unhiding is on. Otherwise, the editor selects the whole-hat row if it is visible.
+
 | Shortcut | What it shows |
 | --- | --- |
 | **Mapped (current mode)** | Controls with mappings in the selected edit mode. |

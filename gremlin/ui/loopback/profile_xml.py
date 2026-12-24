@@ -104,6 +104,9 @@ def resolve_references(loopback, root):
         (kind, control.guid): index
         for kind, controls in loopback.controls.items() for index, control in controls.items()
     }
+    for hat_id in loopback.device.get_hat_input_ids():
+        for index in loopback.device.hat_button_ids(hat_id):
+            slots[BUTTON, loopback.reference_guid(BUTTON, index)] = index
     for node, kind, attrs, guid_attr, _ in _references(loopback, root):
         guid = node.get(guid_attr)
         if not guid:
@@ -139,4 +142,6 @@ def annotate_references(loopback, root):
         node.set(guid_attr, guid)
         control = loopback.controls[kind].get(index)
         name = control.name.replace("--", "—") if control is not None else "Missing control"
+        if kind == BUTTON and loopback.device.hat_button_position(index):
+            name = loopback.device.get_button_name(index).replace("--", "- -")
         node.insert(0, etree.Comment(f"{COMMENT_PREFIX}{label}): {name} "))

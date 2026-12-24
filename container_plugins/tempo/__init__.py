@@ -336,6 +336,7 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         if self.timer:
             self._timers.cancel(self.timer)
             self.timer = None
+        self.trigger_mode = None
 
     def _trigger_short_press(self, event, value, extra_data: dict | None = None):
         """triggers a short press"""
@@ -377,7 +378,13 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         if not self._timers.active:
             return False
         if event.event_type == InputType.JoystickHat:
+            # Each move releases the old position, then presses the new
+            # position (including center). Only the latter describes the hat.
+            if not event.is_pressed:
+                return False
             is_pressed = value.current != (0, 0)
+            if self.timer is None and not is_pressed:
+                return False
         else:
             is_pressed = event.is_pressed  # use new API for GremlinEx
 
@@ -386,8 +393,12 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             self.value_press = copy.deepcopy(value)
             self.event_press = event.clone()
 
-        # Execute tempo logic
-        if is_pressed:
+            # A direction change without centering continues the hold.
+            if event.event_type == InputType.JoystickHat and self.timer is not None:
+                if self.trigger_mode == "long":
+                    self._trigger_long_press(event, value, extra_data)
+                return False
+
             # input press event
             self.start_time = time.time()
             self.timer = self._timers.schedule(self.delay, self._long_press)
@@ -397,6 +408,7 @@ class TempoContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
 
             if self.trigger_mode == "long":
                 # trigger long press release
+                self.timer = None
                 self._trigger_long_press(event, value, extra_data)
             else:
                 if self.timer:

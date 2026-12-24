@@ -580,6 +580,16 @@ class StarCitizenCockpit(QtCore.QObject):
                 data["balance"] = "balance-shields"
         return data
 
+    @staticmethod
+    def _connection_status(client, live):
+        if client is None:
+            return "Game disconnected"
+        if live is not None:
+            return client.status
+        if getattr(client, "connected", False):
+            return "Telemetry delayed"
+        return f"Game disconnected - {client.status}"
+
     def _state(self, page, selection, client, live):
         title, telemetry_groups, _, collections = PAGES[page]
         if page in ("mining", "scanning", "salvage") and selection.catalog is not None:
@@ -685,7 +695,7 @@ class StarCitizenCockpit(QtCore.QObject):
             "gexVersion": APPLICATION_VERSION, "panelVersion": COCKPIT_VERSION,
             "revision": selection.revision, "runningRevision": getattr(live, "revision", None),
             "session": getattr(live, "session", None), "schemaKnown": selection.revision in selection.revisions,
-            "status": client.status if client is not None else "Star Citizen telemetry is unavailable.",
+            "status": self._connection_status(client, live),
             "build": client.build_status if client is not None else "",
             "groups": groups, "actions": actions, "switches": switches,
             "collections": [

@@ -26,8 +26,8 @@ from PySide6.QtWidgets import QMenu, QVBoxLayout
 
 from gremlin import shared_state
 from gremlin.base_classes import AbstractCallbackModel
-from gremlin.input_item import InputItemListModel, InputItemWidget
-from gremlin.ui.joystick_device import AxisCurveDeviceTab
+from gremlin.input_item import InputItemWidget
+from gremlin.ui.joystick_device import AxisCurveDeviceTab, FilterableJoystickModel, JoystickFilterDialog
 from gremlin.ui.ui_common import (
     BaseDialogUi,
     ConfirmBox,
@@ -85,7 +85,7 @@ class LoopbackUsageDialog(BaseDialogUi):
         panel_layout.addWidget(getHContainer([close_button], left_stretch=True, widget_only=True, auto_size=True))
 
 
-class LoopbackInputListModel(InputItemListModel):
+class LoopbackInputListModel(FilterableJoystickModel):
     def remove(self, item, emit=True):
         """Route toolbar deletion through the Loopback definition handler."""
         index = item if isinstance(item, int) else self._item_map.get(item, -1)
@@ -121,6 +121,7 @@ class LoopbackTab(AxisCurveDeviceTab):
             QDataPushButton("Add Button", callback=lambda: self._add(BUTTON, "Button")),
             QDataPushButton("Add Hat", callback=lambda: self._add(HAT, "Hat")),
             presets_button,
+            QDataPushButton("Input Filter", callback=self._filter_inputs),
         ], widget_only=True))
         self.addLeftPanelHeaderWidget(getHContainer([
             QDataPushButton("Rename", callback=self._rename),
@@ -136,23 +137,39 @@ class LoopbackTab(AxisCurveDeviceTab):
         if item.input_type == AXIS:
             widget.setIcon("dark_joystick.png" if shared_state.is_dark_theme else "joystick.png")
         elif item.input_type == BUTTON:
-            widget.setIcon("mdi.gesture-tap-button")
+            widget.setJoystickButtonIcon()
         else:
             widget.setIcon("mdi.gamepad")
-        widget.enable_close()
+        if item.input_type != BUTTON or not self.loopback.device.hat_button_position(item.input_id):
+            widget.enable_close()
         return widget
 
     def _confirm_delete_input(self, item):
         kind, index = item.input_type, item.input_id
+        if kind == BUTTON and self.loopback.device.hat_button_position(index):
+            return False
         if not self._can_delete([(kind, index)]):
             return False
         name = escape(self.loopback.controls[kind][index].name)
         return ConfirmBox(prompt=f"<p>Delete the Loopback input <b>{name}</b> from this profile?</p>", parent=self)
 
+    def _filter_inputs(self):
+        dialog = JoystickFilterDialog(self.device_guid, parent=self, friendly_sort=self.model.friendly_sort)
+        try:
+            if dialog.exec():
+                self.model.refresh()
+                self.pagination_widget.setFriendlySort(dialog.friendly_sort)
+        finally:
+            dialog.deleteLater()
+
     def _load_inputs(self, model):
         items = self.loopback.prepare_mode(self.profile, model.mode)
+        items = [item for item in items if self.profile.settings.getInputVisible(
+            self.device_guid, item.input_type, item.input_id
+        )]
         AbstractCallbackModel.clear(model, emit=False)
         model.setItems(items, emit=False)
+        model.applySort(emit=False)
         model.trigger()
 
     def set_mode(self, mode):
@@ -184,6 +201,8 @@ class LoopbackTab(AxisCurveDeviceTab):
         if item is None:
             return
         key = item.input_type, item.input_id
+        if key[0] == BUTTON and self.loopback.device.hat_button_position(key[1]):
+            return
         name = self._ask_name("Rename Loopback Input", self.loopback.controls[key[0]][key[1]].name, key)
         if name is not None:
             self.loopback.rename(*key, name)
@@ -203,9 +222,14 @@ class LoopbackTab(AxisCurveDeviceTab):
             self.model.refresh()
 
     def _can_delete(self, keys):
-        usage = find_usage(self.profile, keys)
+        if any(kind == BUTTON and self.loopback.device.hat_button_position(index) for kind, index in keys):
+            return False
+        usage = find_usage(self.profile, self.loopback.with_hat_positions(keys))
         if usage:
-            named_usage = {self.loopback.controls[kind][index].name: locations for (kind, index), locations in usage.items()}
+            named_usage = {
+                (self.loopback.device.get_button_name(index) if kind == BUTTON else self.loopback.controls[kind][index].name): locations
+                for (kind, index), locations in usage.items()
+            }
             dialog = LoopbackUsageDialog(named_usage, self)
             try:
                 dialog.exec()
@@ -221,7 +245,7 @@ class LoopbackTab(AxisCurveDeviceTab):
             return False
         device_node = self.profile.getDeviceNode(self.device_guid)
         for mode in device_node.modes.values():
-            for kind, index in keys:
+            for kind, index in self.loopback.with_hat_positions(keys):
                 item = mode.getInputItem(kind, index)
                 if item is not None:
                     self.profile.registry.removeInputItem(item)

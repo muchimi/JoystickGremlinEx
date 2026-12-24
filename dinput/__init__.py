@@ -26,10 +26,11 @@ import threading
 import traceback
 import uuid
 from enum import Enum
+from typing import ClassVar
 
+from gremlin.device_profiles import input_label, input_name
 from gremlin.input_types import InputType as GremlinInputType
 from gremlin.types import DeviceCategory, DeviceType
-from gremlin.device_profiles import input_label
 
 MAESTRO_VID = 0x1209  # vendor ID for GEX managed devices
 GEX_VID = MAESTRO_VID  # vendor ID for GEX managed devices
@@ -470,8 +471,6 @@ class AxisMap:
         return f"Invalid: {self.axis_index}"
 
 
-
-
 class DeviceSummary:
     """Holds information about a single device.
 
@@ -695,6 +694,12 @@ class DeviceSummary:
 
     def get_button(self, button):
         """gets a button for this device"""
+        position = self.hat_button_position(button)
+        if position is not None:
+            from gremlin.util import dill_hat_lookup, hat_index_to_tuple
+
+            hat_id, offset = position
+            return dill_hat_lookup.get(self.get_hat(hat_id)) == hat_index_to_tuple(offset)
         if self._get_button_callback:
             return self._get_button_callback(button)
         if self.is_special or self.device_type == DeviceType.SpaceMouse:
@@ -902,7 +907,34 @@ class DeviceSummary:
             return GremlinInputType.StarCitizen
         return GremlinInputType.JoystickButton
 
+    def hat_button_position(self, input_id):
+        """Decode a position button only if the corresponding hat exists."""
+        if not isinstance(input_id, int) or input_id < 1000 or not self.hat_count:
+            return None
+        hat_id, offset = divmod(input_id, 1000)
+        if offset <= 8 and hat_id in self.get_hat_input_ids() and input_id not in self.get_button_input_ids():
+            return hat_id, offset
+        return None
+
+    def hat_button_ids(self, hat_id):
+        """Keep existing user-defined Loopback buttons if their IDs overlap."""
+        buttons = self.get_button_input_ids()
+        base = hat_id * 1000
+        return [index for index in range(base, base + 9) if index not in buttons]
+
+    def get_mappable_button_ids(self):
+        """Input mappings include hat positions. Hardware and output counts do not."""
+        buttons = self.get_button_input_ids()
+        if not self.hat_count:
+            return buttons
+        return [*buttons, *(index for hat in self.get_hat_input_ids() for index in self.hat_button_ids(hat))]
+
     def get_button_name(self, input_id):
+        position = self.hat_button_position(input_id)
+        if position is not None:
+            hat_id, offset = position
+            name = self.get_hat_input_name(hat_id)
+            return f"{name} {self.get_hat_name(offset).title()}"
         label = self.data.get("button_names", {}).get(input_id, f"Button {input_id}")
         return input_label(self, "buttons", input_id, label)
 
@@ -920,7 +952,8 @@ class DeviceSummary:
 
     def get_hat_input_name(self, input_id):
         """Return the name of a hat control by ID."""
-        return self.data.get("hat_names", {}).get(input_id, f"Hat {input_id}")
+        name = input_name(self, "hats", input_id) or self.data.get("hat_names", {}).get(input_id, "")
+        return (name or "").strip() or f"Hat {input_id}"
 
     def get_hat_name(self, input_id):
         import gremlin.util
@@ -1141,9 +1174,10 @@ class DILL:
 
     class _InputMute(ctypes.Structure):
         _fields_ = [("device_guid", _GUID), ("type", ctwt.DWORD), ("index", ctwt.DWORD)]
+
     snapshot_generation = 0
     _lifecycle_lock = threading.RLock()
-    _retired_callbacks = []  # keep ctypes trampolines alive until native threads have joined
+    _retired_callbacks: ClassVar[list] = []  # keep ctypes trampolines alive until native threads have joined
 
     # Storage for the callback functions
     device_change_callback_fn = None
@@ -1151,7 +1185,7 @@ class DILL:
 
     # Declare argument and return types for all the functions
     # exposed by the dll
-    api_functions = {
+    api_functions = {  # noqa: RUF012
         "init": {"arguments": [], "returns": ctwt.BOOL},
         "shutdown": {"arguments": [], "returns": ctwt.BOOL},
         "is_initialized": {"arguments": [], "returns": ctwt.BOOL},
@@ -1216,19 +1250,19 @@ class DILL:
                 raise DILLError("DILL rejected the ABI description size")
         except AttributeError as error:
             raise DILLError("DILL API 2 is required; rebuild dill.dll from the updated dinput repository") from error
-        expected = dict(
-            api_version=DILL.API_VERSION,
-            struct_size=ctypes.sizeof(_DillAbiInfo),
-            guid_size=ctypes.sizeof(_GUID),
-            device_summary_size=ctypes.sizeof(_DeviceSummary),
-            input_data_size=ctypes.sizeof(_JoystickInputData),
-            axis_map_size=ctypes.sizeof(_AxisMap),
-            usage_page_offset=_DeviceSummary.usage_page.offset,
-            usage_offset=_DeviceSummary.usage.offset,
-            input_type_offset=_JoystickInputData.input_type.offset,
-            input_index_offset=_JoystickInputData.input_index.offset,
-            input_value_offset=_JoystickInputData.value.offset,
-        )
+        expected = {
+            "api_version": DILL.API_VERSION,
+            "struct_size": ctypes.sizeof(_DillAbiInfo),
+            "guid_size": ctypes.sizeof(_GUID),
+            "device_summary_size": ctypes.sizeof(_DeviceSummary),
+            "input_data_size": ctypes.sizeof(_JoystickInputData),
+            "axis_map_size": ctypes.sizeof(_AxisMap),
+            "usage_page_offset": _DeviceSummary.usage_page.offset,
+            "usage_offset": _DeviceSummary.usage.offset,
+            "input_type_offset": _JoystickInputData.input_type.offset,
+            "input_index_offset": _JoystickInputData.input_index.offset,
+            "input_value_offset": _JoystickInputData.value.offset,
+        }
         mismatches = [f"{name}: expected {value}, received {getattr(info, name)}" for name, value in expected.items() if getattr(info, name) != value]
         if mismatches:
             raise DILLError("Incompatible DILL structure layout: " + "; ".join(mismatches))
@@ -1329,9 +1363,7 @@ class DILL:
         """Replace the complete list of (device ID, native type, physical index) rules."""
         if not DILL.initialized or not DILL.supports_input_mutes:
             return False
-        rows = (DILL._InputMute * len(rules))(*(
-            DILL._InputMute(_GUID.from_uuid(key), kind, index) for key, kind, index in rules
-        ))
+        rows = (DILL._InputMute * len(rules))(*(DILL._InputMute(_GUID.from_uuid(key), kind, index) for key, kind, index in rules))
         if not DILL._dll.set_input_mutes(rows, len(rows)):
             raise DILLError(DILL._native_error())
         return True
@@ -1339,8 +1371,7 @@ class DILL:
     @staticmethod
     def is_input_muted(guid, kind, index):
         """Check synthesized inputs which do not pass through the native callback."""
-        return bool(DILL.initialized and DILL.supports_input_mutes and
-                    DILL._dll.is_input_muted(guid.ctypes, kind, index))
+        return bool(DILL.initialized and DILL.supports_input_mutes and DILL._dll.is_input_muted(guid.ctypes, kind, index))
 
     @staticmethod
     def get_default_mute(guid):
@@ -1546,15 +1577,22 @@ class DILL:
         return DILL._dll.device_exists(guid.ctypes)
 
     @staticmethod
-    def set_axis_ema_parameters(smoothing_factor=0.25, change_threshold=0.01, min_interval_ms=10.0,
-                                settle_interval_ms=25.0, settle_tolerance=1.0, large_jump_ratio=0.015,
-                                output_delay_ms=1.0, output_delta=0.001):
+    def set_axis_ema_parameters(
+        smoothing_factor=0.25,
+        change_threshold=0.01,
+        min_interval_ms=10.0,
+        settle_interval_ms=25.0,
+        settle_tolerance=1.0,
+        large_jump_ratio=0.015,
+        output_delay_ms=1.0,
+        output_delta=0.001,
+    ):
         """Update all native axes without losing pending settling checks. False indicates an older DLL."""
         if not DILL.supports_axis_ema:
             return False
-        if not DILL._dll.set_axis_ema_parameters(smoothing_factor, change_threshold, min_interval_ms,
-                                                 settle_interval_ms, settle_tolerance, large_jump_ratio,
-                                                 output_delay_ms, output_delta):
+        if not DILL._dll.set_axis_ema_parameters(
+            smoothing_factor, change_threshold, min_interval_ms, settle_interval_ms, settle_tolerance, large_jump_ratio, output_delay_ms, output_delta
+        ):
             raise DILLError(DILL._native_error())
         return True
 
@@ -1579,9 +1617,7 @@ class DILL:
         if hasattr(library, "set_log_callback"):
             library.set_log_callback.argtypes = [DILL._LogCallback]
             library.set_log_callback.restype = ctwt.BOOL
-        DILL.supports_input_mutes = all(hasattr(library, name) for name in (
-            "set_input_mutes", "get_default_mute", "is_input_muted"
-        ))
+        DILL.supports_input_mutes = all(hasattr(library, name) for name in ("set_input_mutes", "get_default_mute", "is_input_muted"))
         if DILL.supports_input_mutes:
             library.set_input_mutes.argtypes = [ctypes.POINTER(DILL._InputMute), ctypes.c_size_t]
             library.set_input_mutes.restype = ctwt.BOOL
@@ -1589,9 +1625,7 @@ class DILL:
             library.get_default_mute.restype = ctwt.DWORD
             library.is_input_muted.argtypes = [_GUID, ctwt.DWORD, ctwt.DWORD]
             library.is_input_muted.restype = ctwt.BOOL
-        DILL.supports_axis_ema = all(hasattr(library, name) for name in (
-            "set_axis_ema_parameters", "set_axis_ema_enabled", "reset_axis_ema"
-        ))
+        DILL.supports_axis_ema = all(hasattr(library, name) for name in ("set_axis_ema_parameters", "set_axis_ema_enabled", "reset_axis_ema"))
         if DILL.supports_axis_ema:
             library.set_axis_ema_parameters.argtypes = [ctypes.c_double] * 8
             library.set_axis_ema_parameters.restype = ctwt.BOOL

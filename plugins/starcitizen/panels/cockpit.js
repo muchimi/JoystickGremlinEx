@@ -1073,16 +1073,19 @@ async function poll(view) {
     request = new AbortController();
     const signal = request.signal;
     const timeout = setTimeout(() => request?.signal === signal && request.abort(), 5000);
+    let receivedState = false;
     try {
         if (component === "limiters") {
             const reply = await fetch("axes/" + view.page, {cache: "no-store", signal});
             if (!reply.ok) throw new Error("Limiter feedback unavailable.");
             const data = await reply.json();
+            receivedState = true;
             if (view === currentView) renderComponent(data);
             return;
         }
         const cached = embeddedSnapshot(view);
         if (cached) {
+            receivedState = true;
             render(cached, view);
             return;
         }
@@ -1100,6 +1103,7 @@ async function poll(view) {
         if (!reply.ok) throw new Error("Cockpit connection unavailable.");
         const data = await reply.json();
         if (view === currentView) {
+            receivedState = true;
             if (!component) window.cockpitSnapshot = {page: view.page, schema: view.schema, at: Date.now(), data};
             render(data, view);
         }
@@ -1113,7 +1117,9 @@ async function poll(view) {
             focusSession = null;
             byId("shields").update(null);
             byId("status").dataset.live = "false";
-            byId("status").textContent = "GremlinEx connection lost. Reconnecting…";
+            byId("status").textContent = receivedState
+                ? "Panel display error. Retrying…"
+                : "GEX disconnected. Reconnecting…";
             paragraph("ship-name", "");
             renderLimiters([]);
             for (const id of ["readings", "collections", "actions", "countermeasure-counts"]) byId(id).replaceChildren();

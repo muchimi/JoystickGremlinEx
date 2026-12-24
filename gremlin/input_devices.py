@@ -43,6 +43,7 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import ClassVar
 
 from PySide6 import QtCore
 
@@ -520,6 +521,8 @@ class JoystickWrapper:
         :param index the index of the axis to return to value of
         :return the current state of the button
         """
+        if self._info.hat_button_position(index) is not None:
+            return JoystickWrapper.Button(self._device_guid, index)
         if not (0 < index < len(self._buttons)):
             raise error.GremlinError(f"Invalid button {index} specified for device {self._device_guid}")
         return self._buttons[index]
@@ -565,10 +568,7 @@ class JoystickWrapper:
 
         :return list of JoystickWrapper.Axis objects
         """
-        return {
-            axis_id: JoystickWrapper.Axis(self._device_guid, axis_id)
-            for axis_id in self._info.getValidAxisInputIds()
-        }
+        return {axis_id: JoystickWrapper.Axis(self._device_guid, axis_id) for axis_id in self._info.getValidAxisInputIds()}
 
     def _init_buttons(self):
         """Initializes the buttons of the joystick.
@@ -598,8 +598,8 @@ class JoystickWrapper:
 class JoystickProxy:
     """Allows read access to joystick state information."""
 
-    # Dictionary of initialized joystick devices
-    joystick_devices = {}
+    # Dictionary of initialized joystick devices, shared across proxy instances
+    joystick_devices: ClassVar[dict[str, JoystickWrapper]] = {}
 
     def __getitem__(self, device_guid):
         """Returns the requested joystick instance.

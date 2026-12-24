@@ -188,22 +188,19 @@ class TempoExContainerWidget(AbstractContainerWidget):
         self.content_widget, self.content_layout = getVContainer(widgets)
 
         self.short_action_selector = ActionSelector(
-            # self.container.get_input_type(),
-            InputType.JoystickButton,
+            self.container.get_input_type(),
             self.container.input_item,
         )
         self.short_action_selector.action_label.setText("Short Press Action(s)")
 
         self.long_action_selector = ActionSelector(
-            # self.container.get_input_type(),
-            InputType.JoystickButton,
+            self.container.get_input_type(),
             self.container.input_item,
         )
         self.long_action_selector.action_label.setText("Long Press Action(s)")
 
         self.double_action_selector = ActionSelector(
-            # self.container.get_input_type(),
-            InputType.JoystickButton,
+            self.container.get_input_type(),
             self.container.input_item,
         )
         self.double_action_selector.action_label.setText("Double Tap Action(s)")
@@ -531,9 +528,8 @@ class TempoExContainerWidget(AbstractContainerWidget):
             elif action == Interactions.Up:
                 if index > 0:
                     action_sets[index], action_sets[index - 1] = action_sets[index - 1], action_sets[index]
-            elif action == Interactions.Down:
-                if index < len(action_sets) - 1:
-                    action_sets[index], action_sets[index + 1] = action_sets[index + 1], action_sets[index]
+            elif action == Interactions.Down and index < len(action_sets) - 1:
+                action_sets[index], action_sets[index + 1] = action_sets[index + 1], action_sets[index]
             if Shiboken.isValid(self):
                 self.container_modified.emit()
 
@@ -595,9 +591,8 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         self.switch_on_press = False
         if container.has_conditions:
             for cond in container.activation_condition.conditions:
-                if isinstance(cond, gremlin.input_item.BaseInputActionCondition):
-                    if cond.comparison == "press":
-                        self.switch_on_press = True
+                if isinstance(cond, gremlin.input_item.BaseInputActionCondition) and cond.comparison == "press":
+                    self.switch_on_press = True
 
         self.dtap_enabled = False
 
@@ -648,6 +643,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             return
 
         self.last_trigger = None
+        self.hat_active = False
         self.trigger_mode = None  # what to trigger (short or long press)
 
         self.valid = True
@@ -832,7 +828,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
                 self.short_index = (self.short_index + 1) % node_count
                 # syslog.info(f"bump short index {self.short_index}")
 
-    def _trigger_long_press(self, event, value, extra_data: dict | None = None):
+    def _trigger_long_press(self, event, value, extra_data: dict | None = None, *, update=False):
         """triggers a long press"""
 
         if not self._timers.active or event is None:
@@ -848,7 +844,10 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             else:
                 syslog.info(f"\tTrigger: {gremlin.util.ansiText('long press (release)', 'green', True)} {self._debug_stub()}")
 
-        if is_pressed:
+        if update:
+            if self.last_trigger != "long":
+                return
+        elif is_pressed:
             if self.last_trigger:
                 return  # wrong mode
             self.last_trigger = "long"
@@ -858,7 +857,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
                 return
             self.last_trigger = None  # reset
 
-        if self.long_timeout > 0.0:
+        if not update and self.long_timeout > 0.0:
             if self.last_long_execution + self.long_timeout < time.time():
                 # syslog.info(f"reset long index")
                 self.long_index = 0
@@ -874,10 +873,9 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             # self.long_set[self.long_index].process_event(event, value)
 
         node_count = len(self.long_nodes)
-        if node_count > 0:
-            if self.chain_long and (self.switch_on_press and value.current) or not value.current:
-                # bump long index if chaining
-                self.long_index = (self.long_index + 1) % node_count
+        if node_count > 0 and not update and self.chain_long and (self.switch_on_press == is_pressed):
+            # bump long index if chaining
+            self.long_index = (self.long_index + 1) % node_count
                 # syslog.info(f"bump long index {self.long_index}")
 
     def _reset_short_timer(self):
@@ -920,23 +918,37 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
 
         input_type = event.getInputType()
 
-        if input_type == InputType.JoystickHat:
+        is_hat = input_type == InputType.JoystickHat
+        if is_hat:
+            # Ignore the release of the previous position. Center arrives
+            # as a pressed position and ends the current gesture.
+            if not event.is_pressed:
+                return False
             is_pressed = value.current != (0, 0)
+            if not is_pressed and not self.hat_active:
+                return False
+            direction_changed = self.hat_active and is_pressed
+            self.hat_active = is_pressed
         else:
             is_pressed = event.is_pressed  # use new API for GremlinEx
 
         verbose = self.verbose
 
-        self.value_press = copy.deepcopy(value)
+        # A hat's center event must not overwrite the direction to replay.
+        if not is_hat or is_pressed:
+            self.value_press = copy.deepcopy(value)
+            self.event_press = event.clone()
+            self.event_press.is_axis = False
+            self.event_press.is_pressed = True
+
+        if is_hat and direction_changed:
+            if self.activate_on == "press" and self.trigger_mode == "long":
+                self._trigger_long_press(self.event_press, self.value_press, extra_data, update=True)
+            return False
+
         self.value_release = copy.deepcopy(value)
-
-        self.event_press = event.clone()
         self.event_release = event.clone()
-
-        self.event_press.is_axis = False
         self.event_release.is_axis = False
-
-        self.event_press.is_pressed = True
         self.event_release.is_pressed = False
 
         if verbose:
@@ -1040,7 +1052,7 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
                     # long press was already triggered, release it on release
                     if verbose:
                         syslog.info(f"\ttrigger {gremlin.util.ansiText('long press', 'green', True)}")
-                    self._trigger_long_press(event, value, extra_data)
+                    self._trigger_long_press(self.event_release, self.value_release, extra_data)
 
                 self.trigger_mode = None  # reset
 
@@ -1114,12 +1126,11 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
         if self.verbose:
             syslog.info(f"TEMPOEX: long press timer lapsed - mode [{self.trigger_mode}]")
         self.long_press_timer = None
-        if self.long_enabled:
-            if self.trigger_mode is None or self.trigger_mode == "single":
-                self.trigger_mode = "long"
-                # retrigger
-                if self.trigger_release:
-                    self._long_press(self.event_press, self.value_press, self.event_release, self.value_release, extra_data)
+        if self.long_enabled and self.trigger_mode in ("short", "single"):
+            self.trigger_mode = "long"
+            # retrigger
+            if self.trigger_release:
+                self._long_press(self.event_press, self.value_press, self.event_release, self.value_release, extra_data)
 
     def _timer_long_press_mode_press(self, event, value, extra_data):
         """long press timer callback in pressed mode"""
@@ -1234,6 +1245,7 @@ More than one action per short press or long press can be added."""
 
     input_types: ClassVar[list[InputType]] = [
         InputType.JoystickButton,
+        InputType.JoystickHat,
     ]
 
     interaction_types: ClassVar[list[Interactions]] = [
@@ -1313,6 +1325,8 @@ More than one action per short press or long press can be added."""
 
     def get_input_type(self):
         """override input type when actions check what input type they are hooked to"""
+        if self.input_item and self.input_item.input_type == InputType.JoystickHat:
+            return InputType.JoystickHat
         return InputType.JoystickButton
 
     def _parse_xml(self, node, input_item: gremlin.input_item.InputItem = None, extra_data=None):

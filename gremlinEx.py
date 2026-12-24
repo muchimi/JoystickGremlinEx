@@ -957,16 +957,29 @@ class GremlinUi(QRememberMainWindow):
         if input_type == InputType.StarCitizen and self._find_tab_index(device_guid) == -1:
             return
 
-        input_switch_needed = True  # tab_switch_needed or self._inputswitch_needed(device_guid, input_id)
-
-        if not input_switch_needed:
-            # not setup to auto change tabs (override via shift/control keys)
+        metadata = getattr(event, "extra_data", None) or {}
+        if "hat_position_button" in metadata or metadata.get("initial_hat_state"):
             return
-
-        # # see if input needs to change
-        # input_switch_needed = tab_switch_needed or self._inputswitch_needed(device_guid, input_id)
-        # if not input_switch_needed:
-        #     return
+        if "position_of_hat" in metadata:
+            if input_id == gremlin.util.hat_button_id(metadata["position_of_hat"], (0, 0)):
+                if not self.config.highlight_hat_center or not self.is_button_highlighting:
+                    return
+            if self._find_tab_index(device_guid) == -1:
+                return
+            profile = gremlin.shared_state.current_profile
+            if profile is None:
+                return
+            settings = profile.settings
+            if not settings.getInputVisible(device_guid, input_type, input_id):
+                if self.config.filter_auto_unhide:
+                    settings.setInputVisible(device_guid, input_type, input_id, True, emit=True)
+                else:
+                    input_type, input_id = InputType.JoystickHat, metadata["position_of_hat"]
+                    if not settings.getInputVisible(device_guid, input_type, input_id):
+                        return
+            # Hat transitions can be faster than the ordinary selection delay.
+            self._select_input_handler(device_guid, input_type, input_id, force_update=True, force_switch=True)
+            return
 
         # trigger switch
         verbose = gremlin.config.Configuration().verbose_mode_ui

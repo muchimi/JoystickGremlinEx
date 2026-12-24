@@ -298,6 +298,17 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return json.loads(body)
 
+    def test_cockpit_separates_stale_data_from_disconnected_game(self):
+        self.assertEqual(self.state("flight")["status"], "Connected")
+        self.live = None
+        self.client.connected = True
+        delayed = self.state("flight")
+        self.assertEqual(delayed["status"], "Telemetry delayed")
+        self.assertIsNone(delayed["session"])
+        self.client.connected = False
+        self.client.status = "Waiting for telemetry"
+        self.assertEqual(self.state("flight")["status"], "Game disconnected - Waiting for telemetry")
+
     def test_ship_display_handles_longest_name_and_catalog_refresh(self):
         import base64
         from PySide6 import QtGui
@@ -976,16 +987,19 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             viewer = viewer_type()
             self.addCleanup(viewer.deleteLater)
             self.addCleanup(viewer.unhook)
+            viewer._source.flush()
+            viewer._flush()
             self.assertIn("Game clock", viewer.log.toPlainText())
-            viewer._receive(universe, None, (15,))
+            viewer._source.receive(universe, None, (15,))
             viewer.hide_time.click()
             self.assertIn("Sequence", viewer.log.toPlainText())
-            viewer._receive(sequence, None, (13,))
+            viewer._source.receive(sequence, None, (13,))
             viewer.hide_sequence.click()
-            viewer._receive(frame, None, (16,))
+            viewer._source.receive(frame, None, (16,))
             for n in range(120):
-                viewer._receive(game, None, (n,))
-                viewer._receive(sequence, None, (n,))
+                viewer._source.receive(game, None, (n,))
+                viewer._source.receive(sequence, None, (n,))
+            viewer._source.flush()
             viewer._flush()
             self.assertNotIn("clock", viewer.log.toPlainText())
             self.assertNotIn("Sequence", viewer.log.toPlainText())
@@ -997,13 +1011,15 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertTrue(reopened.hide_sequence.isChecked())
             self.assertNotIn("Game clock", reopened.log.toPlainText())
             reopened.hide_time.click()
-            reopened._receive(universe, None, (17,))
-            reopened._receive(sequence, None, (18,))
+            reopened._source.receive(universe, None, (17,))
+            reopened._source.receive(sequence, None, (18,))
+            reopened._source.flush()
             reopened._flush()
             self.assertIn("Universe clock", reopened.log.toPlainText())
             self.assertNotIn("Sequence", reopened.log.toPlainText())
             reopened.hide_sequence.click()
-            reopened._receive(sequence, None, (19,))
+            reopened._source.receive(sequence, None, (19,))
+            reopened._source.flush()
             reopened._flush()
             self.assertIn("Sequence", reopened.log.toPlainText())
 
@@ -1030,16 +1046,19 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             viewer = viewer_type()
             self.addCleanup(viewer.deleteLater)
             self.addCleanup(viewer.unhook)
+            viewer._source.flush()
+            viewer._flush()
             self.assertIn("Landing gear", viewer.log.toPlainText())
             self.assertIn("Tank", viewer.log.toPlainText())
             self.assertNotIn("Target", viewer.log.toPlainText())
             viewer.include.setText("state=deployed, fuel, health")
             viewer.exclude.setText("hydrogen, TARGET")
             self.assertFalse(viewer.log.toPlainText())
-            viewer._receive(gear, None, ("deployed",))
+            viewer._source.receive(gear, None, ("deployed",))
             for n in range(120):
-                viewer._receive(target, None, (n,))
-                viewer._receive(fuel, None, (n,))
+                viewer._source.receive(target, None, (n,))
+                viewer._source.receive(fuel, None, (n,))
+            viewer._source.flush()
             viewer._flush()
             self.assertEqual(viewer.log.blockCount(), 1)
             self.assertIn("State=deployed", viewer.log.toPlainText())
@@ -1048,7 +1067,8 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertFalse(viewer.hide_sequence.isChecked() or viewer.hide_time.isChecked())
             self.assertEqual(Configuration().star_citizen_viewer_filters, {"include": "", "exclude": ""})
             self.assertIn("Tank", viewer.log.toPlainText())
-            viewer._receive(target, None, (75,))
+            viewer._source.receive(target, None, (75,))
+            viewer._source.flush()
             viewer._flush()
             self.assertIn("Target health", viewer.log.toPlainText())
 
@@ -1121,6 +1141,7 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.addCleanup(viewer.deleteLater)
             self.addCleanup(viewer.unhook)
             client._publish_vehicle_telemetry((("My ship", "Gladius"), {"gear": "deployed"}))
+            viewer._source.flush()
             viewer._flush()
             self.assertIn("Landing gear  State=deployed  /star-citizen/gear", viewer.log.toPlainText())
             self.assertEqual(hub.latest("/star-citizen/gear"), ("deployed",))

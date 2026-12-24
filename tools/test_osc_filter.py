@@ -86,7 +86,7 @@ SERVICES = NS(
     shared_state=NS(is_running=False, is_redraw_suspended=lambda: False),
     util=NS(get_uuid=uuid.uuid4, is_ui_thread=lambda: True, InvokeUiMethod=invoke, clear_widget_references=lambda widget: None),
     worker=NS(WorkManager=lambda: NS(pushCursor=lambda: None, popCursor=lambda: None)),
-    event_handler=NS(EventListener=lambda: NS(device_mapping_changed=NS(emit=lambda *args: None))),
+    event_handler=NS(EventListener=lambda: NS(device_mapping_changed=NS(emit=lambda *args: None), profile_mappings_changed=NS(emit=lambda: None))),
     ui=NS(ui_common=NS(QDataLineEdit=LineEdit, getHContainer=container, Buttons=NS(getSearchWidget=Button, getClearWidget=Button))),
 )
 NAMESPACE = dict(

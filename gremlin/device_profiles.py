@@ -102,11 +102,11 @@ def _unique_fields(pairs):
 def _read(path):
     data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
     if not isinstance(data, dict) or not isinstance(data.get("name", ""), str):
-        raise ValueError(f"Invalid device profile in {path}")
-    for section in ("axes", "buttons", "instances"):
+        raise TypeError(f"Invalid device profile in {path}")
+    for section in ("axes", "buttons", "hats", "instances"):
         entries = data.get(section, {})
         if not isinstance(entries, dict) or not all(isinstance(v, str) for v in entries.values()):
-            raise ValueError(f"Invalid {section} in {path}")
+            raise TypeError(f"Invalid {section} in {path}")
     return data
 
 
@@ -155,14 +155,19 @@ def device_label(device, base=None):
     return f"{base} ({name})" if name else base
 
 
-def input_label(device, section, input_id, base):
+def input_name(device, section, input_id):
     key = model(device)
     if key:
         for user in (True, False):
             name = _load(key, user).get(section, {}).get(str(input_id), "").strip()
             if name:
-                return f"{base} ({name})"
-    return base
+                return name
+    return ""
+
+
+def input_label(device, section, input_id, base):
+    name = input_name(device, section, input_id)
+    return f"{base} ({name})" if name else base
 
 
 def save(device, section, input_id, name, instance, control):
@@ -170,7 +175,7 @@ def save(device, section, input_id, name, instance, control):
     from gremlin.config import Configuration
 
     key = model(device)
-    if not key or section not in ("axes", "buttons"):
+    if not key or section not in ("axes", "buttons", "hats"):
         raise ValueError("Unsupported device or input")
     _index.cache_clear()
     entry = _index(True).get(key)

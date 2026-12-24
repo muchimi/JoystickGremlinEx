@@ -28,16 +28,15 @@ from shiboken6 import Shiboken
 
 import gremlin.base_profile
 import gremlin.config
-from gremlin import device_profiles
 import gremlin.curve_handler
 import gremlin.event_handler
 import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.shared_state
 import gremlin.ui
-import gremlin.ui.ui_common
 import gremlin.util
 from dinput import DeviceSummary
+from gremlin import device_profiles
 from gremlin.input_item import (
     AbstractAction,
     AbstractCondition,
@@ -188,7 +187,9 @@ class BaseJoystickCondition(BaseAbstractCondition):
 class JoystickConditionWidget(AbstractConditionWidget):
     """Widget allowing the configuration of a joystick based condition."""
 
-    def __init__(self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable | None = None, extra_data: dict | None = None, parent=None):
+    def __init__(
+        self, condition: AbstractCondition | BaseAbstractCondition, remove_callback: Callable | None = None, extra_data: dict | None = None, parent=None
+    ):
 
         super().__init__(condition, remove_callback=remove_callback, extra_data=extra_data, parent=parent)
         self.input_event = None
@@ -216,7 +217,8 @@ class JoystickConditionWidget(AbstractConditionWidget):
                 self.paste_widget,
                 self.record_button_widget,
                 self.delete_button_widget,
-            ], widget_only=True
+            ],
+            widget_only=True,
         )
 
         self.delay_widget = None
@@ -343,7 +345,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
                 index += 1
 
             # buttons
-            for i in device.get_button_input_ids():
+            for i in device.get_mappable_button_ids():
                 button_name = device.get_button_name(i)
                 self.input_selector_widget.addItem(button_name, (InputType.JoystickButton, i))
                 if current_index is None and input_id == i and input_type == InputType.JoystickButton:
@@ -717,7 +719,43 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.condition.ignore_release = checked
 
 
-class JoystickInputItemModel(gremlin.input_item.InputItemListModel):
+def _friendly_input_key(device, input_type, input_id):
+    """Sort by the assigned name, without the axis or button number prefix."""
+    if input_type == InputType.JoystickAxis:
+        name = device_profiles.input_name(device, "axes", input_id) or device.getAxisName(input_id)
+    elif input_type == InputType.JoystickHat:
+        name = device.get_hat_input_name(input_id)
+    elif device.hat_button_position(input_id) is not None:
+        name = device.get_button_name(input_id)
+    else:
+        name = device_profiles.input_name(device, "buttons", input_id) or device.get_button_name(input_id)
+    return name.casefold()
+
+
+class FilterableJoystickModel(gremlin.input_item.InputItemListModel):
+    """Keep the device's original order in the source map for both sort modes."""
+
+    friendly_sort = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, custom_sort_handler=self._custom_sort, **kwargs)
+
+    def hashKey(self, filter=gremlin.input_item.InputItemListModel.DEFAULT_FILTER):
+        # Sorting changes positions without changing the reverse map's insertion order.
+        return hash(tuple(self._filtered_index_map[filter].values())) if filter in self._filtered_index_map else 0
+
+    def _custom_sort(self, items):
+        # applySort expects the new position of each item in source order.
+        indices = list(range(len(items)))
+        if self.friendly_sort:
+            device = gremlin.joystick_handling.getDevice(self._device_guid)
+            order = sorted(indices, key=lambda i: _friendly_input_key(device, items[i].input_type, items[i].input_id))
+            for position, original in enumerate(order):
+                indices[original] = position
+        return indices
+
+
+class JoystickInputItemModel(FilterableJoystickModel):
     """model for the list of input items for a joystick device"""
 
     def __init__(
@@ -747,20 +785,11 @@ class JoystickInputItemModel(gremlin.input_item.InputItemListModel):
                 InputType.JoystickButton,
                 InputType.JoystickHat,
             ],
-            custom_sort_handler=self._custom_sort,
             custom_load_handler=custom_load_handler,
             custom_remove_handler=custom_remove_handler,
             custom_filter_handler=custom_filter_handler,
             show_filtered_only=show_filtered_only,
         )
-
-    def _custom_sort(self, items):
-        """sorting for joystick devices has axes first, buttons next, hats last"""
-        data = [(item, item.sortKey) for item in items]
-        data.sort(key=lambda x: x[1])
-        # sequence the list
-        indices = (data.index(x) for x in data)
-        return indices
 
 
 class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
@@ -903,8 +932,15 @@ class DeviceNamesDialog(QRememberDialog):
         super().__init__("device_names", 480, 240, parent)
         self.setWindowTitle("Device and input names")
         self.device = device
-        self.section = "axes" if item.input_type == InputType.JoystickAxis else "buttons"
         self.input_id = item.input_id
+        self.section = {
+            InputType.JoystickAxis: "axes",
+            InputType.JoystickButton: "buttons",
+            InputType.JoystickHat: "hats",
+        }[item.input_type]
+        if self.section == "buttons" and (position := device.hat_button_position(item.input_id)):
+            self.section = "hats"
+            self.input_id = position[0]
         defaults = device_profiles.names(device, self.section, self.input_id, False)
         overrides = device_profiles.names(device, self.section, self.input_id, True)
         layout = QtWidgets.QVBoxLayout(self)
@@ -917,7 +953,9 @@ class DeviceNamesDialog(QRememberDialog):
         self.model_name.setPlaceholderText(defaults[0] or device.name)
         self.instance_name.setPlaceholderText("Use model name")
         self.control_name.setPlaceholderText(defaults[2] or "Use GEX input name")
-        control = "Axis" if self.section == "axes" else "Button"
+        control = {"axes": "Axis", "buttons": "Button", "hats": "Hat"}[self.section]
+        if self.section == "hats":
+            layout.addWidget(QLabel("The hat name applies to all its position buttons."))
         rows = (
             ("Device model", self.model_name),
             ("This device only", self.instance_name),
@@ -948,8 +986,12 @@ class DeviceNamesDialog(QRememberDialog):
     def accept(self):
         try:
             device_profiles.save(
-                self.device, self.section, self.input_id,
-                self.model_name.text(), self.instance_name.text(), self.control_name.text(),
+                self.device,
+                self.section,
+                self.input_id,
+                self.model_name.text(),
+                self.instance_name.text(),
+                self.control_name.text(),
             )
         except (OSError, ValueError) as error:
             MessageBoxWarning(prompt=f"Could not save device names.\n{error}")
@@ -1124,6 +1166,7 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
         el.edit_mode_changed.connect(self._handle_edit_mode_changed)
         # update display on config change
         el.config_changed.connect(self._config_changed_cb)
+        el.device_names_changed.connect(self._resort_inputs)
 
         self.updating = False
         self.last_event = None
@@ -1301,52 +1344,36 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
     def _handle_filter_changed_ui(self, value: bool):
         """update filtered to used inputs only"""
 
-        dialog_filter = JoystickFilterDialog(self.device_guid, callback=self._handle_filter_dialog)
+        dialog_filter = JoystickFilterDialog(self.device_guid, callback=self._handle_filter_dialog, friendly_sort=self.inputItemListModel.friendly_sort)
         dialog_filter.exec()
 
     def _handle_filter_dialog(self):
-        """runs when the filter dialog is closed"""
+        """Apply visibility and ordering together, retaining the selected input if visible."""
         dialog = self.sender()
-        if dialog.accepted:
-            # get the current selected input
-            input_item = self.inputItemListView.getSelectedItem()
-
-            # see if there are changes to the filter
-
-            # set the filter list from the visible inputs
-            self.inputItemListModel.refresh()
-
-            index = self.inputItemListModel.indexOfInputItem(input_item)
-            if index == -1 and self.inputItemListModel.rows():
-                # select the first item
-                index = 0
-
-            if index != -1:
-                self.inputItemListView._select_item_ui(index, emit=False)
-
-            # update the repeater
+        try:
+            view = self.inputItemListView
+            selected = view.getSelectedItem()
+            model = self.inputItemListModel
+            model.friendly_sort = dialog.friendly_sort
+            model.show_filtered = True
+            model.refresh()
+            index = model.indexOf(selected) if selected is not None else -1
+            if model.count():
+                view.selectItemAt(max(0, index))
+            self.pagination_widget.refresh()
             self.update_stats_display()
+        finally:
+            gremlin.util.delete_widget(dialog)
 
-            try:
-                index = -1
+    @QtCore.Slot(str)
+    def _resort_inputs(self, key):
+        if self.device and key == device_profiles.model(self.device):
+            # Let the name editor finish before rebuilding the row that opened it.
+            QtCore.QTimer.singleShot(0, self, self._refresh_friendly_order)
 
-                selected_index = self.inputItemListView.current_index
-                input_item = self.inputItemListModel.itemAt(selected_index)
-                # filter setup
-                self.inputItemListModel.show_filtered = True
-                # find the index in the filtered list, -1 if not found
-                count = self.inputItemListModel.count()
-                if count:
-                    index = self.inputItemListModel.indexOf(input_item)
-                    if index == -1:
-                        # no longer displayed, select the first item
-                        index = 0
-
-                if index != -1:
-                    self.inputItemListView._select_item_ui(index)
-
-            finally:
-                gremlin.util.delete_widget(dialog)
+    def _refresh_friendly_order(self):
+        if self.pagination_widget and self.inputItemListModel.friendly_sort:
+            self.pagination_widget.setFriendlySort(True, force=True)
 
     def _handle_locked_changed(self, value: bool):
         if value:
@@ -1379,6 +1406,7 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
         for signal, slot in (
             (el.edit_mode_changed, self._handle_edit_mode_changed),
             (el.config_changed, self._config_changed_cb),
+            (el.device_names_changed, self._resort_inputs),
         ):
             try:
                 signal.disconnect(slot)
@@ -1437,7 +1465,7 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
                 widget.axis_repeater_widget.valueChanged.connect(lambda x: self._update_input_value_changed_cb(index, x))
         elif data.input_type == InputType.JoystickButton:
             widget = gremlin.input_item.InputItemWidget(input_item=identifier.input_item, parent=parent, data=data)
-            widget.setIcon("mdi.gesture-tap-button")
+            widget.setJoystickButtonIcon()
         elif data.input_type == InputType.JoystickHat:
             widget = gremlin.input_item.InputItemWidget(input_item=identifier.input_item, parent=parent, data=data)
             widget.setIcon("ei.fullscreen")
@@ -1522,12 +1550,8 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
 
             return input_items.get_data(InputType.JoystickAxis, axis_keys[index])
         elif index < axis_count + button_count:
-            if not input_items.has_data(InputType.JoystickButton, index - axis_count + 1):
-                syslog.error(
-                    f"Attempting to retrieve non existent button input, type={InputType.to_string(InputType.JoystickButton)} index={index - axis_count + 1}"
-                )
-
-            return input_items.get_data(InputType.JoystickButton, index - axis_count + 1)
+            button_id = sorted(input_items.config[InputType.JoystickButton])[index - axis_count]
+            return input_items.get_data(InputType.JoystickButton, button_id)
         elif index < axis_count + button_count + hat_count:
             if not input_items.has_data(InputType.JoystickHat, index - axis_count - button_count + 1):
                 syslog.error(
@@ -1541,7 +1565,7 @@ class JoystickFilterDialog(QRememberDialog):
     # class JoystickInputDialog(QtWidgets.QDialog):
     """joystick filter dialog"""
 
-    def __init__(self, device_guid, callback=None, parent=None):
+    def __init__(self, device_guid, callback=None, parent=None, *, friendly_sort=False):
         """
         :param device_guid: the id of the device being filtered
         :param callback: close handler (optional)
@@ -1580,7 +1604,11 @@ class JoystickFilterDialog(QRememberDialog):
             mapped_count_widget = QtWidgets.QLabel("")
 
             device_label = QIconLabel(text=device_profiles.device_label(device), stretch=False)
-            widgets = ["Input filter for:", device_label]
+            self.sort_mode = QtWidgets.QComboBox()
+            self.sort_mode.addItems(["Normal", "Friendly name"])
+            self.sort_mode.setCurrentIndex(int(friendly_sort))
+            self.sort_mode.setAccessibleName("Input sort order")
+            widgets = ["Input filter for:", device_label, "||", "Sort by", self.sort_mode]
 
             header_widget = getHContainer(widgets, widget_only=True)
 
@@ -1592,6 +1620,7 @@ class JoystickFilterDialog(QRememberDialog):
             css = Color().cssButtonState()
 
             data = []
+            button_ids = device.get_mappable_button_ids()
             if device.axis_count:
                 input_type = InputType.JoystickAxis
                 for index in range(device.axis_count):
@@ -1600,16 +1629,15 @@ class JoystickFilterDialog(QRememberDialog):
                     # syslog.info(f"{device.name} axis {index} linear index: {linear_id} -> input {input_id}")
                     name = device.getAxisName(input_id)
                     data.append((device_guid, input_type, input_id, name, linear_id))
-            if device.button_count:
+            if button_ids:
                 input_type = device.button_input_type
-                for input_id in device.get_button_input_ids():
+                for input_id in button_ids:
                     name = device.get_button_name(input_id)
                     data.append((device_guid, input_type, input_id, name, input_id))
             if device.hat_count:
                 input_type = InputType.JoystickHat
-                for index in range(device.hat_count):
-                    input_id = index + 1
-                    name = device.get_hat_name(input_id)
+                for input_id in device.get_hat_input_ids():
+                    name = device.get_hat_input_name(input_id)
                     data.append((device_guid, input_type, input_id, name, input_id))
 
             # axis widget
@@ -1622,9 +1650,9 @@ class JoystickFilterDialog(QRememberDialog):
                 self.group_widgets[input_type] = QtWidgets.QGroupBox(f"Axis ({device.axis_count} inputs, {self.stats.visible_axis_count} visible)")
                 flow_layouts[input_type] = QFlowLayout(self.group_widgets[input_type])
 
-            if device.button_count:
+            if button_ids:
                 input_type = device.button_input_type
-                self.group_widgets[input_type] = QtWidgets.QGroupBox(f"Buttons ({device.button_count} inputs, {self.stats.visible_button_count} visible)")
+                self.group_widgets[input_type] = QtWidgets.QGroupBox(f"Buttons ({len(button_ids)} inputs, {self.stats.visible_button_count} visible)")
                 flow_layouts[input_type] = QFlowLayout(self.group_widgets[input_type])
 
             if device.hat_count:
@@ -1651,9 +1679,20 @@ class JoystickFilterDialog(QRememberDialog):
 
                 label = str(input_id) if input_type != InputType.JoystickAxis else device.get_axis_name(input_id, short_name=True)
                 size = 32
-                if input_type == device.button_input_type and input_id in device.data.get("button_names", {}):
+                is_position = input_type == InputType.JoystickButton and device.hat_button_position(input_id) is not None
+                section = "axes" if input_type == InputType.JoystickAxis else "buttons"
+                assigned = device_profiles.input_name(device, section, input_id) if not is_position and input_type != InputType.JoystickHat else ""
+                if assigned:
+                    label = f"{assigned} ({label})"
+                    tooltip = label
+                    size = QtCore.QSize(get_text_width(label) + 24, 32)
+                elif (
+                    is_position
+                    or (input_type == InputType.JoystickHat and name != f"Hat {input_id}")
+                    or (input_type == device.button_input_type and input_id in device.data.get("button_names", {}))
+                ):
                     label = name
-                    tooltip = f"{name} ({tooltip})"
+                    tooltip = name if is_position else f"{name} ({tooltip})"
                     size = QtCore.QSize(get_text_width(label) + 24, 32)
                 widget = QUsedPushButton(
                     label,
@@ -1678,6 +1717,10 @@ class JoystickFilterDialog(QRememberDialog):
                 self._widgets.append(widget)
 
             self.input_map = data
+            self._flow_layouts = flow_layouts
+            self.sort_mode.currentIndexChanged.connect(self._sort_inputs)
+            if friendly_sort:
+                self._sort_inputs()
 
             mapped_count_widget.setText(f"- Found {input_count} input(s), {mapped_count} mapped")
             self.stats_widget.setStats(self.stats)
@@ -1756,7 +1799,7 @@ class JoystickFilterDialog(QRememberDialog):
                 )
                 widgets.append(widget)
 
-            if device.button_count:
+            if button_ids:
                 widget = QDataPushButton(
                     "Hide Buttons",
                     callbackEx=self._handle_filter,
@@ -1932,6 +1975,23 @@ class JoystickFilterDialog(QRememberDialog):
                     is_pressed = value != (0, 0)
                     btn.setHighlight(is_pressed)
 
+    @property
+    def friendly_sort(self):
+        return self.sort_mode.currentIndex() == 1
+
+    def _sort_inputs(self):
+        # Reuse hooked buttons so sorting preserves visibility and live highlighting.
+        for layout in self._flow_layouts.values():
+            while layout.count():
+                layout.takeAt(layout.count() - 1)
+        rows = self.input_map
+        if self.friendly_sort:
+            rows = sorted(rows, key=lambda row: _friendly_input_key(self.device, row[1], row[2]))
+        for _, input_type, input_id, _, _ in rows:
+            self._flow_layouts[input_type].addWidget(self._input_widgets[input_type][input_id])
+        for layout in self._flow_layouts.values():
+            layout.invalidate()
+
     def dump_filter(self, p_device_guid=None):
         syslog.info("=" * 30)
         syslog.info("dialog input filter dump")
@@ -2077,8 +2137,8 @@ class JoystickFilterDialog(QRememberDialog):
         # group headers
         if device.axis_count:
             self.group_widgets[InputType.JoystickAxis].setTitle(f"Axis ({device.axis_count} inputs, {self.stats.visible_axis_count} visible)")
-        if device.button_count:
-            self.group_widgets[device.button_input_type].setTitle(f"Button ({device.button_count} inputs, {self.stats.visible_button_count} visible)")
+        if button_count := len(device.get_mappable_button_ids()):
+            self.group_widgets[device.button_input_type].setTitle(f"Button ({button_count} inputs, {self.stats.visible_button_count} visible)")
         if device.hat_count:
             self.group_widgets[InputType.JoystickHat].setTitle(f"Hat ({device.hat_count} inputs, {self.stats.visible_hat_count} visible)")
 
@@ -2091,7 +2151,7 @@ class JoystickFilterDialog(QRememberDialog):
         visible = btn.isChecked()
         # syslog.info(f"checked: {visible} input id: {input_id}")
         is_filtered = visible
-        self._set_input_visible(input_type, input_id, is_filtered, emit=False)
+        self._set_input_visible(input_type, input_id, is_filtered, emit=True)
 
     def _set_input_visible(self, input_type: InputType, input_id: int, visible: bool, emit=False):
         """sets the filtered state internal to the dialog"""
@@ -2107,7 +2167,7 @@ class JoystickFilterDialog(QRememberDialog):
         if checked != visible:
             self._toggle_button(widget)
         if emit:
-            self.stats.updateFilters(self.input_visible_map)
+            self.stats.updateFilters(self.settings.getInputFilterForDevice(self.device_guid))
             self.stats_widget.setStats(self.stats)
             self.updateGroups()
 

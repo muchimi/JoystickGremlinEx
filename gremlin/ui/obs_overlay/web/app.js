@@ -37,6 +37,7 @@
   let webLayer = null;
   let pageStyle = null;
   let pageAbort = null;
+  let refreshOnRecovery = false;
 
   let controlStates = [];
   let controlElements = [];
@@ -289,6 +290,9 @@
       document.head.append(pageStyle);
     }
     if (session.web_js) {
+      // Async scripts can leave timers, listeners and DOM outside the layer.
+      // Never run a second copy in this document, even after a layout change.
+      refreshOnRecovery = true;
       // Page scripts can mount headers and footers outside the scaled layer.
       // Track only elements added during script execution, leaving client UI intact.
       const hosts = [document.body, stage.parentElement, stage, document.getElementById("toolbar")];
@@ -372,6 +376,7 @@
       return;
     }
     offline = true;
+    if (live) refreshOnRecovery = true;
     live = false;
     missStreak = 0;
     clearFrame();
@@ -743,6 +748,14 @@
 
   function showFrameBlob(blob) {
     if (!blob || blob.size < 32) return;
+    if (!live && refreshOnRecovery) {
+      // Wait for a usable frame, not just /api/session. The panel shell,
+      // styles and app.js are served no-store. Reload only this frame/tab.
+      stopPolling();
+      closeSocket();
+      location.reload();
+      return;
+    }
     hideOffline();
     const url = URL.createObjectURL(blob);
     if (objectUrl) URL.revokeObjectURL(objectUrl);

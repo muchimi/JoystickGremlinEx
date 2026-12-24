@@ -145,7 +145,9 @@ The pagination feature also helps manage the user interface's performance by onl
 
 GEX has the abilty to jump to an input automatically when it's pressed.  This is controlled in options and also via the quick access bar at the bottom right of the user interface.  This feature is helpful if you do not know what button is which on your controller, and want GEX to "jump" to it automatically so it's recommended you leave the buttons on.  Axis can be enabled as well, which will highlight the last detected axis movement.  You can also hold **Ctrl+Shft** if highlighting is enabled but axis highlighting is disabled to temporarily activate axis highlighting mode.   This may be the preferred way because some axes can be noisy and cause an inadvertent focus change when axis highlighting is turned on.
 
-If an input is filtered, it will become unfiltered if selected via the highlight feature.
+When you release a hat switch, the editor keeps the last direction selected by default. To jump to the [center button](../devices/joystick_gamepad_user_guide.md#map-individual-hat-positions), open **Global Options → User Interface → Highlight Options** and enable **Highlight currently triggered button** and **Highlight hat center on return**.
+
+If automatic unhiding is enabled, highlighting a filtered input makes it visible.
 
 ## Input repeaters
 

@@ -55,6 +55,7 @@ class DeviceType(Enum):
     Joystick = auto()
     VJoy = auto()
     Maestro = auto()
+    SpaceMouse = auto()
     Keyboard = auto()
     Midi = auto()
     Osc = auto()
@@ -68,6 +69,7 @@ class State:
     def __init__(self, key, category="default", attributes=()):
         self.key = self.sortKey = self.display_name = key
         self.id = uuid.uuid4()
+        self.guid = self.id
         self.value = False
         self.category = NS(name=category)
         self.category_name = category
@@ -249,6 +251,7 @@ load(
         "PaginationWidget",
     },
 )
+SERVICES.input_item.InputItemListModel = NAMESPACE["InputItemListModel"]
 SERVICES.input_item.AdvancedInputItemListModel = NAMESPACE["AdvancedInputItemListModel"]
 load("gremlin/ui/ui_common.py", {"QDataRadioButton"})
 load(

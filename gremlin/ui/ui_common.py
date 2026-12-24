@@ -92,13 +92,13 @@ import gremlin.config
 import gremlin.error
 import gremlin.event_handler
 import gremlin.joystick_handling
-from gremlin import device_profiles
 import gremlin.keyboard
 import gremlin.remote
 import gremlin.shared_state
 import gremlin.types
 import gremlin.util
 from dinput import DeviceSummary
+from gremlin import device_profiles
 from gremlin.input_types import InputType
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import CallbackMode, EventSourceType, HatDirection, Interactions, SyncMode
@@ -3973,6 +3973,7 @@ class DynamicDoubleSpinBox_legacy(QtWidgets.QDoubleSpinBox):
 
 
 class AbstractInputSelector(QWidget):
+    include_hat_buttons = False
     input_changed = QtCore.Signal()  # fires when the input changes
 
     def __init__(
@@ -4149,8 +4150,11 @@ class AbstractInputSelector(QWidget):
 
                 with QtCore.QSignalBlocker(selection_widget):
                     for input_type in self.valid_types:
-                        if input_type == InputType.JoystickButton and device.device_type == gremlin.types.DeviceType.Loopback:
-                            for input_id in device.get_button_input_ids():
+                        if input_type == InputType.JoystickButton and (
+                            self.include_hat_buttons or device.device_type == gremlin.types.DeviceType.Loopback
+                        ):
+                            button_ids = device.get_mappable_button_ids() if self.include_hat_buttons else device.get_button_input_ids()
+                            for input_id in button_ids:
                                 selection_widget.addItem(device.get_button_name(input_id), (input_type, input_id))
                                 self._input_type_registry[-1].append(input_type)
                             continue
@@ -4217,6 +4221,8 @@ class AbstractInputSelector(QWidget):
 class JoystickSelector(AbstractInputSelector):
     """Widget allowing the selection of input items on a physical joystick."""
 
+    include_hat_buttons = True
+
     def __init__(
         self,
         callback=None,
@@ -4243,7 +4249,7 @@ class JoystickSelector(AbstractInputSelector):
                 continue
             input_counts = {
                 InputType.JoystickAxis: dev.axis_count,
-                InputType.JoystickButton: dev.button_count,
+                InputType.JoystickButton: len(dev.get_mappable_button_ids()),
                 InputType.JoystickHat: dev.hat_count,
             }
 
@@ -8310,7 +8316,10 @@ class QButtonStateWidget(QJoystickListener, QWidget):
                 self._update_value_ui(event.is_pressed)
             case InputType.JoystickHat:
                 self._update_hat_ui(event.value)
-        if self._state_change_callback:
+        # The main editor handles paired hat/button navigation, including
+        # off-page rows. Keep both indicators live without selecting twice.
+        metadata = event.extra_data or {}
+        if self._state_change_callback and "hat_position_button" not in metadata and "position_of_hat" not in metadata:
             self._state_change_callback(event.is_pressed)
 
     def _update_value_ui(self, is_pressed: bool):
@@ -9674,6 +9683,7 @@ class QUsedPushButton(QDataPushButton):
         interactive=True,
         size: int = 32,
         font_size: int | None = None,
+        used_color=None,
     ):
         """Initializes a QUsedPushButton instance.
 
@@ -9692,6 +9702,7 @@ class QUsedPushButton(QDataPushButton):
         :param checked: initial checked state
         """
         super().__init__(text, data, parent, tooltip, callback=callback, callbackEx=callbackEx, size=size, font_size=font_size)
+        self._used_color = used_color
         self._used = used
         self._marker = marker
         self._device_guid = used_device_guid
@@ -9847,7 +9858,7 @@ class QUsedPushButton(QDataPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
-        color = Color().greenColor() if self._used else Color().grayColor()
+        color = (self._used_color or Color().greenColor()) if self._used else Color().grayColor()
 
         painter.setPen(QColor(color))
         painter.setBrush(QColor(color))
@@ -10594,7 +10605,7 @@ class QDelayWidget(QWidget):
 
     @QtCore.Slot(int)
     @QtCore.Slot(float)
-    def _value_changed(self, value: int | float):
+    def _value_changed(self, value: float):
         if self._validation_callback and not self._validation_callback(value):
             self._delay_widget.setSuppressed(True)
             self._delay_widget.setValue(self._value)
@@ -15563,19 +15574,20 @@ class QJoystickInputWidget(QWidget):
                     widget = QIconLabel(icon, f"{device.axis_count}", tooltip=tooltip)
                 widgets.append(widget)
 
-            if device.button_count:
-                if filtered_button is not None and filtered_button > 0 and filtered_button != device.button_count:
+            button_count = len(device.get_mappable_button_ids())
+            if button_count:
+                if filtered_button is not None and filtered_button != button_count:
                     icon = Icons.buttonIcon(fcolor)
-                    tooltip = f"Showing {filtered_button} out of {device.button_count} button inputs"
+                    tooltip = f"Showing {filtered_button} out of {button_count} button inputs"
                     widget = QIconLabel(
                         icon,
-                        f"<span style='color: {fcolor}; font-weight: bold;'>{filtered_button}</span>/{device.button_count}",
+                        f"<span style='color: {fcolor}; font-weight: bold;'>{filtered_button}</span>/{button_count}",
                         tooltip=tooltip,
                     )
                 else:
                     icon = Icons.buttonIcon()
-                    tooltip = f"Showing {device.button_count} button inputs"
-                    widget = QIconLabel(icon, f"{device.button_count}", tooltip=tooltip)
+                    tooltip = f"Showing {button_count} button inputs"
+                    widget = QIconLabel(icon, f"{button_count}", tooltip=tooltip)
                 widgets.append(widget)
 
             if device.hat_count:
@@ -15594,7 +15606,7 @@ class QJoystickInputWidget(QWidget):
                 widgets.append(widget)
 
             if visible_count:
-                total_count = device.axis_count + device.button_count + device.hat_count
+                total_count = device.axis_count + button_count + device.hat_count
                 tooltip = f"Showing {visible_count} out of {total_count} inputs"
                 widget = QtWidgets.QLabel(f"(<span style='color: {fcolor}; font-weight: bold;'>{visible_count}</span>/{total_count})")
                 widget.setToolTip(tooltip)
@@ -16518,8 +16530,9 @@ class QJoystickSelectorWidget(QWidget):
                                 index += 1
                     case InputType.JoystickButton:
                         # add buttons
-                        if dev.button_count:
-                            for input_id in dev.get_button_input_ids():
+                        if dev.button_count or getattr(dev, "hat_count", 0):
+                            button_ids = dev.get_mappable_button_ids() if getattr(dev, "hat_count", 0) else dev.get_button_input_ids()
+                            for input_id in button_ids:
                                 key = (input_type, input_id)
                                 self.input_selector_widget.addItem(dev.get_button_name(input_id), key)
                                 self._key_map[key] = index

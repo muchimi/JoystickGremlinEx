@@ -445,6 +445,16 @@ class LoopbackDeletionTests(unittest.TestCase):
             QTest.mouseClick(axis_widget.clear_curve_widget, Qt.MouseButton.LeftButton)
         self.assertIsNone(inputs[AXIS, axis].curve_data)
 
+        self.enterContext(patch.object(shared_state, "ui", Mock()))
+        self.assertIs(tab.getSelectedInputItem(), inputs[AXIS, axis])
+        # Sorting moves Fire ahead of Trim. Toolbar operations must still target Fire.
+        QTest.mouseClick(tab.pagination_widget._sort_button, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        self.assertIs(tab.model.filteredItemAt(0), inputs[BUTTON, button])
+        self.assertIs(tab.getSelectedInputItem(), inputs[AXIS, axis])
+        button_widget = tab.getInputWidget(inputs[BUTTON, button])
+        axis_widget = tab.getInputWidget(inputs[AXIS, axis])
+
         with (
             patch("gremlin.ui.loopback.tab.find_usage", return_value={(BUTTON, button): ["Used by a condition"]}),
             patch("gremlin.ui.loopback.tab.LoopbackUsageDialog") as warning,

@@ -36,8 +36,9 @@ import threading
 import time
 import traceback
 import uuid
+from collections.abc import Callable
 from ctypes import Structure, c_long
-from typing import Any, Callable
+from typing import Any
 
 import qtawesome as qta
 import win32api
@@ -355,16 +356,13 @@ def clamp(value, min_val=-1.0, max_val=1.0):
     :param max_val maximum value (can be null)
     :return the input value clamped to the provided range
     """
-    if min_val is not None and max_val is not None:
-        if min_val > max_val:
-            min_val, max_val = max_val, min_val
+    if min_val is not None and max_val is not None and min_val > max_val:
+        min_val, max_val = max_val, min_val
 
     if min_val is not None:
-        if value < min_val:
-            value = min_val
+        value = max(value, min_val)
     if max_val is not None:
-        if value > max_val:
-            value = max_val
+        value = min(value, max_val)
     return value
 
 
@@ -386,6 +384,11 @@ def hat_tuple_to_direction(value):
         (-1, 1): "north-west",
     }
     return lookup[value]
+
+
+def hat_button_id(hat_id, position):
+    """Center is offset zero, followed by the eight clockwise directions."""
+    return hat_id * 1000 + HAT_POSITION_INDEX[position]
 
 
 def hat_index_to_tuple(index):
@@ -419,6 +422,9 @@ def hat_tuples():
         (-1, 1): "north-west",
     }
     return list(lookup.keys())
+
+
+HAT_POSITION_INDEX = {position: index for index, position in enumerate(hat_tuples())}
 
 
 def hat_direction_to_name(value):
@@ -608,9 +614,8 @@ def get_widget_references(instance, type: type = QtWidgets.QWidget) -> list:
     """returns a list of widget references in the given instance"""
     widgets = []
     for name, value in list(vars(instance).items()):
-        if isinstance(value, QtWidgets.QWidget):
-            if type is None or isinstance(value, type):
-                widgets.append(value)
+        if isinstance(value, QtWidgets.QWidget) and (type is None or isinstance(value, type)):
+            widgets.append(value)
     return widgets
 
 
@@ -661,8 +666,7 @@ def get_layout_horizontal_size(layout: QtWidgets.QLayout) -> QtCore.QSize:
     for widget in widgets:
         w_size = widget.sizeHint()
         wh = w_size.height()
-        if wh > h:
-            h = wh
+        h = max(h, wh)
         w_size.setHeight(0)
         size += w_size
     size.setHeight(h)
@@ -673,10 +677,8 @@ def layout_contains(layout, widget):
     """true if widget is contained in the given layout"""
     while layout.count() > 0:
         child = layout.takeAt(0)
-        if child.layout():
-            # sublayout
-            if layout_contains(child.layout(), widget):
-                return True
+        if child.layout() and layout_contains(child.layout(), widget):
+            return True
         if widget == child:
             return True
     return False
@@ -686,10 +688,9 @@ def layout_remove(layout, widget):
     """removes widget from the layout if the layout includes that widget"""
     while layout.count() > 0:
         child = layout.takeAt(0)
-        if child.layout():
+        if child.layout() and layout_contains(child.layout(), widget):
             # sublayout
-            if layout_contains(child.layout(), widget):
-                return True
+            return True
         if widget == child:
             layout.removeWidget(widget)
             return True
@@ -715,7 +716,7 @@ def load_module(name):
     :param name the name of the module
     :return the loaded module
     """
-    global g_loaded_modules
+    global g_loaded_modules  # noqa: PLW0602
     if name in g_loaded_modules:
         importlib.reload(g_loaded_modules[name])
     else:
@@ -1003,7 +1004,7 @@ def _find_file(file_path, root_folder=None):
             # prune hidden folders before descending to reduce the search space and avoid traversing
             # git metadata and other non-user content that won't contain game resources.
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-            if any([part.startswith(".") for part in Path(dirpath).relative_to(root_folder).parts]):
+            if any(part.startswith(".") for part in Path(dirpath).relative_to(root_folder).parts):
                 continue
             circuit_breaker -= 1
             if circuit_breaker == 0:
@@ -1052,7 +1053,7 @@ def get_icon_path(path):
     if os.path.isfile(path):
         return path
 
-    if the_path in gremlin.shared_state._icon_path_cache.keys():
+    if the_path in gremlin.shared_state._icon_path_cache:
         return gremlin.shared_state._icon_path_cache[the_path]
 
     # root folder
@@ -1145,9 +1146,7 @@ def load_pixmap(path, size=24, qta_color=None):
             icon = QtGui.QIcon(qta.icon(path, color=qta_color))
         except Exception as e:
             icon = gremlin.util.get_generic_icon()
-            syslog.error(
-                f"ICON: (load pixmap) QTA reported load error for [{path}] color [{qta_color}], using generic icon"
-            )
+            syslog.error(f"ICON: (load pixmap) QTA reported load error for [{path}] color [{qta_color}], using generic icon")
             syslog.error(traceback.format_exc())
 
         if icon:
@@ -1207,15 +1206,14 @@ def _load_icon(*paths, use_qta=False, qta_color=None):
                 return get_generic_icon()
             the_path = new_path
 
-        if os.path.isfile(the_path):
-            if is_dark:
-                dark_path = dark_file(the_path)
-                if not os.path.isfile(dark_path):
-                    # create the dark version automatically
-                    create_dark_svg(the_path, dark_path)
-                if os.path.isfile(dark_path):
-                    # load the dark equivalent
-                    the_path = dark_path
+        if os.path.isfile(the_path) and is_dark:
+            dark_path = dark_file(the_path)
+            if not os.path.isfile(dark_path):
+                # create the dark version automatically
+                create_dark_svg(the_path, dark_path)
+            if os.path.isfile(dark_path):
+                # load the dark equivalent
+                the_path = dark_path
 
     icon = None
     if ext == "" or ext not in (".png", ".ico", ".svg") or use_qta:
@@ -1228,9 +1226,7 @@ def _load_icon(*paths, use_qta=False, qta_color=None):
             try:
                 icon = QtGui.QIcon(qta.icon(the_path, color=qta_color))
             except Exception:
-                syslog.error(
-                    f"ICON: (_load_icon) QTA reported load error for [{the_path}] color [{qta_color}], using generic icon"
-                )
+                syslog.error(f"ICON: (_load_icon) QTA reported load error for [{the_path}] color [{qta_color}], using generic icon")
                 syslog.error(traceback.format_exc())
                 icon = get_generic_icon()
 
@@ -1262,23 +1258,22 @@ def dark_file(image_path):
 
 
 def create_dark_svg(source_path, dark_path, hexcolor=""):
-    if os.path.isfile(source_path):
-        if not os.path.isfile(dark_path):
-            new_color = "#CCCCCC"
-            new_gray_color = "#AAAAAA"
-            new_stroke = "#666666"
-            with open(source_path, "r") as fin:
-                with open(dark_path, "w") as fout:
-                    for line in fin.readlines():
-                        line = line.replace("#ffffff", new_stroke)
-                        line = line.replace("#666666", new_gray_color)
-                        line = line.replace("#000000", new_color)
-                        line = line.replace("#000005;", new_color)
+    if os.path.isfile(source_path) and not os.path.isfile(dark_path):
+        new_color = "#CCCCCC"
+        new_gray_color = "#AAAAAA"
+        new_stroke = "#666666"
+        with open(source_path, "r") as fin:
+            with open(dark_path, "w") as fout:
+                for line in fin:
+                    line = line.replace("#ffffff", new_stroke)
+                    line = line.replace("#666666", new_gray_color)
+                    line = line.replace("#000000", new_color)
+                    line = line.replace("#000005;", new_color)
 
-                        fout.write(line)
-                    fout.flush()
-                    fout.close()
-                fin.close()
+                    fout.write(line)
+                fout.flush()
+                fout.close()
+            fin.close()
 
 
 def recolor_icon_pixmap(image_path, color="red"):
@@ -1390,9 +1385,7 @@ def safe_read(node, key, type_cast, default_value, unescape: bool = False):
                         else:
                             value = type_cast(value)
                     except Exception:
-                        syslog.error(
-                            f"XML: safe read - unable to convert type: {type_cast} value: [{value}] - using default: {default_value}"
-                        )
+                        syslog.error(f"XML: safe read - unable to convert type: {type_cast} value: [{value}] - using default: {default_value}")
                         value = default_value
 
         except ValueError:
@@ -1447,9 +1440,8 @@ def get_xml_child(node, tag: str, multiple=False):
     if multiple:
         nodes = []
         for child in list(node):
-            if child.tag is not ElementTree.Comment:
-                if child.tag.casefold() == value:
-                    nodes.append(child)
+            if child.tag is not ElementTree.Comment and child.tag.casefold() == value:
+                nodes.append(child)
         return nodes
 
     for child in list(node):
@@ -1500,7 +1492,7 @@ def get_xml_input_data(node, extra_data=None):
     from gremlin.input_types import InputType
 
     device_guid = None
-    device_type = None
+    # device_type = None
     input_id = None
     mode = None
     input_type = None
@@ -1511,7 +1503,7 @@ def get_xml_input_data(node, extra_data=None):
 
     if device_node is not None:
         device_guid = parse_guid(device_node.get("device-guid"))
-        device_type = device_node.get("type")
+        # device_type = device_node.get("type")
 
     # grab the mode
     mode_node = node
@@ -1523,10 +1515,16 @@ def get_xml_input_data(node, extra_data=None):
 
     # grab the input type and input id this applies to
     input_node = node
-    tags = ["axis", "button", "hat", "osc", "midi", ]
+    tags = [
+        "axis",
+        "button",
+        "hat",
+        "osc",
+        "midi",
+    ]
 
     n = input_node
-    while n is not None and n.tag  not in tags:
+    while n is not None and n.tag not in tags:
         n = n.getparent()
 
     if n is not None:
@@ -1548,7 +1546,6 @@ def get_xml_input_data(node, extra_data=None):
                 child = get_xml_child(n, "input")
                 input_type = InputType.Midi
                 input_id = str(parse_guid(child.get("guid")))
-
 
     return (device_guid, input_type, input_id, mode)
 
@@ -1726,7 +1723,7 @@ def list_to_csv(data) -> str:
     """converts an input list to a CSV stream  - returns a single row"""
     if not data:
         return ""
-    assert isinstance(data, tuple) or isinstance(data, list)
+    assert isinstance(data, (tuple, list))
     import csv
     import io
 
@@ -1740,7 +1737,7 @@ def floatlist_to_csv(data, decimals=3) -> str:
     """converts an input list to a CSV stream  - returns a single row"""
     if not data:
         return ""
-    assert isinstance(data, tuple) or isinstance(data, list)
+    assert isinstance(data, (tuple, list))
     import csv
     import io
 
@@ -1903,11 +1900,7 @@ def write_profile_json(path, data: dict) -> bool:
     path = QtCore.QDir.fromNativeSeparators(os.path.normpath(path))
     content = json.dumps(data, sort_keys=True, indent=4).encode("utf-8")
     output = QtCore.QSaveFile(path)
-    if (
-        not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
-        or output.write(content) != len(content)
-        or not output.commit()
-    ):
+    if not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly) or output.write(content) != len(content) or not output.commit():
         syslog.warning("Profile: could not write JSON sidecar %s: %s", path, output.errorString())
         return False
     return True
@@ -1974,7 +1967,7 @@ def debug_pickle(instance, exception=None, string="", first_only=True):
     problems = []
     import dill
 
-    if isinstance(instance, tuple) or isinstance(instance, list):
+    if isinstance(instance, (tuple, list)):
         for k, v in enumerate(instance):
             try:
                 dill.dumps(v)
@@ -2285,8 +2278,7 @@ def getHostIpSingle():
 
     host = gremlin.config.Configuration().broadcast_host_ip
     if host == "127.0.0.1":
-        if host == "127.0.0.1":
-            host = getHostIp()[0]
+        host = getHostIp()[0]
     return host
 
 
@@ -2478,7 +2470,7 @@ def create_folder(path) -> bool:
             os.makedirs(path)
         except OSError as err:
             syslog.error("Error: Creating directory." + path, -1)
-            syslog.error(">> {}".format(err))
+            syslog.error(f">> {err}")
             return False
     return True
 
@@ -2546,18 +2538,13 @@ def isNumeric(input_string):
         return False
 
     if (len(input_string) > 1) and (
-        (
-            (input_string[0] == "0") and (input_string[1] != ".")
-        )  # eg. "05" number starts with a zero and is followed by another digit (i.e. not a period)
+        ((input_string[0] == "0") and (input_string[1] != "."))  # eg. "05" number starts with a zero and is followed by another digit (i.e. not a period)
         or (len(input_string) > 2)
         and ((input_string[0] == "-") and (input_string[1] == "0") and (input_string[2] != "."))
     ):  # eg. -01 number starts with a hyphen, followed by a zero, followed by another digit (i.e. not a period)
         return False
 
-    if (input_string[0] == "-") and (count_xs(is_digit, input_string) == count_xs(is_zero, input_string)):
-        return False
-
-    return True
+    return not (input_string[0] == "-" and count_xs(is_digit, input_string) == count_xs(is_zero, input_string))
 
 
 def get_guid(strip=True, no_brackets=False) -> str:
@@ -2585,9 +2572,7 @@ def is_guid(value):
 
     value = normalize_guid(value)
 
-    if re.match(value, r"^[0-9a-fA-F]{32}$"):
-        return True
-    return False
+    return bool(re.match(value, r"^[0-9a-fA-F]{32}$"))
 
 
 def idString(value):
@@ -2731,18 +2716,18 @@ def find_executable(starts_with_name, exe_name):
                     software["name"] = name
                     try:
                         software["version"] = winreg.QueryValueEx(asubkey, "DisplayVersion")[0]
-                    except EnvironmentError:
+                    except EnvironmentError:  # noqa: UP024
                         software["version"] = "undefined"
                     try:
                         software["publisher"] = winreg.QueryValueEx(asubkey, "Publisher")[0]
-                    except EnvironmentError:
+                    except EnvironmentError:  # noqa: UP024
                         software["publisher"] = "undefined"
                     try:
                         software["path"] = winreg.QueryValueEx(asubkey, "InstallLocation")[0]
-                    except EnvironmentError:
+                    except EnvironmentError:  # noqa: UP024
                         software["path"] = ""
                     software_list.append(software)
-            except EnvironmentError:
+            except EnvironmentError:  # noqa: UP024
                 continue
 
         return software_list
@@ -3170,9 +3155,7 @@ class jsonDictEncoder(json.JSONEncoder):
 
 def hashDict(d: dict):
     """computes a hash of a dictionary - all keys and items in the dict must be json serializable"""
-    dump = json.dumps(d, sort_keys=True).encode(
-        "utf-8"
-    )  # sort keys so they are in the same sequence between dictionaries
+    dump = json.dumps(d, sort_keys=True).encode("utf-8")  # sort keys so they are in the same sequence between dictionaries
     return hash(dump)
 
 
@@ -3193,7 +3176,7 @@ def getWidgetPositionInHierarchy(widget: QtWidgets.QWidget, relative_to: QtWidge
     current = widget
 
     pos_map = []  # map of widget to position in the hierarchy
-    found = False if relative_to is not None else True
+    found = not relative_to is not None
 
     # Traverse upward through the parent chain
     while current is not None:
@@ -3316,22 +3299,23 @@ def safeJoin(thread: threading.Thread | None, timeout: float = 2.0):
         if thread.is_alive() and not thread.daemon:
             # Only join the thread if it is alive and not a daemon thread
             thread.join(timeout=timeout)
-    except RuntimeError as ex:
+    except RuntimeError:
         pass
 
     return
 
 
 def safeReplace(src, dst, retries=5, delay=0.1):
+    """Safely replaces a file, retrying on PermissionError for delayed process or thread hook releases if necessary."""
     for attempt in range(retries):
         try:
             os.replace(src, dst)  # @IgnoreException
             break
-        except PermissionError as e:
+        except PermissionError:
             if attempt < retries - 1:
                 time.sleep(delay)
             else:
-                raise e
+                raise
 
 
 def phraseSplit(phrase: str) -> list[str]:

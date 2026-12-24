@@ -31,7 +31,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from threading import RLock
 from time import monotonic
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from lxml import etree
 from PySide6.QtCore import QObject, Signal
@@ -127,7 +127,10 @@ class Loopback(QObject):
 
     def _add_control(self, kind, name):
         index = self._next_id[kind]
-        self._next_id[kind] += 1
+        if kind == BUTTON:
+            while index >= 1000 and index % 1000 <= 8:
+                index += 1
+        self._next_id[kind] = index + 1
         self.controls[kind][index] = Control(name, DEFAULT[kind])
         return index
 
@@ -137,6 +140,13 @@ class Loopback(QObject):
         self.controls[kind][index].name = name
         self._update_summary()
         self.definitions_changed.emit()
+
+    def with_hat_positions(self, keys):
+        for kind, index in keys:
+            yield kind, index
+            if kind == HAT:
+                for button in self.device.hat_button_ids(index):
+                    yield BUTTON, button
 
     def remove(self, keys):
         with self._lock:
@@ -149,6 +159,9 @@ class Loopback(QObject):
         self.definitions_changed.emit()
 
     def reference_guid(self, kind, index):
+        if kind == BUTTON and (position := self.device.hat_button_position(index)):
+            hat_id, offset = position
+            return str(uuid5(UUID(self.controls[HAT][hat_id].guid), f"position-{offset}"))
         control = self.controls[kind].get(index)
         return control.guid if control is not None else self._missing_guids[kind].get(index)
 
@@ -200,6 +213,14 @@ class Loopback(QObject):
                     node.addInputItem(item)
                 item.setInputNameHandler(lambda _, definition=control: definition.name)
                 items.append(item)
+                if kind == HAT:
+                    for button_id in self.device.hat_button_ids(index):
+                        button = node.getInputItem(BUTTON, button_id)
+                        if button is None:
+                            button = InputItem(node, input_type=BUTTON, input_id=button_id)
+                            node.addInputItem(button)
+                        button.setInputNameHandler(lambda item: self.device.get_button_name(item.input_id))
+                        items.append(button)
         return items
 
     def read(self, kind, index):

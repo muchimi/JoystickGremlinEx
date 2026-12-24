@@ -19,10 +19,10 @@
 
 """Map Star Citizen telemetry events and held states in a GEX profile."""
 
-from collections import deque
-from datetime import datetime
+from array import array
 from functools import partial
-from threading import Lock, Thread
+from threading import Thread
+from time import perf_counter
 from uuid import UUID, uuid4, uuid5
 
 from lxml import etree
@@ -63,9 +63,14 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
         limit = Configuration().star_citizen_viewer_lines
         if limit not in self.LIMITS:
             limit = 30
-        self._lock = Lock()
-        self._pending = deque(maxlen=limit)
-        self._history = deque(maxlen=limit)
+        self._service = service
+        self._temporary = None
+        self._source = None
+        self._data = None
+        self._offsets = array("Q")
+        self._position = 0
+        self._end = 0
+        self._limit = limit
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         header = QtWidgets.QHBoxLayout()
@@ -75,11 +80,26 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
         self.buttons = {}
         for count in self.LIMITS:
             button = QUsedPushButton(str(count), data=count, used=count == limit, interactive=False,
-                                     size=32, font_size=8, tooltip=f"Keep the latest {count} readings")
+                                     size=32, font_size=8, tooltip=f"Show and step through {count} matching lines")
             button.clicked.connect(lambda checked=False, n=count: self._set_limit(n))
             self.buttons[count] = button
             header.addWidget(button)
         layout.addLayout(header)
+        navigation = QtWidgets.QHBoxLayout()
+        self.pause = QtWidgets.QPushButton("Pause")
+        self.pause.setCheckable(True)
+        self.previous = QtWidgets.QPushButton("Previous")
+        self.next_page = QtWidgets.QPushButton("Next")
+        self.last = QtWidgets.QPushButton("Last")
+        self.range_label = QtWidgets.QLabel()
+        for widget in (self.pause, self.previous, self.next_page, self.last, self.range_label):
+            navigation.addWidget(widget)
+        navigation.addStretch()
+        layout.addLayout(navigation)
+        self.pause.toggled.connect(self._pause)
+        self.previous.clicked.connect(lambda: self._step(-1))
+        self.next_page.clicked.connect(lambda: self._step(1))
+        self.last.clicked.connect(self._last)
         search = QtWidgets.QHBoxLayout()
         saved = Configuration().star_citizen_viewer_filters
         self.include = QLineEdit(text=saved.get("include", ""))
@@ -128,25 +148,15 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
         self.log.setMaximumBlockCount(limit)
         self.log.setFixedHeight(self.log.fontMetrics().lineSpacing() * 10 + 28)
         layout.addWidget(self.log)
+        self._timer = QtCore.QTimer(self, interval=100)
+        self._timer.timeout.connect(self._flush)
         self._apply_filters()
         for field in (self.include, self.exclude):
             field.textChanged.connect(self._text_changed)
         for checkbox in (self.hide_time, self.hide_sequence):
             checkbox.toggled.connect(self._filters_changed)
 
-        # The hub channel survives schema changes that replace the plugin's source.
-        hub = TelemetryHub()
-        with self._lock:
-            self._unsubscribe = hub.register_change_handler("star-citizen", self._receive)
-            for address, command in hub.commands("star-citizen").items():
-                args = hub.latest(address)
-                if args is not None and self._matches(command, args):
-                    self._pending.append((datetime.now(), command, args))
-        self.destroyed.connect(self._unsubscribe)
-        self._timer = QtCore.QTimer(self, interval=100)
-        self._timer.timeout.connect(self._flush)
         self._timer.start()
-        self._flush()
 
     @QtCore.Slot()
     def _update_schema(self):
@@ -166,11 +176,9 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
         self.schema_label.setToolTip(service.build_status if service is not None else "")
 
     def _set_limit(self, count):
-        with self._lock:
-            self._pending = deque(self._pending, maxlen=count)
-        self._history = deque(self._history, maxlen=count)
+        self._limit = count
         self.log.setMaximumBlockCount(count)
-        self._apply_filters()
+        self._display()
         for size, button in self.buttons.items():
             button.setUsed(size == count)
         Configuration().star_citizen_viewer_lines = count
@@ -209,77 +217,134 @@ class StarCitizenTelemetryViewer(QtWidgets.QWidget):
             hidden.update(self.TIME_PATHS)
         if self.hide_sequence.isChecked():
             hidden.update(self.SEQUENCE_PATHS)
-        with self._lock:
-            self._include, self._exclude, self._hidden_paths = include, exclude, hidden
-            self._pending = deque((e for e in self._pending if self._matches(e[1], e[2])),
-                                  maxlen=self._pending.maxlen)
+        self._include, self._exclude, self._hidden_paths = include, exclude, hidden
         active = bool(include or exclude or hidden)
         self.clear_filters.setEnabled(active)
         self.log.setPlaceholderText("Waiting for matching telemetry…" if active else "Waiting for Star Citizen telemetry…")
-        bar = self.log.verticalScrollBar()
-        position, follow = bar.value(), bar.value() == bar.maximum()
-        self.log.setPlainText("\n".join(self._line(*e) for e in self._history if self._matches(e[1], e[2])))
-        bar.setValue(bar.maximum() if follow else position)
+        self._reset_index()
+        self._flush()
 
-    def _matches(self, command, args):
-        if command.path in self._hidden_paths:
+    def _reset_index(self):
+        self._position = self._end = 0
+        self._follow_until = self._source.snapshot[1] if self._source else 0
+        self._offsets = array("Q")
+        self._display()
+
+    def _matches(self, line):
+        if self._hidden_paths and line.rpartition("/star-citizen/")[2] in self._hidden_paths:
             return False
-        if not self._include and not self._exclude:
-            return True
-        text = self._details(command, args).casefold()
+        text = line.partition("  ")[2].casefold()
         return (not self._include or any(term in text for term in self._include)) and not any(
             term in text for term in self._exclude)
 
-    def _receive(self, command, old, args):
-        # Called on the publisher thread. Bound the backlog even while Qt is busy.
-        with self._lock:
-            if not self._matches(command, args):
-                return
-            self._pending.append((datetime.now(), command, args))
+    def _pause(self, paused):
+        self._follow_until = 0
+        self.pause.setText("Resume" if paused else "Pause")
+        if not paused:
+            self._last()
 
-    @staticmethod
-    def _details(command, args):
-        fields = []
-        for index, value in enumerate(args or ()):
-            if index < len(command.arguments):
-                arg = command.arguments[index]
-                name = arg.name
-            elif command.repeated_argument and command.arguments:
-                arg = command.arguments[-1]
-                name = f"{arg.name}[{index - len(command.arguments) + 2}]"
-            else:
-                arg = None
-                name = f"arg{index + 1}"
-            unit = f" {arg.unit}" if arg and arg.unit else ""
-            fields.append(f"{name}={value}{unit}")
-        data = ", ".join(fields) if args is not None else "unavailable"
-        line = f"{command.label}  {data}  /star-citizen/{command.path}"
-        return " ".join(line.splitlines())
+    def _step(self, direction):
+        self.pause.setChecked(True)
+        self._follow_until = 0
+        self._end = min(len(self._offsets), max(self._limit, self._end + direction * self._limit))
+        self._display()
 
-    @classmethod
-    def _line(cls, at, command, args):
-        return f"{at.strftime('%H:%M:%S.%f')[:-3]}  {cls._details(command, args)}"
+    def _last(self):
+        if self._source.snapshot[0] is not self._data:
+            self._data = None
+            self._flush()
+        self._follow_until = self._source.snapshot[1]
+        self._end = len(self._offsets)
+        self._display()
+        bar = self.log.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _cleanup(self):
+        if self._temporary is not None:
+            self._temporary.close()
+            self._temporary = None
 
     def _flush(self):
-        with self._lock:
-            if not self._pending:
+        source = getattr(self._service, "telemetry_log", None)
+        if source is None or source.file.closed:
+            if self._temporary is None:
+                self._temporary = starcitizen_telemetry.TelemetryLog()
+                self.destroyed.connect(self._temporary.close)
+            source = self._temporary
+        else:
+            self._cleanup()
+        if self._source is not source:
+            self._source = source
+            self._data = None
+            self.log.setToolTip(str(source.path) if source.path else "Temporary log for this viewer")
+        if source.error:
+            self.range_label.setText(source.error)
+            return
+        data, size = source.snapshot
+        if self._data is not data:
+            if self._data is not None and self.pause.isChecked():
+                # Keep the paused page readable across compaction until Last or Resume.
+                self.last.setEnabled(True)
+                if self._timer.interval() != 100:
+                    self._timer.setInterval(100)
                 return
-            batch = list(self._pending)
-            self._pending.clear()
-        self._history.extend(batch)
+            self._data = data
+            self._reset_index()
+        if self._position >= size:
+            return
+        # Bound work per tick. Unfiltered views need only locate line endings.
+        previous = len(self._offsets)
+        deadline = perf_counter() + 0.002
+        follow = not self.pause.isChecked() or self._position < self._follow_until
+        stop = min(size, self._position + 256 * 1024)
+        if self.pause.isChecked() and follow:
+            stop = min(stop, self._follow_until)
+        filtered = self._hidden_paths or self._include or self._exclude
+        while self._position < stop and perf_counter() < deadline:
+            end = data.index(b"\n", self._position, size)
+            if not filtered or self._matches(data[self._position:end].decode("utf-8")):
+                self._offsets.append(self._position)
+            self._position = end + 1
+        # Catch up in short slices without spending a full UI frame indexing.
+        interval = 10 if self._position < size else 100
+        if self._timer.interval() != interval:
+            self._timer.setInterval(interval)
+        if previous != len(self._offsets):
+            if follow:
+                self._end = len(self._offsets)
+                self._display(self._end - previous)
+            else:
+                self._update_navigation()
+
+    def _update_navigation(self):
+        total = len(self._offsets)
+        self.previous.setEnabled(self._end > self._limit)
+        self.next_page.setEnabled(self._end < total)
+        self.last.setEnabled(self._end < total or (self._source is not None and self._source.snapshot[0] is not self._data))
+        start = max(0, self._end - self._limit) + 1 if self._end else 0
+        self.range_label.setText(f"{start}-{self._end} / {total}")
+
+    def _display(self, added=0):
+        if self._source is not None and self._source.file.closed:
+            self._flush()
+            return
+        self._update_navigation()
+        lines = []
+        for offset in self._offsets[max(0, self._end - self._limit):self._end]:
+            end = self._data.index(b"\n", offset)
+            lines.append(self._data[offset:end].decode("utf-8"))
         bar = self.log.verticalScrollBar()
         position = bar.value()
         follow = position == bar.maximum()
-        previous = self.log.blockCount() if not self.log.document().isEmpty() else 0
-        self.log.appendPlainText("\n".join(self._line(*event) for event in batch))
-        removed = previous + len(batch) - self.log.blockCount()
+        removed = max(0, self.log.blockCount() + added - self._limit)
+        self.log.setPlainText("\n".join(lines))
         bar.setValue(bar.maximum() if follow else max(0, position - removed))
 
     def unhook(self):
         self._timer.stop()
         if self._save_timer.isActive():
             self._save_filters()
-        self._unsubscribe()
+        self._cleanup()
 
 
 class StarCitizenPanel(pluginPanelWidget):

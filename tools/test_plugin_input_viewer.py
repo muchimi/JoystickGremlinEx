@@ -2,7 +2,8 @@
 
 import tempfile
 import unittest
-from threading import Thread
+from pathlib import Path
+from threading import Event, Thread
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -13,6 +14,7 @@ from gremlin.telemetry import PluginTelemetrySource, TelemetryArgument, Telemetr
 from gremlin.ui.input_viewer import InputViewerDialog
 from gremlin.ui.user_plugin_management import AbstractPluginModule
 from plugins.starcitizen.StarCitizen import StarCitizenTelemetryViewer
+from plugins.starcitizen.starcitizen_telemetry import diagnostics
 
 
 class PluginViewerTests(unittest.TestCase):
@@ -120,6 +122,158 @@ class PluginViewerTests(unittest.TestCase):
         receiver.status_changed.emit("Waiting for Star Citizen telemetry.")
         self.assertEqual(widget.connection.icon.toolTip(), "Disconnected")
 
+    def test_log_caps_sessions_and_preserves_paused_page(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(diagnostics, "userprofile_path", return_value=folder))
+        self.enterContext(patch.object(diagnostics, "MAX_BYTES", 512))
+        path = folder / "star_citizen_telemetry.log"
+        path.write_bytes(b"prior run\n" * 80)
+        log = diagnostics.TelemetryLog(persistent=True)
+        self.addCleanup(log.close)
+        viewer = StarCitizenTelemetryViewer()
+        self.addCleanup(viewer.unhook)
+        viewer._service = SimpleNamespace(telemetry_log=log)
+        viewer.clear_filters.click()
+        log.note("first page")
+        log.flush()
+        viewer._flush()
+        viewer.pause.click()
+        paused = viewer.log.toPlainText()
+        self.assertIn("first page", paused)
+        for n in range(20):
+            log.note(f"{n} " + "\u2605" * 25)
+            log.flush()
+            self.assertLessEqual(path.stat().st_size, 512)
+            self.assertEqual(path.read_bytes(), log.snapshot[0])
+        viewer._flush()
+        self.assertEqual(viewer.log.toPlainText(), paused)
+        viewer.last.click()
+        self.assertIn("19 " + "\u2605", viewer.log.toPlainText())
+        self.assertNotIn("first page", viewer.log.toPlainText())
+        previous = folder / "star_citizen_telemetry.log.1"
+        self.assertLessEqual(previous.stat().st_size, 512)
+        self.assertTrue(previous.read_bytes().endswith(b"prior run\n"))
+        log.note("large" * 300)
+        log.flush()
+        self.assertLessEqual(path.stat().st_size, 512)
+        self.assertIn("omitted", path.read_text(encoding="utf-8"))
+
+    def test_blocked_writer_does_not_block_publisher_or_viewer(self):
+        viewer = StarCitizenTelemetryViewer()
+        self.addCleanup(viewer.unhook)
+        log = viewer._source
+        log.flush()
+        started, release, published = Event(), Event(), Event()
+        append = log._append
+
+        def slow_write(data):
+            started.set()
+            release.wait(5)
+            append(data)
+
+        def publish():
+            for i in range(10000):
+                log.note(f"reading {i}")
+            published.set()
+
+        with patch.object(log, "_append", slow_write):
+            try:
+                log.note("stall")
+                self.assertTrue(started.wait(2))
+                worker = Thread(target=publish)
+                worker.start()
+                self.assertTrue(published.wait(1))
+                worker.join()
+                self.assertLessEqual(len(log._pending), log._pending.maxlen)
+                with patch.object(log, "flush", side_effect=AssertionError("viewer waited on writer")):
+                    viewer._flush()
+            finally:
+                release.set()
+        log.flush()
+        self.assertIn(b"readings dropped", log.snapshot[0])
+        self.assertIn(b"reading 9999", log.snapshot[0])
+
+    def test_log_rotates_once_per_run_and_records_without_viewer(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(diagnostics, "userprofile_path", return_value=folder))
+        command = TelemetryCommand("test/speed", "Speed", ())
+        source = PluginTelemetrySource("star-citizen", commands=[command], module_name="Star Citizen")
+        self.addCleanup(source.close)
+        for run in range(4):
+            with patch.object(diagnostics, "_started", set()):
+                log = diagnostics.TelemetryLog(persistent=True)
+                source.publish_frame({command.path: (run,)})
+                log.close()
+                reopened = diagnostics.TelemetryLog(persistent=True)
+                reopened.note(f"End run {run}")
+                reopened.close()
+        path = folder / "star_citizen_telemetry.log"
+        for suffix, run in (("", 3), (".1", 2), (".2", 1)):
+            text = (folder / (path.name + suffix)).read_text(encoding="utf-8")
+            self.assertIn(f"Speed  arg1={run}", text)
+            self.assertIn(f"End run {run}", text)
+            self.assertNotIn(f"End run {run - 1}", text)
+        self.assertEqual(len(list(folder.iterdir())), 3)
+
+    def test_viewer_switches_logs_and_leaves_recording_running(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(diagnostics, "userprofile_path", return_value=folder))
+        widget = StarCitizenTelemetryViewer()
+        self.addCleanup(widget.deleteLater)
+        self.addCleanup(widget.unhook)
+        widget.clear_filters.click()
+        temporary = widget._source
+        persistent = diagnostics.TelemetryLog(persistent=True)
+        self.addCleanup(persistent.close)
+        widget._service = SimpleNamespace(telemetry_log=persistent)
+        persistent.note("Recording started")
+        persistent.flush()
+        widget._flush()
+        self.assertTrue(temporary.file.closed)
+        self.assertIn("Recording started", widget.log.toPlainText())
+        widget.unhook()
+        persistent.note("Viewer closed")
+        persistent.flush()
+        self.assertIn("Viewer closed", persistent.path.read_text(encoding="utf-8"))
+        persistent.close()
+        widget._service.telemetry_log = None
+        widget._source.flush()
+        widget._flush()
+        self.assertIsNone(widget._source.path)
+        self.assertNotIn("Recording started", widget.log.toPlainText())
+
+    def test_paused_viewer_pages_through_matching_log_entries(self):
+        widget = StarCitizenTelemetryViewer()
+        self.addCleanup(widget.deleteLater)
+        self.addCleanup(widget.unhook)
+        widget.include.setText("test/speed")
+        widget.exclude.clear()
+        widget._set_limit(10)
+        command = TelemetryCommand("test/speed", "Speed", ())
+        for n in range(30):
+            widget._source.receive(command, None, (n,))
+            widget._source.note("ignored")
+        widget._source.flush()
+        widget._flush()
+        widget.pause.click()
+        page = widget.log.toPlainText()
+        widget._source.receive(command, None, (30,))
+        widget._source.flush()
+        widget._flush()
+        self.assertEqual(widget.log.toPlainText(), page)
+        widget.previous.click()
+        self.assertIn("arg1=10 ", widget.log.toPlainText())
+        widget.next_page.click()
+        self.assertEqual(widget.log.toPlainText(), page)
+        widget.last.click()
+        self.assertIn("arg1=30 ", widget.log.toPlainText())
+        self.assertTrue(widget.pause.isChecked())
+        widget.pause.click()
+        widget._source.receive(command, None, (31,))
+        widget._source.flush()
+        widget._flush()
+        self.assertIn("arg1=31 ", widget.log.toPlainText())
+
     def test_telemetry_history_and_worker_updates(self):
         command = TelemetryCommand("test/flight", "Flight", (
             TelemetryArgument("Speed", "number", "m/s"), TelemetryArgument("Gear", "text"),
@@ -132,6 +286,8 @@ class PluginViewerTests(unittest.TestCase):
         self.addCleanup(widget.unhook)
         widget.show()
         self.assertEqual(widget.log.maximumBlockCount(), 30)
+        widget._source.flush()
+        widget._flush()
         self.assertIn("Flight  Speed=0 m/s, Gear=up", widget.log.toPlainText())
 
         def publish():
@@ -141,7 +297,7 @@ class PluginViewerTests(unittest.TestCase):
         worker = Thread(target=publish)
         worker.start()
         worker.join()
-        self.assertEqual(len(widget._pending), 30)
+        widget._source.flush()
         QtTest.QTest.qWait(200)
         self.assertEqual(widget.log.blockCount(), 30)
         self.assertIn("Speed=120 m/s, Gear=down", widget.log.toPlainText())
@@ -150,6 +306,7 @@ class PluginViewerTests(unittest.TestCase):
         self.assertEqual(bar.value(), bar.maximum())
         bar.setValue(5)
         source.publish_frame({command.path: (121, "up")})
+        widget._source.flush()
         widget._flush()
         self.assertEqual(bar.value(), 4)
         self.assertEqual(widget.log.blockCount(), 30)
@@ -157,14 +314,15 @@ class PluginViewerTests(unittest.TestCase):
             QtTest.QTest.mouseClick(widget.buttons[limit], QtCore.Qt.MouseButton.LeftButton)
             self.assertEqual(widget.log.maximumBlockCount(), limit)
             self.assertEqual(config.Configuration().star_citizen_viewer_lines, limit)
-            self.assertEqual(widget.log.blockCount(), 10)
+            self.assertEqual(widget.log.blockCount(), limit)
             self.assertTrue(widget.buttons[limit].getUsed())
         source.publish_frame({})
+        widget._source.flush()
         widget._flush()
         self.assertIn("unavailable", widget.log.toPlainText())
         widget.unhook()
         source.publish_frame({command.path: (200, "up")})
-        self.assertFalse(widget._pending)
+        self.assertTrue(widget._source.file.closed)
 
 
 if __name__ == "__main__":

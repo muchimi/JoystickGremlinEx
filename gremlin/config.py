@@ -859,7 +859,7 @@ class Configuration(QtCore.QObject):
                         time.sleep(delay)
                         delay *= 2
                     else:
-                        raise ex
+                        raise
                 except OSError as ex:
                     if getattr(ex, "winerror", None) in (5, 32) and attempt < max_retries - 1:
                         time.sleep(delay)
@@ -1606,6 +1606,17 @@ class Configuration(QtCore.QObject):
             self._data["highlight_input_buttons"] = value
             self.save()
             self.changed.emit("highlight_input_buttons", value)
+
+    @property
+    def highlight_hat_center(self) -> bool:
+        """Select the center position button when a hat returns to neutral."""
+        return self._get_data("highlight_hat_center", False)
+
+    @highlight_hat_center.setter
+    def highlight_hat_center(self, value: bool):
+        if value != self.highlight_hat_center:
+            self._set_data("highlight_hat_center", value)
+            self.changed.emit("highlight_hat_center", value)
 
     @property
     def highlight_enabled(self):
@@ -2986,12 +2997,14 @@ class Configuration(QtCore.QObject):
             case DeviceType.Maestro | DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.VJoy:
                 if isinstance(input_id, str) and input_id.isnumeric():
                     input_id = int(input_id)
-                else:
+                elif not isinstance(input_id, int):
                     input_id = 1
 
                 device_info = gremlin.joystick_handling.getDevice(dinput_device_guid)
                 if device_info:
-                    if device_info.axis_count > 0:
+                    if input_id >= 1000 and device_info.hat_button_position(input_id) is not None:
+                        input_type = InputType.JoystickButton
+                    elif device_info.axis_count > 0:
                         input_type = InputType.JoystickAxis
                         if input_id is None or input_id > device_info.axis_count:
                             input_id = 1
@@ -3826,6 +3839,14 @@ class Configuration(QtCore.QObject):
     @input_viewer_plugins.setter
     def input_viewer_plugins(self, keys: list[str]):
         self._set_data("input_viewer_plugins", keys)
+
+    @property
+    def star_citizen_log_telemetry(self) -> bool:
+        return self._get_data("star_citizen_log_telemetry", False)
+
+    @star_citizen_log_telemetry.setter
+    def star_citizen_log_telemetry(self, enabled: bool):
+        self._set_data("star_citizen_log_telemetry", bool(enabled))
 
     @property
     def star_citizen_viewer_lines(self) -> int:

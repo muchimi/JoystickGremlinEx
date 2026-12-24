@@ -61,7 +61,6 @@ from gremlin.tabstate import TabData
 from gremlin.types import DeviceType
 from gremlin.ui import ui_about
 from gremlin.ui.ui_common import (
-    QDataDialogButtonBox,
     BaseDialogUi,
     Buttons,
     Color,
@@ -75,6 +74,7 @@ from gremlin.ui.ui_common import (
     QCustomThemeDialog,
     QDataCheckbox,
     QDataComboBox,
+    QDataDialogButtonBox,
     QDataIPLineEdit,
     QDataLabel,
     QDataLineEdit,
@@ -1047,10 +1047,7 @@ class OptionsDialog(BaseDialogUi):
                 event.ignore()
 
         if event.isAccepted():
-            enabled_modules = [
-                name for setting, name in self._initially_disabled_modules.items()
-                if getattr(self.config, setting)
-            ]
+            enabled_modules = [name for setting, name in self._initially_disabled_modules.items() if getattr(self.config, setting)]
             if enabled_modules:
                 MessageBoxYesNo(
                     title="Restart Required",
@@ -1481,12 +1478,20 @@ class OptionsDialog(BaseDialogUi):
             "This otion will enable automatic selection and highlighting of detected button input (physical hardware only).<br>To switch devices automatically, also enable the device switch option.<br>This can also be enabled temporarily while holding a shift key while pressing a button."
         )
 
+        self.highlight_hat_center = QDataCheckbox(
+            "Highlight hat center on return",
+            checked=self.config.highlight_hat_center,
+            callback=self._highlight_hat_center,
+            tooltip="Select the Center button when a hat returns to center when highlighting is enabled. Leave off to keep the last direction selected instead of auto-selecting the hat center input",
+        )
+
         box = QBoxFrameLayout(title="Highlight Options", transparent=True)
         box.addWidget(self.highlight_enabled)
         box.addWidget(self.highlight_hotkey_autoswitch)
         box.addWidget(self.highlight_autoswitch)
         box.addWidget(self.highlight_input_axis)
         box.addWidget(self.highlight_input_buttons)
+        box.addWidget(self.highlight_hat_center)
         col1_layout.addWidget(box)
 
         # show live repeaters
@@ -2021,12 +2026,14 @@ class OptionsDialog(BaseDialogUi):
         synchronize_grids(widgets)
 
         box2 = QBoxFrameLayout(title="Joystick Axis Filter", transparent=True)
-        box2.addWidget(QDataCheckbox(
-            "Filter DirectInput and XInput axes in DILL",
-            checked=self.config.use_dill_ema,
-            callback=lambda checked: setattr(self.config, "use_dill_ema", checked),
-            tooltip="Apply EMA smoothing before axis events reach Gremlin. When unchecked or using an older DILL, Gremlin filters the events.",
-        ))
+        box2.addWidget(
+            QDataCheckbox(
+                "Filter DirectInput and XInput axes in DILL",
+                checked=self.config.use_dill_ema,
+                callback=lambda checked: setattr(self.config, "use_dill_ema", checked),
+                tooltip="Apply EMA smoothing before axis events reach Gremlin. When unchecked or using an older DILL, Gremlin filters the events.",
+            )
+        )
         delay_widget = QDelayWidget(
             show_shortcuts=False,
             value=self.config.axis_spam_delay * 1000,
@@ -3053,14 +3060,14 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 widget = getHContainer([widget, settings_button, "||"], widget_only=True)
             widgets.append(widget)
 
-        widgets.append(QDataCheckbox(
-            "Show plugin inputs as device tabs",
-            value=self.config.show_plugin_inputs_as_devices,
-            tooltip="Show each plugin instance with mappable inputs as a device tab. "
-            "You can always edit these mappings from the Plugins tab.",
-            callback=self._show_plugin_inputs_as_devices_changed,
-        ))
-
+        widgets.append(
+            QDataCheckbox(
+                "Show plugin inputs as device tabs",
+                value=self.config.show_plugin_inputs_as_devices,
+                tooltip="Show each plugin instance with mappable inputs as a device tab. You can always edit these mappings from the Plugins tab.",
+                callback=self._show_plugin_inputs_as_devices_changed,
+            )
+        )
 
         widget = getVContainer(widgets, widget_only=True, left_margin=8)
         page_layout.addWidget(widget)
@@ -3360,6 +3367,7 @@ Enabled modules may not show until the device filter is updated.
         enabled = self.config.highlight_enabled
         self.highlight_autoswitch.setEnabled(enabled)
         self.highlight_input_buttons.setEnabled(enabled)
+        self.highlight_hat_center.setEnabled(enabled and self.config.highlight_input_buttons)
         self.highlight_input_axis.setEnabled(enabled)
         self.highlight_hotkey_autoswitch.setEnabled(enabled)
 
@@ -3825,8 +3833,13 @@ Enabled modules may not show until the device filter is updated.
         :param clicked whether or not the checkbox is ticked
         """
         self.config.highlight_input_buttons = clicked
+        self._update_highlight_options()
         el = gremlin.event_handler.EventListener()
         el.toggle_highlight.emit(None, None, clicked)
+
+    @QtCore.Slot(bool)
+    def _highlight_hat_center(self, checked: bool):
+        self.config.highlight_hat_center = checked
 
     @QtCore.Slot(bool)
     def _highlight_enabled(self, clicked):
@@ -5171,7 +5184,8 @@ class DeviceInformationDialog(BaseDialogUi):
             value=config.show_disconnected,
         )
         self.refresh_widget = Buttons.getRefreshWidget(
-            "Refresh", tooltip="Rescan Windows and Maestro Bridge devices",
+            "Refresh",
+            tooltip="Rescan Windows and Maestro Bridge devices",
             callback=lambda: self._update_data(refresh=True),
         )
 
@@ -5507,9 +5521,7 @@ class SwapDevicesUi(BaseDialogUi):
         self.ok_widget.clicked.connect(self._ok)
         self.cancel_widget = QDataPushButton("Cancel")
         self.cancel_widget.clicked.connect(self._cancel)
-        self.option_container_widget, self.option_container_layout = getHContainer(
-            [self.ok_widget, self.cancel_widget], left_stretch=True, auto_size=True
-        )
+        self.option_container_widget, self.option_container_layout = getHContainer([self.ok_widget, self.cancel_widget], left_stretch=True, auto_size=True)
 
         self.main_layout.addLayout(device_layout)
         self.main_layout.addWidget(self.option_container_widget)

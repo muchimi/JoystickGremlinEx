@@ -367,6 +367,7 @@ plugin_data = [
     "plugins/starcitizen/starcitizen_commands.py",
     "plugins/starcitizen/starcitizen_panels.py",
     "plugins/starcitizen/starcitizen_telemetry/__init__.py",
+    "plugins/starcitizen/starcitizen_telemetry/diagnostics.py",
     "plugins/starcitizen/starcitizen_telemetry/protocol.py",
     "plugins/starcitizen/starcitizen_telemetry/schema.py",
     "plugins/starcitizen/panels/SC Ex Example.gexoverlay",

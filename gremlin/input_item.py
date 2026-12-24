@@ -70,6 +70,7 @@ import gremlin.ui.ui_common
 import gremlin.util
 import gremlin.worker
 from dinput import DeviceSummary
+from gremlin import device_profiles
 from gremlin.base_buttons import *
 from gremlin.base_classes import (
     AbstractCallbackModel,
@@ -84,7 +85,6 @@ from gremlin.module_conditions import available_module_conditions, get_module_co
 from gremlin.plugin_manager import ActionPlugins, ContainerPlugins
 from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.types import ActivationRule, ContainerViewTypes, DeviceType, EventSourceType, Interactions, SendType
-from gremlin import device_profiles
 from gremlin.ui import virtual_button
 from gremlin.ui.ui_common import (
     ActionLabel,
@@ -699,7 +699,19 @@ class PaginationWidget(QtWidgets.QWidget):
             for size in view.PAGE_SIZE_PRESETS
         ]
 
-        self._page_size_widget = getHContainer(self.page_size_widgets, widget_only=True)
+        controls = list(self.page_size_widgets)
+        self._sort_button = None
+        if hasattr(view.model, "friendly_sort"):
+            self._sort_button = QUsedPushButton(
+                "A-Z",
+                callback=self._toggle_sort,
+                interactive=False,
+                size=32,
+                font_size=8,
+                used_color=Color().blueColor(),
+            )
+            controls.extend(["||", self._sort_button])
+        self._page_size_widget = getHContainer(controls, widget_only=True)
 
         pagination_widgets = [
             "||",
@@ -725,6 +737,22 @@ class PaginationWidget(QtWidgets.QWidget):
         for widget in self.page_size_widgets:
             if isinstance(widget, QUsedPushButton):
                 widget.setUsed(widget.data == self._view.page_size)
+
+    def _toggle_sort(self, widget):
+        self.setFriendlySort(not self._view.model.friendly_sort)
+
+    def setFriendlySort(self, enabled, *, force=False):
+        view = self._view
+        model = view.model
+        if not force and model.friendly_sort == enabled:
+            return
+        selected = view.getSelectedItem()
+        model.friendly_sort = enabled
+        model.applySort(emit=False, filter=view.filter)
+        if selected is not None:
+            view.setRedrawSelectedIndex(model.indexOf(selected, filter=view.filter))
+        model.trigger()
+        self.refresh()
 
     def _handle_page_size_changed(self, widget):
         if Shiboken.isValid(self._view):
@@ -771,6 +799,12 @@ class PaginationWidget(QtWidgets.QWidget):
         self._current_size_widget.setToolTip(f"Current page size ({page_size}) {total_stub}")
         self._paginator_widget.setVisible(visible)
 
+        if self._sort_button is not None:
+            friendly = view.model.friendly_sort
+            self._sort_button.setUsed(friendly)
+            self._sort_button.setToolTip(
+                "Sorted by friendly name (A-Z). Click for normal order." if friendly else "Normal order. Click to sort by friendly name (A-Z)."
+            )
         # mark selected page size
         self._update_page_size_widgets()
 
@@ -1312,8 +1346,12 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
                 self._input_name = input_name
                 self.fieldChanged.emit("input_name", self)
             return input_name
-        if not self.editor_only and self._input_type in (InputType.JoystickAxis, InputType.JoystickButton) and self.input_id:
+        if not self.editor_only and self._input_type in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat) and self.input_id:
             device = gremlin.joystick_handling.getDevice(self.device_guid)
+            if self._input_type == InputType.JoystickHat and device:
+                return device.get_hat_input_name(self.input_id)
+            if self._input_type == InputType.JoystickButton and device and device.hat_button_position(self.input_id) is not None:
+                return device.get_button_name(self.input_id)
             if device_profiles.model(device):
                 if self._input_type == InputType.JoystickAxis:
                     return device.get_axis_name(self.input_id)
@@ -1871,7 +1909,7 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
             case InputType.JoystickButton | InputType.StarCitizen:
                 stub = device.get_button_name(self._input_id) if device else f"Button {self._input_id}"
             case InputType.JoystickHat:
-                stub = f"Hat {self._input_id}"
+                stub = device.get_hat_input_name(self._input_id) if device else f"Hat {self._input_id}"
             case InputType.Keyboard | InputType.KeyboardLatched:
                 stub = f"Key {self._display_name or self.input_name or ''}".rstrip()
             case InputType.OpenSoundControl:
@@ -2884,7 +2922,7 @@ class InputItemWidget(QBoxFrame):
         if (
             not self._config_external
             and not self._input_item.editor_only
-            and self._input_item.input_type in (InputType.JoystickAxis, InputType.JoystickButton)
+            and self._input_item.input_type in (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat)
         ):
             self._name_model = device_profiles.model(gremlin.joystick_handling.getDevice(self._input_item.device_guid))
             if self._name_model:
@@ -3296,6 +3334,18 @@ class InputItemWidget(QBoxFrame):
         """sets the tooltip for the widget"""
         super().setToolTip(tooltip)
 
+    def setJoystickButtonIcon(self):
+        """Use Virtual Remap's direction icon for hat position buttons."""
+        from vjoy.vjoy import Hat
+
+        device = gremlin.joystick_handling.getDevice(self.input_item.device_guid)
+        position = device.hat_button_position(self.input_item.input_id) if device else None
+        if position is None:
+            self.setIcon("mdi.gesture-tap-button")
+        else:
+            direction = gremlin.util.hat_index_to_tuple(position[1])
+            self.setIcon(Hat.getEightDirectionsIconMap()[direction])
+
     def setIcon(self, icon_path, use_qta=True):
         """sets the widget's icon"""
         self._title_text_widget.setIcon(icon_path, use_qta)
@@ -3558,9 +3608,7 @@ class InputItemWidget(QBoxFrame):
                     template = container.catalog_entry()
                     icon = gremlin.util.load_icon("fa5s.link") or Icons.containerIcon()
                     label = f"Linked template: {template.name}" if template else "Missing linked template"
-                    widgets.append(QIconPushButton(
-                        icon=icon, icon_size=size, height=button_size, width=button_size, tooltip=label
-                    ))
+                    widgets.append(QIconPushButton(icon=icon, icon_size=size, height=button_size, width=button_size, tooltip=label))
                     continue
                 actions = container.getActions()
                 for action in actions:
@@ -4420,7 +4468,7 @@ class InputItemListView(AbstractPaginatedView):
         if next_index is not None:
             self.selectItemAt(next_index)
 
-        input_item = self.model.itemAt(index)
+        input_item = self.itemAt(index)
         if input_item:
             self.model.remove(input_item)
 
@@ -4604,7 +4652,7 @@ class InputItemListView(AbstractPaginatedView):
                                     prefix = "dark_" if gremlin.shared_state.is_dark_theme else ""
                                     widget.setIcon(f"{prefix}joystick.png")
                                 elif input_item.input_type == InputType.JoystickButton:
-                                    widget.setIcon("mdi.gesture-tap-button")
+                                    widget.setJoystickButtonIcon()
                                 elif input_item.input_type == InputType.JoystickHat:
                                     widget.setIcon("ei.fullscreen")
 
@@ -4925,7 +4973,7 @@ class InputItemListView(AbstractPaginatedView):
 
         # select the widget if it's not selected
         index = self.model.indexOf(input_item)
-        data = self.model.data(index)
+        data = self.itemAt(index)
         if data and (data.containers or data.input_type == InputType.KeyboardLatched):
             # prompt confirm
             result = ConfirmBox(
@@ -7018,7 +7066,7 @@ class ABCMetaQObject(ABCMeta, type(QtCore.QObject)):
 class BaseNumericCondition(BaseAbstractCondition):
     """Shared profile representation of single-value and inclusive range tests."""
 
-    tests = {
+    tests: ClassVar[dict[str, str]] = {
         "equal": "Equal to",
         "inside": "Within range (inclusive)",
         "outside": "Outside range",
@@ -7028,7 +7076,7 @@ class BaseNumericCondition(BaseAbstractCondition):
         "greater_equal": "Greater than or equal to",
         "not_equal": "Not equal to",
     }
-    ranges = ("inside", "outside")
+    ranges: ClassVar[tuple[str, str]] = ("inside", "outside")
 
     def __init__(self, extra_data=None, target=None):
         super().__init__(extra_data, target)
@@ -8858,8 +8906,7 @@ class ContainerSelector(QtWidgets.QWidget):
             return
         has_link = any(getattr(container, "catalog_only", False) for container in self.data.containers)
         self.save_template_widget.setEnabled(bool(self.data.containers) and not has_link)
-        self.save_template_widget.setToolTip("Convert linked templates to regular mappings before saving"
-                                             if has_link else "Save mappings to template")
+        self.save_template_widget.setToolTip("Convert linked templates to regular mappings before saving" if has_link else "Save mappings to template")
         self.load_template_widget.setEnabled(not self.data.locked)
 
     def _handle_lock_changed(self, input_item):
@@ -9242,7 +9289,9 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         )
 
         self.collapsible_widget = QCollapsible(
-            title=self._get_header_title(), titlebar_widget=self._title_bar_widget, header_class=self.header_class,
+            title=self._get_header_title(),
+            titlebar_widget=self._title_bar_widget,
+            header_class=self.header_class,
         )
         self.collapsible_widget.toggled.connect(self._handle_toggled)
         self.collapsible_widget.setMaximumHeight(108)
@@ -12467,8 +12516,7 @@ class ConditionView(AbstractView):
         ActivationRule.Any: "Any",
     }
 
-    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None, *,
-                 exclude=(), show_rule=True, activation=None):
+    def __init__(self, container: AbstractContainer | AbstractAction, title: str = "Conditions", parent=None, *, exclude=(), show_rule=True, activation=None):
         """Creates a new instance.
 
         :param parent the parent of this widget
@@ -12506,7 +12554,8 @@ class ConditionView(AbstractView):
         colors = Color()
         template_header = getattr(container, "catalog_only", False) or getattr(self._input_item, "editor_only", False)
         self.title_widget = QStepTile(
-            title, font_size=12,
+            title,
+            font_size=12,
             background_color=colors.templateHeaderBackgroundColor() if template_header else None,
             foreground_color=colors.templateHeaderTextColor() if template_header else None,
         )
@@ -12635,8 +12684,7 @@ class ConditionView(AbstractView):
             lookup[entry[0]] = entry[1]
 
         condition: AbstractCondition
-        extra_data = {"input_item": self.input_item, "container": self._container,
-                      "activation": getattr(self, "_activation", None)}
+        extra_data = {"input_item": self.input_item, "container": self._container, "activation": getattr(self, "_activation", None)}
         for condition in self.model:
             condition_widget = lookup[type(condition)](condition, remove_callback=self._handle_remove, extra_data=extra_data)
             self.conditions_layout.addWidget(condition_widget)

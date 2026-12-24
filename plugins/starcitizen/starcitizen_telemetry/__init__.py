@@ -51,6 +51,7 @@ from gremlin.singleton_decorator import SingletonDecorator
 from gremlin.telemetry import TelemetryArgument, TelemetryCommand, TelemetryHub
 
 from ..installation import read_build, running_build
+from .diagnostics import TelemetryLog
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 2942
@@ -64,6 +65,7 @@ BUILTIN_REVISION = "4.10"
 _PASSPHRASE_TARGET = "GremlinEx/StarCitizen/Telemetry"
 
 syslog = logging.getLogger("system")
+FRAME_MAX_AGE = 3.0
 
 
 def _game_environment(name):
@@ -749,7 +751,22 @@ class StarCitizenClient(QtCore.QObject):
         self._listener.profile_stop.connect(self._profile_stopping)
         self._listener.profile_unloaded.connect(self.close)
         self._listener.shutdown.connect(self.close)
+        self.telemetry_log = None
+        self.set_log_telemetry(gremlin.config.Configuration().star_citizen_log_telemetry)
         self.reconnect()
+
+    def set_log_telemetry(self, enabled):
+        if enabled and self.telemetry_log is None:
+            try:
+                self.telemetry_log = TelemetryLog(persistent=True)
+            except OSError:
+                syslog.exception("Cannot open Star Citizen telemetry log")
+                return False
+            self.telemetry_log.note(self.status)
+        elif not enabled and self.telemetry_log is not None:
+            log, self.telemetry_log = self.telemetry_log, None
+            log.close()
+        return True
 
     def reconnect(self):
         """Start the receiver or close its current channel so it picks up new settings."""
@@ -772,6 +789,8 @@ class StarCitizenClient(QtCore.QObject):
         if text != self.status or self.connected != connected:
             self.connected = connected
             self.status = text
+            if log := getattr(self, "telemetry_log", None):
+                log.note(text)
             self.status_changed.emit(text)
 
     @QtCore.Slot(object)
@@ -883,7 +902,7 @@ class StarCitizenClient(QtCore.QObject):
         """Return the latest complete frame from the current telemetry connection."""
         with self._lock:
             snapshot = self._cockpit_frame
-            if snapshot is not None and time.monotonic() - snapshot.received_at < 3:
+            if snapshot is not None and time.monotonic() - snapshot.received_at < FRAME_MAX_AGE:
                 return snapshot
         return None
 
@@ -980,6 +999,7 @@ class StarCitizenClient(QtCore.QObject):
         if self._worker is not None and self._worker is not threading.current_thread():
             self._worker.join(timeout=1.25)
         self._publish_vehicle_telemetry(None)
+        self.set_log_telemetry(False)
 
     def set_display_unit(self, key: str, unit: str | None = None) -> bool:
         """Cycle or set a preference and replay only that instrument, even at zero."""
@@ -1120,6 +1140,7 @@ class StarCitizenClient(QtCore.QObject):
                 previous_held_buttons = frozenset()
                 self._set_status(f"Waiting for Star Citizen telemetry at {address}")
                 responses = stream(b"", metadata=metadata)  # @IgnoreException
+                last_received = None
                 for frame_number, frame in enumerate(self._telemetry_frames(channel, responses), 1): # @IgnoreException
                     if frame_number == 1:
                         # The game can listen before its telemetry passphrase is ready.
@@ -1136,6 +1157,10 @@ class StarCitizenClient(QtCore.QObject):
                         changes = StateChanges(catalog)
                     input_frame = frame if catalog is None else catalog.frame_class.FromString(frame.SerializeToString())
                     received_at = time.monotonic()
+                    if last_received is not None and received_at - last_received >= FRAME_MAX_AGE:
+                        if log := getattr(self, "telemetry_log", None):
+                            log.note(f"Telemetry delayed - resumed after {received_at - last_received:.2f} seconds")
+                    last_received = received_at
                     transitions = changes.update(input_frame, received_at, self._enabled_fields(catalog))
                     snapshot = changes.snapshot()
                     output_snapshot = snapshot if catalog is None else changes.current_snapshot

@@ -50,6 +50,28 @@ class DeviceProfilesTest(unittest.TestCase):
         d.linear_id_map = {1: 6}
         return d
 
+    def test_hat_positions_share_the_parent_name(self):
+        self.left.hat_count = self.right.hat_count = 2
+        self.default.write_text(json.dumps({"hats": {"1": "View"}}))
+        profiles._index.cache_clear()
+        self.assertEqual(self.left.get_button_name(1000), "View Center")
+        self.assertEqual(self.left.get_button_name(2002), "Hat 2 North-East")
+        dialog = DeviceNamesDialog(self.left, SimpleNamespace(input_type=InputType.JoystickButton, input_id=1002))
+        self.assertEqual((dialog.section, dialog.input_id), ("hats", 1))
+        dialog.control_name.setText("Trim")
+        with patch.object(dialog, "_save_position"):
+            dialog.accept()
+        self.assertEqual(self.right.get_hat_input_name(1), "Trim")
+        self.assertEqual(self.right.get_button_name(1002), "Trim North-East")
+        self.assertEqual(self.right.get_button_name(1000), "Trim Center")
+        self.assertNotIn("buttons", json.loads(self.user.read_text()))
+        dialog = DeviceNamesDialog(self.right, SimpleNamespace(input_type=InputType.JoystickHat, input_id=1))
+        self.assertEqual(dialog.control_name.text(), "Trim")
+        dialog.control_name.clear()
+        with patch.object(dialog, "_save_position"):
+            dialog.accept()
+        self.assertEqual(self.left.get_button_name(1002), "View North-East")
+
     def test_shared_names_and_individual_sticks(self):
         self.assertEqual(self.left.get_axis_name(6), "RZ (Twist)")
         profiles.save(self.left, "buttons", 6, "Flight", "Left", "Trigger")

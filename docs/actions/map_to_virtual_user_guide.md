@@ -248,6 +248,8 @@ Use Hold or Pulse when the output needs to respond to the axis entering or leavi
 
 ## Map hats
 
+Select the whole-hat row to send every direction to a virtual hat or assign several directions in **Hat to buttons**. To map just one direction or the return to center, select its [hat position button](../devices/joystick_gamepad_user_guide.md#map-individual-hat-positions) on the device tab. Virtual Remap then offers the same output choices as for a joystick button.
+
 ### Hat to virtual hat
 
 Select the hat mapping mode, destination device, and output hat. Test all eight directions and the centered position.

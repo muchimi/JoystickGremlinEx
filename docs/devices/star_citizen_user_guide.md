@@ -96,6 +96,29 @@ For example, in the SC Ex Flight Decks profile, left-stick button 24 increases t
 
 Keep the profile running and game telemetry connected. Dragging a slider still sends its mapped input. Reading the output never triggers another action. If a slider has no single virtual axis destination, it shows its last mapped input value.
 
+## Review telemetry and diagnose interruptions
+
+The cockpit footer shows **Telemetry delayed** when the game connection is open
+but GEX has no fresh frame for three seconds. **Game disconnected** means the
+game telemetry stream is unavailable. **GEX disconnected** means the browser
+could not retrieve the cockpit state from GEX.
+
+Enable **Log telemetry** in **Star Citizen Telemetry Configuration** to record
+timestamped changes to enabled readings and connection messages even with
+Input Viewer closed. GEX writes `star_citizen_telemetry.log` in its user profile
+folder alongside `system.log`. The first recording of a new GEX run starts a
+fresh file and keeps the previous two runs as `.1` and `.2`. The option defaults
+to off. Without it, the viewer uses a temporary file discarded when it closes.
+Each file is limited to **10 MB**. When the current file fills, GEX keeps the
+newest complete readings and frees space for more. This leaves the previous
+two runs intact. If the writer falls behind, a log entry reports skipped readings.
+
+In **Input Viewer → Star Citizen Telemetry**, choose **10**, **30**, **50** or
+**100** lines. **Pause** holds the display while new readings continue to be
+recorded. **Previous** and **Next** move by the selected number of matching
+lines. **Last** jumps to the latest readings without resuming. **Resume**
+returns to live updates.
+
 ## Filter the telemetry viewer
 
 Use the [SDK telemetry reference](../plugins/star%20citizen%20telemetry%20reference.md) to look up an address, its units and the source field.
@@ -106,8 +129,7 @@ to show readings that match any term. For example, enter `shield, fuel` and put
 label, address, parameter names and values. Exclusions take precedence.
 
 **Clear filters** resets both fields and the time and sequence checkboxes. The viewer
-remembers these settings. Filtering affects only the viewer. Hidden incoming events
-do not consume the line cache or interrupt mappings, custom handlers or web panels.
+remembers these settings. Filtering affects only the viewer. Hidden readings remain in the log and are available when you clear the filters.
 
 ## Run a custom telemetry handler
 

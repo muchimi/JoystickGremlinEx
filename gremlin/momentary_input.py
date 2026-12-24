@@ -1,3 +1,23 @@
+# Copyright (C) 2026 EMCS (Gremlin Ex (GEX) contributions)
+#
+# Written for Gremlin Ex by Muchimi
+# Some portions are derived from the original 2019 Joystick Gremlin by Lionel Ott and other contributors.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+
+
 """Resolve named momentary sources from the current profile."""
 
 from lxml import etree
@@ -5,7 +25,6 @@ from lxml import etree
 from gremlin import joystick_handling, shared_state, util
 from gremlin.input_types import InputType
 from gremlin.types import DeviceType
-
 
 PROFILE_INPUT_TYPES = {
     InputType.OpenSoundControl: ("OSC", shared_state.osc_tab_guid),
@@ -111,7 +130,7 @@ class MomentaryBinding:
             return joystick_handling.get_hat_position(self.device_guid, self.input_id) not in (None, (0, 0))
         device = joystick_handling.getDevice(self.device_guid)
         if device and device.connected and not device.disabled and (
-            device.device_type == DeviceType.Loopback or 0 < self.input_id <= device.button_count
+            device.device_type == DeviceType.Loopback or self.input_id in device.get_mappable_button_ids()
         ):
             return joystick_handling.get_button(self.device_guid, self.input_id)
         return False

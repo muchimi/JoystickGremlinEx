@@ -1,10 +1,10 @@
 # TempoEx User Guide
 
-TempoEx assigns separate actions to a quick tap, a hold, and a double tap of the same button. Each gesture can run a group of GremlinEx actions.
+TempoEx assigns separate actions to a quick tap, a hold, and a double tap of the same button or hat switch. Each gesture can run a group of GremlinEx actions.
 
-## Set up a button
+## Set up a button or hat
 
-1. Select a joystick button in the GEX profile editor.
+1. Select a joystick button or hat in the GEX profile editor.
 2. Choose **TempoEx** in the **Container** dropdown and click the adjacent **Add** button.
 
     ![GEX container selector with TempoEx selected and the blue plus Add button outlined.](../assets/tempoex-container-selector.png)
@@ -53,12 +53,19 @@ This example types a different letter for each gesture so you can verify the map
 | Hold for about 700 ms, then release. | `b` appears when you release. |
 | Tap twice, starting the second tap within 250 ms of the first release. | `c` appears when you release the second tap. |
 
+## Send taps and holds to different vJoy hats
+
+Select the whole-hat row and add **TempoEx**. Add **Virtual Remap** to **Short Press** and choose a virtual hat. Add another **Virtual Remap** to **Long Press** and choose a different virtual hat. Select **on press** and keep **Autorelease Delay** above zero.
+
+A quick tap sends the direction to the short-press output, which centers after the autorelease delay. A hold moves the long-press output when the threshold is reached. That output follows direction changes until you center the physical hat. Choose **on release** to send a pulse when you let go instead.
+
+To time a single direction, add **TempoEx** to its [hat position button](../devices/joystick_gamepad_user_guide.md#map-individual-hat-positions). Moving to another direction ends the hold immediately, even if the hat never passes through center.
+
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
 | Double tap runs the short action. | Confirm **on release** is selected, the Double Tap group has an action, and the second press begins within the configured window. Keep that window shorter than the long-press delay. |
-| A hold runs the short action when Double Tap is inactive. | Use **on press** for short/long mappings. The current **on release** implementation can classify a hold as short when Double Tap is inactive. |
 | An output stays pressed after a tap. | Check that **Autorelease Delay** is above zero and the action handles the release event. |
 | A one-shot command runs twice. | Check whether the action responds to both the press and release events. For a single keyboard pulse, use **Execute on press** only. |
 

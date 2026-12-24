@@ -47,6 +47,7 @@ For a new virtual controller setup, use [GEX Maestro Bridge](https://github.com/
 | Input | What GremlinEx can receive |
 | --- | --- |
 | [Joysticks and gamepads](devices/joystick_gamepad_user_guide.md) | Map DirectInput and XInput axes, buttons and hats on sticks, throttles, pedals, wheels and gamepads. |
+| [Hat position buttons](devices/joystick_gamepad_user_guide.md#map-individual-hat-positions) | Map the eight directions and center as separate buttons. The original hat input remains available for mappings that use the whole hat. |
 | [Keyboard and mouse](devices/keyboard_mouse_user_guide.md) | Trigger an action with a key, shortcut or mouse button. |
 | [Stream Deck](streamdeck.md#how-stream-deck-works-with-gex) | Choose Bitfocus Companion (recommended) or the direct GEX Stream Deck bridge. |
 | [Bitfocus Companion devices](devices/bitfocus_companion_setup_guide.md) | Receive key presses and dial turns from Companion surfaces such as Stream Deck and Loupedeck Live. |

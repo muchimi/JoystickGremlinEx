@@ -66,6 +66,28 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T137)
+ 
+- New: GEX will now automatically breakdown hat inputs into individual hat positions that will show as separate inputs. Hats will thus have up to ten (10) inputs in the selectable device input list: the default multi-directional hat (as it was), plus nine  (9) new virtual button positions for each of the eight cardinal positions plus the center position.  These buttons do not exist on the device but GEX creates virtual entries for them automatically.
+
+These inputs will make it easier to map hat positions and make hat inputs behave like newer devices that already break down these positions in firmware. This enables hat inputs to use normal containers and actions that work with momentary type inputs.  
+
+The feature does not change existing behaviors with the single multi-directional hat input.
+
+- Change: (star citizen telemetry): add a log option to the plugin to track inbound data for diagnostics purposes.  This log is also enabled when the input viewer telemetry is visible and enables pagination.  The name of the log is star_citizen_telemetry.log and is in the user data folder.  The log keeps two prior runs as a backup.  Warning: the files can get quite large and increase I/O significantly because the telemetry data sends a lot of data.
+
+- Change: UI: polish on input friendly names and ability to sort by friendly name which can assist with grouping inputs that should be together, such as, dual or triple trigger buttons.  Because GEX does not know how various manufacturers group or name these buttons and there is no standard to go against, it is left to the profile friendly name to do this in a way they are grouped together by their friendly name when sorted by friendly name.
+
+- Fix: Tempo Container: corrected behavior with hat inputs. 
+
+- Fix: TempoEx Container: corrected behavior with hat inputs. 
+
+- Fix: Web Panels: javascript refresh on reconnect could still leave duplicate header/footer.  Add additional status report for disconnected server, stalled telemetry data, game disconnections to help diagnose what could cause a lack of updates.
+
+- Fix: additional code PEP best practice conformance pass
+ 
+ 
+
 ### (m77T136)
 
 - Change: Profile Statistics report: added an option to include defined inputs that are unmapped in any mode.  The report provides tabular statistics on the profile and includes a list of inputs mappings, and mappings to inputs.  

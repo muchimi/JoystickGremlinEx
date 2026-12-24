@@ -213,6 +213,14 @@ class StarCitizenConfigurationDialog(QShowAtCursorDialog):
         self._connection_row = ConnectionStatus(service)
         self._connection_status = self._connection_row.label
         layout.addLayout(self._connection_row)
+        self.log_telemetry = QtWidgets.QCheckBox("Log telemetry")
+        self.log_telemetry.setChecked(self._config.star_citizen_log_telemetry)
+        self.log_telemetry.setToolTip(
+            "Record Star Citizen telemetry changes in star_citizen_telemetry.log even with Input Viewer closed. "
+            "Each file is capped at 10 MB. The previous two runs are kept."
+        )
+        self.log_telemetry.toggled.connect(self._set_log_telemetry)
+        layout.addWidget(self.log_telemetry)
         sound_options = QDataPushButton("Button sounds…", clicked=self._choose_button_sounds)
         layout.addWidget(getHContainer([cockpit_sounds, sound_options], widget_only=True))
         layout.addWidget(self._status)
@@ -260,6 +268,16 @@ class StarCitizenConfigurationDialog(QShowAtCursorDialog):
     @QtCore.Slot(str, str)
     def _show_unit(self, key: str, unit: str):
         self._unit_boxes[key].setCurrentText(unit)
+
+    @QtCore.Slot(bool)
+    def _set_log_telemetry(self, enabled):
+        service = getattr(self._panel._plugin, "service", None)
+        if service is not None and not service.set_log_telemetry(enabled):
+            self._status.setText("Cannot open star_citizen_telemetry.log. See the system log.")
+            with QtCore.QSignalBlocker(self.log_telemetry):
+                self.log_telemetry.setChecked(False)
+            enabled = False
+        self._config.star_citizen_log_telemetry = enabled
 
     @QtCore.Slot(bool)
     def _set_cockpit_sounds(self, enabled):

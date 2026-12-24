@@ -594,7 +594,6 @@ class AbstractTriggerFunctor(AbstractFunctor):
     """functors that derive from this have the execution graph stop at that functor without processing downstream nodes further"""
 
 
-
 class AbstractSelfTriggerFunctor(AbstractTriggerFunctor):
     """functor that has self trigger mechanisms to trigger its content"""
 
@@ -860,7 +859,7 @@ class JoystickInputStats:
 
         if device:
             self.device_counts[InputType.JoystickAxis] = device.axis_count
-            self.device_counts[self.button_input_type] = device.button_count
+            self.device_counts[self.button_input_type] = len(device.get_mappable_button_ids())
             self.device_counts[InputType.JoystickHat] = device.hat_count
             self.updateFilters(input_filter)
             self.updateMappings()
@@ -943,15 +942,13 @@ class JoystickInputStats:
             device = gremlin.joystick_handling.getDevice(device_guid)
             for input_type, button_visibility in input_filter[device_guid].items():
                 if input_type == InputType.StarCitizen:
-                    self.filtered_counts[input_type] = sum(
-                        bool(button_visibility.get(button_id)) for button_id in device.get_button_input_ids()
-                    )
+                    self.filtered_counts[input_type] = sum(bool(button_visibility.get(button_id)) for button_id in device.get_button_input_ids())
                     continue
                 match input_type:
                     case InputType.JoystickAxis:
                         max_count = device.axis_count
                     case InputType.JoystickButton:
-                        max_count = device.button_count
+                        max_count = len(device.get_mappable_button_ids())
                     case InputType.JoystickHat:
                         max_count = device.hat_count
                     case _:
@@ -1070,8 +1067,13 @@ class Settings:
                 etree.SubElement(telemetry, "disabled", address=address)
             for point in self.msfs_telemetry_points:
                 etree.SubElement(
-                    telemetry, "msfs-point", name=point.name, label=point.label,
-                    simvar=point.simvar, unit=point.unit, kind=point.kind,
+                    telemetry,
+                    "msfs-point",
+                    name=point.name,
+                    label=point.label,
+                    simvar=point.simvar,
+                    unit=point.unit,
+                    kind=point.kind,
                 )
 
         # Startup mode
@@ -1153,8 +1155,11 @@ class Settings:
                     for input_id, visible in inputs.items():
                         if visible:
                             etree.SubElement(
-                                device_node, "filter", type=InputType.to_string(input_type),
-                                id=safe_format(input_id, int), visible=safe_format(visible, bool),
+                                device_node,
+                                "filter",
+                                type=InputType.to_string(input_type),
+                                id=safe_format(input_id, int),
+                                visible=safe_format(visible, bool),
                             )
 
         return node
@@ -1181,15 +1186,10 @@ class Settings:
         self.output_process = node.findtext("output-process") or ""
         from gremlin.input_mutes import validated_mutes
 
-        self.input_mutes = validated_mutes({
-            entry.get("guid"): entry.get("inputs", "").split()
-            for entry in node.findall("./input-mutes/device")
-        })
+        self.input_mutes = validated_mutes({entry.get("guid"): entry.get("inputs", "").split() for entry in node.findall("./input-mutes/device")})
         self.star_citizen_mapping_schema = node.findtext("star-citizen-mapping-schema") or ""
 
-        self.disabled_telemetry = frozenset(
-            address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address"))
-        )
+        self.disabled_telemetry = frozenset(address for entry in node.findall("./telemetry/disabled") if (address := entry.get("address")))
 
         from gremlin.telemetry import MsfsTelemetryPoint
 
@@ -1197,8 +1197,11 @@ class Settings:
         for entry in node.findall("./telemetry/msfs-point"):
             try:
                 point = MsfsTelemetryPoint(
-                    entry.get("name", ""), entry.get("label", ""), entry.get("simvar", ""),
-                    entry.get("unit", ""), entry.get("kind", "number"),
+                    entry.get("name", ""),
+                    entry.get("label", ""),
+                    entry.get("simvar", ""),
+                    entry.get("unit", ""),
+                    entry.get("kind", "number"),
                 )
                 points[point.name] = point
             except ValueError as error:
@@ -1453,10 +1456,14 @@ class Settings:
                         setFilter(device_guid, input_type, input_id, included)
 
                 input_type = device.button_input_type
-                for input_id in device.get_button_input_ids():
+                for input_id in device.get_mappable_button_ids():
                     included = self.getInputVisible(device_guid, input_type, input_id)
                     if included:
                         setFilter(device_guid, input_type, input_id, included)
+
+                for input_id in device.get_hat_input_ids():
+                    if self.getInputVisible(device_guid, InputType.JoystickHat, input_id):
+                        setFilter(device_guid, InputType.JoystickHat, input_id, True)
 
         return input_filter
 
@@ -1528,11 +1535,10 @@ class Settings:
             input_id = device.axis_sequence_to_input_id(index)
             is_used = self.profile.isInputMapped(device_guid, InputType.JoystickAxis, input_id, current_mode)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, is_used)
-        for input_id in device.get_button_input_ids():
+        for input_id in device.get_mappable_button_ids():
             is_used = self.profile.isInputMapped(device_guid, device.button_input_type, input_id, current_mode)
             self.setInputVisible(device_guid, device.button_input_type, input_id, is_used)
-        for index in range(device.hat_count):
-            input_id = index + 1
+        for input_id in device.get_hat_input_ids():
             is_used = self.profile.isInputMapped(device_guid, InputType.JoystickHat, input_id, current_mode)
             self.setInputVisible(device_guid, InputType.JoystickHat, input_id, is_used)
 
@@ -1545,10 +1551,9 @@ class Settings:
         for index in range(device.axis_count):
             input_id = device.axis_sequence_to_input_id(index)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, True)
-        for input_id in device.get_button_input_ids():
+        for input_id in device.get_mappable_button_ids():
             self.setInputVisible(device_guid, device.button_input_type, input_id, True)
-        for index in range(device.hat_count):
-            input_id = index + 1
+        for input_id in device.get_hat_input_ids():
             self.setInputVisible(device_guid, InputType.JoystickHat, input_id, True)
 
     def setAllvisible(self):
@@ -1563,10 +1568,9 @@ class Settings:
         for index in range(device.axis_count):
             input_id = device.axis_sequence_to_input_id(index)
             self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, False)
-        for input_id in device.get_button_input_ids():
+        for input_id in device.get_mappable_button_ids():
             self.setInputVisible(device_guid, device.button_input_type, input_id, False)
-        for index in range(device.hat_count):
-            input_id = index + 1
+        for input_id in device.get_hat_input_ids():
             self.setInputVisible(device_guid, InputType.JoystickHat, input_id, False)
 
     def setallHidden(self):
@@ -1601,11 +1605,10 @@ class Settings:
                     input_id = device.axis_sequence_to_input_id(index)
                     self.setInputVisible(device_guid, InputType.JoystickAxis, input_id, visible)
             case InputType.JoystickButton | InputType.StarCitizen:
-                for input_id in device.get_button_input_ids():
+                for input_id in device.get_mappable_button_ids():
                     self.setInputVisible(device_guid, input_type, input_id, visible)
             case InputType.JoystickHat:
-                for index in range(device.hat_count):
-                    input_id = index + 1
+                for input_id in device.get_hat_input_ids():
                     self.setInputVisible(device_guid, InputType.JoystickHat, input_id, visible)
 
     def getFilterMap(self):
@@ -1902,7 +1905,10 @@ class Settings:
             self.input_visible_map[device_id][input_type] = {}
 
         if input_id not in self.input_visible_map[device_id][input_type]:
-            self.input_visible_map[device_id][input_type][input_id] = False
+            self.input_visible_map[device_id][input_type][input_id] = device.device_type == DeviceType.Loopback
+        elif input_type == InputType.JoystickButton and device.hat_button_position(input_id) is not None:
+            # An explicit visibility choice also applies to mapped positions.
+            return self.input_visible_map[device_id][input_type][input_id]
 
         if not self.input_visible_map[device_id][input_type][input_id]:
             # override if input has a mapping
@@ -1952,9 +1958,7 @@ class Settings:
         for device in device_list:
             # come up with a suitable default
             assert device is not None, "invalid device"
-            assert device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy), (
-                "not a joystick axis"
-            )
+            assert device.device_type in (DeviceType.Maestro, DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy), "not a joystick axis"
             if device.disabled:
                 # skip disabled devices
                 continue
@@ -1989,10 +1993,11 @@ class Settings:
 
             max_axis = min(cfg_max_axis, device.axis_count)
             button_ids = (
-                device.get_button_input_ids() if device.device_type == DeviceType.StarCitizen
-                else range(1, min(cfg_max_button, device.button_count) + 1)
+                device.get_button_input_ids() if device.device_type == DeviceType.StarCitizen else range(1, min(cfg_max_button, device.button_count) + 1)
             )
             max_hat = min(cfg_max_hat, device.hat_count)
+            if max_hat:
+                button_ids = [*button_ids, *(i for hat in range(1, max_hat + 1) for i in device.hat_button_ids(hat))]
             data = [
                 (InputType.JoystickAxis, range(1, max_axis + 1)),
                 (device.button_input_type, button_ids),
@@ -2004,7 +2009,6 @@ class Settings:
                 for input_id in input_ids:
                     self.setDefaultInputVisible(device_guid, input_type, input_id, True)
                     self.setInputVisible(device_guid, input_type, input_id, True)
-
 
     def syncFilterDefaults(self, device_guid: dinput.GUID):
         """syncs default device input swith actual for a given joystick"""
@@ -2115,7 +2119,6 @@ class Settings:
                                     syslog.info(f"\t{input_type.name} [{device.getAxisName(input_id)}] visible: {visible}")
                                 else:
                                     syslog.info(f"\t{input_type.name} [{input_id}] visible: {visible}")
-
 
                 case _:
                     raise ValueError(f"unexpected version [{version}] in device filter data")
@@ -2688,6 +2691,7 @@ class Profile:
         """One Companion controller shared by the tools menu and plugins in this profile."""
         if self._bitfocus is None:
             from gremlin.bitfocus import Bitfocus
+
             self._bitfocus = Bitfocus()
         return self._bitfocus
 
@@ -2810,24 +2814,14 @@ class Profile:
                     else:
                         mode_node = device_node.modes[input_mode]
 
-                        input_type_list = (InputType.JoystickAxis, InputType.JoystickButton, InputType.JoystickHat)
-                        for input_type in input_type_list:
-                            if input_type not in mode_node.config:
-                                mode_node.config[input_type] = {}
-
-                            input_id_list = None
-                            match input_type:
-                                case InputType.JoystickAxis:
-                                    input_id_list = device.getAxisInputIdList()
-                                case InputType.JoystickHat:
-                                    input_id_list = range(1, device.hat_count + 1)
-                                case InputType.JoystickButton:
-                                    input_id_list = range(1, device.button_count + 1)
-
-                            if input_id_list:
-                                for input_id in input_id_list:
-                                    if input_id not in mode_node.config[input_type]:
-                                        mode_node.config[input_type][input_id] = None  # delay load but define the input id
+                    for input_type, ids in (
+                        (InputType.JoystickAxis, device.getAxisInputIdList()),
+                        (InputType.JoystickButton, device.get_mappable_button_ids()),
+                        (InputType.JoystickHat, device.get_hat_input_ids()),
+                    ):
+                        inputs = mode_node.config.setdefault(input_type, {})
+                        for input_id in ids:
+                            inputs.setdefault(input_id, None)  # delay load, preserve existing mappings
 
                 # mark loaded
                 self._joystick_inputs_loaded[device_guid] = True
@@ -3587,9 +3581,9 @@ class Profile:
             activation = (container if action is None else action).activation_condition
             if activation is not None:
                 addresses.update(
-                    condition.address for condition in activation.conditions
-                    if isinstance(condition, gremlin.input_item.BaseTelemetryCondition)
-                    and condition.source == "telemetry" and condition.is_valid()
+                    condition.address
+                    for condition in activation.conditions
+                    if isinstance(condition, gremlin.input_item.BaseTelemetryCondition) and condition.source == "telemetry" and condition.is_valid()
                 )
         return addresses
 
@@ -3621,10 +3615,7 @@ class Profile:
 
         module = self.plugin_input_module(device_guid)
         if module is not None:
-            return any(
-                item.containers and (any_mode or item.profile_mode in (edit_mode, gremlin.shared_state.master_mode))
-                for item in module.model
-            )
+            return any(item.containers and (any_mode or item.profile_mode in (edit_mode, gremlin.shared_state.master_mode)) for item in module.model)
 
         if device_guid in devices:
             device_data = devices[device_guid]
@@ -4208,9 +4199,8 @@ class Profile:
             "Modes that inherit from this mode": len(node.children) if node else 0,
             "Merged axis mappings": sum(mapping.get("mode") == name for mapping in self.merge_axes),
             "SimConnect aircraft mappings": sum(mode == name for mode in self._simconnect_modes.values()),
-            "Plugin mode settings": sum(1 for _ in self._mode_plugin_variables(name)) + sum(
-                mode == name for instance in self._class_plugin_instances() for _, mode in instance.trigger_modes()
-            ),
+            "Plugin mode settings": sum(1 for _ in self._mode_plugin_variables(name))
+            + sum(mode == name for instance in self._class_plugin_instances() for _, mode in instance.trigger_modes()),
             "Startup or remembered mode settings": sum(
                 value == name
                 for value in (
@@ -4391,10 +4381,7 @@ class Profile:
 
         module = self.plugin_input_module(gremlin.util.to_guid(device_guid))
         if module is not None:
-            return next((
-                item for item in module.model
-                if item.input_id == input_id and (input_type is None or item.input_type == input_type)
-            ), None)
+            return next((item for item in module.model if item.input_id == input_id and (input_type is None or item.input_type == input_type)), None)
 
         device_guid = gremlin.util.normalize_guid(device_guid)
         for dev_guid in self.devices:
@@ -4704,9 +4691,8 @@ class Profile:
                 break
 
         self.overlay_layout_at_load = None
-        self.overlay_output_migration_pending = (
-            source_version < profile_converter.overlay_output_version
-            or read_bool(root, profile_converter.overlay_migration_attribute, False)
+        self.overlay_output_migration_pending = source_version < profile_converter.overlay_output_version or read_bool(
+            root, profile_converter.overlay_migration_attribute, False
         )
 
         # removed devices
@@ -5646,9 +5632,8 @@ class Profile:
         self._save_plugin_selection()
 
     def _save_plugin_selection(self):
-        if self.profile_file and self._pending_plugin_selection is not None:
-            if self._setConfig("last_plugin_selection", self._pending_plugin_selection):
-                self._pending_plugin_selection = None
+        if self.profile_file and self._pending_plugin_selection is not None and self._setConfig("last_plugin_selection", self._pending_plugin_selection):
+            self._pending_plugin_selection = None
 
     def setLastInput(self, device_guid: dinput.GUID, input_type: InputType, input_id: Any):
         """sets the last profile input"""
@@ -5680,7 +5665,14 @@ class Profile:
                     case InputType.StarCitizen:
                         assert device.device_guid == gremlin.shared_state.star_citizen_tab_guid
                     case InputType.JoystickAxis | InputType.JoystickButton | InputType.JoystickHat:
-                        assert device.device_type in (DeviceType.Joystick, DeviceType.SpaceMouse, DeviceType.VJoy, DeviceType.Loopback, DeviceType.Plugins, DeviceType.PluginDevice)
+                        assert device.device_type in (
+                            DeviceType.Joystick,
+                            DeviceType.SpaceMouse,
+                            DeviceType.VJoy,
+                            DeviceType.Loopback,
+                            DeviceType.Plugins,
+                            DeviceType.PluginDevice,
+                        )
                     case _:
                         syslog.warning(f"Unhandled input type: {input_type} {input_type.name}")
 
@@ -6747,14 +6739,7 @@ class ProfileModeNode:
                     do_include = True
                 depth = gremlin.util.xmlNodeDepth(item_node)
                 match input_item.device_type:
-                    case (
-                        DeviceType.Maestro
-                        | DeviceType.Joystick
-                        | DeviceType.SpaceMouse
-                        | DeviceType.VJoy
-                        | DeviceType.StarCitizen
-                        | DeviceType.Loopback
-                    ):
+                    case DeviceType.Maestro | DeviceType.Joystick | DeviceType.SpaceMouse | DeviceType.VJoy | DeviceType.StarCitizen | DeviceType.Loopback:
                         if input_item.description or depth > 1:
                             do_include = True
                     case DeviceType.OctaviIFR1:
