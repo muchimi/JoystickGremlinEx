@@ -67,6 +67,11 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 # Change log
 
 
+### (m77T137B)
+
+- Change: Star Citizen Panels: ensure shields get individual face value and issue verbal warning using backing module when face drop below 25%.
+
+
 ### (m77T137A)
 
 - Fix: UI (Keyboard/Mouse device): Fix a possible QT desync when deleting a keyboard/mouse input.

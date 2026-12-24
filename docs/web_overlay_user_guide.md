@@ -70,6 +70,8 @@ On **Main**, drag the blue **Speed** or green **Accel** fader beside the shield 
 
 The Main panel’s **Ship status** section shows Landed, Breathable Air, Sensors and Life Support. On the shield display, the top circles show hydrogen fuel on the left and quantum fuel on the right. The lower circles show hull health on the left and remaining boost on the right. A dash means no reading is available. Teal indicates above 30%, amber indicates 16–30% and red indicates 15% or below. Tap a shield face to reinforce it or the ship to balance mapped directional shields. Single bubble shields have no directional controls.
 
+Each arc shows the health of one shield face. The **Combat** panel also lists these percentages under **Defense**. A bubble has one reading. Two faces show front and aft. Four faces add port (left) and starboard (right). A depleted face shows **0%**. A disabled or invalid reading shows a dash.
+
 ### Scan
 
 Use **Scan mode** to change the in-game mode, then **Ping** to look for contacts. Step between contacts with **Contact −** and **Contact +**. Choose **Narrow**, **Medium** or **Wide** focus. The example shows **No contact data**. The shield and resource gauges remain visible while you scan.

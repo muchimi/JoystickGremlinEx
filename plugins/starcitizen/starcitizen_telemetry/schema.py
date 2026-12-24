@@ -92,6 +92,22 @@ _LEGACY_NAMES = {
 _LABELS = {field: label for field, label, _ in (*_STATES, *_ADDITIONAL_POWER_STATES)}
 
 
+SHIELD_PREFIX = "vehicle/shields/faces/"
+# Array index and applicable layout sizes. Keep the existing six-face extension.
+SHIELD_FACES = {
+    "front": (0, (2, 4, 6)),
+    "aft": (1, (2, 4, 6)),
+    "port": (2, (4, 6)),
+    "starboard": (3, (4, 6)),
+    "bubble": (0, (1,)),
+}
+
+
+def shield_health(value):
+    """A depleted face is valid. Discard missing and out-of-range samples."""
+    return value if type(value) in (float, int) and 0 <= value <= 1 else None
+
+
 def _varint(data, pos):
     value = 0
     for shift in range(0, 64, 7):
@@ -302,11 +318,10 @@ class InputCatalog:
             vehicle = _read_path(frame, self.vehicle_path)
             faces = vehicle.shields.faces if vehicle is not None else ()
             # A single bubble has no direction. Never guess the order of unknown layouts.
-            if len(faces) in (2, 4, 6):
-                for name in requested:
-                    index = self.shield_paths[name]
-                    if index < len(faces) and 0 <= faces[index] <= 1:
-                        values[name] = (faces[index],)
+            for name in requested:
+                index, layouts = self.shield_paths[name]
+                if len(faces) in layouts and (health := shield_health(faces[index])) is not None:
+                    values[name] = (health,)
         for name in self.location_paths.keys() & enabled:
             hierarchy = frame.actor.state.location.hierarchy
             field = self.location_paths[name]
@@ -405,10 +420,10 @@ def build_catalog(schema):
     if shields is not None and not shields.is_repeated and shields.message_type is not None:
         faces = shields.message_type.fields_by_name.get("faces")
         if faces is not None and faces.is_repeated and faces.type in (faces.TYPE_FLOAT, faces.TYPE_DOUBLE):
-            for index, direction in enumerate(("front", "aft", "port", "starboard")):
-                path = f"vehicle/shields/faces/{direction}"
-                shield_paths[path] = index
-                label = f"{direction.capitalize()} shield fraction"
+            for direction, spec in SHIELD_FACES.items():
+                path = SHIELD_PREFIX + direction
+                shield_paths[path] = spec
+                label = f"{direction.capitalize()} shield health (0–1)"
                 commands[path] = TelemetryCommand(path, label, (TelemetryArgument(label, "number"),))
 
     location_paths = {}

@@ -139,12 +139,13 @@ Power switches and warning lamps answer different questions. A lamp can report a
 
 ### Shields and hull
 
-The SDK reports one bubble, two faces (front and back), or four faces (front, back, left, right). GremlinEx labels these directions front, aft, port and starboard. A bubble has no directional readings. For a right-side warning, use starboard when present and use overall level only when starboard is absent. [Voice warning example](../devices/star_citizen_module_api.md#2-read-telemetry-and-choose-the-right-measurement)
+The [RSI VehicleShields API](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/api/sc-game-telemetry-v1/messages/vehicleshields/) reports one bubble, two faces (front and back), or four faces (front, back, left, right). Each fraction measures health relative to maximum capacity with all generators active. Reinforcement allocation is a separate control. [Voice warning example](../devices/star_citizen_module_api.md#2-read-telemetry-and-choose-the-right-measurement)
 
 | GremlinEx address | SDK field | SDK type | Units or values | Notes |
 | --- | --- | --- | --- | --- |
 | `/star-citizen/vehicle/health` | `vehicle.state.health` | float | 0–1 | Overall vehicle health when a damage source exists. |
 | `/star-citizen/vehicle/shields/faces/aft` | `vehicle.state.shields.faces[1]` | float | 0–1 | Two or four faces. |
+| `/star-citizen/vehicle/shields/faces/bubble` | `vehicle.state.shields.faces[0]` | float | 0–1 | Single bubble only. |
 | `/star-citizen/vehicle/shields/faces/front` | `vehicle.state.shields.faces[0]` | float | 0–1 | Two or four faces. |
 | `/star-citizen/vehicle/shields/faces/port` | `vehicle.state.shields.faces[2]` | float | 0–1 | Four faces. |
 | `/star-citizen/vehicle/shields/faces/starboard` | `vehicle.state.shields.faces[3]` | float | 0–1 | Four faces. |

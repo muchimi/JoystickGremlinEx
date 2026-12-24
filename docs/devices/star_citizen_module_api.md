@@ -7,17 +7,19 @@ A backing module is a Python file that runs with one Star Citizen plugin instanc
 | What the game reports | What you hear |
 | --- | --- |
 | Seat entry with a current crew role of `pilot` | “pilot entered the seat” |
-| Starboard shield below 25% | “warning, right shield low” |
-| No starboard reading and overall shield below 25% | “warning, shield low” |
-| Neither shield reading is available | Silence |
+| A face drops below 25% | “warning, right shield low” for starboard |
+| Two faces drop together | “warning, front and rear shields low” |
+| Bubble below 25% | “warning, bubble shield low” |
+| Only overall health is available and below 25% | “warning, shield low” |
+| No shield readings | Silence |
 
 ## Install and try the sample
 
-1. Follow the [connection and schema setup](star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50). Keep the crew role, seat entry, starboard and overall shield readings enabled. The sample creates temporary **Play Sound** actions. No OSC output or separate audio mapping is needed.
+1. Follow the [connection and schema setup](star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50). Keep the crew role, seat entry, all shield faces and overall shield health readings enabled. The sample creates temporary **Play Sound** actions. No OSC output or separate audio mapping is needed.
 2. Save the linked file as `star_citizen_voice_cues.py` in a permanent folder. If the browser displays Python, use **Save as**. Review the file before selecting it. To hear a click on seat entry, set `USE_SEAT_WAV = True` before loading it. Gremlin runs it as local Python code.
 3. Stop the profile. Open **Plugins → Star Citizen → Settings → Telemetry module → Browse**. Select the file, save the profile and activate it. Selecting a file replaces that instance’s handler. **Clear** detaches it.
 4. Enter a pilot seat. Try a gunner seat to check the role filter. Activating the profile while already seated should be silent for this cue.
-5. Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Recovery to 25% rearms the warning. Try a bubble shield to hear the general cue.
+5. Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Each face rearms independently at 25% or above.
 
 For new phrases, [AI (Edge-TTS)](../actions/play_sound_user_guide.md#ai-edge-tts) sends the text to an online speech service. GEX uses FFmpeg to convert the result and caches it for later playback. If speech is silent, generate and preview the same phrase in Play Sound with the same voice. The bundled WAV plays locally. Check the plugin connection and telemetry viewer, then the Gremlin log for module errors. Restart the profile after editing the file.
 
@@ -81,7 +83,7 @@ class Monitor(TelemetryModule):
     button_inputs = {AUDIO: "Cockpit audio"}
 
     def profile_start(self):
-        self.low = False
+        self.low = set()
         item = self.plugin._inputs[self.AUDIO][0]
         self.voice = PlaySound(BasicContainer(item))
         self.voice.mode = PlayMode.EdgeAI
@@ -103,22 +105,18 @@ Add this method to `Monitor`. Gremlin supplies current readings at startup, then
 
 ```python
     def telemetry_changed(self, command, args):
-        if command.path not in ("vehicle/shields/faces/starboard", "vehicle/shields/level"):
+        prefix = "vehicle/shields/faces/"
+        if not command.path.startswith(prefix):
             return
-        hub = TelemetryHub()
-        right = hub.latest("/star-citizen/vehicle/shields/faces/starboard")
-        overall = hub.latest("/star-citizen/vehicle/shields/level")
-        reading = right if right is not None else overall
-        below = reading is not None and reading[0] < 0.25
-        if below and not self.low:
-            cue = "warning, right shield low" if right is not None else "warning, shield low"
-            self.worker.submit(self.speak, cue)
-        self.low = below
+        face = command.path.removeprefix(prefix)
+        if args is None or args[0] >= 0.25:
+            self.low.discard(face)
+        elif face not in self.low:
+            self.low.add(face)
+            self.worker.submit(self.speak, f"warning, {face} shield low")
 ```
 
-The hub commits the frame before delivering changes. Looking up both full addresses keeps callback order from choosing the wrong phrase. The first low sample counts, including zero. One shared flag prevents duplicate warnings if the source changes while low. Losing both readings resets the flag.
-
-The plugin exposes `front`, `aft`, `port` and `starboard` under `vehicle/shields/faces/` when those directions exist. Fractions range from 0 to 1. Bubble and front/rear layouts lack a separate right face. If the right face is healthy, a low overall value alone stays silent.
+The first low sample counts, including zero. The [complete sample](../examples/star_citizen_voice_cues.py) reads the committed frame so it can combine simultaneous drops into one phrase. It calls out front, rear, left and right for `front`, `aft`, `port` and `starboard`. It uses `bubble` for a single face and falls back to overall health only when no face readings are available.
 
 ### 3. Match a game event to a role
 

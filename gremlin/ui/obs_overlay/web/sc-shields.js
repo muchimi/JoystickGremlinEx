@@ -90,7 +90,7 @@ class ShipShields extends HTMLElement {
             button.dataset.level = level;
             button.dataset.reinforce = face.command || "";
             button.disabled = !face.command || !this.reinforce || button.pending;
-            const label = face.label + " shield · " + value.textContent;
+            const label = face.label + " shield health · " + value.textContent;
             button.title = face.command ? "Reinforce " + label : label + (face.reason ? " · " + face.reason : "");
             button.setAttribute("aria-label", button.title);
             button.style.setProperty("--charge", (ratio || 0) * 100 + "%");
@@ -124,7 +124,7 @@ class ShipShields extends HTMLElement {
 
     build(state, faces) {
         const section = node("section", undefined, "card shield-display");
-        section.append(node("h3", "Shields"));
+        section.append(node("h3", "Shield health"));
         const dial = node("div", undefined, "shield-dial");
         const svg = tag => document.createElementNS("http://www.w3.org/2000/svg", tag);
         const ring = svg("svg");

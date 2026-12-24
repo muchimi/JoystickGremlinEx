@@ -138,10 +138,14 @@ class StarCitizenSdkTests(unittest.TestCase):
         frame = self.catalog.frame_class()
         faces = frame.vehicle.state.shields.faces
         prefix = "vehicle/shields/faces/"
-        paths = {prefix + side for side in ("front", "aft", "port", "starboard")}
+        paths = {prefix + side for side in ("bubble", "front", "aft", "port", "starboard")}
         self.assertTrue(all(self.catalog.supports_reading(path) for path in paths))
         for layout, expected in (
-            ([0.5], {}),
+            ([], {}),
+            ([0.5], {"bubble": 0.5}),
+            ([0], {"bubble": 0}),
+            ([1.1], {}),
+            ([1, 1, 1], {}),
             ([1, 0.5], {"front": 1, "aft": 0.5}),
             ([1, 0.5, 0.25, 0], {"front": 1, "aft": 0.5, "port": 0.25, "starboard": 0}),
             ([1, 1, 1, float("nan")], {"front": 1, "aft": 1, "port": 1}),
@@ -191,11 +195,13 @@ class StarCitizenVoiceTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[1] / "docs/examples/star_citizen_voice_cues.py"
         role = "actor/state/crew-role"
         right = "vehicle/shields/faces/starboard"
+        front, aft, port, bubble = ["vehicle/shields/faces/" + face for face in ("front", "aft", "port", "bubble")]
         overall = "vehicle/shields/level"
         source = PluginTelemetrySource("star-citizen", commands=[
             TelemetryCommand(overall, "Shield", (TelemetryArgument("Shield", "number"),)),
             TelemetryCommand(role, "Role", (TelemetryArgument("Role", "text"),)),
-            TelemetryCommand(right, "Right", (TelemetryArgument("Right", "number"),)),
+            *(TelemetryCommand(face, face, (TelemetryArgument("Health", "number"),))
+              for face in (front, aft, port, right, bubble)),
         ])
         self.addCleanup(source.close)
         service = Mock()
@@ -228,12 +234,19 @@ class StarCitizenVoiceTests(unittest.TestCase):
             source.publish_frame({overall: (0.1,), right: (0.8,)})  # Right takes priority.
             source.publish_frame({overall: (0.1,)})  # Right disappears, overall is already low.
             source.publish_frame({overall: (0.0,)})
-            source.publish_frame({overall: (0.0,), right: (0.0,)})  # Same low episode.
+            source.publish_frame({overall: (0.0,), right: (0.0,)})  # Can now identify the low face.
             source.clear()
             source.publish_frame({overall: (0.1,), right: (0.0,)})
+            source.publish_frame({front: (.24,), aft: (0,), port: (.25,), right: (0,)})
+            source.publish_frame({front: (.1,), aft: (0,), port: (.24,), right: (0,)})
+            source.publish_frame({front: (.25,), aft: (0,), port: (.1,), right: (0,)})
+            source.publish_frame({front: (0,), aft: (0,), port: (.1,), right: (0,)})
+            source.publish_frame({bubble: (.2,), overall: (.2,)})
             host.handler.worker.submit(lambda: None).result(timeout=5)
             expected = ["pilot entered the seat", *(["warning, right shield low"] * 3),
-                        "warning, shield low", "warning, right shield low"]
+                        "warning, shield low", "warning, right shield low", "warning, right shield low",
+                        "warning, front and rear shields low", "warning, left shield low",
+                        "warning, front shield low", "warning, bubble shield low"]
             self.assertEqual(played, [(PlayMode.EdgeAI, text, None, False) for text in expected])
             with patch.dict(receive.__func__.__globals__, USE_SEAT_WAV=True):
                 source.publish_frame({role: ("pilot",)})
@@ -759,7 +772,31 @@ class StarCitizenCockpitTests(unittest.TestCase):
             self.assertIsNone(display["quantum"])
             self.assertIsNone(display["boost"])
 
-    def test_ship_shields_follow_layout_and_dispatch_only_current_faces(self):
+    def test_shield_health_matches_telemetry_on_arcs_and_combat_readouts(self):
+        self._setup_shield_frame()
+        faces = self.live.frame.vehicle.state.shields.faces
+        prefix = "vehicle/shields/faces/"
+        for samples, labels in (
+            ([0.25], ["bubble"]),
+            ([0, 1], ["front", "aft"]),
+            ([1, .5, .25, 0], ["front", "aft", "port", "starboard"]),
+        ):
+            faces[:] = samples
+            state = self.state("combat")
+            defense = next(g for g in state["groups"] if g["title"] == "Defense")
+            meters = [r for r in defense["readings"] if r["path"].startswith(prefix)]
+            self.assertEqual([r["path"] for r in meters], [prefix + label for label in labels])
+            self.assertEqual([r["fraction"] for r in meters], samples)
+            self.assertEqual([f["value"] for f in state["collections"][0]["faces"]], samples)
+        faces[1] = 1.5
+        with patch.object(self.cockpit_module.TelemetryHub, "disabled_addresses",
+                          return_value={"/star-citizen/" + prefix + "port"}):
+            display = self.state("main")["collections"][0]
+            self.assertEqual([f["value"] for f in display["faces"]], [1, None, None, 0])
+            self.assertEqual([row[1] for row in display["rows"]], [1, None, None, 0])
+            self.assertNotIn("balance", display)
+
+    def _setup_shield_frame(self):
         schema = make_game_schema(actions=True)
         types = schema.file[1]
         field = descriptor_pb2.FieldDescriptorProto
@@ -770,7 +807,10 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.catalog = build_catalog(schema.SerializeToString())
         frame = self.catalog.frame_class()
         self.live = telemetry.CockpitFrame("session", "5.0", self.catalog, frame, {}, 0)
-        faces = frame.vehicle.state.shields.faces
+
+    def test_ship_shields_follow_layout_and_dispatch_only_current_faces(self):
+        self._setup_shield_frame()
+        faces = self.live.frame.vehicle.state.shields.faces
         def display(page):
             return next(group["faces"] for group in self.state(page)["collections"] if group["title"] == "Shield faces")
 

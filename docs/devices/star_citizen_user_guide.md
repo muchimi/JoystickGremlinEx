@@ -135,7 +135,7 @@ remembers these settings. Filtering affects only the viewer. Hidden readings rem
 
 With the profile stopped, open **Plugins → Star Citizen → Settings → Telemetry module → Browse**. Select a trusted Python file defining a `TelemetryModule` subclass and save the profile. **Clear** removes the handler from this plugin instance. Other mappings continue to work without a handler.
 
-[Download the voice cue sample](../examples/star_citizen_voice_cues.py) and follow the [backing module API walkthrough](star_citizen_module_api.md). It announces pilot seat entry and warns once below 25% starboard shield strength. When starboard data is unavailable, it checks overall shield strength and gives a general warning.
+[Download the voice cue sample](../examples/star_citizen_voice_cues.py) and follow the [backing module API walkthrough](star_citizen_module_api.md). It uses **Play Sound** in **AI (Edge-TTS)** mode to announce pilot seat entry and name each shield face below 25% health. Each face rearms at 25%. When no face readings are available, it checks overall shield health.
 
 For an OSC example, select `examples/star_citizen_telemetry_handler.py` in the source tree with OSC output enabled. It sends the current gear state to `/cockpit/gear` at startup if available, then sends each change. See the [telemetry module API](../user_plugin_api.md#optional-telemetry-modules) for events, output helpers and saved settings.
 

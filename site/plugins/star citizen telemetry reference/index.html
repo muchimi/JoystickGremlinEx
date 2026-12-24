@@ -3386,7 +3386,7 @@
 </tbody>
 </table>
 <h3 id="shields-and-hull">Shields and hull<a class="headerlink" href="#shields-and-hull" title="Permanent link">¶</a></h3>
-<p>The SDK reports one bubble, two faces (front and back), or four faces (front, back, left, right). GremlinEx labels these directions front, aft, port and starboard. A bubble has no directional readings. For a right-side warning, use starboard when present and use overall level only when starboard is absent. <a href="../../devices/star_citizen_module_api/#2-read-telemetry-and-choose-the-right-measurement">Voice warning example</a></p>
+<p>The <a href="https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/api/sc-game-telemetry-v1/messages/vehicleshields/">RSI VehicleShields API</a> reports one bubble, two faces (front and back), or four faces (front, back, left, right). Each fraction measures health relative to maximum capacity with all generators active. Reinforcement allocation is a separate control. <a href="../../devices/star_citizen_module_api/#2-read-telemetry-and-choose-the-right-measurement">Voice warning example</a></p>
 <table>
 <thead>
 <tr>
@@ -3411,6 +3411,13 @@
 <td>float</td>
 <td>0–1</td>
 <td>Two or four faces.</td>
+</tr>
+<tr>
+<td><code>/star-citizen/vehicle/shields/faces/bubble</code></td>
+<td><code>vehicle.state.shields.faces[0]</code></td>
+<td>float</td>
+<td>0–1</td>
+<td>Single bubble only.</td>
 </tr>
 <tr>
 <td><code>/star-citizen/vehicle/shields/faces/front</code></td>

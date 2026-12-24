@@ -41,6 +41,7 @@ from gremlin.ui.obs_overlay.overlay_input import (
 from gremlin.version import APPLICATION_VERSION
 
 from . import starcitizen_telemetry as telemetry
+from .starcitizen_telemetry.schema import SHIELD_PREFIX, shield_health
 from .cockpit_graphics import ART, CockpitGraphics
 from .ship_names import ship_name
 from .cockpit_layout import (
@@ -60,7 +61,7 @@ from .cockpit_layout import (
 from .starcitizen_panels import ASSET_DIR, COCKPIT_IDS
 
 syslog = logging.getLogger("system")
-COCKPIT_VERSION = "1.11"
+COCKPIT_VERSION = "1.12"
 
 MIME = {
     **{f"icons/{name}.svg": (f"icons/{name}.svg", "image/svg+xml") for name in ANNUNCIATOR_ICONS.values()},
@@ -371,6 +372,9 @@ def _reading_graphics(reading, values):
             reading["fraction"] = max(0, min(1, value / maximum))
             if path != "actor/vitals/body-temperature/current":
                 reading["meter"] = "resource"
+    if path.startswith(SHIELD_PREFIX) and shield_health(value) is not None:
+        reading.update(fraction=value, meter="resource")
+        icon = "shield"
     if path in RATIO_PATHS and type(value) in (int, float) and 0 <= value <= 1:
         reading["fraction"] = value
         reading["meter"] = "resource" if path in RESOURCE_PATHS else "progress"
@@ -566,8 +570,13 @@ class StarCitizenCockpit(QtCore.QObject):
         data["faces"] = []
         for index, value in data["rows"]:
             label = SHIELD_DIRECTIONS[index - 1] if count in (2, 4, 6) else "Bubble" if count == 1 else f"Face {index}"
+            hidden = "/star-citizen/" + SHIELD_PREFIX + label.lower() in disabled
+            value = None if hidden else shield_health(value)
+            data["rows"][index - 1][1] = value
             face = {"label": label, "value": value}
-            if control := SHIELD_CONTROLS.get(label):
+            if hidden:
+                face["reason"] = "Shield reading disabled"
+            elif control := SHIELD_CONTROLS.get(label):
                 source, reason, _ = self._availability(control, selection, client, live)
                 if source and value is not None:
                     face["command"] = f"reinforce:{label}"
@@ -603,10 +612,21 @@ class StarCitizenCockpit(QtCore.QObject):
             if extra:
                 telemetry_groups = (*telemetry_groups, (f"{title} telemetry", extra))
         disabled = TelemetryHub().disabled_addresses()
+        shields = self._shield_display(selection, client, live, disabled)
         groups = [
             {"title": name, "readings": [_reading(row, selection, live, disabled) for row in rows]}
             for name, rows in telemetry_groups
         ]
+        for group in groups:
+            if group["title"] == "Defense":
+                for face in shields["faces"]:
+                    path = SHIELD_PREFIX + face["label"].lower()
+                    if path in selection.catalog.shield_paths:
+                        group["readings"].append({
+                            "label": face["label"] + " shield health", "path": path, "value": face["value"],
+                            "state": "disabled" if "/star-citizen/" + path in disabled else
+                            "live" if face["value"] is not None else "not-reported",
+                        })
         rows = [reading for group in groups for reading in group["readings"]]
         units = telemetry.display_units()
         for key, unit in units.items():
@@ -699,7 +719,7 @@ class StarCitizenCockpit(QtCore.QObject):
             "build": client.build_status if client is not None else "",
             "groups": groups, "actions": actions, "switches": switches,
             "collections": [
-                self._shield_display(selection, client, live, disabled) if name == "Shield faces"
+                shields if name == "Shield faces"
                 else _collection(name, descriptor, live.frame if live is not None else None, disabled)
                 for name in dict.fromkeys(("Shield faces", *collections))
             ],

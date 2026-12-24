@@ -2428,26 +2428,34 @@
 <td>“pilot entered the seat”</td>
 </tr>
 <tr>
-<td>Starboard shield below 25%</td>
-<td>“warning, right shield low”</td>
+<td>A face drops below 25%</td>
+<td>“warning, right shield low” for starboard</td>
 </tr>
 <tr>
-<td>No starboard reading and overall shield below 25%</td>
+<td>Two faces drop together</td>
+<td>“warning, front and rear shields low”</td>
+</tr>
+<tr>
+<td>Bubble below 25%</td>
+<td>“warning, bubble shield low”</td>
+</tr>
+<tr>
+<td>Only overall health is available and below 25%</td>
 <td>“warning, shield low”</td>
 </tr>
 <tr>
-<td>Neither shield reading is available</td>
+<td>No shield readings</td>
 <td>Silence</td>
 </tr>
 </tbody>
 </table>
 <h2 id="install-and-try-the-sample">Install and try the sample<a class="headerlink" href="#install-and-try-the-sample" title="Permanent link">¶</a></h2>
 <ol>
-<li>Follow the <a href="../star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">connection and schema setup</a>. Keep the crew role, seat entry, starboard and overall shield readings enabled. The sample creates temporary <strong>Play Sound</strong> actions. No OSC output or separate audio mapping is needed.</li>
+<li>Follow the <a href="../star_citizen_user_guide/#enable-telemetry-in-star-citizen-50">connection and schema setup</a>. Keep the crew role, seat entry, all shield faces and overall shield health readings enabled. The sample creates temporary <strong>Play Sound</strong> actions. No OSC output or separate audio mapping is needed.</li>
 <li>Save the linked file as <code>star_citizen_voice_cues.py</code> in a permanent folder. If the browser displays Python, use <strong>Save as</strong>. Review the file before selecting it. To hear a click on seat entry, set <code>USE_SEAT_WAV = True</code> before loading it. Gremlin runs it as local Python code.</li>
 <li>Stop the profile. Open <strong>Plugins → Star Citizen → Settings → Telemetry module → Browse</strong>. Select the file, save the profile and activate it. Selecting a file replaces that instance’s handler. <strong>Clear</strong> detaches it.</li>
 <li>Enter a pilot seat. Try a gunner seat to check the role filter. Activating the profile while already seated should be silent for this cue.</li>
-<li>Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Recovery to 25% rearms the warning. Try a bubble shield to hear the general cue.</li>
+<li>Check the shield display in the cockpit. At 24% the warning sounds once. Further drops stay quiet. Each face rearms independently at 25% or above.</li>
 </ol>
 <p>For new phrases, <a href="../../actions/play_sound_user_guide/#ai-edge-tts">AI (Edge-TTS)</a> sends the text to an online speech service. GEX uses FFmpeg to convert the result and caches it for later playback. If speech is silent, generate and preview the same phrase in Play Sound with the same voice. The bundled WAV plays locally. Check the plugin connection and telemetry viewer, then the Gremlin log for module errors. Restart the profile after editing the file.</p>
 <h2 id="telemetry-start">Initialize when telemetry is ready<a class="headerlink" href="#telemetry-start" title="Permanent link">¶</a></h2>
@@ -2519,7 +2527,7 @@ class Monitor(TelemetryModule):
     button_inputs = {AUDIO: "Cockpit audio"}
 
     def profile_start(self):
-        self.low = False
+        self.low = set()
         item = self.plugin._inputs[self.AUDIO][0]
         self.voice = PlaySound(BasicContainer(item))
         self.voice.mode = PlayMode.EdgeAI
@@ -2536,20 +2544,17 @@ class Monitor(TelemetryModule):
 <h3 id="2-read-telemetry-and-choose-the-right-measurement">2. Read telemetry and choose the right measurement<a class="headerlink" href="#2-read-telemetry-and-choose-the-right-measurement" title="Permanent link">¶</a></h3>
 <p>Add this method to <code>Monitor</code>. Gremlin supplies current readings at startup, then calls the method on changes and clears. <code>command.path</code> is relative to the source. <code>args</code> is a tuple such as <code>(0.24,)</code> or <code>None</code> when cleared. To compare consecutive samples, use the alternative signature <code>telemetry_changed(self, command, old_args, new_args)</code>.</p>
 <pre><code class="language-python">    def telemetry_changed(self, command, args):
-        if command.path not in ("vehicle/shields/faces/starboard", "vehicle/shields/level"):
+        prefix = "vehicle/shields/faces/"
+        if not command.path.startswith(prefix):
             return
-        hub = TelemetryHub()
-        right = hub.latest("/star-citizen/vehicle/shields/faces/starboard")
-        overall = hub.latest("/star-citizen/vehicle/shields/level")
-        reading = right if right is not None else overall
-        below = reading is not None and reading[0] &lt; 0.25
-        if below and not self.low:
-            cue = "warning, right shield low" if right is not None else "warning, shield low"
-            self.worker.submit(self.speak, cue)
-        self.low = below
+        face = command.path.removeprefix(prefix)
+        if args is None or args[0] &gt;= 0.25:
+            self.low.discard(face)
+        elif face not in self.low:
+            self.low.add(face)
+            self.worker.submit(self.speak, f"warning, {face} shield low")
 </code></pre>
-<p>The hub commits the frame before delivering changes. Looking up both full addresses keeps callback order from choosing the wrong phrase. The first low sample counts, including zero. One shared flag prevents duplicate warnings if the source changes while low. Losing both readings resets the flag.</p>
-<p>The plugin exposes <code>front</code>, <code>aft</code>, <code>port</code> and <code>starboard</code> under <code>vehicle/shields/faces/</code> when those directions exist. Fractions range from 0 to 1. Bubble and front/rear layouts lack a separate right face. If the right face is healthy, a low overall value alone stays silent.</p>
+<p>The first low sample counts, including zero. The <a href="../../examples/star_citizen_voice_cues.py">complete sample</a> reads the committed frame so it can combine simultaneous drops into one phrase. It calls out front, rear, left and right for <code>front</code>, <code>aft</code>, <code>port</code> and <code>starboard</code>. It uses <code>bubble</code> for a single face and falls back to overall health only when no face readings are available.</p>
 <h3 id="3-match-a-game-event-to-a-role">3. Match a game event to a role<a class="headerlink" href="#3-match-a-game-event-to-a-role" title="Permanent link">¶</a></h3>
 <p>The <a href="../../examples/star_citizen_voice_cues.py">complete sample</a> also initializes <code>self.pilot = False</code> and connects <code>self.plugin.service.input_event.connect(self.on_input)</code> in <code>profile_start</code> when the service exists. In <code>telemetry_changed</code>, before filtering shield paths, it handles <code>actor/state/crew-role</code> with <code>self.pilot = bool(args and args[0] == "pilot")</code>.</p>
 <pre><code class="language-python">    def on_input(self, event):
