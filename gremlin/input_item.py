@@ -5260,6 +5260,9 @@ class InputItemListView(AbstractPaginatedView):
     def _prepare_scroll_to_item_ui(self):
         if self._pending_scroll_widget is None:
             return
+        if self._scroll_layout is None or not Shiboken.isValid(self._scroll_layout):
+            self._pending_scroll_widget = None
+            return
         self._scroll_layout.activate()
         # update the geometry of the layout and then make the item visible
         QtCore.QTimer.singleShot(0, self, self._flush_scroll_to_item_ui)
@@ -5270,8 +5273,11 @@ class InputItemListView(AbstractPaginatedView):
         if widget is None or not Shiboken.isValid(widget) or self.widget(widget.index) is not widget:
             return
 
-        # make the item visible
-        self._scroll_area.ensureWidgetVisible(widget, 0, 0)
+        # The scroll area may have been cleared since the timer was queued.
+        scroll_area = self._scroll_area
+        if scroll_area is None or not Shiboken.isValid(scroll_area):
+            return
+        scroll_area.ensureWidgetVisible(widget, 0, 0)
 
     def __len__(self):
         return self.count()

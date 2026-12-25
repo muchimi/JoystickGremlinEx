@@ -941,6 +941,8 @@ class KeyboardDeviceTabWidget(gremlin.input_item.BaseDeviceTabWidget):
 
         self._keyboard_edit_index = -1
         self.keyboard_input = KeyboardInputWidget(parent=self)
+        self.keyboard_input.select_button.setText("Add")
+        self.keyboard_input.select_button.setToolTip("Add a keyboard or mouse input to the profile")
         self.keyboard_input.keys_selected.connect(self._apply_input_keys)
         self.keyboard_input.selection_finished.connect(self._reset_keyboard_edit_index)
         button_container_layout.addWidget(self.keyboard_input)

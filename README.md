@@ -67,6 +67,12 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 # Change log
 
 
+### (m77T137C)
+
+- Fix: missing add button on keyboard/mouse.
+- Fix: guard against potential missing UI elements on deferred UI updates.a
+
+
 ### (m77T137B)
 
 - Change: Star Citizen Panels: ensure shields get individual face value and issue verbal warning using backing module when face drop below 25%.
