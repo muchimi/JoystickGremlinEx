@@ -251,6 +251,36 @@ class PluginPaneTests(unittest.TestCase):
                         controller.view.deleteLater()
                         instance.unload_plugin_module()
 
+    def test_plugin_instance_repairs_invalid_namespace_before_construction(self):
+        from uuid import UUID
+        from lxml import etree
+
+        class TestPlugin(AbstractPluginModule):
+            def __init__(self, profile, *, instance_id=None):
+                self.constructor_id = UUID(instance_id)
+                super().__init__(profile, instance_id=instance_id)
+
+        self.enterContext(patch.object(joystick_handling, "_joystick_initialized", True))
+        joystick_handling.registerSpecialDevices()
+        profile = base_profile.Profile()
+        for saved in ("legacy", "", None, "{83A59FDB-31F5-4299-AF09-E1ECA76F54A5}"):
+            with self.subTest(saved=saved):
+                instance = base_profile.PluginInstance(base_profile.Plugin(profile))
+                instance.name = "Default"
+                instance.plugin_xml = etree.Element("PLUGIN", name="Test")
+                if saved is not None:
+                    instance.plugin_xml.set("id", saved)
+                plugin = instance.load_plugin_module(TestPlugin)
+                self.assertEqual(plugin.constructor_id.hex, plugin.id)
+                if saved and saved.startswith("{"):
+                    self.assertEqual(UUID(saved), plugin.constructor_id)
+                restored = base_profile.PluginInstance(instance.parent)
+                restored.from_xml(instance.to_xml())
+                next_plugin = restored.load_plugin_module(TestPlugin)
+                self.assertEqual(plugin.id, next_plugin.id)
+                self.assertEqual(plugin._input_device_guid(), next_plugin._input_device_guid())
+                self.assertEqual(plugin._input_id("Jump"), next_plugin._input_id("Jump"))
+
     def test_runtime_loads_star_citizen_with_relative_imports(self):
         path = str(delivered_plugins.application_root() / delivered_plugins.STAR_CITIZEN)
         self.assertIsNotNone(user_plugin.get_plugin_class(path))

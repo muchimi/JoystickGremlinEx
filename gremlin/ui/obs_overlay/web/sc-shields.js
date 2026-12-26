@@ -27,6 +27,20 @@ function node(tag, text, className) {
 }
 
 // Keep touch targets mounted across telemetry ticks. The host supplies the action handler.
+const options = new URL(location.href).searchParams;
+const smooth = options.get("smooth") !== "0";
+const whole = options.get("whole") !== "0";
+
+function showCharge(value, ratio, meter, button) {
+    // Use the unrounded position for both the arc and fill. Only the legend rounds.
+    value.readout ??= new GexReadout(value, percent => {
+        value.textContent = percent === null ? "—" : percent.toFixed(whole ? 0 : 1) + "%";
+        if (meter) meter.style.strokeDashoffset = 100 - (percent ?? 0);
+        if (button) button.style.setProperty("--charge", (percent ?? 0) + "%");
+    }, {smooth, scale: 12, tolerance: .005});
+    value.readout.set(ratio === null ? null : ratio * 100);
+}
+
 class ShipShields extends HTMLElement {
     showTap(button) {
         // Acknowledge the tap independently of charge changes and network latency.
@@ -79,21 +93,19 @@ class ShipShields extends HTMLElement {
             gauge.hidden = key !== "hull" && !(key in collection);
             const ratio = Number.isFinite(collection[key]) ? Math.max(0, Math.min(1, collection[key])) : null;
             gauge.dataset.level = levelOf(ratio);
-            value.textContent = ratio === null ? "—" : Math.round(ratio * 100) + "%";
-            meter.style.strokeDashoffset = 100 - (ratio || 0) * 100;
+            showCharge(value, ratio, meter);
         }
         this.targets.forEach(({button, value, arc}, i) => {
             const face = faces[i];
             const ratio = Number.isFinite(face.value) ? Math.min(1, Math.max(0, face.value)) : null;
             const level = levelOf(ratio);
-            value.textContent = ratio === null ? "—" : Math.round(ratio * 100) + "%";
+            showCharge(value, ratio, arc?.querySelector(".charge"), button);
             button.dataset.level = level;
             button.dataset.reinforce = face.command || "";
             button.disabled = !face.command || !this.reinforce || button.pending;
-            const label = face.label + " shield health · " + value.textContent;
+            const label = face.label + " shield health · " + (ratio === null ? "—" : (ratio * 100).toFixed(whole ? 0 : 1) + "%");
             button.title = face.command ? "Reinforce " + label : label + (face.reason ? " · " + face.reason : "");
             button.setAttribute("aria-label", button.title);
-            button.style.setProperty("--charge", (ratio || 0) * 100 + "%");
             if (arc) {
                 arc.dataset.level = level;
                 arc.classList.toggle("enabled", !button.disabled);
@@ -101,7 +113,6 @@ class ShipShields extends HTMLElement {
                 if (target.ratio !== ratio) {
                     const delta = (ratio || 0) - (target.ratio || 0);
                     target.ratio = ratio;
-                    arc.querySelector(".charge").style.strokeDashoffset = 100 - (ratio || 0) * 100;
                     if (delta && ratio !== null && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
                         // Restart only this face. Identical telemetry never restarts the pulse.
                         if (target.pulse?.playState === "running" && target.gaining === (delta > 0)) return;

@@ -99,12 +99,38 @@ def load_engine_class(path, class_name, methods):
     namespace = dict(
         execution_guard=execution_guard, syslog=LOGGER, traceback=traceback,
         gremlin=services, Enum=Enum, auto=auto, ActivationRule=NS(All=0, Any=1),
-        InputType=NS(State="state", JoystickAxis="axis", JoystickButton="button", JoystickHat="hat"),
+        InputType=NS(
+            State="state", JoystickAxis="axis", JoystickButton="button", JoystickHat="hat", Loopback="loopback",
+            Keyboard="keyboard", KeyboardLatched="latched", Mouse="mouse", OpenSoundControl="osc",
+            Midi="midi", StreamDeck="deck", OverlayButton="overlay", StarCitizen="star-citizen",
+        ),
         LatchedCallbackData=type("LatchedCallbackData", (), {}),
     )
     module = ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[]))
     exec(compile(module, path, "exec"), namespace)
     return namespace[class_name](), namespace
+
+
+class StateSelectionTests(unittest.TestCase):
+    def test_switching_self_identifying_states_keeps_button_mapping(self):
+        first, namespace = load_engine_class("gremlin/input_item.py", "InputItem", {"is_axis", "is_button"})
+        second = type(first)()
+        for item in (first, second):
+            item._input_type = namespace["InputType"].State
+            item._is_axis = False
+            item._input_id = item
+
+        for item in (first, second, first, second):
+            self.assertFalse(item.is_axis)
+            self.assertTrue(item.is_button)
+
+    def test_non_state_input_still_uses_identifier_axis_type(self):
+        item, namespace = load_engine_class("gremlin/input_item.py", "InputItem", {"is_axis", "is_button"})
+        item._input_type = namespace["InputType"].JoystickButton
+        item._is_axis = False
+        item._input_id = NS(is_axis=True)
+        self.assertTrue(item.is_axis)
+        self.assertFalse(item.is_button)
 
 
 class StateNotificationTests(unittest.TestCase):
@@ -363,9 +389,12 @@ class StateNotificationTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def make_dispatcher(self):
-        return load_engine_class("gremlin/event_handler.py", "EventHandler", {
+        dispatcher = load_engine_class("gremlin/event_handler.py", "EventHandler", {
             "execute_event", "_execute_event", "_execute_callbacks", "_trigger_callbacks", "_trigger_functor_callbacks",
         })[0]
+        dispatcher._plugin_triggers = {}
+        dispatcher.process_callbacks = True
+        return dispatcher
 
     def test_abort_stops_remaining_callbacks_and_latched_functors(self):
         dispatcher = self.make_dispatcher()
@@ -444,7 +473,7 @@ class StateNotificationTests(unittest.TestCase):
         self.handler.execute_event.side_effect = lambda event: dispatcher._execute_callbacks(
             event, [lambda event: self.state.setValue(False, force=True)], [],
         )
-        event = NS(mode="Default", identifier="physical-button", extra_data={})
+        event = NS(event_type="button", mode="Default", identifier="physical-button", extra_data={})
         with self.assertLogs(LOGGER, level="WARNING") as logs:
             self.assertEqual(dispatcher.execute_event(event), (None, None))
         dispatcher._execute_event.assert_called_once()

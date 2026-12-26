@@ -81,14 +81,17 @@ nav:
           - Overlay Widget Showcase: overlay_widget_showcase.md
           - Web Overlay User Guide: web_overlay_user_guide.md
       - Telemetry: telemetry_user_guide.md
+      - User Plugins:
+          - Plugin Architecture: plugins/architecture.md
+          - Write a Custom Plugin: plugins/writing_a_plugin.md
+          - ScreenSnapShot: plugins/screenshot_user_guide.md
+          - OpenTrack: devices/opentrack_user_guide.md
       - Star Citizen:
-          - Plugin User Guide: devices/star_citizen_user_guide.md
+          - Star Citizen Plugin User Guide: devices/star_citizen_user_guide.md
           - Inputs and Triggers: devices/star_citizen_inputs.md
           - Backing Module API: devices/star_citizen_module_api.md
-          - Telemetry Reference: plugins/star citizen telemetry reference.md
-      - OpenTrack: devices/opentrack_user_guide.md
+          - Star Citizen Telemetry Reference: plugins/star citizen telemetry reference.md
       - MSFS (Microsoft Flight Simulator) SimConnect: devices/msfs_simconnect_user_guide.md
-      - Screenshot Module: plugins/screenshot_user_guide.md
 
 
   - Resources: resources.md

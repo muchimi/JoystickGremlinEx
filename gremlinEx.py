@@ -1882,6 +1882,7 @@ class GremlinUi(QRememberMainWindow):
         self.ui.actionGenerate.setEnabled(enabled)
         # self.ui.actionImportProfile.setEnabled(enabled)
         self.ui.actionLoadProfile.setEnabled(enabled)
+        self.ui.actionMergeProfile.setEnabled(enabled)
 
     def setUIState(self, enabled: bool):
         """enables/disables UI elements for run/edit modes"""
@@ -1895,6 +1896,7 @@ class GremlinUi(QRememberMainWindow):
         ui.actionNewProfile.setEnabled(enabled)
         ui.actionOpen.setEnabled(enabled)
         ui.actionLoadProfile.setEnabled(enabled)
+        ui.actionMergeProfile.setEnabled(enabled)
         ui.actionRecent.setEnabled(enabled)
         ui.actionManageModes.setEnabled(enabled)
         ui.actionOptions.setEnabled(enabled)
@@ -2210,6 +2212,14 @@ class GremlinUi(QRememberMainWindow):
         if os.path.isfile(fname):
             self._load_recent_profile(fname)
 
+    def merge_profile(self):
+        from gremlin.ui.profile_merge import merge_profile
+
+        if filename := merge_profile(self.profile, self):
+            self.config.last_profile = filename
+            self._do_load_profile(filename)
+            self._create_recent_profiles()
+
     def import_profile(self):
         """import a profile"""
         gremlin.import_profile.import_profile()
@@ -2478,6 +2488,7 @@ class GremlinUi(QRememberMainWindow):
         # Menu actions
         # File
         self.ui.actionLoadProfile.triggered.connect(self.load_profile)
+        self.ui.actionMergeProfile.triggered.connect(self.merge_profile)
         # self.ui.actionImportProfile.triggered.connect(self.import_profile)
         self.ui.actionNewProfile.triggered.connect(self.new_profile)
         self.ui.actionSaveProfile.triggered.connect(self.save_profile)

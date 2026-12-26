@@ -1385,7 +1385,9 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertEqual(len(instruments), 3)
             for key in ("speed", "altitude"):
                 self.assertTrue(any(w["style"].get("web_component") == f"sc:main:{key}-units" for w in main["widgets"]))
-                self.assertTrue(any(w["binding"]["telemetry_address"] == f"/star-citizen/{key}_display" for w in instruments))
+                display, = [w for w in instruments if w["binding"]["telemetry_address"] == f"/star-citizen/{key}_display"]
+                self.assertTrue(display["style"]["web_smooth"])
+                self.assertTrue(display["style"]["web_whole"])
             self.assertEqual(len({w["y"] for w in instruments}), 1)
             for station in stations.values():
                 page = scene.page_by_id(station)

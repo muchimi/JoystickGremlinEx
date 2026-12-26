@@ -1,11 +1,8 @@
 # User Plugin API
 
-GEX provides an API to facilitate the creation of custom plugins.  The API described in this document assist with the writing of the plugin to add custom functionality while making it easier to integrate with the GEX UI, the binding system, and the ability to execute GEX mappings.
+See the [user plugin architecture diagram](plugins/architecture.md) for the event flow. The [custom plugin guide](plugins/writing_a_plugin.md) builds a settings panel, registers a plugin device and connects four triggers to a button and an axis.
 
-There are two methods.  For compatibility purposes, the legacy mechanism is supported for compatibility with Joystick Gremlin R13 profiles.
-The second method exposes the features of GEX and is more in line with the C++ concept of an interface, that Python unfortunately does not have, but the concept is similar, and the plugin in this case is derived by implementing objects derived from provided base classes.
-
-A plugin is a single Python file that gets added to a profile at design time.  At runtime, the plugin code can accept any input from GEX, and trigger a mapping, or other custom internal functions as appropriate.
+Use [class-based plugins](#class-based-plugins) for custom interfaces and mappable inputs. GEX also supports module-level [configuration variables](#plugin-configuration) and [decorators](#decorators) for scripts compatible with Joystick Gremlin R13.
 
 Add a Python file through the **Plugins** tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Delivered plugins live in `plugins/` beside the executable or at the repository root for debug runs. Profiles store portable paths to delivered plugins so they use the version from the current GEX installation. Examples such as TrackIR remain under `examples/` in the source tree. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.
 
@@ -55,7 +52,7 @@ Call `self.registerInputViewerWidget("Telemetry", MyTelemetryWidget)` in the plu
 
 GEX remembers the selection by instance ID and viewer name. If the plugin is unloaded or the viewer is no longer registered, GEX skips the missing display. A plugin can offer a viewer without registering any mappable inputs.
 
-The **Star Citizen Telemetry** viewer starts with available readings and then lists changes to enabled telemetry points. Each line shows a timestamp, the reading, its parameter values and the telemetry address. Select **10**, **30**, **50** or **100** to set the history limit. The default is **30**.
+For a viewer that displays live telemetry, see the [Star Citizen plugin guide](devices/star_citizen_user_guide.md).
 
 ### Input handlers
 

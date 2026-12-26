@@ -160,7 +160,7 @@ class ProfileTabPopulationChecks(unittest.TestCase):
                 self.sortKey = index
 
         items = [Item(index) for index in range(count, 0, -1)]
-        device = NS(connected=connected, disabled=False, device_id="device", device_guid="device")
+        device = NS(connected=connected, disabled=False, device_id="device", device_guid="device", hat_button_position=lambda _: None)
         settings = NS(
             default_input_visible_map={"device": {}},
             input_visible_map={"device": {"button": {i: i % 2 == 0 for i in range(1, count + 1)}}},

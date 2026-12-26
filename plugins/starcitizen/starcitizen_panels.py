@@ -368,6 +368,12 @@ def configure_instruments(page: dict) -> bool:
             if widget["type"] != "segment_display" or widget["style"].get("web_component") != "reading:" + path:
                 continue
             binding = widget["binding"]
+            if (binding.get("source") == "telemetry" and
+                    binding.get("telemetry_address") in ("/star-citizen/" + path, f"/star-citizen/{key}_display")):
+                for option in ("web_smooth", "web_whole"):
+                    if option not in widget["style"]:
+                        widget["style"][option] = True
+                        changed = True
             if binding.get("source") != "telemetry" or binding.get("telemetry_address") != "/star-citizen/" + path:
                 continue
             label = key.upper() if station == "main" else key.title()
@@ -487,6 +493,8 @@ def install_panels(profile):
         for filename in PACKAGES:
             layout, assets = read_package(ASSET_DIR / filename)
             if filename == "SC Cockpit.gexoverlay":
+                for page in layout["pages"]:
+                    configure_instruments(page)
                 if assets:
                     install_media(layout, assets, Path(overlay_images_dir(scene)))
                     assets = {}

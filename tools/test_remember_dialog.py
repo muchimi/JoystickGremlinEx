@@ -120,6 +120,47 @@ class RememberDialogChecks(unittest.TestCase):
             APP.processEvents()
         self.assertEqual(dialog.frameGeometry().center(), main_window.frameGeometry().center())
 
+    def test_modal_first_open_after_queued_native_placement(self):
+        class QueuedPlacementDialog(QRememberDialog):
+            def showEvent(self, event):
+                super().showEvent(event)
+                QtCore.QTimer.singleShot(0, self, lambda: self.move(0, 0))
+
+        main = QtWidgets.QMainWindow()
+        main.setGeometry(110, 80, 560, 410)
+        main.show()
+        dialog = QueuedPlacementDialog("modal-first-open", parent=main)
+        self.widgets.extend((main, dialog))
+        self.config.getWindowSize.return_value = (330, 210)
+        with patch.object(SERVICES.shared_state, "ui", main):
+            QtCore.QTimer.singleShot(30, dialog, lambda: dialog.done(0))
+            dialog.exec()
+        self.assertEqual(dialog.size(), QtCore.QSize(330, 210))
+        self.assertEqual(dialog.frameGeometry().center(), main.frameGeometry().center())
+
+    def test_first_open_without_base_show_event(self):
+        class CustomDialog(QRememberDialog):
+            def showEvent(self, event):
+                self.resize(230, 170)
+
+        main = QtWidgets.QMainWindow()
+        main.setGeometry(100, 70, 500, 360)
+        dialog = CustomDialog("custom-first-open")
+        self.widgets.extend((main, dialog))
+        main.show()
+        with patch.object(SERVICES.shared_state, "ui", main):
+            dialog.show()
+            APP.processEvents()
+        self.assertEqual(dialog.frameGeometry().center(), main.frameGeometry().center())
+
+    def test_saved_top_left_is_not_treated_as_missing(self):
+        self.config.getWindowLocation.return_value = (0, 0)
+        dialog = QRememberDialog("saved-origin")
+        self.widgets.append(dialog)
+        dialog.show()
+        APP.processEvents()
+        self.assertEqual(dialog.frameGeometry().topLeft(), QtCore.QPoint(0, 0))
+
     def test_first_show_centers_after_shrinking_to_fit(self):
         area = (0, 40, 500, 450)
         with self.screens(area):

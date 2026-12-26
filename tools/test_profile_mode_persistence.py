@@ -15,6 +15,8 @@ from unittest.mock import Mock
 import anytree
 from lxml import etree
 
+from gremlin.template_catalog import iter_live_xml
+
 ROOT = Path(__file__).resolve().parents[1]
 shared_state = SimpleNamespace(master_mode="Master", current_profile=None, translateMode=lambda mode: mode)
 
@@ -30,6 +32,7 @@ class NestedAction(SimpleNamespace):
 
 plugin_variable_types = SimpleNamespace(Mode="mode", String="string")
 NAMESPACE = dict(
+    iter_live_xml=iter_live_xml, os=os,
     AbstractContainerAction=NestedAction, PluginInstance=type('PluginInstance', (), {}), PluginVariableType=plugin_variable_types, InputType=SimpleNamespace(State="state"),
     anytree=anytree, Node=anytree.Node, etree=etree, html=html, logging=logging, syslog=logging.getLogger(__name__),
     safe_read=lambda node, key, cast, default: cast(node.get(key)) if key in node.attrib else default,
@@ -84,6 +87,7 @@ ProfileGraph = load_class("gremlin/profile_graph.py", "ProfileGraph", {"getModeL
 def profile_fixture():
     profile = Profile.__new__(Profile)
     profile._mode_tree = None
+    profile._bitfocus = None
     profile._loaded = True
     profile.devices = {}
     for guid in ("stick", "pedals", "states"):

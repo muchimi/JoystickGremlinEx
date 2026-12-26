@@ -1932,6 +1932,10 @@ def _read_segment_display(item, binding):
         value = state.value if state is not None else None
     else:
         value = resolve_overlay_text(item.get("label"))
+    # Preserve the source type for browser interpolation. Numeric-looking text
+    # (for example a transponder code) must keep its original formatting.
+    if (style.get("web_smooth") or style.get("web_whole")) and type(value) in (int, float) and math.isfinite(value):
+        return value
     return format_segment_value(value, segment_decimals(style), segment_min_digits(style))
 
 
@@ -2269,7 +2273,11 @@ class OverlayValueBus(QtCore.QObject):
         interval, sampled_at = self._meter_polls.get(widget_id, (0, 0.0))
         if interval != interval_ms or now >= sampled_at + interval_ms / 1000 or widget_id not in self._cache:
             self._meter_polls[widget_id] = (interval_ms, now)
-            return _quantize_overlay_value(read_widget_value(item, now=now))
+            sample = read_widget_value(item, now=now)
+            # Readouts need the original precision at the configured polling rate.
+            if item["type"] in ("segment_display", "sys_stats"):
+                return sample
+            return _quantize_overlay_value(sample)
         value = self._cache[widget_id]
         if manual_counter:
             from .sys_stats import sample_counter_widget

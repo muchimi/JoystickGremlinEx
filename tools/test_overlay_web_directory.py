@@ -140,6 +140,82 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.manager.scene.next_pages = list(pages)
         self.manager._load_current_profile_scene()
 
+    def test_browser_readout_tracks_targets_and_cancels_on_text(self):
+        from PySide6.QtQml import QJSEngine
+
+        engine = QJSEngine()
+        def evaluate(script):
+            result = engine.evaluate(script)
+            self.assertFalse(result.isError(), result.toString())
+            return result.toVariant()
+
+        evaluate("""
+            var window = this, pending, performance = {now: () => 0};
+            function matchMedia() { return {matches: false}; }
+            function requestAnimationFrame(callback) { pending = callback; return 1; }
+            function advance(now) { const cb = pending; pending = null; if (cb) cb(now); }
+        """)
+        evaluate((Path(websocket_server.WEB_ROOT) / "readouts.js").read_text(encoding="utf-8"))
+        evaluate("""
+            var el = {isConnected: true}, small, large, whole;
+            var a = new GexReadout(el, v => small = v);
+            var b = new GexReadout(el, v => large = v);
+            var c = new GexReadout(el, v => whole = v, {whole: true});
+            a.set(0); b.set(0); c.set(2.7);
+            a.set(1); b.set(100); advance(32);
+        """)
+        self.assertTrue(evaluate("0 < small && small < large / 100 && large < 100"))
+        self.assertEqual(evaluate("whole"), 3)
+        evaluate("a.set('001.20'); b.set(-5); c.set(19); advance(48); c.set(null);")
+        self.assertTrue(evaluate("small === '001.20' && whole === null"))
+        self.assertTrue(evaluate("""
+            var monotone = true;
+            for (let t = 64; t < 2000; t += 16) {
+                const before = large;
+                advance(t);
+                if (large > before || large < -5) monotone = false;
+            }
+            monotone && large === -5 && !pending && small === '001.20' && whole === null;
+        """))
+        self.assertTrue(evaluate("a.set(4); small === 4"))
+
+    def test_counter_keeps_numeric_text_distinct_from_numbers(self):
+        from gremlin.ui.obs_overlay.sys_stats import sample_counter_widget
+
+        values = {"speed": 21.73, "code": "001.20", "status": False}
+        item = {"style": {"web_whole": True}, "stats": [
+            dict(id=key, stat="custom", custom_name=key, _overlay_module_values=values) for key in values
+        ]}
+        rows = sample_counter_widget(item)
+        self.assertEqual([row[4][0] for row in rows], [21.73, "001.20", "False"])
+
+    def test_web_readout_preserves_sample_types_without_remounting(self):
+        scene = OverlayScene()
+        page = scene.add_page(output_mode="web")
+        item = scene.add_widget("segment_display", 10, 10)
+        item["style"].update(web_smooth=True, web_whole=True)
+        item["binding"].update(source="telemetry", telemetry_address="/test/speed")
+        session = websocket_server.OverlayWebsocketSession(scene, page["id"])
+        self.addCleanup(session.stop)
+        self.assertTrue(session.start(self.port, visible=False))
+        view = session._view = OverlayView(scene, page_id=page["id"])
+        with patch("gremlin.ui.obs_overlay.bindings._message_argument", return_value=12.75) as sample:
+            session._on_frame_tick()
+            info = session_info(self.port, page["id"])
+            component, = info["components"]
+            self.assertTrue(component["whole"] and component["smooth"])
+            self.assertEqual(json.loads(session._readout_states), [12.75])
+            self.assertEqual(view._sorted_widgets(), [])
+            sample.return_value = "001.25"
+            view.bus._meter_polls.clear()
+            session._refresh_session_info()
+            self.assertEqual(json.loads(session._readout_states), ["001.25"])
+            self.assertEqual(info["web_revision"], session.session_info["web_revision"])
+            item["style"].update(web_smooth=False, web_whole=False)
+            session._refresh_session_info()
+            self.assertFalse(session._readout_states)
+            self.assertNotIn(item["id"], view.web_layer_ids)
+
     def test_svg_is_served_once_per_version_outside_the_jpeg(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         path = Path(folder) / "radar.svg"
@@ -599,7 +675,9 @@ class OverlayWebDirectoryTests(unittest.TestCase):
         self.load_profile(web_page("old", "Old profile"))
         first = self.manager._ws_sessions["old"]
         self.load_profile()
-        info = session_info(self.port)
+        with patch.object(websocket_server, "profile_display_name", return_value="Flight"):
+            info = session_info(self.port)
+        self.assertEqual(info["profile_name"], "Flight")
         self.assertEqual(info["pages"], [])
         self.assertEqual(info["gex_version"], websocket_server.APPLICATION_VERSION)
         self.assertEqual(info["panel_layout_version"], websocket_server.SCENE_VERSION)

@@ -47,8 +47,8 @@ sc-shields { display: block; min-width: 0; grid-column: 1 / -1; }
 .hull-target:enabled { cursor: pointer; }
 .hull-target:enabled:is(:hover, :focus-visible, :active) { box-shadow: inset 0 0 18px var(--signal); }
 @media (prefers-reduced-motion: no-preference) {
-    .shield-display .charge { transition: stroke-dashoffset .42s ease-out, stroke .25s; }
-    .shield-face { transition: background-size .42s ease-out, color .25s; }
+    .shield-display .charge { transition: stroke .25s; }
+    .shield-face { transition: color .25s; }
 }
 .shield-dial .hit { stroke: transparent; stroke-width: 46; pointer-events: stroke; }
 .shield-dial .enabled { cursor: pointer; }

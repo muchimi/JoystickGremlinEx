@@ -5734,7 +5734,7 @@ class OverlayScene(QtCore.QObject):
             syslog.error(f"OBS OVERLAY: failed to load layout {path}: {err}")
             return False
 
-    def _append_layout(self, data: dict):
+    def _append_layout(self, data: dict, *, restore_mappings=True):
         from .overlay_input import remap_overlay_mapping, restore_overlay_mappings_from_widgets
         from .widget_outputs import legacy_output_layout, remap_widget_outputs
 
@@ -5823,7 +5823,9 @@ class OverlayScene(QtCore.QObject):
         self.set_active_page(active_import or pages[0]["id"], emit=False)
         self._ensure_control_target()
         self.sync_identity_refs(emit=False)
-        restore_overlay_mappings_from_widgets(self, pages=pages, migrate=legacy_output_layout(data), retry=True)
+        if restore_mappings:
+            restore_overlay_mappings_from_widgets(self, pages=pages, migrate=legacy_output_layout(data), retry=True)
+        return remaps
 
     def import_layout(self, data: dict, *, replace: bool = True):
         from .overlay_input import remove_overlay_input, restore_overlay_mappings_from_widgets

@@ -191,6 +191,10 @@ Follow the arrows from left to right to see how GremlinEx m77 processes local an
 
 [Open the full-size image](assets/gremlinex-architecture.png)
 
+[Follow a shortcut through a user plugin](plugins/architecture.md) to see how GEX routes one axis value to a virtual gamepad and live displays.
+
+See how [states and conditions](devices/state_device_user_guide.md#how-states-and-conditions-work-together) control when an action runs, then compare [linear and momentary inputs in Virtual Remap](actions/map_to_virtual_user_guide.md#how-virtual-remap-routes-an-input).
+
 GEX Bridge provides virtual controller, keyboard and mouse input to games and simulators. HidHide controls which applications can see the physical controllers. Overlays display information on top of the game window. Web panels show live data and send controls back to GremlinEx from any browser-enabled device. Bitfocus Companion sends feedback to Stream Deck and other supported devices.
 
 [See how an on-screen overlay works](obs_overlay.md#how-an-overlay-appears-over-a-game) and [set up a HUD over your game](obs_overlay.md#on-screen-hud).
@@ -229,7 +233,7 @@ GremlinEx is Windows theme aware and supports a modern UI.
 
 GEX has a new sound processing engine, and features to play back audio at different speeds while maintaining the pitch, and supports overlays and voice recognition to name a few.
 
-GEXhas a new API that makes it easier for custom plugins to be written and interface with inputs and outputs.
+[Write a custom GEX plugin](plugins/writing_a_plugin.md) to add a settings panel and a device tab with mappable buttons and axes. The downloadable Step Dial example works with two keyboard keys.
 
 ### Test versions
 

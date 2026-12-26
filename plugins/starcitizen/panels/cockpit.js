@@ -260,6 +260,29 @@ function renderReadings(group) {
     return element;
 }
 
+// Reuse the live node when a group is rebuilt for a different reading.
+const numericDisplays = new Map();
+const displayOptions = new URL(location.href).searchParams;
+function numericDisplay(reading) {
+    const key = reading.path;
+    const smooth = displayOptions.has("smooth") ? displayOptions.get("smooth") === "1" : !!reading.unitControl;
+    const whole = displayOptions.has("whole") ? displayOptions.get("whole") === "1" : !!reading.unitControl;
+    if (reading.state !== "live" || !Number.isFinite(reading.value) || (!smooth && !whole) ||
+        reading.meter || key.endsWith("/heading") || key.endsWith("ends-at-unix-ms")) {
+        numericDisplays.delete(key);
+        return null;
+    }
+    let display = numericDisplays.get(key);
+    if (!display || display.unit !== reading.unit) {
+        const text = node("span", "", "numeric-display");
+        display = new GexReadout(text, value => { text.textContent = number.format(value); }, {smooth, whole});
+        display.unit = reading.unit;
+        numericDisplays.set(key, display);
+    }
+    display.set(reading.value);
+    return display.element;
+}
+
 function appendReadings(element, group) {
     const lamps = node("dl", undefined, "annunciators");
     const list = node("dl", undefined, "readouts");
@@ -288,7 +311,9 @@ function appendReadings(element, group) {
             continue;
         }
         if (reading.icon) label.prepend(graphic("art/icon-" + reading.icon + ".png", "readout-icon"));
-        if (reading.image) value.append(graphic(reading.image, "segment"), node("span", description, "visually-hidden"));
+        const display = numericDisplay(reading);
+        if (display) value.append(display);
+        else if (reading.image) value.append(graphic(reading.image, "segment"), node("span", description, "visually-hidden"));
         else value.append(node("span", reading.state === "live" ? description : "—"));
         if (reading.fraction !== undefined) value.append(meter(reading.fraction, reading.label, reading.meter));
         if (reading.instrument) row.classList.add("instrument-value");
@@ -1124,6 +1149,7 @@ async function poll(view) {
             renderLimiters([]);
             for (const id of ["readings", "collections", "actions", "countermeasure-counts"]) byId(id).replaceChildren();
             sections.clear();
+            numericDisplays.clear();
             byId("charts").replaceChildren();
         }
     } finally {
@@ -1148,6 +1174,7 @@ function switchView() {
     clearTimeout(refreshTimer);
     request?.abort();
     sections.clear();
+    numericDisplays.clear();
     connection = null;
     byId("shields").update(null);
     paragraph("notice", "");

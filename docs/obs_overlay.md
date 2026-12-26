@@ -228,6 +228,8 @@ Choose **Retro** or **Modern** under **Appearance** on these controls, the LED S
 
 ## Segment display
 
+On Web pages, [Smooth changes and Whole numbers](web_overlay_user_guide.md#smooth-numeric-readouts) let the browser animate and round numeric values.
+
 Add **Segment Display** from **Meters**. Under **Appearance**, choose **7** segments for a numeric readout or **14** for letters and numbers. Set **Characters** to 1–24 and choose a **Segment color**. A decimal point belongs to the digit before it. Numeric values align right. A number too wide for the display appears as dashes.
 
 Under **Input Bindings… → Data**, enter static text or a number, use a %variable%, or select a state, telemetry argument, or OSC argument. **Decimal places** formats native numbers. Text keeps its original formatting, including leading zeros.

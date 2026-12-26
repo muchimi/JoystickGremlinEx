@@ -1727,7 +1727,7 @@
   <span class="md-ellipsis">
     
   
-    Star Citizen
+    User Plugins
   
 
     
@@ -1740,6 +1740,176 @@
         
         <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/writing_a_plugin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write a Custom Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/screenshot_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ScreenSnapShot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11">
+        
+          
+          <label class="md-nav__link" for="__nav_4_11" id="__nav_4_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1763,7 +1933,7 @@
   <span class="md-ellipsis">
     
   
-    Plugin User Guide
+    Star Citizen Plugin User Guide
   
 
     
@@ -1847,7 +2017,7 @@
   <span class="md-ellipsis">
     
   
-    Telemetry Reference
+    Star Citizen Telemetry Reference
   
 
     
@@ -1876,34 +2046,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../devices/opentrack_user_guide/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    OpenTrack
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../devices/msfs_simconnect_user_guide/" class="md-nav__link">
         
   
@@ -1912,34 +2054,6 @@
     
   
     MSFS (Microsoft Flight Simulator) SimConnect
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../plugins/screenshot_user_guide/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Screenshot Module
   
 
     
@@ -2477,10 +2591,8 @@
 
 
 <h1 id="user-plugin-api">User Plugin API<a class="headerlink" href="#user-plugin-api" title="Permanent link">¶</a></h1>
-<p>GEX provides an API to facilitate the creation of custom plugins.  The API described in this document assist with the writing of the plugin to add custom functionality while making it easier to integrate with the GEX UI, the binding system, and the ability to execute GEX mappings.</p>
-<p>There are two methods.  For compatibility purposes, the legacy mechanism is supported for compatibility with Joystick Gremlin R13 profiles.
-The second method exposes the features of GEX and is more in line with the C++ concept of an interface, that Python unfortunately does not have, but the concept is similar, and the plugin in this case is derived by implementing objects derived from provided base classes.</p>
-<p>A plugin is a single Python file that gets added to a profile at design time.  At runtime, the plugin code can accept any input from GEX, and trigger a mapping, or other custom internal functions as appropriate.</p>
+<p>See the <a href="../plugins/architecture/">user plugin architecture diagram</a> for the event flow. The <a href="../plugins/writing_a_plugin/">custom plugin guide</a> builds a settings panel, registers a plugin device and connects four triggers to a button and an axis.</p>
+<p>Use <a href="#class-based-plugins">class-based plugins</a> for custom interfaces and mappable inputs. GEX also supports module-level <a href="#plugin-configuration">configuration variables</a> and <a href="#decorators">decorators</a> for scripts compatible with Joystick Gremlin R13.</p>
 <p>Add a Python file through the <strong>Plugins</strong> tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Delivered plugins live in <code>plugins/</code> beside the executable or at the repository root for debug runs. Profiles store portable paths to delivered plugins so they use the version from the current GEX installation. Examples such as TrackIR remain under <code>examples/</code> in the source tree. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.</p>
 <h2 id="plugin-configuration">Plugin configuration<a class="headerlink" href="#plugin-configuration" title="Permanent link">¶</a></h2>
 <p>Declare configuration variables at module scope and import them from <code>gremlin.user_plugin</code>. Each instance has its own saved values. Read a variable's <code>.value</code> in runtime callbacks. Give each variable a unique, stable label because GEX uses it to find the saved setting.</p>
@@ -2578,7 +2690,7 @@ The second method exposes the features of GEX and is more in line with the C++ c
 <h3 id="input-viewer-widgets">Input viewer widgets<a class="headerlink" href="#input-viewer-widgets" title="Permanent link">¶</a></h3>
 <p>Call <code>self.registerInputViewerWidget("Telemetry", MyTelemetryWidget)</code> in the plugin constructor. If the widget needs the plugin instance, use <code>lambda: MyTelemetryWidget(self)</code>. The factory runs on the Qt UI thread. The viewer owns the returned widget and calls its optional <code>unhook()</code> method before removal. Use that method to stop timers and unsubscribe from any external data feeds.</p>
 <p>GEX remembers the selection by instance ID and viewer name. If the plugin is unloaded or the viewer is no longer registered, GEX skips the missing display. A plugin can offer a viewer without registering any mappable inputs.</p>
-<p>The <strong>Star Citizen Telemetry</strong> viewer starts with available readings and then lists changes to enabled telemetry points. Each line shows a timestamp, the reading, its parameter values and the telemetry address. Select <strong>10</strong>, <strong>30</strong>, <strong>50</strong> or <strong>100</strong> to set the history limit. The default is <strong>30</strong>.</p>
+<p>For a viewer that displays live telemetry, see the <a href="../devices/star_citizen_user_guide/">Star Citizen plugin guide</a>.</p>
 <h3 id="input-handlers">Input handlers<a class="headerlink" href="#input-handlers" title="Permanent link">¶</a></h3>
 <pre><code class="language-python">from gremlin.event_handler import Event
 from gremlin.ui.user_plugin_management import pluginInputItem

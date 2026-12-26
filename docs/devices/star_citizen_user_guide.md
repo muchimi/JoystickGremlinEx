@@ -4,9 +4,32 @@ Use the **Star Citizen** device tab to turn in-game telemetry into GremlinEx (GE
 
 The integration is experimental. The available telemetry fields and commands depend on the game build and the vehicle. The delivered plugin runs the telemetry client and publishes its readings through GEX’s telemetry framework. By default, the plugin connects to Star Citizen’s local gRPC server at `127.0.0.1:2942`.
 
-## Enable telemetry in Star Citizen 5.0
+## Add Star Citizen to your profile
 
-With the profile stopped, open **Plugins → Add Plugin** and select `starcitizen/StarCitizen.py` from the delivered plugins folder if it is not already installed.
+Stop the profile and open the profile you want to extend, or create a blank one. Save it first. Choose **one** of the following routes. Both use the Python plugin delivered with GEX.
+
+### Merge the Star Citizen demo profile
+
+Use this route to bring the demo's saved pages and control mappings into a copy of your profile.
+
+1. Choose **File → Merge Profile…**. From the GremlinEx installation folder, open `plugins/starcitizen/panels/star_citizen_panel.xml`. Keep `star_citizen_panel.json` beside it. The XML contains the plugin and mappings. The JSON contains the page layouts.
+2. Expand **Plugins** and check **StarCitizen.py** with **Star Citizen** in the second column. For the complete demo, also select **Overlays and web panels** and **Devices → Overlay/Web**. The pages include **Star Citizen Telemetry** and **Star Citizen Flight Operations**. Selecting the pages alone can leave their controls without the corresponding mappings.
+3. Click **Review merge…**. Match the demo modes to your profile. If **Singleton plugins** appears, you already have Star Citizen. Choose **Skip** to keep your instance or **Upgrade** to retain its settings and merge new bindings. **Replace** uses the imported configuration.
+4. Review the counts and skipped items. Importing the plugin requests Overlay/Web, Web Services and OSC. GEX lists any that need enabling under **Required modules**. Click **Merge and save copy…** and choose an unused filename.
+5. GEX opens the merged copy. Restart if needed, then check **Plugins → Star Citizen** and **Overlay/Web**. Continue with [telemetry setup](#enable-telemetry-in-star-citizen-50).
+
+See [Merge a profile](../usage.md#merge-a-profile) for mode, device and mapping conflicts.
+
+### Add the Python module manually
+
+Use this route to configure Star Citizen directly in the current profile without importing the demo XML.
+
+1. Open **Plugins**. If **Star Citizen** is already listed, select its instance and continue with telemetry setup. The plugin supports one instance per profile.
+2. Click **Add Plugin**. Browse to `plugins/starcitizen/StarCitizen.py` under the GremlinEx installation folder and open it.
+3. Select the **Default** instance and check that **Settings → Telemetry Configuration…** is available. The plugin installs missing bundled cockpit pages and their mappings when it loads.
+4. For browser panels, enable **Web Services** under **Options → Overlay/Web**. Enable OSC if you use OSC bindings. Save the profile and restart GEX if prompted.
+
+## Enable telemetry in Star Citizen 5.0
 
 1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking** and scroll to the telemetry options. Enable **Game Telemetry**, then select **Game Telemetry Passphrase** to copy it.
 2. In the GremlinEx profile’s **Plugins** tab, open **Star Citizen → Settings → Telemetry Configuration...**. Choose the passphrase scope and click **Paste**, or type the passphrase and press **Tab**. GremlinEx tests the connection, saves a working passphrase in Windows Credential Manager and reconnects. A failed test leaves the saved passphrase unchanged. Use **Test Connection** to retry.
@@ -26,6 +49,8 @@ Enable **Web Services** under **Options → Overlay/Web** and open **Star Citize
 [Main](#main) · [Scan](#scan) · [IFCS](#ifcs) · [Emotes](#emotes) · [Environment](#environment)
 
 ### Main
+
+Speed and altitude on **Main** and **Data** use smooth, whole-number readouts by default. Shield percentages move with the charge arcs. To change a readout, select its widget in **Overlay/Web** and adjust [Smooth changes and Whole numbers](../web_overlay_user_guide.md#smooth-numeric-readouts) under **Geometry**. The game telemetry keeps its original precision.
 
 Use **Power**, **Engines**, **Shields** and **Weapons** to switch systems. Check **Landed**, **Breathable Air**, **Sensors** and **Life Support** below them. **Gear**, **VTOL**, **Doors**, **Door Locks** and the two ATC requests are in the flight controls. The green underline marks the selected tab.
 

@@ -46,8 +46,8 @@ class PanelReconnectTest(unittest.TestCase):
                 if path == "/":
                     documents.append(self.path)
                     body, mime = (WEB / "index.html").read_bytes(), "text/html"
-                elif path == "/app.js":
-                    body, mime = (WEB / "app.js").read_bytes(), "text/javascript"
+                elif path in ("/app.js", "/readouts.js"):
+                    body, mime = (WEB / path[1:]).read_bytes(), "text/javascript"
                 elif path == "/api/session":
                     body, mime = session, "application/json"
                 elif path == "/frame.jpg" and online.is_set():

@@ -2618,6 +2618,7 @@ class Profile:
 
     def __sub_init__(self, parent):
         import gremlin.ui.state_device
+        from gremlin.ui.loopback import Loopback
 
         self.id = get_guid()
         self._mode_tree = None  # holds the mode tree (anytree, m73 and later) - this holds the profile's mode hiarchy
@@ -2654,7 +2655,7 @@ class Profile:
         self.state.clear()
         self.voice = gremlin.ui.voice_device.VoiceData()
         self.voice.clear()
-        from gremlin.ui.loopback import Loopback
+
 
         self.loopback = Loopback()
         self._bitfocus = None
@@ -4966,6 +4967,12 @@ class Profile:
         graph = gremlin.profile_graph.ProfileGraph.fromProfile(self)
         graph.dump()
 
+    def merge_profile(self, source, **options):
+        """Stage a selective merge against the current, including unsaved, profile."""
+        from gremlin.profile_merge import ProfileMerge
+
+        return ProfileMerge(self, source, **options)
+
     def to_xml(self, fname: str | None = None, *, template_conversion=None):
         """Generates XML code corresponding to this profile.
 
@@ -6443,6 +6450,7 @@ class ProfileModeNode:
         system=False,
         parent: ProfileDeviceNode = None,
     ):
+        ''' loads a profile mode node'''
         assert isinstance(profile, Profile), "invalid profile"
         assert isinstance(device_guid, dinput.GUID), "invalid id"
         assert isinstance(inherit, str) if inherit is not None else True, "invalid inherit mode"
@@ -6846,7 +6854,9 @@ class PluginInstance:
 
     def load_plugin_module(self, plugin_class):
         if self.plugin_module is None and plugin_class is not None:
-            instance_id = self.plugin_xml.get("id") if self.plugin_xml is not None else None
+            from gremlin.user_plugin import ensure_plugin_instance_id
+
+            instance_id = ensure_plugin_instance_id(self.plugin_xml) if self.plugin_xml is not None else None
             module = plugin_class(self.parent.parent, instance_id=instance_id)
             try:
                 if self.plugin_xml is not None:
@@ -6947,7 +6957,9 @@ class PluginInstance:
             if variable_node is not None:
                 node.append(variable_node)
         if self.plugin_module is not None:
-            node.append(self.plugin_module.to_xml())
+            module = self.plugin_module.to_xml()
+            module.set("singleton", str(self.plugin_module.singleton))
+            node.append(module)
         elif self.plugin_xml is not None:
             node.append(copy.deepcopy(self.plugin_xml))
         return node

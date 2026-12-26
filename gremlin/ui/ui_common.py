@@ -12673,14 +12673,18 @@ class QRememberDialog(QtWidgets.QDialog):
 
         return QtCore.QSize(self._default_width, self._default_height)
 
-    def showEvent(self, event):
-        """occurs when window is displayed (made visible)"""
-        super().showEvent(event)
-        restored_location = self._apply_window_settings_ui()
+    def setVisible(self, visible):
+        """Place the dialog before Qt shows it, then account for its native frame."""
+        if not visible or self.isVisible():
+            return super().setVisible(visible)
 
-        # The window manager can reposition a new dialog as its frame is created.
-        # Recenter first opens after that initial native placement.
+        restored_location = self._apply_window_settings_ui()
+        super().setVisible(True)
+
+        # Queue this after showEvent and any placement work it scheduled.
         def settle_position():
+            if not self.isVisible():
+                return
             if restored_location:
                 self._ensure_visible_on_screen()
             else:

@@ -52,12 +52,28 @@ from gremlin.ui.ui_common import (
     QLineEdit,
     VJoySelector,
 )
-from gremlin.util import InvokeUiMethod, resource_path
+from gremlin.util import InvokeUiMethod, get_guid, resource_path
 
 syslog = logging.getLogger("system")
 
 
 _osc_triggers = {}
+
+
+def plugin_instance_id(value, fallback=None):
+    """Resolve the UUID namespace before a plugin derives device and input IDs."""
+    from gremlin.device_remap import guid_key
+
+    return guid_key(value) or fallback or get_guid()
+
+
+def ensure_plugin_instance_id(node, fallback=None):
+    """Keep the constructor, XML hydration and subsequent saves on the same ID."""
+    saved = node.get("id")
+    instance_id = plugin_instance_id(saved, fallback)
+    if saved != instance_id:
+        node.set("id", instance_id)
+    return instance_id
 
 
 def send_osc_trigger(address: str, duration_ms: int = OSC_TRIGGER_PULSE_MS) -> None:

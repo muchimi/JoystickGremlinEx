@@ -216,6 +216,33 @@ class ProfileConverter:
     def __init__(self):
         pass
 
+    @staticmethod
+    def convert_speech_nodes(nodes, config):
+        from gremlin.sound import DEFAULT_ETTS_SPEAKER
+
+        edge_mode = PlayMode.to_string(PlayMode.EdgeAI)
+        for node in nodes:
+            if node.tag == "text-to-speech":
+                rate = safe_read(node, "rate", int, 100) or 100
+                volume = safe_read(node, "volume", int, 50)
+                node.set("volume", str(max(0, min(100, volume if volume is not None else 50))))
+                node.set("text", html.escape(node.get("text", "")))
+                suppress = config.tts_suppress_duplicate and not safe_read(node, "override-suppress", bool, False)
+                node.set("tts-sup-dup", str(suppress))
+                node.set("tts-cool-dup", str(config.tts_suppress_cooldown))
+                for attribute in ("voice_id", "rate", "clear-queue", "abort", "override-suppress"):
+                    node.attrib.pop(attribute, None)
+                node.tag = "play-sound"
+            else:
+                rate = safe_read(node, "pytts_speed", int, 100) or 100
+                node.attrib.pop("tts_file", None)
+
+            node.set("mode", edge_mode)
+            node.set("speaker", DEFAULT_ETTS_SPEAKER)
+            # PyTTS uses 100 WPM as its baseline. Edge uses a percentage offset.
+            node.set("etts_speed", str(max(50, min(300, rate)) - 100))
+            node.set("etts_volume", "0")
+
     def offer_legacy_tts_conversion(self, filename, parent=None):
         """Offer to migrate both legacy speech actions and Play Sound in PyTTS mode."""
         config = gremlin.config.Configuration()
@@ -249,36 +276,13 @@ class ProfileConverter:
             return
 
         from gremlin.device_remap import write_profile_with_backup
-        from gremlin.sound import DEFAULT_ETTS_SPEAKER
 
         try:
             current = os.stat(filename)
             if (original.st_ino, original.st_size, original.st_mtime_ns) != (current.st_ino, current.st_size, current.st_mtime_ns):
                 raise OSError("The profile changed while the conversion prompt was open.")
 
-            edge_mode = PlayMode.to_string(PlayMode.EdgeAI)
-            for node in nodes:
-                if node.tag == "text-to-speech":
-                    rate = safe_read(node, "rate", int, 100) or 100
-                    volume = safe_read(node, "volume", int, 50)
-                    node.set("volume", str(max(0, min(100, volume if volume is not None else 50))))
-                    node.set("text", html.escape(node.get("text", "")))
-                    suppress = config.tts_suppress_duplicate and not safe_read(node, "override-suppress", bool, False)
-                    node.set("tts-sup-dup", str(suppress))
-                    node.set("tts-cool-dup", str(config.tts_suppress_cooldown))
-                    for attribute in ("voice_id", "rate", "clear-queue", "abort", "override-suppress"):
-                        node.attrib.pop(attribute, None)
-                    node.tag = "play-sound"
-                else:
-                    rate = safe_read(node, "pytts_speed", int, 100) or 100
-                    node.attrib.pop("tts_file", None)
-
-                node.set("mode", edge_mode)
-                node.set("speaker", DEFAULT_ETTS_SPEAKER)
-                # PyTTS uses 100 WPM as its baseline. Edge uses a percentage offset.
-                node.set("etts_speed", str(max(50, min(300, rate)) - 100))
-                node.set("etts_volume", "0")
-
+            self.convert_speech_nodes(nodes, config)
             backup = write_profile_with_backup(filename, tree, backup_kind="legacy-tts")
             syslog.info(f"CONVERT: converted {len(nodes)} legacy TTS {action_label}; backup saved to {backup}")
         except OSError as exc:
@@ -324,7 +328,7 @@ class ProfileConverter:
         except Exception:
             gremlin.util.message_box(f"Error converting profile: {fname}")
 
-    def convert_profile(self, fname, *, tree=None):
+    def convert_profile(self, fname, *, tree=None, persist=True):
         """Converts the profile to the current version and returns its XML tree.
 
         :param fname path to the profile to convert
@@ -361,7 +365,8 @@ class ProfileConverter:
         }
 
         # Create a backup of the outdated profile
-        shutil.copyfile(fname, f"{fname}.v{old_version:d}")
+        if persist:
+            shutil.copyfile(fname, f"{fname}.v{old_version:d}")
 
         # Convert the profile
         new_root = None
@@ -389,7 +394,8 @@ class ProfileConverter:
                     nodes = new_root.xpath("//devices/device")
                     for node in nodes:
                         syslog.info(f"Converted device: {etree.tostring(node)}")
-                tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
+                if persist:
+                    tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
             else:
                 raise error.ProfileError("Failed to convert profile")
 
@@ -1409,6 +1415,58 @@ class ProfileConverter:
 
         return node
 
+    @staticmethod
+    def convert_action_nodes(root, convert_keyboard=True, convert_remap=True):
+        keyboard_count = 0
+        remap_count = 0
+
+        if convert_keyboard:
+            # convert legacy keyboard entries
+            nodes = root.xpath(".//map-to-keyboard[not(ancestor::template-snapshot)]")
+            for node in nodes:
+                keyboard_count += 1
+                node.tag = "map-to-keyboard-ex"
+                key_nodes = node.xpath("./key")
+                for key_node in key_nodes:
+                    scan_code = safe_read(key_node, "scan-code", int, 0)
+                    is_extended = safe_read(key_node, "extended", bool, False)
+
+                    # get virtual code
+                    key = gremlin.keyboard.KeyMap.find(scan_code, is_extended)
+                    virtual_code = key.virtual_code
+
+                    key_node.set("virtual-code", safe_format(virtual_code, int))
+                    key_node.set("description", key.name)
+                    comment = f"virtual: 0x{key.virtual_code:x}/{key.virtual_code} scan code: 0x{key.scan_code:x}/{key.scan_code} extended: {key.is_extended}"
+
+                    node_comment = etree.Comment(comment)
+                    key_node.append(node_comment)
+
+        if convert_remap:
+            # convert legacy remap entries
+            nodes = root.xpath(".//remap[not(ancestor::template-snapshot)]")
+
+            for node in nodes:
+                remap_count += 1
+                node.tag = "vjoyremap"
+
+                if "axis" in node.attrib:
+                    # axis convert
+                    # <remap vjoy="1" axis="1" axis-type="absolute" axis-scaling="1.00000000" action_id="e63977277fdc4197b2d18b22297b6822" priority="9"/>
+                    # <vjoyremap vjoy="1" axis="1" mode="VJoyAxis" exec_on_press="True" exec_on_release="False" sync-mode="0" axis-type="absolute" axis-scaling="1.00000000" axis_start_value="0.00000000" range_low="-1.00000000" range_high="1.00000000" output_range_low="-1.00000000" output_range_high="1.00000000" reverse="False" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="3c52184dea784c49bfea9725a3e13501" priority="9"/>
+                    node.set("mode", "vjoyaxis")
+
+                elif "button" in node.attrib:
+                    # button convert
+                    # <remap vjoy="1" button="1" action_id="880ef1913b484f9f966231e8807628fe" priority="9"/>
+                    # <vjoyremap vjoy="1" button="1" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="0dc0634806884999aa01f7a81b5239d6" priority="9"/>
+                    node.set("mode", "vjoybutton")
+
+                node.set("exec_on_press", "True")
+                node.set("exec_on_release", "False")
+
+        return keyboard_count, remap_count
+
     def convert_legacy(
         self,
         fname,
@@ -1441,55 +1499,7 @@ class ProfileConverter:
         tree = parse_profile_xml(fname)
         root = tree.getroot()
         converted = False  # true if something was converted
-        keyboard_count = 0
-        remap_count = 0
-
-        if convert_keyboard:
-            # convert legacy keyboard entries
-            nodes = root.xpath("//map-to-keyboard")
-            for node in nodes:
-                converted = True
-                keyboard_count += 1
-                node.tag = "map-to-keyboard-ex"
-                key_nodes = node.xpath("./key")
-                for key_node in key_nodes:
-                    scan_code = safe_read(key_node, "scan-code", int, 0)
-                    is_extended = safe_read(key_node, "extended", bool, False)
-
-                    # get virtual code
-                    key = gremlin.keyboard.KeyMap.find(scan_code, is_extended)
-                    virtual_code = key.virtual_code
-
-                    key_node.set("virtual-code", safe_format(virtual_code, int))
-                    key_node.set("description", key.name)
-                    comment = f"virtual: 0x{key.virtual_code:x}/{key.virtual_code} scan code: 0x{key.scan_code:x}/{key.scan_code} extended: {key.is_extended}"
-
-                    node_comment = etree.Comment(comment)
-                    key_node.append(node_comment)
-
-        if convert_remap:
-            # convert legacy remap entries
-            nodes = root.xpath("//remap")
-
-            for node in nodes:
-                remap_count += 1
-                node.tag = "vjoyremap"
-
-                if "axis" in node.attrib:
-                    # axis convert
-                    # <remap vjoy="1" axis="1" axis-type="absolute" axis-scaling="1.00000000" action_id="e63977277fdc4197b2d18b22297b6822" priority="9"/>
-                    # <vjoyremap vjoy="1" axis="1" mode="VJoyAxis" exec_on_press="True" exec_on_release="False" sync-mode="0" axis-type="absolute" axis-scaling="1.00000000" axis_start_value="0.00000000" range_low="-1.00000000" range_high="1.00000000" output_range_low="-1.00000000" output_range_high="1.00000000" reverse="False" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="3c52184dea784c49bfea9725a3e13501" priority="9"/>
-                    node.set("mode", "vjoyaxis")
-
-                elif "button" in node.attrib:
-                    # button convert
-                    # <remap vjoy="1" button="1" action_id="880ef1913b484f9f966231e8807628fe" priority="9"/>
-                    # <vjoyremap vjoy="1" button="1" mode="VJoyButton" exec_on_press="True" exec_on_release="False" sync-mode="0" auto_release="False" ignore-release="False" target_value="0.00000000" target_relative="False" relative_value="0.20000000" use_relative_value="False" relative_pulse_delay="100" start_pressed="False" paired="False" grid_visible="False" input="1" action_id="0dc0634806884999aa01f7a81b5239d6" priority="9"/>
-                    node.set("mode", "vjoybutton")
-
-                node.set("exec_on_press", "True")
-                node.set("exec_on_release", "False")
-
+        keyboard_count, remap_count = self.convert_action_nodes(root, convert_keyboard, convert_remap)
         converted = keyboard_count + remap_count > 0
 
         if not converted:

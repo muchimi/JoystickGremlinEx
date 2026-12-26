@@ -57,6 +57,7 @@ from .model import (
     WS_RESERVED_PORTS,
     is_interactive_overlay,
     normalize_ws_fit_mode,
+    profile_display_name,
     web_button_target,
 )
 from .overlay_window import OverlayView
@@ -64,7 +65,8 @@ from .widget_outputs import browser_navigation
 from .web_controls import WebControl
 from .widgets import (annunciator_windows, canvas_fill_color, widget_dirty_rect, paint_annunciator_legend,
                       _annunciator_color, _label_text, _opacity, qcolor)
-from .bindings import widget_is_live_visible, widget_is_enabled
+from .bindings import widget_is_live_visible, widget_is_enabled, read_widget_value
+from .segments import segment_count, segment_decimals, segment_min_digits, web_segment_geometry
 
 syslog = logging.getLogger("system")
 
@@ -257,6 +259,10 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
         page_id = qs.get("page", [None])[0]
         owner = self.listener.page_session(page_id)
         info = self.listener.session_info(owner)
+        if path == "/api/readouts":
+            data = owner._readout_states if owner and owner.visible else "[]"
+            self._send_bytes(200, (data or "[]").encode("ascii"), "application/json")
+            return
         if path == "/api/layer.png":
             layer = owner._layer_images.get(qs.get("layer", [""])[0]) if owner and owner.visible else None
             if not layer:
@@ -285,6 +291,8 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             ]
             if mounted_pages:
                 info = {**info, "pages": [*info.get("pages", []), *mounted_pages]}
+            elif not info.get("pages"):
+                info = {**info, "profile_name": profile_display_name()}
             body = json.dumps({
                 **info,
                 "listener_id": self.listener.id,
@@ -335,6 +343,9 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
                 self.send_header("X-Gex-Controls", owner._control_states)
             if owner._lamp_states:
                 self.send_header("X-Gex-Lamps", owner._lamp_states)
+            if owner._readout_states:
+                samples = owner._readout_states
+                self.send_header("X-Gex-Readouts", samples if len(samples) <= 4096 else "fetch")
             if owner._layer_images:
                 self.send_header("X-Gex-Layers", ",".join(str(v) for v, _ in owner._layer_images.values()))
             self.send_header("X-Gex-Web-Revision", str(info.get("web_revision", 0)))
@@ -451,6 +462,7 @@ class _OverlayHttpHandler(SimpleHTTPRequestHandler):
             "/annunciator-cover.svg",
             "/styles.css",
             "/app.js",
+            "/readouts.js",
             "/sc-shields.js",
             "/sc-shields.css",
             "/sc-shields-demo.html",
@@ -756,6 +768,7 @@ class OverlayWebsocketSession(QtCore.QObject):
         self._control_states = ""
         self._lamps = []
         self._lamp_states = ""
+        self._readout_states = ""
         self._lamp_holds = {}
         self._clients: list[QtWebSockets.QWebSocket] = []
         self._view: OverlayView | None = None
@@ -1042,21 +1055,50 @@ class OverlayWebsocketSession(QtCore.QObject):
         cache, assets, svg_ids = {}, {}, set()
         legends, lamps = {}, []
         control_art, controls = {}, []
+        readouts = []
         now = time.monotonic()
         for item in widgets:
             lamp = (item.get("type") == "gps_button" and item["style"].get("svg_annunciator", True)
                     and annunciator_button_mode(item))
             control = (item.get("style", {}).get("web_svg") and item.get("type") in SVG_CONTROL_TYPES
                        and not annunciator_button_mode(item))
-            if control or lamp or item.get("type") == "svg":
+            style = item.get("style", {})
+            readout = (item.get("type") in ("segment_display", "sys_stats") and not style.get("segment_bitmask")
+                       and (style.get("web_smooth") or style.get("web_whole")))
+            if control or lamp or readout or item.get("type") == "svg":
                 if not widget_is_live_visible(item):
                     continue
             elif not item.get("visible", True):
                 continue
-            style = item.get("style", {})
             name = style.get("web_component")
             extra = {}
-            if control:
+            if readout:
+                value = self._view.bus.value_for(item) if self._view is not None else read_widget_value(item)
+            if readout and item["type"] == "sys_stats":
+                name = name or "counter"
+                svg_ids.add(item["id"])
+                rows = value or ()
+                extra = dict(counter=len(readouts), smooth=bool(style.get("web_smooth")), whole=bool(style.get("web_whole")),
+                             horizontal=style.get("orientation") == "horizontal", opacity=_opacity(style),
+                             background=qcolor(style.get("fill"), "#121826").name(),
+                             border=qcolor(style.get("border"), "#2c3a52").name(),
+                             borderWidth=style.get("border_width", 2), radius=style.get("corner_radius", 8),
+                             size=style.get("font_size", 22), captionSize=style.get("caption_font_size", 9),
+                             font=style.get("font_family"), captionColor=style.get("caption_font_color"),
+                             rows=[(row[2], row[3] if style.get("show_caption", True) else "") for row in rows])
+                readouts.append([row[4] if len(row) > 4 else (row[1], "", "", 2) for row in rows])
+            elif readout:
+                layout = "7" if style.get("segment_layout") == "7" else "14"
+                info.setdefault("segment_geometry", {})[layout] = web_segment_geometry(layout == "14")
+                name = name or "segment-display"
+                svg_ids.add(item["id"])
+                extra = dict(readout=len(readouts), layout=layout, count=segment_count(style),
+                             decimals=segment_decimals(style), digits=segment_min_digits(style),
+                             smooth=bool(style.get("web_smooth")), whole=bool(style.get("web_whole")),
+                             color=qcolor(style.get("fill_on"), "#00ff66").name(),
+                             background=qcolor(style.get("fill"), "#09100f").name(), opacity=_opacity(style))
+                readouts.append(value[:2 * extra["count"] + 1] if isinstance(value, str) else value)
+            elif control:
                 wid = item["id"]
                 art = self._control_art.get(wid)
                 if art is None or not art.matches(item):
@@ -1102,6 +1144,9 @@ class OverlayWebsocketSession(QtCore.QObject):
                              opacity=style.get("opacity", 1), keep_aspect=style.get("image_keep_aspect", True))
             elif not isinstance(name, str) or not name:
                 continue
+            elif name.endswith((":shields", ":readings")) or name == "sc-shields-demo":
+                shield = not name.endswith(":readings")
+                extra.update(smooth=bool(style.get("web_smooth", shield)), whole=bool(style.get("web_whole", shield)))
             rect = {key: item[key] for key in ("x", "y", "w", "h")}
             if lamp and extra["circular"]:
                 side = min(rect["w"], rect["h"])
@@ -1114,6 +1159,11 @@ class OverlayWebsocketSession(QtCore.QObject):
         if self._lamp_holds:
             self._lamp_holds = {wid: hold for wid, hold in self._lamp_holds.items()
                                 if wid in legends}
+        encoded = json.dumps(readouts, separators=(",", ":")) if readouts else ""
+        if encoded != self._readout_states:
+            self._readout_states = encoded
+            if self._clients:
+                self._broadcast_json({"type": "readouts", "states": readouts})
         self._control_art, self._controls = control_art, controls
         self._update_controls(now)
         self._legends, self._lamps = legends, lamps
@@ -1208,6 +1258,8 @@ class OverlayWebsocketSession(QtCore.QObject):
         # Force a fresh frame for the new client.
         self._last_frame_key = None
         self._on_frame_tick(force=True)
+        if self._readout_states:
+            self._send_json(sock, {"type": "readouts", "states": json.loads(self._readout_states)})
 
     def _silence_socket(self, sock: QtWebSockets.QWebSocket, *, abort: bool = False) -> None:
         """Close a client without letting it call back into this session."""

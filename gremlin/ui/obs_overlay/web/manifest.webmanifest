@@ -1,6 +1,6 @@
 {
-  "name": "GEX Overlay",
-  "short_name": "GEX Overlay",
+  "name": "GEX Web Panels",
+  "short_name": "GEX Web Panels",
   "description": "Joystick Gremlin Ex overlay remote view",
   "start_url": "/",
   "scope": "/",

@@ -885,7 +885,8 @@ class DialogChecks(unittest.TestCase):
         sidecar = Mock()
         gremlin = NS(
             joystick_handling=NS(all_joystick_devices=lambda: [panel], virtual_devices=list),
-            event_handler=NS(EventListener=lambda: NS(update_sidecar=sidecar)),
+            event_handler=NS(EventListener=lambda: NS(update_sidecar=sidecar, profile_devices_remapped=Mock())),
+            ui=NS(input_viewer=NS(VisualizationConfig=Mock())),
             profile=NS(parse_profile_xml=etree.parse),
             util=NS(centerDialog=Mock()),
         )

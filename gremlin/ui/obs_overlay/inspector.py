@@ -1946,6 +1946,15 @@ class OverlayInspector(QtWidgets.QWidget):
                     lambda wid=item["id"], box=component: self._style(wid, web_component=box.text().strip())
                 )
                 form.addRow("Web component", component)
+                is_segment = item["type"] == "segment_display" and not item["style"].get("segment_bitmask")
+                is_shield = component.text().endswith(":shields") or component.text() == "sc-shields-demo"
+                if is_segment or item["type"] == "sys_stats" or is_shield or component.text().endswith(":readings"):
+                    self._style_bool(form, item, "web_smooth", "Smooth changes",
+                                     "Animate numeric changes in the browser. Larger changes catch up faster.",
+                                     default=is_shield)
+                    self._style_bool(form, item, "web_whole", "Whole numbers",
+                                     "Round the displayed number only. Incoming text is unchanged.",
+                                     default=is_shield)
             canvas_w = max(1, int(self.scene.canvas.get("width") or 1280))
             canvas_h = max(1, int(self.scene.canvas.get("height") or 720))
             self._slider_int(

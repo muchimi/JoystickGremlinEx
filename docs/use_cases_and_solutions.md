@@ -952,7 +952,7 @@ When GEX is installed, examples are placed in the default profile folder.  You c
 
 #### Load the demo Star Citizen panel profile in GEX { #load-the-demo-star-citizen-panel-profile-in-gex }
 
-In the current profile, add `starcitizen/StarCitizen.py` through **Plugins → Add Plugin**. The delivered plugin adds the Star Citizen pages and their mappings to the profile.
+Follow [Merge the Star Citizen demo profile](devices/star_citizen_user_guide.md#merge-the-star-citizen-demo-profile) to bring the demo pages and mappings into a copy of your profile. You can also [add the Python module manually](devices/star_citizen_user_guide.md#add-the-python-module-manually) for the plugin’s bundled cockpit.
 
 **Important** This profile has a sidecar (companion) file called **star_citizen_panel.json** that must be co-located with the .XML file.  This file contains necessary profile configuration information used by the profile file.  If you copy the example profile to another folder, please make sure you also copy the sidecar files for this profile along with it.
 

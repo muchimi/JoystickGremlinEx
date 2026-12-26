@@ -141,6 +141,15 @@ def _segments(fourteen):
     )
 
 
+@lru_cache(maxsize=2)
+def web_segment_geometry(fourteen):
+    """Use the same normalized LED outlines and character maps in both renderers."""
+    return {
+        "glyphs": _FOURTEEN if fourteen else _SEVEN,
+        "segments": {key: [(p.x(), p.y()) for p in polygon] for key, polygon in _segments(fourteen)},
+    }
+
+
 def paint_segment_cells(painter, rect, *, text, count, fourteen, color, masks=None):
     """Draw lit glyphs on the dim segments of a powered display."""
     if rect.isEmpty():

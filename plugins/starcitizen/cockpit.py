@@ -645,7 +645,8 @@ class StarCitizenCockpit(QtCore.QObject):
                         reading["value"] = converted[key + "_display"][0]
         values = {reading["path"]: reading["value"] for reading in rows}
         instruments = self.graphics.instruments(
-            (reading["path"], reading["value"]) for reading in rows if reading["path"] in INSTRUMENT_PATHS
+            (reading["path"], reading["value"]) for reading in rows
+            if reading["path"] in INSTRUMENT_PATHS and not reading.get("unitControl")
         )
         for reading in rows:
             _reading_graphics(reading, values)

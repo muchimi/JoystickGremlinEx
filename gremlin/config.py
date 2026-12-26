@@ -5096,6 +5096,13 @@ class Configuration(QtCore.QObject):
     def show_plugin_inputs_as_devices(self, value: bool):
         self._set_data("show_plugin_inputs_as_devices", value)
 
+    @property
+    def last_merge_path(self) -> str:
+        return self._get_data("last_merge_path", None)
+    @last_merge_path.setter
+    def last_merge_path(self, value: str):
+        self._set_data("last_merge_path", value)
+
 
 """ END OF CONFIG PROPERTIES ---------------------------------- """
 

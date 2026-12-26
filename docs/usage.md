@@ -18,6 +18,41 @@ Browse [Use Cases and Solutions](use_cases_and_solutions.md) for step-by-step ex
 
 For a game that expects a virtual controller, [configure the controller first](#virtual-controllers). Choose a joystick for games that accept axes, buttons, and hats. Choose an XInput gamepad for games that expect Xbox-style controls. Keyboard, mouse, OSC, and direct simulator mappings can work without a virtual controller.
 
+## Merge a profile
+
+Use **File → Merge Profile…** to bring selected mappings, modes, plugins and panels into a **new copy** of the open profile. Start with the profile whose settings you want to keep. The profile you select in the file picker supplies the additions.
+
+1. Stop and save the current profile. Choose **File → Merge Profile…** and select a trusted source `.xml` file. Keep the matching `.json` in the same folder so GEX can find its page layouts. Plugins and panel scripts can execute Python.
+2. Check the source items you want. GEX remembers previous selections and remapping choices, so review the checked rows on each import.
+3. Under **Conversion**, choose whether to convert legacy keyboard and vJoy actions and legacy speech to Edge AI TTS. Both options start enabled.
+4. Click **Review merge…**. GEX presents the choices that apply to your selection. Review them before saving.
+
+### Choose what to bring across
+
+| Branch | What to select |
+| --- | --- |
+| **Devices** | Check a whole device or expand it and select individual inputs. Use **Mode / type** to distinguish the same control in different modes. |
+| **Additional modes** | Required modes and their parents come across automatically. Select extra modes to include them even without mappings. |
+| **Plugins** | Check all plugins or individual modules. A plugin's Python file must be available when the merged profile loads. |
+| **Overlays and web panels** | Select individual pages or the whole group. Include the corresponding **Devices → Overlay/Web** inputs for mapped controls. Reassign trusted local page modules after import. |
+| **Bitfocus panels** | Select the pages you need. GEX skips them if Companion is unavailable. Check the publication and feedback settings before use. |
+
+### Resolve modes, devices and conflicts
+
+- **Map modes** lets you use or create a mode, map it to an existing mode, or skip it and its dependent mappings. Check the inheritance shown beside each source mode.
+- **Singleton plugins** prevents a second copy of a single-instance plugin. **Skip** keeps the current instance. **Replace** uses the imported configuration. **Upgrade**, when available, keeps existing settings and merges new bindings.
+- **Map devices** lets you redirect missing hardware to a local device, skip it or add an input device as disconnected. For missing outputs, choose a virtual controller or skip the output. With the bridge enabled, **Create or activate** can provision a GEX device during review, before you save the profile.
+- **Map missing controls** lets you select a compatible control or skip it. For example, redirect an unavailable axis to a spare axis on the selected controller. Check both input and output assignments.
+- **Unresolved plugin conditions** lets you skip dependent mappings or keep them if the required plugin will register the condition when it loads. Verify retained conditions before activating.
+
+If two mappings target the same input in the same mode, **Resolve conflicts** applies one policy to the conflicts in this merge. **Skip existing mappings** is the initial default. **Append** keeps both sets of actions, which can cause a command to run twice. **Replace** substitutes the imported mappings for the existing ones.
+
+### Review and save the copy
+
+Check **Merge statistics**, **Required modules** and **Details** for skipped mappings or unavailable devices. Click **Merge and save copy…** and choose a new name with neither an existing XML nor a matching JSON file. GEX writes both files, enables the listed modules and opens the merged profile. Some services require a restart.
+
+Check each affected mode in **Tools → Input Viewer** and test the outputs. Keep the original files until you have verified the copy. For a worked example, [merge the Star Citizen demo](devices/star_citizen_user_guide.md#merge-the-star-citizen-demo-profile).
+
 ## Build and test mappings
 
 See [Input Panel, Filters, and Pagination](input_panel_user_guide.md) to find an input, limit the displayed rows, and jump between pages.
@@ -104,6 +139,8 @@ The catalog lives in `mapping_templates.sqlite3` in the GremlinEx user data dire
 
 ## Virtual controllers
 
+[Compare linear and momentary inputs in the Virtual Remap diagram](actions/map_to_virtual_user_guide.md#how-virtual-remap-routes-an-input) to choose an axis or button output.
+
 Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepad. Existing setups can use vJoy for virtual joysticks or ViGEm with **Map to Gamepad**. Create the virtual controller before assigning its controls in the game.
 
 GEX and Maestro Bridge installers select **gex-rail** train cab support by default. GEX installs or upgrades Maestro Bridge as needed and includes the train cab demo panel. Clearing the installer option preserves existing cabs. To add one later, select the experimental **gex-rail** profile in GEX's Maestro device manager. Its seven axes and 44 buttons are available to GEX output mappings. The cab's display and speaker state are available through the **GEX Rail** telemetry module when the simulator sends those reports.
@@ -120,6 +157,8 @@ If a saved device changed or you are migrating from vJoy to Maestro, save a back
 Use **Loopback** to pass an axis or button between mappings in the same profile. In the **Loopback** tab, create a named control, such as `brake-mix` or `panel-toggle`. Map a source to it with **Virtual Remap**, then add actions to that named input or read it with a joystick condition. Set its startup value under **Settings** if needed. A game can receive the result through a separate output action. See the [Loopback Device User Guide](devices/loopback_device_user_guide.md).
 
 ### State device
+
+[Follow the state diagram](devices/state_device_user_guide.md#how-states-and-conditions-work-together) to see how two switches can enable a separate command and play a ready sound.
 
 Use the **State** device for named flags, such as whether an annunciator is armed. Define the state, use [Map to State](actions/map_to_state_user_guide.md) to set, clear, toggle, or pulse it, and use a state condition to gate other actions. The state picker can search by partial name, category, and attribute. States can also drive an overlay LED or Stream Deck key appearance. See the [State Device User Guide](devices/state_device_user_guide.md).
 
@@ -138,9 +177,15 @@ To send an OSC message from a mapping, use **Map to OSC Ex** and set the target 
 
 Enable **SimConnect (MSFS)** in Modules and connect to the simulator. Use **Map to SimConnect** for commands and the telemetry picker for readings such as indicated speed or altitude. Install the optional GEX WASM module for simulator calculator expressions and the associated LVar access. The SimConnect tools also include experimental situation save and recall. See the [SimConnect Configuration Guide](actions/simconnect_configuration_user_guide.md) and the [SimConnect Action Guide](actions/map_to_simconnect_user_guide.md).
 
+### User plugins
+
+With the profile stopped, open **Plugins → Add Plugin** and choose a Python file. Select its instance to configure settings and bind triggers. If the plugin exposes buttons or axes, open its device tab or **Map Plugin Inputs** to assign actions.
+
+Try [ScreenSnapShot](plugins/screenshot_user_guide.md) for button events or [OpenTrack](devices/opentrack_user_guide.md) for axes. To build your own device and configuration panel, follow [Write a custom GEX plugin](plugins/writing_a_plugin.md).
+
 ### Star Citizen
 
-See the [Star Citizen Device User Guide](devices/star_citizen_user_guide.md) to set up telemetry and use game states in mappings and overlays.
+See the [Star Citizen Plugin User Guide](devices/star_citizen_user_guide.md) to set up telemetry and use game states in mappings and overlays.
 
 ## Overlay pages and Web panels
 

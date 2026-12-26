@@ -8,12 +8,12 @@
        button in Safari on iPad for that (native Fullscreen API). -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="GEX Overlay" />
+  <meta name="apple-mobile-web-app-title" content="GEX Web Panels" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#000000" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <title>GEX Overlay</title>
+  <title>GEX Web Panels</title>
   <link rel="stylesheet" href="/branding.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -34,7 +34,7 @@
     </div>
     <main id="chooser" hidden aria-labelledby="chooser-title">
       <section class="chooser-card">
-        <h1 id="chooser-title">Overlays</h1>
+        <h1 id="chooser-title">GEX Web Panels</h1>
         <p id="chooser-status" role="status"></p>
         <ul id="chooser-pages"></ul>
         <p id="chooser-error" role="alert" hidden></p>
@@ -51,6 +51,7 @@
       <img src="/made-with-gex.png" alt="Made with GEX" width="360" height="144" draggable="false" />
     </a>
   </div>
+  <script src="/readouts.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

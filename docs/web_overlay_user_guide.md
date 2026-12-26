@@ -127,6 +127,17 @@ On the GremlinEx computer, the **Connection** field shows whether the page choos
 
 ![Annotated Overlay/Web editor showing the page list, canvas, widget tools, and selected widget inspector.](assets/overlay-editor-workspace.png)
 
+## Smooth numeric readouts
+
+On a Web page, select a **Segment Display** or **Counter** and open **Geometry** in the widget inspector. The two options work independently.
+
+- **Smooth changes** moves the display toward each new reading in the browser. Large changes catch up faster. A new sample redirects the movement from the current displayed position.
+- **Whole numbers** rounds the visible value to the nearest integer. For example, a speed of `127.8` appears as `128`. Turn this off to use the display's usual decimal formatting.
+
+The first sample appears immediately. Text such as `001.20` keeps its original formatting, and missing data stops the animation. For a counter with several telemetry arguments, select one numeric argument per row to animate it. Raw segment bitmasks keep their exact patterns.
+
+These options leave the source reading, conditions and output mappings unchanged. **Polling → Interval** still controls how often GEX samples the widget. The browser draws the intermediate frames and respects the device's reduced-motion preference.
+
 ## Animate and stack SVG widgets
 
 1. Add **Other > SVG Widget** to a Web page. In the SVG section, choose a self-contained SVG file up to 4 MiB. Try `examples/Radar Sweep.svg` from the source tree.

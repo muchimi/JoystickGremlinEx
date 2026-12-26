@@ -164,6 +164,19 @@ class DefaultDeviceChecks(unittest.TestCase):
         logger.start()
         self.addCleanup(logger.stop)
 
+    def test_merge_only_provisions_selected_names_and_keeps_occupied_slot(self):
+        CONFIG.maestro_device_map = {"gex-1": 4}
+        self.maestro._controller_map = {4: NS(id="gex-1", index=4)}
+        self.maestro.createJoystickController = Mock(return_value=NS(index=0))
+        dialog = Mock()
+        dialog.exec.side_effect = [QtWidgets.QDialog.DialogCode.Rejected, QtWidgets.QDialog.DialogCode.Accepted]
+        with patch.dict(NAMESPACE, MaestroProfileDevicesDialog=Mock(return_value=dialog)):
+            self.assertEqual(self.maestro._offerRequiredDevices({}, {}, None, requested=("gex-5",)), ())
+            self.maestro.createJoystickController.assert_not_called()
+            self.assertEqual(self.maestro._offerRequiredDevices({}, {}, None, requested=("gex-5",)), (0,))
+        self.maestro.createJoystickController.assert_called_once_with(name="gex-5", at_index=0, refresh=False)
+        self.assertEqual(CONFIG.maestro_device_map, {"gex-1": 4, "gex-5": 0})
+
     def test_missing_profile_devices_reuse_definitions_and_fill_requested_slots(self):
         import gremlin
 

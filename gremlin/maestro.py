@@ -1910,6 +1910,22 @@ class Maestro:
         if not (slots or fallback_ids):
             return ()
 
+        return self._offerRequiredDevices(slots, fallback_ids, parent)
+
+    def offerMergeOutputs(self, names, parent=None):
+        """Confirm and attach only the service IDs selected for this merge."""
+        requested = tuple(dict.fromkeys(names))
+        if not requested or not gremlin.config.Configuration().maestro_enabled:
+            return {}
+        self._offerRequiredDevices({}, {}, parent, requested=requested)
+        self.waitForProfileInputDiscovery()
+        with self._lock:
+            slots = {c.id: c.index for c in self._controller_map.values() if c.id in requested}
+        return {name: device for name, slot in slots.items()
+                if (device := self.getDeviceAt(slot)) is not None and device.connected and not device.disabled}
+
+    def _offerRequiredDevices(self, slots, fallback_ids, parent, *, requested=()):
+        config = gremlin.config.Configuration()
         added = []
         try:
             if not self.ensureConnected():
@@ -1917,7 +1933,7 @@ class Maestro:
             with self._lock:
                 attached = {c.id: c.index for c in self._controller_map.values()}
             attached_slots = set(attached.values())
-            if attached_slots.issuperset(slots) and all(self._joystick_id(i - 1) in attached for i in fallback_ids):
+            if not requested and attached_slots.issuperset(slots) and all(self._joystick_id(i - 1) in attached for i in fallback_ids):
                 return ()
 
             active = {row["id"] for row in self.client.list("/maestro_devices")}
@@ -1948,6 +1964,19 @@ class Maestro:
                 if slot is not None:
                     missing[name] = slot
                     occupied[slot] = name
+            for name in requested:
+                if name in attached or name in missing:
+                    continue
+                preferred = self._service_index(name)
+                if preferred is None:
+                    raise ValueError(f"Invalid GEX service name {name}.")
+                slot = selection.get(name, preferred)
+                if occupied.get(slot, name) != name:
+                    slot = next((i for i in range(GEX_MAX_DEVICES) if i not in occupied), None)
+                if slot is None:
+                    raise RuntimeError("No free GEX bridge slots. Remap to an existing output.")
+                missing[name] = slot
+                occupied[slot] = name
             if not missing:
                 return ()
 

@@ -4,6 +4,18 @@ Use the **State Device** to create named on/off values in a GremlinEx profile. A
 
 Create the states in the State Device tab, change ordinary states with [Map to State](../actions/map_to_state_user_guide.md), and use their values in conditions or mappings. State definitions belong to the saved profile. Their runtime values are available across the profile's modes.
 
+## How states and conditions work together
+
+Follow the top row to see how two switches produce one **expression state**. Map each switch to an ordinary state using **Map to State → Hold**. The expression `panel_power and safety_open` turns `panel_ready` on when both switches are on. A press-only sound mapped to `panel_ready` announces that transition once.
+
+![Two switches set panel_power and safety_open. Their AND expression drives a ready sound and supplies a State condition on a separate command button.](../assets/gremlinex-states.png)
+
+[Open the full-size diagram](../assets/gremlinex-states.png)
+
+Follow the bottom row to see how a **State condition** checks the same value when you press a separate command button. Select **panel_ready → Pressed** and enable **Apply condition on press only**. Opening the cover with power on plays the sound. The virtual button waits for you to press the command.
+
+Test the release while holding the command button. Close the cover, then release the button. The virtual button should release even though `panel_ready` is now off. Press again with the cover closed and the command should stay blocked. [Build this example](../use_cases_and_solutions.md#enable-a-command-only-when-ready).
+
 ## Contents
 
 - [Create a state](#create-a-state)

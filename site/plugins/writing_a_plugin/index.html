@@ -1,0 +1,3721 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Advanced Windows game controller and keyboard/mouse mapping with voice recognition for HOTAS, HOSAS, simpits, interactive glass surfaces, custom panels, game overlays and telemetry, virtual device drivers, supports the OSC protocol for stage control devices, Streamdeck,  manufacturer agnostic, supports network remote control, integrates with various joysticks, gamepads, custom HID devices, and extensible via game modules and plugins, AI text to speech, advanced transforms and input splitting or merging.">
+      
+      
+      
+        <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/plugins/writing_a_plugin/">
+      
+      
+        <link rel="prev" href="../architecture/">
+      
+      
+        <link rel="next" href="../screenshot_user_guide/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Write a Custom Plugin - GremlinEx</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/made-with-gex.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#write-a-custom-gex-plugin" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GremlinEx" class="md-header__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  <img src="../../assets/gex-logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GremlinEx
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Write a Custom Plugin
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../overview/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Overview
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../quick_start/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Quick Start
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../usage/" class="md-tabs__link">
+          
+  
+  
+  Usage
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../resources/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Resources
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../scripting/" class="md-tabs__link">
+          
+  
+  
+  Scripting
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../credits/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Credits
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GremlinEx" class="md-nav__button md-logo" aria-label="GremlinEx" data-md-component="logo">
+      
+  <img src="../../assets/gex-logo.png" alt="logo">
+
+    </a>
+    GremlinEx
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quick_start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Usage
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../conditions_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditions User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../profile_startup_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Profile Startup and States
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../input_panel_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Input Panel, Filters, and Pagination
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5">
+        
+          
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Devices
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/joystick_gamepad_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Joysticks and gamepads
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/keyboard_mouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keyboard and mouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/midi_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MIDI inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/octavi_ifr1_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Octavi IFR1 inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/spacemouse_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SpaceMouse inputs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/bitfocus_companion_setup_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bitfocus Companion Setup Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../streamdeck/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream Deck and Button Panels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/loopback_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Loopback Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/osc_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OSC Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/state_device_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    State Device User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/voice_commands_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Voice Commands User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6">
+        
+          
+          <label class="md-nav__link" for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Containers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Containers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/sequence_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequence User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../containers/tempoex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TempoEx User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7">
+        
+          
+          <label class="md-nav__link" for="__nav_4_7" id="__nav_4_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Actions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Actions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Action Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../curve_editor_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Curve Editor User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/gated_axis_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gated Axis User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/keyboard_ex_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to Keyboard/Mouse Ex User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_state_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map to State User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/play_sound_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Play Sound/TTS User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/simconnect_configuration_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SimConnect Configuration User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../actions/map_to_virtual_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual Remap User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8">
+        
+          
+          <label class="md-nav__link" for="__nav_4_8" id="__nav_4_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlays
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Overlays
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../obs_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Designer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../button_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Button Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gauge_designer_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gauge Designer User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overlay_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay/Web Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../overlay_widget_showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overlay Widget Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../web_overlay_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web Overlay User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../telemetry_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Telemetry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_10" checked="">
+        
+          
+          <label class="md-nav__link" for="__nav_4_10" id="__nav_4_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Plugins
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Plugins
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write a Custom Plugin
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Write a Custom Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#try-the-plugin-in-a-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try the plugin in a profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decide-what-enters-and-leaves-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decide what enters and leaves the plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#define-the-plugin-and-its-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Define the plugin and its device
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-a-singleton-or-multiple-instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a singleton or multiple instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#create-a-settings-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Create a settings panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-a-dialog-from-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open a dialog from Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publish-the-axis-and-button-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish the axis and button events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-a-plugin-handler-and-a-user-mapping-on-the-same-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a plugin handler and a user mapping on the same input
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#make-a-custom-condition-available-to-other-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Make a custom condition available to other mappings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-a-keyboard-input-to-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send a keyboard input to the plugin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send a keyboard input to the plugin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#jump-to-either-end-with-left-ctrl-and-the-arrow-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jump to either end with Left Ctrl and the arrow keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-the-dial-to-a-gex-bridge-joystick-or-gamepad" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send the dial to a GEX Bridge joystick or gamepad
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send the dial to a GEX Bridge joystick or gamepad">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#let-the-profile-choose-the-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Let the profile choose the output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-to-a-bridge-axis-directly-from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write to a bridge axis directly from Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#respond-to-gex-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Respond to GEX events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-live-data-to-a-custom-web-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send live data to a custom web panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-a-gex-state-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a GEX state in Python
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publish-and-read-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish and read telemetry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Publish and read telemetry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#declare-a-source-and-publish-a-sample" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declare a source and publish a sample
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-data-from-another-plugin-or-simulator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read data from another plugin or simulator
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#write-a-backing-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a backing module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Write a backing module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#turn-a-telemetry-reading-into-a-mappable-button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Turn a telemetry reading into a mappable button
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#feed-a-designer-page-from-the-same-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feed a designer page from the same reading
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-output-to-bitfocus-companion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send output to Bitfocus Companion
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send output to Bitfocus Companion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bind-a-display-to-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bind a display to telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-a-persistent-indicator-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a persistent indicator directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#learn-from-the-delivered-plugins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Learn from the delivered plugins
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Learn from the delivered plugins">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#screensnapshot-separate-a-request-from-its-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ScreenSnapShot — separate a request from its result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opentrack-turn-a-stream-into-axes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenTrack — turn a stream into axes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#star-citizen-keep-mappings-when-labels-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen — keep mappings when labels change
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshoot-a-new-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshoot a new plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../screenshot_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ScreenSnapShot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/opentrack_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenTrack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11">
+        
+          
+          <label class="md-nav__link" for="__nav_4_11" id="__nav_4_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Star Citizen
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/star_citizen_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen Plugin User Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/star_citizen_inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inputs and Triggers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/star_citizen_module_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing Module API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../star%20citizen%20telemetry%20reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Star Citizen Telemetry Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../devices/msfs_simconnect_user_guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MSFS (Microsoft Flight Simulator) SimConnect
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../resources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6">
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Scripting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Advanced Scripting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user_plugin_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Plugin API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../credits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#try-the-plugin-in-a-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Try the plugin in a profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decide-what-enters-and-leaves-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Decide what enters and leaves the plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#define-the-plugin-and-its-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Define the plugin and its device
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-a-singleton-or-multiple-instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a singleton or multiple instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#create-a-settings-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Create a settings panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-a-dialog-from-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open a dialog from Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publish-the-axis-and-button-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish the axis and button events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-a-plugin-handler-and-a-user-mapping-on-the-same-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a plugin handler and a user mapping on the same input
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#make-a-custom-condition-available-to-other-mappings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Make a custom condition available to other mappings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-a-keyboard-input-to-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send a keyboard input to the plugin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send a keyboard input to the plugin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#jump-to-either-end-with-left-ctrl-and-the-arrow-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jump to either end with Left Ctrl and the arrow keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-the-dial-to-a-gex-bridge-joystick-or-gamepad" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send the dial to a GEX Bridge joystick or gamepad
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send the dial to a GEX Bridge joystick or gamepad">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#let-the-profile-choose-the-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Let the profile choose the output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-to-a-bridge-axis-directly-from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write to a bridge axis directly from Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#respond-to-gex-events" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Respond to GEX events
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-live-data-to-a-custom-web-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send live data to a custom web panel
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-a-gex-state-in-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check a GEX state in Python
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publish-and-read-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish and read telemetry
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Publish and read telemetry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#declare-a-source-and-publish-a-sample" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Declare a source and publish a sample
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-data-from-another-plugin-or-simulator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read data from another plugin or simulator
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#write-a-backing-module" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a backing module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Write a backing module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#turn-a-telemetry-reading-into-a-mappable-button" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Turn a telemetry reading into a mappable button
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#feed-a-designer-page-from-the-same-reading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feed a designer page from the same reading
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#send-output-to-bitfocus-companion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send output to Bitfocus Companion
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Send output to Bitfocus Companion">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bind-a-display-to-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bind a display to telemetry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-a-persistent-indicator-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write a persistent indicator directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#learn-from-the-delivered-plugins" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Learn from the delivered plugins
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Learn from the delivered plugins">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#screensnapshot-separate-a-request-from-its-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ScreenSnapShot — separate a request from its result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#opentrack-turn-a-stream-into-axes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenTrack — turn a stream into axes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#star-citizen-keep-mappings-when-labels-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Star Citizen — keep mappings when labels change
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshoot-a-new-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshoot a new plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="write-a-custom-gex-plugin">Write a custom GEX plugin<a class="headerlink" href="#write-a-custom-gex-plugin" title="Permanent link">¶</a></h1>
+<p>See the <a href="../architecture/">user plugin architecture diagram</a> to follow a keypress through Step Dial, the profile's mappings and a virtual gamepad.</p>
+<p>Build <strong>Step Dial</strong>, a plugin that turns two keys or joystick buttons into a stepped axis. A settings panel controls how far the dial moves on each press. When the dial returns to center, the plugin pulses a button you can map to a sound or another GEX action.</p>
+<p><a class="md-button" download="step_dial.py" href="../../examples/step_dial.py">Download the complete step_dial.py example</a></p>
+<p>The dial works without a game or tracking hardware. The optional <strong>Dial monitor</strong> page uses GEX Web Services. The snippets below are excerpts from the download. For the full list of methods and the older decorator-based scripting interface, see the <a href="../../user_plugin_api/">User Plugin API</a>.</p>
+<h2 id="try-the-plugin-in-a-profile">Try the plugin in a profile<a class="headerlink" href="#try-the-plugin-in-a-profile" title="Permanent link">¶</a></h2>
+<ol>
+<li>Save <code>step_dial.py</code> in a folder you control. Keep it there so GEX can find it when you reopen the profile. GEX imports Python files during configuration, so only load code you trust.</li>
+<li>Stop the profile. If you just created it, save it first. Open <strong>Plugins → Add Plugin</strong>, select the file and choose the <strong>Default</strong> instance of <strong>Step Dial</strong>.</li>
+<li>In <strong>Settings</strong>, set <strong>Steps from center to end</strong> to <strong>2</strong>. Under <strong>Configure Triggers</strong>, bind <strong>Increase</strong> and <strong>Decrease</strong> to two unused keys or joystick buttons.</li>
+<li>Open the <strong>Step Dial</strong> device tab or click <strong>Map Plugin Inputs</strong>. On <strong>Reached center</strong>, add a <strong>Play Sound</strong> action and choose a short sound. If you have a virtual controller, you can also map <strong>Dial position</strong> to an unused axis with <a href="../../actions/map_to_virtual_user_guide/">Virtual Remap</a>.</li>
+<li>Save and activate the profile. Press and release each trigger in the order below.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Press</th>
+<th style="text-align: right;">Dial position</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Increase</td>
+<td style="text-align: right;">+0.5</td>
+<td>Halfway to the positive end</td>
+</tr>
+<tr>
+<td>Increase</td>
+<td style="text-align: right;">+1.0</td>
+<td>At the end</td>
+</tr>
+<tr>
+<td>Increase</td>
+<td style="text-align: right;">+1.0</td>
+<td>No new axis event</td>
+</tr>
+<tr>
+<td>Decrease</td>
+<td style="text-align: right;">+0.5</td>
+<td>Halfway back</td>
+</tr>
+<tr>
+<td>Decrease</td>
+<td style="text-align: right;">0.0</td>
+<td>One button press and release. The sound plays once.</td>
+</tr>
+</tbody>
+</table>
+<p>Stop and reopen the profile. The step count, trigger bindings and mappings should still be there. The dial starts at center each time you activate the profile.</p>
+<h2 id="decide-what-enters-and-leaves-the-plugin">Decide what enters and leaves the plugin<a class="headerlink" href="#decide-what-enters-and-leaves-the-plugin" title="Permanent link">¶</a></h2>
+<p>A <strong>trigger</strong> calls your Python code. A <strong>plugin input</strong> lets your code run a mapping that the profile author chooses. For Step Dial, the user binds a physical button to <strong>Increase</strong>. The plugin calculates a position and publishes it on <strong>Dial position</strong>. The profile decides where that axis goes.</p>
+<table>
+<thead>
+<tr>
+<th>What you need</th>
+<th>What to register</th>
+<th>Where the user configures it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run a function when a key or button is pressed</td>
+<td><code>registerTrigger()</code></td>
+<td><strong>Configure Triggers</strong></td>
+</tr>
+<tr>
+<td>Expose a button or axis to GEX actions</td>
+<td><code>registerInputItem()</code></td>
+<td>Device tab or <strong>Map Plugin Inputs</strong></td>
+</tr>
+<tr>
+<td>Edit options specific to one instance</td>
+<td><code>registerPanelWidget()</code></td>
+<td>The named panel under <strong>Plugins</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A plugin can also publish inputs from an external source. OpenTrack, for example, receives pose data without requiring a key binding for each axis.</p>
+<h2 id="define-the-plugin-and-its-device">Define the plugin and its device<a class="headerlink" href="#define-the-plugin-and-its-device" title="Permanent link">¶</a></h2>
+<p>Import <code>AbstractPluginModule</code> from <code>gremlin.ui.user_plugin_management</code>. Give the class a unique display name and export it as <code>plugin_class</code> at file scope. GEX constructs the class when it loads the instance. Forward both constructor arguments to the base class.</p>
+<pre><code class="language-python">class StepDial(AbstractPluginModule):
+    name = "Step Dial"
+    description = "Move an axis one step at a time and pulse a button at center."
+
+    def __init__(self, profile=None, *, instance_id=None):
+        super().__init__(profile, instance_id=instance_id)
+        self.settings = self.registerPanelWidget("Settings", DialSettings())
+        self.registerTrigger("Increase", callback=self._step)
+        self.registerTrigger("Decrease", callback=self._step)
+        self.registerTrigger("Maximize", callback=self._maximize)
+        self.registerTrigger("Minimize", callback=self._minimize)
+        self.registerInputItem("Dial position", input_type=InputType.JoystickAxis,
+                               input_key="position")
+        self.registerInputItem("Reached center", input_key="center")
+        self.position = 0
+        self.limit = 4
+
+    # The runtime methods are shown below.
+
+plugin_class = StepDial
+</code></pre>
+<p>The base class creates a software device for the instance. Registering the first input makes that device available to GEX. Further inputs appear on the same device. GEX supplies the editor and routes events to the mapped containers. A plugin that only registers settings and triggers stays in <strong>Plugins</strong>.</p>
+<p>Three identifiers matter when you update a plugin.</p>
+<ul>
+<li><strong>Instance ID.</strong> GEX saves this UUID and uses it to derive the device and input IDs. Forward it unchanged on reload. The default is one instance per profile. Pass <code>singleton=False</code> to the base constructor if independent copies make sense for your plugin.</li>
+<li><strong>Input key.</strong> <code>"position"</code> identifies the mapping even if you later rename <strong>Dial position</strong>. Publish events using the key. If you omit <code>input_key</code>, the display name becomes the key. Keys must be unique within the instance.</li>
+<li><strong>Trigger and panel names.</strong> GEX uses these names to reconnect saved bindings and panel data. Keep them stable when you release an update.</li>
+</ul>
+<p>Inputs default to <code>mode="master"</code> and work across profile modes. To restrict an input to an existing mode and its descendants, pass a mode name such as <code>mode="Flight"</code>. Trigger bindings can have their own mode restrictions. Both must allow the event for the mapping to run.</p>
+<h2 id="choose-a-singleton-or-multiple-instances">Choose a singleton or multiple instances<a class="headerlink" href="#choose-a-singleton-or-multiple-instances" title="Permanent link">¶</a></h2>
+<p>By default, GEX allows one instance of a plugin file <strong>per profile</strong>. This is a <strong>singleton</strong>. A second profile can still have its own instance. Use this default for a single service, such as a receiver that owns one fixed UDP port. GEX checks the plugin file path when you add or copy an instance. Renaming an instance does not bypass that check.</p>
+<p>For two independently configured dials, replace the base constructor call in <code>StepDial.__init__</code> with this one.</p>
+<pre><code class="language-python">        super().__init__(profile, instance_id=instance_id, singleton=False)
+</code></pre>
+<p>Add a second instance in <strong>Plugins</strong>. Name the instances <strong>Trim</strong> and <strong>Zoom</strong>, assign different triggers and set different step counts. Each instance gets its own saved ID, settings, device, input mappings and counters. You can reuse <code>"position"</code> as an input key because GEX derives its ID from the instance ID.</p>
+<p>External resources need separate planning. Keep mutable state on <code>self</code>, give each receiver a distinct port and assign different Companion keys. Telemetry namespaces are shared across instances. For independent dials, replace <code>"step-dial"</code> in the telemetry example with <code>f"step-dial-{UUID(self.id).hex}"</code> and select the corresponding address in each consumer. Give the sources distinct display labels to help users pick the right one.</p>
+<h2 id="create-a-settings-panel">Create a settings panel<a class="headerlink" href="#create-a-settings-panel" title="Permanent link">¶</a></h2>
+<p>Subclass <code>pluginPanelWidget</code> and add Qt controls to its <code>main_layout</code>. Step Dial uses a spin box so the user can only enter a positive number of steps. Define the panel before the plugin class in your file.</p>
+<pre><code class="language-python">from PySide6 import QtWidgets
+from gremlin.input_types import InputType
+from gremlin.ui.user_plugin_management import AbstractPluginModule, pluginPanelWidget
+
+
+class DialSettings(pluginPanelWidget):
+    def __init__(self):
+        super().__init__("Settings")
+        form = QtWidgets.QFormLayout()
+        self.main_layout.addLayout(form)
+        self.steps = QtWidgets.QSpinBox()
+        self.steps.setRange(1, 20)
+        self.steps.setValue(4)
+        form.addRow("Steps from center to end", self.steps)
+
+    def to_xml(self):
+        node = super().to_xml()
+        node.set("steps", str(self.steps.value()))
+        return node
+
+    def from_xml(self, node, data=None, extra_data=None):
+        super().from_xml(node, data, extra_data)
+        try:
+            steps = int(node.get("steps", "4"))
+        except ValueError:
+            steps = 4
+        self.steps.setValue(max(1, min(20, steps)))
+</code></pre>
+<p><code>registerPanelWidget</code> returns the widget, so the plugin can read <code>self.settings.steps.value()</code>. GEX calls the XML hooks when it saves and restores the profile. Calling the base methods preserves the panel identity. The default of four lets older profiles load without a <code>steps</code> attribute. Clamping the restored value also protects the division in the next step.</p>
+<p>Keep configuration in the panel and temporary state on the plugin. Two users can share the same Python file and save different step counts in their profiles.</p>
+<h2 id="open-a-dialog-from-settings">Open a dialog from Settings<a class="headerlink" href="#open-a-dialog-from-settings" title="Permanent link">¶</a></h2>
+<p>Use a dialog for options that need more room or should change together. Step Dial keeps the current value visible in the pane. <strong>Edit steps…</strong> opens a working copy. Add the button at the end of <code>DialSettings.__init__</code> and define the slot on the same class.</p>
+<pre><code class="language-python">        edit = QtWidgets.QPushButton("Edit steps…")
+        edit.clicked.connect(self._edit_steps)
+        form.addRow(edit)
+
+    def _edit_steps(self):
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Dial setup")
+        layout = QtWidgets.QFormLayout(dialog)
+        draft = QtWidgets.QSpinBox()
+        draft.setRange(self.steps.minimum(), self.steps.maximum())
+        draft.setValue(self.steps.value())
+        layout.addRow("Steps from center to end", draft)
+        button = QtWidgets.QDialogButtonBox.StandardButton
+        buttons = QtWidgets.QDialogButtonBox(button.Ok | button.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self.steps.setValue(draft.value())
+        dialog.deleteLater()
+</code></pre>
+<p>The pane owns the dialog. Only <strong>OK</strong> copies the draft back to the control that <code>to_xml()</code> reads. Try entering 10 and clicking <strong>Cancel</strong>, then repeat with <strong>OK</strong>. Save and reload the profile to verify the accepted value. For a larger editor, validate all draft fields before accepting.</p>
+<h2 id="publish-the-axis-and-button-events">Publish the axis and button events<a class="headerlink" href="#publish-the-axis-and-button-events" title="Permanent link">¶</a></h2>
+<p>Add these methods inside <code>StepDial</code>. GEX passes the registered trigger name to each callback. <strong>Increase</strong> and <strong>Decrease</strong> share <code>_step</code>. <strong>Maximize</strong> and <strong>Minimize</strong> jump to the endpoints. All four use <code>_set_position</code> to publish changes.</p>
+<pre><code class="language-python">    def start(self):
+        self.limit = self.settings.steps.value()
+        self.position = 0
+
+    def _step(self, name):
+        delta = 1 if name == "Increase" else -1
+        return self._set_position(self.position + delta)
+
+    def _maximize(self, name):
+        return self._set_position(self.limit)
+
+    def _minimize(self, name):
+        return self._set_position(-self.limit)
+
+    def _set_position(self, requested):
+        new = max(-self.limit, min(self.limit, requested))
+        if new != self.position:
+            self.position = new
+            self.setAxisInputValue("position", new / self.limit)
+            if self._at_center():
+                self.triggerInputItem("center")
+        return True
+</code></pre>
+<p>The integer counter makes zero an exact comparison. The <a href="#make-a-custom-condition-available-to-other-mappings">custom condition below</a> defines <code>_at_center()</code>. Dividing by the configured limit gives GEX a finite axis value between −1 and +1. The callback returns <code>True</code> to report that it handled the trigger, even at an end stop.</p>
+<p>Choose an event method based on how long the input should stay active.</p>
+<table>
+<thead>
+<tr>
+<th>Source behavior</th>
+<th>Call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A one-time event, such as a completed screenshot</td>
+<td><code>self.triggerInputItem("center")</code> emits a press followed by a release.</td>
+</tr>
+<tr>
+<td>A switch that remains on</td>
+<td>Call <code>self.setButtonInputState("center", True)</code> on the rising edge and <code>self.setButtonInputState("center", False)</code> on the falling edge.</td>
+</tr>
+<tr>
+<td>A continuous reading</td>
+<td>Call <code>self.setAxisInputValue("position", value)</code> with a normalized sample.</td>
+</tr>
+</tbody>
+</table>
+<p>For a plugin that polls hardware or a socket, open the connection and start the timer in <code>start()</code>. Stop the timer, disconnect signals and close the connection in <code>stop()</code>. Make cleanup safe if startup only partially succeeded. Keep long-running work off the Qt UI thread and return widget updates to that thread.</p>
+<h2 id="run-a-plugin-handler-and-a-user-mapping-on-the-same-input">Run a plugin handler and a user mapping on the same input<a class="headerlink" href="#run-a-plugin-handler-and-a-user-mapping-on-the-same-input" title="Permanent link">¶</a></h2>
+<p>Suppose the user wants a sound at center and you want a count for a dashboard. Register the button first, then subscribe to its key in <code>StepDial.__init__</code>. The counter is shared with the web server, so import <code>Lock</code> from <code>threading</code>.</p>
+<pre><code class="language-python">        self.registerInputItem("Reached center", input_key="center")
+        self._lock = Lock()
+        self._centers = 0
+        self.registerInputHandler(self._on_center, input_key="center")
+</code></pre>
+<p>When <code>_set_position</code> calls <code>self.triggerInputItem("center")</code>, GEX calls this method once for the press and once for the release. Count only the press.</p>
+<pre><code class="language-python">    def _on_center(self, item, event):
+        if event.is_pressed:
+            with self._lock:
+                self._centers += 1
+</code></pre>
+<p>GEX runs observers before forwarding each event to the profile. The user can change or remove <strong>Play Sound</strong> without changing the count. The count records the button press even if a condition blocks the sound. Avoid emitting the same input inside its handler, which would call the handler again.</p>
+<p>For an axis, subscribe with <code>input_key="position"</code> and read <code>event.value</code>. Omit the filter to observe all active inputs from this instance. Preview samples do not call the handler. Register once in the constructor, or save the unsubscribe function returned by <code>registerInputHandler()</code> and call it in <code>stop()</code> if you subscribe in <code>start()</code>.</p>
+<h2 id="make-a-custom-condition-available-to-other-mappings">Make a custom condition available to other mappings<a class="headerlink" href="#make-a-custom-condition-available-to-other-mappings" title="Permanent link">¶</a></h2>
+<p>A condition answers a question when GEX evaluates a mapping. <strong>Dial at center</strong> can gate an unrelated button even when the dial has been stationary for several minutes. Import <code>UUID</code> and <code>uuid5</code> from <code>uuid</code> and override this hook on <code>StepDial</code>.</p>
+<pre><code class="language-python">    def _at_center(self):
+        return self.position == 0
+
+    def register_conditions(self):
+        condition_id = str(uuid5(UUID(self.id), "dial.at-center"))
+        self.registerCondition(condition_id, "Dial at center",
+                               callback=self._at_center,
+                               description="True when the dial position is zero.")
+</code></pre>
+<p>Step Dial uses the same test in two places. In <code>registerCondition</code>, pass <code>self._at_center</code> without parentheses so GEX can evaluate it whenever another mapping runs. In <code>_set_position</code>, call <code>self._at_center()</code> after updating the position. That call pulses <strong>Reached center</strong> only when the dial moves back to zero. The condition stays true while the dial rests there. Starting at zero makes the condition true without playing the sound.</p>
+<p>GEX calls the registration hook after restoring settings. Keep the string <code>"dial.at-center"</code> stable because the profile stores the resulting GUID. The callback runs on the thread evaluating the mapping, so avoid reading Qt controls or waiting for network data.</p>
+<ol>
+<li>Select the plugin and check <strong>Module Conditions</strong> for <strong>Dial at center</strong>.</li>
+<li>On a separate physical button, add an action. In its <strong>Conditions</strong> editor add <strong>Module Condition → Dial at center → Is true</strong>.</li>
+<li>Activate the profile. Try the button at startup, after <strong>Increase</strong>, and after <strong>Decrease</strong>. The action should run on the first and third attempts.</li>
+</ol>
+<h2 id="send-a-keyboard-input-to-the-plugin">Send a keyboard input to the plugin<a class="headerlink" href="#send-a-keyboard-input-to-the-plugin" title="Permanent link">¶</a></h2>
+<p>For a simple shortcut, open <strong>Plugins → Step Dial → Configure Triggers</strong>. Select <strong>Decrease</strong>, choose <strong>Keyboard</strong>, assign <strong>F9</strong> and click <strong>OK</strong>. Each press calls <code>_step("Decrease")</code>. This works with OSC disabled.</p>
+<p>For a shortcut that uses GEX conditions, create a second mapping on the <a href="../../devices/keyboard_mouse_user_guide/">Keyboard device</a>. In this example <strong>F10</strong> can move the dial one step away from center, and <strong>F9</strong> brings it back.</p>
+<ol>
+<li>Enable OSC in GEX. Under <strong>Configure Triggers</strong>, check the OSC address for <strong>Increase</strong>. The default is <code>/plugin/step-dial/increase</code>. Leave F10 unassigned in this dialog so it only takes the path through the condition.</li>
+<li>Stop the profile, open the <strong>Keyboard</strong> tab and select the intended mode. Under <strong>Keyboard/Mouse Inputs</strong>, click <strong>Listen</strong>, press F10 and release it.</li>
+<li>Add <strong>Map to OSC</strong>. Target the GEX OSC listener's host address and <strong>input port</strong>. Enter the address from step 1 and send one argument with value <code>1</code> on press and <code>0</code> on release.</li>
+<li>In the mapping's <strong>Conditions</strong> editor, add <strong>Module Condition → Dial at center → Is true</strong>. Set the dial to two steps per side, save and activate.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Key press</th>
+<th>Condition before the press</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F10</td>
+<td>True</td>
+<td><strong>Increase</strong> moves the axis to +0.5.</td>
+</tr>
+<tr>
+<td>F10 again</td>
+<td>False</td>
+<td>GEX blocks the action. The axis stays at +0.5.</td>
+</tr>
+<tr>
+<td>F9</td>
+<td>Direct binding, always allowed in its assigned mode</td>
+<td><strong>Decrease</strong> returns to zero and pulses <strong>Reached center</strong>.</td>
+</tr>
+<tr>
+<td>F10</td>
+<td>True</td>
+<td><strong>Increase</strong> works again.</td>
+</tr>
+</tbody>
+</table>
+<p>The OSC trigger uses the callback already registered by <code>self.registerTrigger("Increase", callback=self._step)</code>. GEX supplies the trigger name to the callback. You can use the same address from another device mapping. Check the trigger's mode as well as the Keyboard mapping's mode.</p>
+<h3 id="jump-to-either-end-with-left-ctrl-and-the-arrow-keys">Jump to either end with Left Ctrl and the arrow keys<a class="headerlink" href="#jump-to-either-end-with-left-ctrl-and-the-arrow-keys" title="Permanent link">¶</a></h3>
+<p>The <a href="../../examples/step_dial.py">Step Dial download</a> includes two custom calls for jumping straight to an endpoint. Use the <strong>Keyboard/Mouse Inputs</strong> list to give each shortcut its own mapping and conditions. These mappings work independently of <strong>Increase</strong> and <strong>Decrease</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Map to OSC address</th>
+<th>Plugin callback</th>
+<th style="text-align: right;">Dial position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Left Ctrl + ↑</strong></td>
+<td><code>/plugin/step-dial/maximize</code></td>
+<td><code>_maximize("Maximize")</code></td>
+<td style="text-align: right;">+1.0</td>
+</tr>
+<tr>
+<td><strong>Left Ctrl + ↓</strong></td>
+<td><code>/plugin/step-dial/minimize</code></td>
+<td><code>_minimize("Minimize")</code></td>
+<td style="text-align: right;">−1.0</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>Stop the profile and enable OSC. In <strong>Plugins → Step Dial → Configure Triggers</strong>, verify the two addresses above. If you customized either address, use the one shown in GEX.</li>
+<li>Open the <strong>Keyboard</strong> device in the desired mode. Under <strong>Keyboard/Mouse Inputs</strong>, click <strong>Listen</strong>. Hold <strong>Left Ctrl</strong>, tap <strong>Up Arrow</strong>, then release <strong>Left Ctrl</strong>. Check that the row shows both keys together. Repeat with <strong>Down Arrow</strong> to create the second row.</li>
+<li>On each row add a <strong>Basic</strong> container with <strong>Map to OSC</strong>. Use the GEX listener's host and input port, enter the matching address from the table and send one numeric argument, <code>1</code> on press and <code>0</code> on release. Leave <strong>Dial at center</strong> off both rows so you can jump directly from one end to the other.</li>
+<li>Save and activate. Press <strong>Left Ctrl + ↑</strong> and release both keys. <strong>Dial position</strong> should stay at +1.0. Press <strong>Left Ctrl + ↓</strong> to jump to −1.0. The arrow keys alone should leave the dial unchanged.</li>
+</ol>
+<p>For example, with four steps per side, <code>_minimize</code> passes −4 to <code>_set_position</code>, which divides by 4 and publishes −1.0. Jumping across zero never lands on it, so <strong>Reached center</strong> stays silent. Repeating a shortcut at the same endpoint produces no extra axis event.</p>
+<p><strong>Without OSC</strong>, open <strong>Plugins → Step Dial → Configure Triggers</strong>, select <strong>Maximize</strong>, choose <strong>Keyboard</strong> and select <strong>Left Control</strong> and <strong>Up</strong> together. Repeat for <strong>Minimize</strong> with <strong>Left Control</strong> and <strong>Down</strong>, then click <strong>OK</strong>. Use one binding method per shortcut to avoid calling the handler twice.</p>
+<h2 id="send-the-dial-to-a-gex-bridge-joystick-or-gamepad">Send the dial to a GEX Bridge joystick or gamepad<a class="headerlink" href="#send-the-dial-to-a-gex-bridge-joystick-or-gamepad" title="Permanent link">¶</a></h2>
+<h3 id="let-the-profile-choose-the-output">Let the profile choose the output<a class="headerlink" href="#let-the-profile-choose-the-output" title="Permanent link">¶</a></h3>
+<ol>
+<li>Run the Maestro Bridge service and enable the Maestro module in GEX. Under <strong>Tools → Maestro Devices…</strong>, refresh the devices. Choose a joystick or gamepad, enable <strong>Active on host</strong> and <strong>Include in Gremlin</strong>, then click <strong>Apply to Gremlin</strong>.</li>
+<li>Open <strong>Step Dial → Dial position</strong> and add <a href="../../actions/map_to_virtual_user_guide/">Virtual Remap</a>. Select the bridge device and choose a centered axis such as joystick <strong>X</strong> or gamepad <strong>Left Stick X</strong>. Use the full axis range with no inversion.</li>
+<li>Activate the profile and open a controller monitor on the bridge host. With the keyboard example above, F10 should move the axis halfway right. F9 should center it. To test the negative side, press F9 again.</li>
+</ol>
+<p>The line <code>self.setAxisInputValue("position", new / self.limit)</code> supplies the normalized value to Virtual Remap. The profile author can switch controllers without editing Python.</p>
+<h3 id="write-to-a-bridge-axis-directly-from-python">Write to a bridge axis directly from Python<a class="headerlink" href="#write-to-a-bridge-axis-directly-from-python" title="Permanent link">¶</a></h3>
+<p>If your plugin owns an output, you can send the value directly. Use this alternative on an axis with no other mapping writing to it. Import <code>joystick_handling</code> from <code>gremlin</code> and add the following method to <code>StepDial</code>. Replace the example name and axis ID with the ones for your device.</p>
+<pre><code class="language-python">    def _write_bridge(self, value):
+        name, axis_id = "GEX-Trim", 1
+        matches = [device for device in joystick_handling.maestro_devices()
+                   if device.name == name and device.connected and not device.disabled]
+        if len(matches) != 1:
+            return
+        guid = matches[0].device_guid
+        target = joystick_handling.get_output_target(guid)
+        if target is None or target.kind != "maestro":
+            return
+        joystick_handling.set_axis(guid, axis_id, max(-1.0, min(1.0, value)))
+</code></pre>
+<p>In <code>_set_position</code>, call <code>self._write_bridge(new / self.limit)</code> immediately after updating <code>self.position</code>. Call <code>self._write_bridge(0.0)</code> in <code>start()</code> and <code>stop()</code> to center the output you own. Keep <code>setAxisInputValue</code> if other mappings also use the plugin axis.</p>
+<p>The example skips missing or ambiguous device names. GEX checks the axis ID against the target's available axes. For a reusable plugin, let the user select the device and axis in Settings and save the device GUID and axis ID. The download leaves bridge routing to Virtual Remap so it can run without a particular controller.</p>
+<h2 id="respond-to-gex-events">Respond to GEX events<a class="headerlink" href="#respond-to-gex-events" title="Permanent link">¶</a></h2>
+<p>Step Dial counts returns to center since the last mode change. Import <code>EventListener</code> from <code>gremlin.event_handler</code> and initialize <code>self._listener = None</code> in the constructor. Connect at profile start and disconnect at stop so reactivation does not accumulate callbacks.</p>
+<pre><code class="language-python">    def start(self):
+        self.limit = self.settings.steps.value()
+        self.position = 0
+        self._reset_count()
+        if self._listener is None:
+            self._listener = EventListener()
+            self._listener.runtime_mode_changed.connect(self._reset_count)
+
+    def stop(self):
+        if self._listener is not None:
+            self._listener.runtime_mode_changed.disconnect(self._reset_count)
+            self._listener = None
+
+    def _reset_count(self, mode=None):
+        with self._lock:
+            self._centers = 0
+</code></pre>
+<p><code>runtime_mode_changed</code> passes the new mode name. The optional argument also lets startup call the same reset method directly. To keep separate totals per mode, use the supplied name as a dictionary key. The editor has a separate <code>edit_mode_changed</code> signal. Use the runtime signal for logic that should only run during play.</p>
+<h2 id="send-live-data-to-a-custom-web-panel">Send live data to a custom web panel<a class="headerlink" href="#send-live-data-to-a-custom-web-panel" title="Permanent link">¶</a></h2>
+<p>Step Dial serves an HTML page and a JSON endpoint through GEX Web Services. The page requests the latest count twice a second. This works well for a status display because a newly opened page gets the current total without replaying old events.</p>
+<p>Import <code>json</code> and add <code>self.registerWebPanel("Dial monitor", handler=self._get_page)</code> to the constructor. GEX assigns a URL prefix and adds <strong>Web Panels → Open Dial monitor</strong> to the plugin pane. The GET handler receives the path relative to that prefix and returns an HTTP status, bytes and a MIME type.</p>
+<pre><code class="language-python">    def _get_page(self, path):
+        if path == "":
+            return 200, PAGE, "text/html; charset=utf-8"
+        if path == "state":
+            with self._lock:
+                data = {"centers": self._centers}
+            return 200, json.dumps(data).encode(), "application/json"
+        return 404, b"Unknown path", "text/plain"
+</code></pre>
+<p>Define <code>PAGE</code> at module scope before exporting <code>plugin_class</code>. The relative URL keeps requests under the correct plugin mount. The next poll starts after the previous request completes.</p>
+<pre><code class="language-python">PAGE = b"""&lt;!doctype html&gt;
+&lt;title&gt;Dial monitor&lt;/title&gt;
+&lt;h1&gt;Returns to center in this mode&lt;/h1&gt;
+&lt;output id="count"&gt;Waiting...&lt;/output&gt;
+&lt;script&gt;
+async function refresh() {
+    const count = document.getElementById("count");
+    try {
+        const response = await fetch("./state", {cache: "no-store"});
+        if (!response.ok) throw Error(response.status);
+        count.textContent = (await response.json()).centers;
+    } catch {
+        count.textContent = "Disconnected";
+    }
+    setTimeout(refresh, 500);
+}
+refresh();
+&lt;/script&gt;"""
+</code></pre>
+<p>Enable Web Services and the overlay module in GEX, activate the profile and open <strong>Dial monitor</strong>. Press <strong>Increase</strong> and <strong>Decrease</strong> to see the count advance from 0 to 1. Switch runtime modes and the display should return to 0. If the page loads but the count stalls, inspect the browser’s network requests for <code>state</code>. A successful response looks like <code>{"centers": 1}</code>.</p>
+<p>The HTTP handler runs on a worker thread. Copy shared values under the lock and release it before encoding the response. Keep Qt widgets out of the handler. Serve only data you intend to expose to clients that can reach the listener. For an embedded view, pass a <code>QWebEngineView</code> as the second argument to <code>registerWebPanel</code>. For browser-to-plugin commands, see the <a href="../../user_plugin_api/#mount-an-html-page-from-a-plugin">POST handler contract</a>.</p>
+<h2 id="check-a-gex-state-in-python">Check a GEX state in Python<a class="headerlink" href="#check-a-gex-state-in-python" title="Permanent link">¶</a></h2>
+<p>Suppose <strong>Increase</strong> and <strong>Decrease</strong> should work only when the profile author has armed the dial. Create a Boolean state named <code>DialEnabled</code> on the <a href="../../devices/state_device_user_guide/">State device</a> and map a switch to change it. Import <code>StateData</code> from <code>gremlin.ui.state_device</code>. Add this optional guard at the beginning of <code>_step</code> to restrict stepping, or put it in <code>_set_position</code> to restrict all four triggers.</p>
+<pre><code class="language-python">        enabled = StateData().getValue("DialEnabled")
+        if enabled is not True:
+            return True  # The trigger was handled. Leave the dial where it is.
+</code></pre>
+<p><code>getValue()</code> returns <code>True</code> or <code>False</code> for a defined state and <code>None</code> for an unknown name. This example requires explicit permission to move. To let profiles without the state keep working, use <code>if enabled is False:</code> instead. Read the value at the point of use so changes take effect on the next press. Expression states evaluate when read.</p>
+<h2 id="publish-and-read-telemetry">Publish and read telemetry<a class="headerlink" href="#publish-and-read-telemetry" title="Permanent link">¶</a></h2>
+<p>The downloaded plugin publishes the most recent movement as <strong>Recent dial position</strong>. A mapping, a panel and another plugin can all consume that reading. The dial also keeps its own position so it continues to work when the reading expires.</p>
+<h3 id="declare-a-source-and-publish-a-sample">Declare a source and publish a sample<a class="headerlink" href="#declare-a-source-and-publish-a-sample" title="Permanent link">¶</a></h3>
+<p>Import <code>TelemetryArgument</code> and <code>TelemetryCommand</code> from <code>gremlin.telemetry</code>. GEX calls <code>register_telemetry()</code> after restoring the instance settings. Declare the point here so the picker can show it before the first sample arrives.</p>
+<pre><code class="language-python">    def register_telemetry(self):
+        self.readings = self.registerTelemetrySource(
+            "step-dial", module_name=self.name, max_age=2.0,
+            commands=(TelemetryCommand("position", "Recent dial position",
+                                       (TelemetryArgument("Position", "number"),)),))
+</code></pre>
+<p>In <code>_set_position</code>, immediately after publishing the axis, send the normalized sample. The trailing comma makes a one-argument tuple.</p>
+<pre><code class="language-python">            self.readings.publish_frame({"position": (new / self.limit,)})
+</code></pre>
+<p>GEX combines the namespace and path into <code>/step-dial/position</code>. The sample expires after two seconds without movement. Call <code>self.readings.clear()</code> in <code>stop()</code> so consumers see a clear immediately. For a continuous sensor, publish fresh samples while it is connected. A complete frame clears omitted points. Use <code>complete=False</code> for partial updates.</p>
+<h3 id="read-data-from-another-plugin-or-simulator">Read data from another plugin or simulator<a class="headerlink" href="#read-data-from-another-plugin-or-simulator" title="Permanent link">¶</a></h3>
+<p>Use the telemetry picker to find the address and argument order. Another plugin can check the dial whenever its own trigger runs.</p>
+<pre><code class="language-python">from gremlin.telemetry import TelemetryHub
+
+def recently_at_limit():
+    args = TelemetryHub().latest("/step-dial/position")
+    return args is not None and abs(args[0]) &gt;= 1
+</code></pre>
+<p>A zero reading is valid. Missing, disabled or expired readings return <code>None</code>. To react to changes, subscribe in the consuming plugin's <code>start()</code> and remove the subscription in <code>stop()</code>. Initialize <code>self._unsubscribe = None</code> in its constructor.</p>
+<pre><code class="language-python">    def start(self):
+        self._unsubscribe = TelemetryHub().register_change_handler(
+            "step-dial", self._changed)
+
+    def _changed(self, command, old_args, new_args):
+        if command.path == "position":
+            self.last_position = None if new_args is None else new_args[0]
+
+    def stop(self):
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
+</code></pre>
+<p>The callback runs on the publisher's thread. Queue UI work onto the Qt thread. An explicit clear calls the handler with <code>new_args=None</code>. Expiration alone sends no event, so use <code>latest()</code> when freshness matters. See the <a href="../../user_plugin_api/#telemetry">telemetry API</a> for additional options.</p>
+<h2 id="write-a-backing-module">Write a backing module<a class="headerlink" href="#write-a-backing-module" title="Permanent link">¶</a></h2>
+<p>A backing module is a separate Python file that adds behavior to a host. Choose the host according to what should drive your code.</p>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>Where to select the file</th>
+<th>Entry point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Step Dial</td>
+<td><strong>Settings → Choose telemetry module…</strong></td>
+<td>A <code>TelemetryModule</code> subclass</td>
+</tr>
+<tr>
+<td>A GEX Web Panel built in the designer</td>
+<td><strong>Canvas → Python module</strong></td>
+<td>Decorated page functions</td>
+</tr>
+<tr>
+<td>Bitfocus Companion pages</td>
+<td><strong>Bitfocus manager → Devices &amp; settings → Profile backing module</strong></td>
+<td>A public function selected on each key</td>
+</tr>
+</tbody>
+</table>
+<h3 id="turn-a-telemetry-reading-into-a-mappable-button">Turn a telemetry reading into a mappable button<a class="headerlink" href="#turn-a-telemetry-reading-into-a-mappable-button" title="Permanent link">¶</a></h3>
+<p><a class="md-button" download="dial_limit.py" href="../../examples/dial_limit.py">Download dial_limit.py</a></p>
+<p>Save this file separately from <code>step_dial.py</code>. GEX creates the handler and calls it with the owning plugin's telemetry. The <code>module:</code> prefix identifies inputs contributed by the backing module.</p>
+<pre><code class="language-python">from gremlin.telemetry import TelemetryModule
+
+
+class DialLimit(TelemetryModule):
+    button_inputs = {"module:limit": "Reached either end"}
+
+    def telemetry_changed(self, command, args):
+        if command.path == "position" and args and abs(args[0]) &gt;= 1:
+            self.trigger_input("module:limit")
+</code></pre>
+<ol>
+<li>Stop the profile. Select <strong>Step Dial → Settings → Choose telemetry module…</strong> and choose the trusted <code>dial_limit.py</code> file. Python runs when the file is loaded.</li>
+<li>Map <strong>Reached either end</strong> on the Step Dial device to a different sound from <strong>Reached center</strong>. Save and activate the profile.</li>
+<li>With two steps per side, press <strong>Increase</strong> twice. The second press produces the limit sound. A third press leaves the axis unchanged and produces no new sample.</li>
+</ol>
+<p>To support this in your own plugin, wire a file picker to <code>self.registerTelemetryModule(path)</code> while the profile is stopped. Pass <code>None</code> to clear the selection. See <code>_choose_module</code> and <code>_select_module</code> in the download. GEX saves the assignment and manages subscriptions. A moved profile may require local file selection again. Use <code>profile_start()</code> and <code>profile_stop()</code> for resources owned by the handler. See the <a href="../../user_plugin_api/#optional-telemetry-modules">module hooks</a>.</p>
+<h3 id="feed-a-designer-page-from-the-same-reading">Feed a designer page from the same reading<a class="headerlink" href="#feed-a-designer-page-from-the-same-reading" title="Permanent link">¶</a></h3>
+<p>For a page created in the GEX designer, save the following as a separate page module. Select it on the canvas and bind a display's <strong>Custom module</strong> value to <code>dial_percent</code>. Each movement publishes a signed percentage. The page keeps the last displayed sample between movements.</p>
+<pre><code class="language-python">from gremlin.overlay_api import on_telemetry
+
+@on_telemetry("/step-dial/position")
+def show_position(ctx, position):
+    ctx.publish("dial_percent", round(position * 100))
+</code></pre>
+<p>The designer supplies <code>ctx</code>. The earlier <strong>Dial monitor</strong> example serves its own HTML and JSON. See the <a href="../../overlay_module_api/">page backing module API</a> for button clicks, navigation and widget updates.</p>
+<h2 id="send-output-to-bitfocus-companion">Send output to Bitfocus Companion<a class="headerlink" href="#send-output-to-bitfocus-companion" title="Permanent link">¶</a></h2>
+<p>If Companion is installed, <a href="../../devices/bitfocus_companion_setup_guide/">connect it and publish a page</a> using <strong>Tools → Bitfocus manager…</strong>. Keep Companion running and activate the profile. Choose one of the following ways to drive each key.</p>
+<h3 id="bind-a-display-to-telemetry">Bind a display to telemetry<a class="headerlink" href="#bind-a-display-to-telemetry" title="Permanent link">¶</a></h3>
+<p>Select a display, click <strong>Telemetry…</strong> beside <strong>Feedback</strong>, choose <code>/step-dial/position</code>, and set <strong>Argument index</strong> to <strong>0</strong>. Use <strong>Direct feedback</strong> for the normalized number. To display a percentage, save this function in the profile's Bitfocus backing module and select <strong>dial_percent</strong> under <strong>Update callback</strong>.</p>
+<pre><code class="language-python">def dial_percent(value):
+    return None if value is None else round(value * 100)
+</code></pre>
+<p>Use a label such as <code>{value}%</code>. With two steps per side, the first <strong>Increase</strong> displays 50%. The reading becomes unavailable after two seconds. A profile shares one Bitfocus module across its pages, so add the function to any existing module. See the <a href="../../devices/bitfocus_companion_setup_guide/#bitfocus-callback-api">Bitfocus callback API</a>.</p>
+<h3 id="write-a-persistent-indicator-directly">Write a persistent indicator directly<a class="headerlink" href="#write-a-persistent-indicator-directly" title="Permanent link">¶</a></h3>
+<p>To keep a display at the last position until the dial moves again, reserve an indicator and a numeric display for Python. Choose <strong>Direct feedback</strong> and leave <strong>Feedback</strong> and <strong>Press / release</strong> empty so automatic updates do not overwrite them. Add this method to <code>StepDial</code> and call <code>self._update_panel()</code> after assigning <code>self.position = new</code> in <code>_set_position</code>. Enable the call only for profiles that use Companion.</p>
+<pre><code class="language-python">    def _update_panel(self):
+        panel = self.profile.bitfocus
+        panel.set_button(8, 0, 0, self.position == 0)
+        panel.set_value(8, 0, 1, round(100 * self.position / self.limit))
+</code></pre>
+<p>Replace <strong>8</strong> with the published page number. Pages start at 1. Rows and columns start at 0. The first call lights the top-left key at center. The second writes the percentage one key to its right. For a multi-key display, address the leftmost key. A telemetry backing module accesses the same controller as <code>self.plugin.profile.bitfocus</code>.</p>
+<p>These calls queue visual updates without running key actions or sending OSC commands. The controller exists even if Companion is offline, so its presence cannot confirm delivery. Check the published page and key coordinates if nothing changes. The downloadable dial works without Companion.</p>
+<h2 id="learn-from-the-delivered-plugins">Learn from the delivered plugins<a class="headerlink" href="#learn-from-the-delivered-plugins" title="Permanent link">¶</a></h2>
+<p>Find these files under <code>plugins/</code> beside <code>gremlinEx.exe</code> or at the repository root. Each demonstrates a different part of the same API.</p>
+<h3 id="screensnapshot-separate-a-request-from-its-result">ScreenSnapShot — separate a request from its result<a class="headerlink" href="#screensnapshot-separate-a-request-from-its-result" title="Permanent link">¶</a></h3>
+<p>Open <code>screenshot/ScreenSnapShot.py</code>. Follow <strong>Take screenshot</strong> from <code>registerTrigger</code> to <code>_take_screenshot</code>. The capture runs asynchronously. The plugin exposes <strong>Screenshot started</strong> and <strong>Screenshot saved</strong> as separate mappable buttons. The completion callback checks that the original profile session is still active before it pulses <strong>Screenshot saved</strong>. This keeps a late completion from firing a mapping in a newly started profile.</p>
+<p>For a file or folder setting, look at <code>ScreenshotPanel</code>. It combines a GEX path control with a <strong>Reveal</strong> button and writes <code>save-path</code> only when the user supplies a custom folder. <a href="../screenshot_user_guide/">Try the screenshot demo profile</a>.</p>
+<h3 id="opentrack-turn-a-stream-into-axes">OpenTrack — turn a stream into axes<a class="headerlink" href="#opentrack-turn-a-stream-into-axes" title="Permanent link">¶</a></h3>
+<p>Open <code>opentrack/OpenTrack.py</code>. <code>OpenTrackSettings</code> stores the UDP port and shortcuts. <code>OpenTrackPlugin</code> loops over <code>AXES</code> to register X, Y, Z, Yaw, Pitch and Roll. <code>decode_pose</code> scales and limits each reading. <code>_publish_pose</code> divides the signed sample by 32767 and sends only changed values. If packets stop, <code>_poll</code> publishes a neutral pose so a lost connection does not leave an axis deflected.</p>
+<p>Use this pattern for a sensor whose channels are known in advance. <a href="../../devices/opentrack_user_guide/">Configure OpenTrack</a>.</p>
+<h3 id="star-citizen-keep-mappings-when-labels-change">Star Citizen — keep mappings when labels change<a class="headerlink" href="#star-citizen-keep-mappings-when-labels-change" title="Permanent link">¶</a></h3>
+<p>Open <code>starcitizen/StarCitizen.py</code>. <code>register_telemetry_inputs</code> iterates available definitions. <code>_register_telemetry_input</code> supplies a readable label, a tooltip and a stable <code>input_key</code> such as <code>telemetry:42</code>. A label can change without breaking the saved mapping. <code>_mapped_key</code> shows how this plugin chooses among mappings in the active mode, its ancestors and Master.</p>
+<p>For game setup and the plugin’s own extension points, see the separate <a href="../../devices/star_citizen_user_guide/">Star Citizen plugin guide</a>, <a href="../../devices/star_citizen_inputs/">inputs and triggers</a> and <a href="../../devices/star_citizen_module_api/">backing module API</a>.</p>
+<h2 id="troubleshoot-a-new-plugin">Troubleshoot a new plugin<a class="headerlink" href="#troubleshoot-a-new-plugin" title="Permanent link">¶</a></h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The plugin will not load</td>
+<td>Check the GEX log for import errors. Verify that <code>plugin_class</code> points to the class itself and that the file is still at the saved path.</td>
+</tr>
+<tr>
+<td>Settings appear but the device tab is missing</td>
+<td>Check that the constructor registered an input. Enable <strong>Options → Modules → Show plugin inputs as device tabs</strong> or use <strong>Map Plugin Inputs</strong>.</td>
+</tr>
+<tr>
+<td>The callback runs but no action fires</td>
+<td>Activate the correct profile, check both mode restrictions and confirm that the input has a mapped action. Pass the registered key to the event method.</td>
+</tr>
+<tr>
+<td>A setting resets after reload</td>
+<td>Save the profile, check the panel name and verify that both XML hooks use the same attribute name.</td>
+</tr>
+</tbody>
+</table>
+<p>Continue with the <a href="../../user_plugin_api/">User Plugin API</a> for input observers, module conditions, telemetry and embedded web panels.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+  
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+  <img class="gex-watermark" src="../../assets/made-with-gex.png" alt="Made with GEX" width="360" height="144">
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

@@ -1876,7 +1876,7 @@ class AbstractPluginModule:
         :params singleton: (optional) Whether this plugin should have a single instance per profile.
         """
         self.profile = profile if profile is not None else shared_state.current_profile
-        self.id = instance_id or get_guid()
+        self.id = gremlin.user_plugin.plugin_instance_id(instance_id)
         self.model = pluginInputItemListModel(self.profile)
         self.triggers = {}
         self.panels = {}
@@ -2465,9 +2465,8 @@ class AbstractPluginModule:
 
     def from_xml(self, node, data=None, extra_data: dict | None = None):
         """Restore profile data into this instance's registrations."""
-        instance_id = node.get("id", self.id)
+        instance_id = gremlin.user_plugin.ensure_plugin_instance_id(node, self.id)
         if instance_id != self.id:
-            UUID(instance_id)
             self.detach()
             self.id = instance_id
             self._input_device.device_guid = self._input_device_guid()

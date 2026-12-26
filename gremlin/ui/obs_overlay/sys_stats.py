@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -88,7 +89,7 @@ def stat_caption(key: str) -> str:
     return STAT_LABELS.get(kind, "Counter")
 
 
-def _format_telemetry(entry):
+def _format_telemetry(entry, samples=None):
     address = entry.get("telemetry_address") or ""
     if not address or TelemetryHub().command(address) is None:
         return "n/a"
@@ -104,6 +105,8 @@ def _format_telemetry(entry):
             return "n/a"
         args = args[index - 1:index]
     readings = []
+    if samples is not None and len(args) == 1:
+        samples.append(args[0])
     for value in args:
         if isinstance(value, bool):
             readings.append("On" if value else "Off")
@@ -140,7 +143,7 @@ def uses_hardware_stat(entry):
     )
 
 
-def _format_system_stat(kind, style):
+def _format_system_stat(kind, style, browser_sample=None):
     if kind in ("time", "time_s"):
         seconds = ":%S" if kind == "time_s" else ""
         if _use_12h(style):
@@ -153,27 +156,22 @@ def _format_system_stat(kind, style):
     reading = TelemetryHub().latest(f"/hardware/{path}")
     value = reading[0] if reading else None
     prefix = caption if not style.get("show_caption", True) else ""
-    if unit == "°C":
-        return _format_temp(value, str(style.get("temp_unit") or "C").casefold(), prefix)
     if value is None:
         caption = "FPS" if unit == "FPS" and not style.get("show_caption", True) else prefix
         missing = "—" if kind in ("cpu", "cpu_clock", "ram") else "n/a"
         return f"{caption} {missing}" if caption else missing
+    precision = 0
     if kind == "cpu_clock" and value >= 1000:
-        text = f"{value / 1000:.2f} GHz"
-    elif unit == "FPS":
-        return f"{value:.0f}" if style.get("show_caption", True) else f"{value:.0f} FPS"
-    else:
-        text = f"{value:.0f} {unit}"
-    return f"{prefix} {text}" if prefix else text
-
-
-def _format_temp(celsius, unit: str, prefix: str) -> str:
-    if celsius is None:
-        return f"{prefix} n/a".strip() if prefix else "n/a"
-    value = float(celsius)
-    text = f"{value * 9.0 / 5.0 + 32.0:.0f} °F" if unit == "f" else f"{value:.0f} °C"
-    return f"{prefix} {text}" if prefix else text
+        value, unit, precision = value / 1000, "GHz", 2
+    elif unit == "FPS" and style.get("show_caption", True):
+        unit = ""
+    elif unit == "°C" and str(style.get("temp_unit") or "C").casefold() == "f":
+        value, unit = float(value) * 9 / 5 + 32, "°F"
+    prefix = prefix + " " if prefix else ""
+    suffix = " " + unit if unit else ""
+    if browser_sample is not None and type(value) in (int, float) and math.isfinite(value):
+        browser_sample.append((value, prefix, suffix, precision))
+    return f"{prefix}{value:.{precision}f}{suffix}"
 
 
 @SingletonDecorator
@@ -346,27 +344,39 @@ def sample_counter_widget(item: dict[str, Any] | None, *, cached_rows=None) -> t
         stats = normalize_stat_series(stats, style.get("stat") or "time")
         item["stats"] = stats
     rows = []
+    browser = style.get("web_smooth") or style.get("web_whole")
     cached = {row[0]: row for row in cached_rows or ()}
     for entry in stats:
         if not isinstance(entry, dict):
             continue
         kind = normalize_stat(entry.get("stat"))
         entry_id = str(entry.get("id") or "")
+        samples = []
+        hardware = []
         if kind == "manual":
-            text = str(tracker.sample(item, entry))
+            count = tracker.sample(item, entry)
+            text = str(count)
+            samples.append(count)
         elif entry_id in cached:
             rows.append(cached[entry_id])
             continue
         elif kind == "telemetry":
-            text = _format_telemetry(entry)
+            text = _format_telemetry(entry, samples if browser else None)
         elif kind == "custom":
             reading = (entry.get("_overlay_module_values") or {}).get(entry.get("custom_name"))
             text = "n/a" if reading is None else str(reading)
+            samples.append(reading)
         else:
-            text = _format_system_stat(kind, style)
+            text = _format_system_stat(kind, style, hardware if browser else None)
         color = str(entry.get("color") or style.get("font_color") or "#f4efe4")
         address = entry.get("telemetry_address") if kind == "telemetry" else None
         definition = TelemetryHub().command(address) if address else None
         caption = str(entry.get("label") or "").strip() or (definition.label if definition else address) or stat_caption(kind)
-        rows.append((entry_id, text, color, caption))
+        row = (entry_id, text, color, caption)
+        if browser:
+            value = samples[0] if samples else None
+            numeric = type(value) in (float, int) and math.isfinite(value)
+            display = hardware[0] if hardware else (value if numeric else text, "", "", 0 if kind == "manual" else 2)
+            row += (display,)
+        rows.append(row)
     return tuple(rows)

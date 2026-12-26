@@ -33,7 +33,7 @@ There are three plugin types supported:
 
 - Container plugin - a plugin that contains actions.  GEX comes with a set of delivered container plugins.
 - Action plugin - a plugin that defines mapping functionality, such as keyboard, mouse, or [Virtual Remap](actions/map_to_virtual_user_guide.md).   GEX comes with a set of delivered actions.
-- User plugins - a plugin that is neither a container or an action, but allows easy programmatic extension of GEX using decorations to easily hook inputs and modes.
+- User plugins extend a profile with Python callbacks, configuration panels and mappable inputs. [Build a plugin device with Step Dial](plugins/writing_a_plugin.md) or consult the [User Plugin API](user_plugin_api.md).
 
 ## When to use a user plugin
 

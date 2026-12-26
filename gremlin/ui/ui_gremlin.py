@@ -271,6 +271,7 @@ class Ui_Gremlin:
         self.menuRecent.addAction(self.actionEmpty)
         self.menuFile.addAction(self.actionNewProfile)
         self.menuFile.addAction(self.actionLoadProfile)
+        self.actionMergeProfile = self.menuFile.addAction("Merge Profile...")
         self.menuFile.addAction(self.menuRecent.menuAction())
         self.menuFile.addAction(self.actionSaveProfile)
         self.menuFile.addAction(self.actionSaveProfileAs)

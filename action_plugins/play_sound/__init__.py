@@ -174,17 +174,16 @@ class PlaySoundWidget(gremlin.input_item.AbstractActionWidget):
         )
 
         self.tts_suppress_cooldown_widget = QDelayWidget(
-            value=self.action_data.tts_suppress_cooldown * 1000,
+            value=round(self.action_data.tts_suppress_cooldown * 1000),
             callback=self._handle_tts_suppress_cooldown_changed,
             shortcut_map={
-                "1/2s": 0.5,
-                "1s": 1,
-                "2s": 2,
-                "3s": 3,
-                "5s": 5,
+                "1/2s": 500,
+                "1s": 1000,
+                "2s": 2000,
+                "3s": 3000,
+                "5s": 5000,
             },
-            is_seconds=True,  # display as seconds
-            tooltip="Cooldown time in seconds to suppress duplicate TTS playback.",
+            tooltip="Delay in milliseconds before the same sound can play again.",
         )
 
         self.tts_sync_cooldown_widget = QDataPushButton(

@@ -6,11 +6,23 @@ description: "Use GremlinEx Virtual Remap to drive a Maestro or vJoy virtual joy
 # Virtual Remap User Guide
 
 **Virtual Remap** drives axes, buttons, and hats on a virtual joystick or virtual gamepad.  The virtual devices are either **vJoy** (legacy) devices,  **GEX Bridge Maestro** devices (recommended), or the **GEX Loopback** device.
-The virtual remap action takes either linear or momentary type inputs, and via its options lets you drive axes, triggers, buttons on the output virtual device.  The action also converts inputs from momentary to linear, and linear to momentary, and it can merge multple inputs together such as axis merging, scaling.  It can also latch multiple momentary inputs such as an up/rotate right primary button, and a secondary down/rotate left latched input for encoder to axis modes.
 
-The input into the action is called a trigger.  The trigger can be moving an input axis, pressing a keyboard sequence, pressing a button on a panel/joystick/gamepad, rotating an encoder, receiving an OSC message, or a recognized voice command.  The trigger can be a physical device, a virtual or software devices.
+## How Virtual Remap routes an input
 
-The action will then convert the input into an output to a virtual devices based on the options you select.  The functionality of the action depends on the trigger type and the options you select.
+Start on the left with the signal your control supplies. A **linear input** reports a position, such as how far a pedal is pressed. A **momentary input** reports events, such as a key press and release. The available **Mode** choices depend on that source. Follow the arrow for the output you want.
+
+![Virtual Remap routes a linear input to an axis or a button range. A momentary input can hold or pulse a button, or set, move or step an axis.](../assets/gremlinex-virtual-remap.png)
+
+[Open the full-size diagram](../assets/gremlinex-virtual-remap.png)
+
+| Source and destination | Which option to choose |
+| --- | --- |
+| Linear → axis | Use [Absolute](#absolute-axis-mapping) to follow position. Use [Relative](#relative-axis-mapping) to adjust the current output while the source is deflected. |
+| Linear → button | Set an [axis range](#turn-an-axis-range-into-a-button) around a detent. Choose **Hold** for the time spent in the range or **Pulse** for a timed press. |
+| Momentary → button | Choose [Hold](#map-buttons) to follow the physical press, **Pulse** for a fixed duration or **Toggle** to alternate on and off. |
+| Momentary → axis | [Set a fixed value](#set-an-axis-with-a-button), or use [Velocity, Stepped or Encoder](#control-an-axis-with-two-inputs) for movement while held, preset positions or individual pulses. |
+
+For a two-button trim control, add the action to the **primary** button for one direction. Assign the **secondary** or **latched** input for the opposite direction. Press each separately and check the axis in **Input Viewer**.
 
 Older versions of this action were called this action **Map to vJoy** or **Vjoy Remap** as GEX evolved, and older profiles using these names will automatically convert to the new version.
 

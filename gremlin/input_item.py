@@ -1393,6 +1393,9 @@ class InputItem(gremlin.base_classes.AbstractInputItem):
     @property
     def is_axis(self) -> bool:
         """true if this item is setup as an axis input (linear)"""
+        # States are boolean and can be their own input ID. Delegating would re-enter this property.
+        if self._input_type == InputType.State:
+            return False
         if self._input_id and hasattr(self._input_id, "is_axis"):
             return self._input_id.is_axis
         return self._is_axis or self._input_type == InputType.JoystickAxis

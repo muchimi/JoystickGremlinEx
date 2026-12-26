@@ -67,10 +67,37 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 # Change log
 
 
+### (m77T139)
+
+- New: Profile merging. Menu: **File/Merge...** Allows an existing profile to be merged (integrated) into the current profile.  The merge works on a per device (wholesale), per input (if needed or to resolve mapping conflicts), plugin, selective or wholesale method.  Supports remapping devices and inputs that are missing and modes.  Merged behavior includes replacing, adding or skipping for an a-la-carte merge.  The merge logic will handle disabled modules in case the merged mappings require functionality that is disabled (example, OSC, Web, Bitfocus...).  The logic will also offer to convert legacy mappings to new mappings if available and handle modes.
+ 
+I've wanted this feature for a while now to solve QOL use-cases, and the code structure now makes this possible.  Some things you can do with this that may have been more difficult or certainly more labor intensive: 
+
+1. Re-use mappings from another profile (while GEX now has a template catalog, it may be often easier to pull mappings from another profile).
+2. Add features from an external profile (such as, a GEX example profile) into an existing profile to instantly add a feature such as Bitfocus demo panels or Star Citizen plugin and associated web panels - not having to know how the "wiring" works.
+3. Advanced remapping features from an old mapping to a new mapping instead of directly loading an older profile with missing devices and then doing a merge.  The difference is you can select via the UI what to merge or remap at the input/module level very selectively.
+
+The user interface (UI) for this may require some polish as the option set is quite rich and needs to cover multiple scenarios so this is V1 - and it will require more polish for sure.
+
+
+- Change: Shifted the update of numeric repeaters on a web panel to smooth out the value on the javascript side to make the visual smooth.  This is enabled via the smoothing option on the widget.  
+
+- Change: documentation updates.
+
+ 
+### Bridge 0.1.13
+
+- Fix: Resolves an issue with the HID descriptor for virtual joysticks with multiple hats that only exposed one hat that would cause Windows to route all hats to the same hat.  Up to four (4) hats are supported.
+
+### (m77T138)
+
+- Fix: Resolved an issue with a state causing a recursive error with the mapping toolbar when querying if the input is an axis when the input is a state.
+
+
 ### (m77T137C)
 
 - Fix: missing add button on keyboard/mouse.
-- Fix: guard against potential missing UI elements on deferred UI updates.a
+- Fix: guard against potential missing UI elements on deferred UI updates.
 
 
 ### (m77T137B)

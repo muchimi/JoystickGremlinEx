@@ -41,6 +41,114 @@
 
   let controlStates = [];
   let controlElements = [];
+  let readouts = [];
+  let samples = [];
+
+  function updateReadouts(values) {
+    samples = values;
+    if (values.length === readouts.length) readouts.forEach((dial, index) => dial.set(values[index]));
+  }
+
+  function mountCounter(box, item) {
+    Object.assign(box.style, {display: "flex", flexDirection: item.horizontal ? "row" : "column",
+      boxSizing: "border-box", padding: "4px 6px", textAlign: "center", opacity: item.opacity,
+      fontFamily: item.font || "Segoe UI, sans-serif", backgroundColor: item.background,
+      border: item.borderWidth + "px solid " + item.border, borderRadius: item.radius + "px"});
+    const rows = item.rows.map(([color, caption]) => {
+      const cell = document.createElement("div");
+      Object.assign(cell.style, {flex: "1", minWidth: "0", minHeight: "0", color,
+        display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden"});
+      if (caption) {
+        const title = document.createElement("div");
+        title.textContent = caption;
+        Object.assign(title.style, {color: item.captionColor || color, fontSize: item.captionSize + "px"});
+        cell.append(title);
+      }
+      const text = document.createElement("div");
+      text.style.fontSize = item.size + "px";
+      text.style.fontVariantNumeric = "tabular-nums";
+      cell.append(text);
+      box.append(cell);
+      let units, dial;
+      return ([value, prefix, suffix, precision]) => {
+        const key = JSON.stringify([prefix, suffix, precision]);
+        if (key !== units) {
+          units = key;
+          // A unit switch is a new scale, not a movement between samples.
+          if (dial) dial.set(null);
+          dial = new GexReadout(text, v => {
+            text.textContent = Number.isFinite(v)
+              ? prefix + Number(v.toFixed(precision)) + suffix : v;
+          }, item);
+        }
+        dial.set(value);
+      };
+    });
+    readouts[item.counter] = {set(values) {
+      if (Array.isArray(values)) values.forEach((row, i) => rows[i]?.(row));
+    }};
+  }
+
+  function mountReadout(box, item) {
+    const {glyphs, segments} = session.segment_geometry[item.layout];
+    const canvas = document.createElement("canvas");
+    const side = Math.min(item.w, item.h);
+    const scale = Math.min(2, 4096 / Math.max(item.w, item.h));
+    canvas.width = Math.ceil(item.w * scale);
+    canvas.height = Math.ceil(item.h * scale);
+    canvas.style.cssText = "width:100%;height:100%;display:block";
+    Object.assign(box.style, {background: item.background, opacity: item.opacity,
+      borderRadius: side * .1 + "px", boxShadow: "inset 0 0 0 " + side * .075 + "px #303638"});
+    box.append(canvas);
+    const ctx = canvas.getContext("2d");
+    const h = Math.min(item.h - side * .334, (item.w - side * .334) / (item.count * .66));
+    const w = h * .66;
+    ctx.scale(scale, scale);
+    const shapes = Object.entries(segments).map(([key, points]) => {
+      const path = new Path2D();
+      for (const [x, y] of points) path.lineTo(x, y);
+      path.closePath();
+      return [key, path];
+    });
+    let last;
+    function draw(value) {
+      let text = value;
+      if (Number.isFinite(value)) {
+        const precision = item.whole ? 0 : item.decimals;
+        const fixed = Math.abs(value).toFixed(precision < 0 ? 3 : precision);
+        const [integer, fraction] = fixed.split(".");
+        const digits = precision < 0 ? fraction?.replace(/0+$/, "") : fraction;
+        text = (value < 0 ? "-" : "") + integer.padStart(item.digits, "0") + (digits ? "." + digits : "");
+      }
+      if (text === last) return;
+      last = text;
+      ctx.clearRect(0, 0, item.w, item.h);
+      if (text == null) return;
+      const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text);
+      const cells = String(text).toUpperCase().match(/[^.]\.?|\./g) || [];
+      if (numeric && cells.length > item.count) cells.fill("-");
+      ctx.save();
+      ctx.translate((item.w - w * item.count) / 2, (item.h - h) / 2);
+      ctx.scale(w, h);
+      ctx.fillStyle = item.color;
+      for (let i = 0; i < item.count; i++) {
+        const cell = cells[i - (numeric ? Math.max(0, item.count - cells.length) : 0)] || "";
+        const lit = glyphs[cell[0]] || "";
+        for (const [key, shape] of shapes) {
+          ctx.globalAlpha = lit.includes(key) ? 1 : text ? .09 : .2;
+          ctx.fill(shape);
+        }
+        ctx.globalAlpha = cell.endsWith(".") ? 1 : text ? .09 : .2;
+        ctx.beginPath();
+        ctx.ellipse(.935, .897, .045, .029, 0, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.translate(1, 0);
+      }
+      ctx.restore();
+    }
+    readouts[item.readout] = new GexReadout(box, draw, {...item,
+      tolerance: item.whole ? .01 : 10 ** -(item.decimals < 0 ? 4 : item.decimals + 1)});
+  }
 
   function mountControl(box, item) {
     const side = Math.min(item.w, item.h);
@@ -230,7 +338,9 @@
         transform: "rotate(" + item.rotation + "deg)", zIndex: item.z});
       const match = /^sc:([a-z]+):(shields|target|scanner|actions|limiters|charts|collections|countermeasure-counts|readings|speed-units|altitude-units)$/.exec(item.component);
       let src = "";
-      if (item.control !== undefined) mountControl(box, item);
+      if (item.counter !== undefined) mountCounter(box, item);
+      else if (item.readout !== undefined) mountReadout(box, item);
+      else if (item.control !== undefined) mountControl(box, item);
       else if (item.lamp !== undefined) mountLamp(box, item);
       else if (item.svg_url) {
         // Keep artwork in image context, isolated from the panel DOM and scripts.
@@ -257,6 +367,12 @@
         box.style.cssText += ";display:grid;place-items:center;background:#132635;color:#83d6d3;text-align:center";
         box.textContent = "Star Citizen cockpit unavailable";
       }
+      if (src && item.smooth !== undefined) {
+        const url = new URL(src, location.origin);
+        url.searchParams.set("smooth", item.smooth ? "1" : "0");
+        url.searchParams.set("whole", item.whole ? "1" : "0");
+        src = url.href;
+      }
       if (src) {
         box.style.pointerEvents = "auto";
         const view = document.createElement("iframe");
@@ -270,6 +386,7 @@
     }
     updateLayers(layerVersions);
     updateControls(controlStates);
+    updateReadouts(samples);
     const initialLamps = lampStates;
     lampStates = "";
     updateLamps(initialLamps);
@@ -357,6 +474,8 @@
     pageAbort = pageStyle = webLayer = null;
     layerVersions = [];
     lampElements = [];
+    readouts = [];
+    samples = [];
     lampStates = "";
     controlElements = [];
     controlStates = [];
@@ -811,6 +930,14 @@
       if (controls) updateControls(JSON.parse(controls));
       const lamps = res.headers.get("X-Gex-Lamps");
       if (lamps) updateLamps(lamps);
+      // An in-flight HTTP frame can be older than the latest pushed sample.
+      const readings = ws?.readyState === WebSocket.OPEN ? null : res.headers.get("X-Gex-Readouts");
+      if (readings === "fetch") {
+        const response = await fetch(pageEndpoint("/api/readouts"), {cache: "no-store"});
+        const data = await response.json();
+        if (generation !== pollGeneration) return;
+        if (ws?.readyState !== WebSocket.OPEN) updateReadouts(data);
+      } else if (readings) updateReadouts(JSON.parse(readings));
       const layers = res.headers.get("X-Gex-Layers");
       if (layers) updateLayers(layers.split(","));
       const seq = res.headers.get("X-Gex-Frame-Seq") || "";
@@ -873,6 +1000,10 @@
         try {
           msg = JSON.parse(ev.data);
         } catch (_) {
+          return;
+        }
+        if (msg.type === "readouts") {
+          updateReadouts(msg.states);
           return;
         }
         if (msg.type === "controls") {
@@ -972,7 +1103,7 @@
         await boot();
       }
     } catch (_) {
-      showPageError("Could not open the overlay. Try again.");
+      showPageError("Could not open the panel. Try again.");
     } finally {
       selectingPage = false;
       button.disabled = false;
@@ -985,8 +1116,8 @@
       chooserStatus.textContent = "Choose a page.";
     } else {
       chooserStatus.textContent = pages.length === 0
-        ? "No web overlay pages in this profile."
-        : pages.some((page) => page.visible) ? "Choose an overlay." : "No overlay is visible.";
+        ? `No web panels in this profile${session.profile_name ? ` (${session.profile_name})` : ""}.`
+        : pages.some((page) => page.visible) ? "Choose a panel." : "No panel is visible.";
     }
     const key = JSON.stringify(pages);
     if (key !== chooserKey) {
@@ -1046,14 +1177,14 @@
         requestedPage = null;
         if (!page) {
           browsePages = true;
-          showPageError("The requested overlay is unavailable or its name matches more than one page.");
+          showPageError("The requested panel is unavailable or its name matches more than one page.");
         } else {
           try {
             if (!(await openPage(page))) return;
           } catch (_) {
             if (generation !== bootGeneration) return;
             browsePages = true;
-            showPageError("Could not open the requested overlay. Choose a page to try again.");
+            showPageError("Could not open the requested panel. Choose a page to try again.");
           }
           if (generation !== bootGeneration) return;
         }
