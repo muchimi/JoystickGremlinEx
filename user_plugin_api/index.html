@@ -1756,6 +1756,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../plugins/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../plugins/writing_a_plugin/" class="md-nav__link">
         
   
@@ -2563,7 +2591,7 @@
 
 
 <h1 id="user-plugin-api">User Plugin API<a class="headerlink" href="#user-plugin-api" title="Permanent link">¶</a></h1>
-<p>For a working example, start with <a href="../plugins/writing_a_plugin/">Write a custom GEX plugin</a>. The guide builds a settings panel, registers a plugin device and connects two triggers to a button and an axis.</p>
+<p>See the <a href="../plugins/architecture/">user plugin architecture diagram</a> for the event flow. The <a href="../plugins/writing_a_plugin/">custom plugin guide</a> builds a settings panel, registers a plugin device and connects four triggers to a button and an axis.</p>
 <p>Use <a href="#class-based-plugins">class-based plugins</a> for custom interfaces and mappable inputs. GEX also supports module-level <a href="#plugin-configuration">configuration variables</a> and <a href="#decorators">decorators</a> for scripts compatible with Joystick Gremlin R13.</p>
 <p>Add a Python file through the <strong>Plugins</strong> tab of a GEX profile. GEX imports the file to discover its configuration and loads configured instances when the profile starts. Delivered plugins live in <code>plugins/</code> beside the executable or at the repository root for debug runs. Profiles store portable paths to delivered plugins so they use the version from the current GEX installation. Examples such as TrackIR remain under <code>examples/</code> in the source tree. Choose module-level variables and decorators for a script, or use a class-based plugin to add a settings panel, user-defined bindings, and mappable outputs.</p>
 <h2 id="plugin-configuration">Plugin configuration<a class="headerlink" href="#plugin-configuration" title="Permanent link">¶</a></h2>

@@ -10,7 +10,7 @@
         <link rel="canonical" href="https://muchimi.github.io/JoystickGremlinEx/plugins/writing_a_plugin/">
       
       
-        <link rel="prev" href="../../telemetry_user_guide/">
+        <link rel="prev" href="../architecture/">
       
       
         <link rel="next" href="../screenshot_user_guide/">
@@ -1760,6 +1760,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -3065,6 +3093,7 @@
 
 
 <h1 id="write-a-custom-gex-plugin">Write a custom GEX plugin<a class="headerlink" href="#write-a-custom-gex-plugin" title="Permanent link">¶</a></h1>
+<p>See the <a href="../architecture/">user plugin architecture diagram</a> to follow a keypress through Step Dial, the profile's mappings and a virtual gamepad.</p>
 <p>Build <strong>Step Dial</strong>, a plugin that turns two keys or joystick buttons into a stepped axis. A settings panel controls how far the dial moves on each press. When the dial returns to center, the plugin pulses a button you can map to a sound or another GEX action.</p>
 <p><a class="md-button" download="step_dial.py" href="../../examples/step_dial.py">Download the complete step_dial.py example</a></p>
 <p>The dial works without a game or tracking hardware. The optional <strong>Dial monitor</strong> page uses GEX Web Services. The snippets below are excerpts from the download. For the full list of methods and the older decorator-based scripting interface, see the <a href="../../user_plugin_api/">User Plugin API</a>.</p>
