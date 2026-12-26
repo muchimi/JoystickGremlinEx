@@ -27,7 +27,8 @@ class CockpitVoice(TelemetryModule):
 
     # Reading paths are relative to the Star Citizen telemetry source.
     ROLE = "actor/state/crew-role"
-    RIGHT = "vehicle/shields/faces/starboard"
+    FACES = "vehicle/shields/faces/"
+    NAMES = {"front": "front", "aft": "rear", "port": "left", "starboard": "right", "bubble": "bubble"}
     OVERALL = "vehicle/shields/level"
     # A button event carries the full address, including the source prefix.
     START = "/star-citizen/telemetry_start"
@@ -35,7 +36,7 @@ class CockpitVoice(TelemetryModule):
 
     def profile_start(self):
         self.pilot = False
-        self.low = False
+        self.low = set()
         self.service = None
         self.worker = None
         item = self.plugin._inputs[self.AUDIO][0]
@@ -65,21 +66,28 @@ class CockpitVoice(TelemetryModule):
         # clears. Zero shield strength is a valid sample, not a missing one.
         if command.path == self.ROLE:
             self.pilot = bool(args and args[0] == "pilot")
-        elif command.path in (self.RIGHT, self.OVERALL):
-            # Gremlin commits the entire frame before notifying us. Look up
-            # both readings so callback order cannot cause a second warning.
+        elif command.path.startswith(self.FACES) or command.path == self.OVERALL:
+            # The full frame is committed before the first callback. Group
+            # simultaneous drops so multiple voices don't speak over each other.
             hub = TelemetryHub()
-            right = hub.latest("/star-citizen/" + self.RIGHT)
-            overall = hub.latest("/star-citizen/" + self.OVERALL)
-            # Bubble and front/rear layouts have no separate right face.
-            reading = right if right is not None else overall
-            if reading is None:
-                self.low = False
-                return
-            # A first low reading also counts. Rearm at exactly 25% or above.
-            below = reading[0] < 0.25
-            if below and not self.low:
-                cue = "warning, right shield low" if right is not None else "warning, shield low"
+            readings = {}
+            for face, name in self.NAMES.items():
+                sample = hub.latest("/star-citizen/" + self.FACES + face)
+                if sample is not None:
+                    readings[name] = sample[0]
+            if not readings:
+                overall = hub.latest("/star-citizen/" + self.OVERALL)
+                if overall is not None:
+                    readings["overall"] = overall[0]
+
+            below = {name for name, value in readings.items() if value < 0.25}
+            new = [name for name in readings if name in below and name not in self.low]
+            if new == ["overall"]:
+                if not self.low:
+                    self.worker.submit(self.play_cue, self.voice, "warning, shield low")
+            elif new:
+                names = ", ".join(new[:-1]) + " and " + new[-1] if len(new) > 1 else new[0]
+                cue = f"warning, {names} shields low" if len(new) > 1 else f"warning, {names} shield low"
                 self.worker.submit(self.play_cue, self.voice, cue)
             self.low = below
 
@@ -109,4 +117,5 @@ class CockpitVoice(TelemetryModule):
         if self.worker is not None:
             self.worker.shutdown(wait=False, cancel_futures=True)
             self.worker = None
-        self.pilot = self.low = False
+        self.pilot = False
+        self.low.clear()
