@@ -1003,6 +1003,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#how-states-and-conditions-work-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How states and conditions work together
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#contents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2476,6 +2487,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#how-states-and-conditions-work-together" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How states and conditions work together
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#contents" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2649,6 +2671,12 @@
 <h1 id="state-device-user-guide">State Device — User Guide<a class="headerlink" href="#state-device-user-guide" title="Permanent link">¶</a></h1>
 <p>Use the <strong>State Device</strong> to create named on/off values in a GremlinEx profile. A state can record a switch position, enable a group of commands, combine several inputs, or trigger a shared mapping.</p>
 <p>Create the states in the State Device tab, change ordinary states with <a href="../../actions/map_to_state_user_guide/">Map to State</a>, and use their values in conditions or mappings. State definitions belong to the saved profile. Their runtime values are available across the profile's modes.</p>
+<h2 id="how-states-and-conditions-work-together">How states and conditions work together<a class="headerlink" href="#how-states-and-conditions-work-together" title="Permanent link">¶</a></h2>
+<p>Follow the top row to see how two switches produce one <strong>expression state</strong>. Map each switch to an ordinary state using <strong>Map to State → Hold</strong>. The expression <code>panel_power and safety_open</code> turns <code>panel_ready</code> on when both switches are on. A press-only sound mapped to <code>panel_ready</code> announces that transition once.</p>
+<p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../../assets/gremlinex-states.png" data-desc-position="bottom"><img alt="Two switches set panel_power and safety_open. Their AND expression drives a ready sound and supplies a State condition on a separate command button." src="../../assets/gremlinex-states.png"></a></p>
+<p><a href="../../assets/gremlinex-states.png">Open the full-size diagram</a></p>
+<p>Follow the bottom row to see how a <strong>State condition</strong> checks the same value when you press a separate command button. Select <strong>panel_ready → Pressed</strong> and enable <strong>Apply condition on press only</strong>. Opening the cover with power on plays the sound. The virtual button waits for you to press the command.</p>
+<p>Test the release while holding the command button. Close the cover, then release the button. The virtual button should release even though <code>panel_ready</code> is now off. Press again with the cover closed and the command should stay blocked. <a href="../../use_cases_and_solutions/#enable-a-command-only-when-ready">Build this example</a>.</p>
 <h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">¶</a></h2>
 <ul>
 <li><a href="#create-a-state">Create a state</a></li>

@@ -609,6 +609,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#merge-a-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge a profile
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Merge a profile">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choose-what-to-bring-across" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose what to bring across
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resolve-modes-devices-and-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolve modes, devices and conflicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-and-save-the-copy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review and save the copy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build-and-test-mappings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2713,6 +2763,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#merge-a-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merge a profile
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Merge a profile">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choose-what-to-bring-across" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose what to bring across
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#resolve-modes-devices-and-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolve modes, devices and conflicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#review-and-save-the-copy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review and save the copy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#build-and-test-mappings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3092,6 +3192,57 @@
 </ol>
 <p><a class="glightbox" data-type="image" data-width="auto" data-height="auto" href="../assets/ui_overview_2.png" data-desc-position="bottom"><img alt="Annotated GEX mapping workspace showing the device input list, action selector, container selector, and their Add buttons." src="../assets/ui_overview_2.png"></a></p>
 <p>For a game that expects a virtual controller, <a href="#virtual-controllers">configure the controller first</a>. Choose a joystick for games that accept axes, buttons, and hats. Choose an XInput gamepad for games that expect Xbox-style controls. Keyboard, mouse, OSC, and direct simulator mappings can work without a virtual controller.</p>
+<h2 id="merge-a-profile">Merge a profile<a class="headerlink" href="#merge-a-profile" title="Permanent link">¶</a></h2>
+<p>Use <strong>File → Merge Profile…</strong> to bring selected mappings, modes, plugins and panels into a <strong>new copy</strong> of the open profile. Start with the profile whose settings you want to keep. The profile you select in the file picker supplies the additions.</p>
+<ol>
+<li>Stop and save the current profile. Choose <strong>File → Merge Profile…</strong> and select a trusted source <code>.xml</code> file. Keep the matching <code>.json</code> in the same folder so GEX can find its page layouts. Plugins and panel scripts can execute Python.</li>
+<li>Check the source items you want. GEX remembers previous selections and remapping choices, so review the checked rows on each import.</li>
+<li>Under <strong>Conversion</strong>, choose whether to convert legacy keyboard and vJoy actions and legacy speech to Edge AI TTS. Both options start enabled.</li>
+<li>Click <strong>Review merge…</strong>. GEX presents the choices that apply to your selection. Review them before saving.</li>
+</ol>
+<h3 id="choose-what-to-bring-across">Choose what to bring across<a class="headerlink" href="#choose-what-to-bring-across" title="Permanent link">¶</a></h3>
+<table>
+<thead>
+<tr>
+<th>Branch</th>
+<th>What to select</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Devices</strong></td>
+<td>Check a whole device or expand it and select individual inputs. Use <strong>Mode / type</strong> to distinguish the same control in different modes.</td>
+</tr>
+<tr>
+<td><strong>Additional modes</strong></td>
+<td>Required modes and their parents come across automatically. Select extra modes to include them even without mappings.</td>
+</tr>
+<tr>
+<td><strong>Plugins</strong></td>
+<td>Check all plugins or individual modules. A plugin's Python file must be available when the merged profile loads.</td>
+</tr>
+<tr>
+<td><strong>Overlays and web panels</strong></td>
+<td>Select individual pages or the whole group. Include the corresponding <strong>Devices → Overlay/Web</strong> inputs for mapped controls. Reassign trusted local page modules after import.</td>
+</tr>
+<tr>
+<td><strong>Bitfocus panels</strong></td>
+<td>Select the pages you need. GEX skips them if Companion is unavailable. Check the publication and feedback settings before use.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="resolve-modes-devices-and-conflicts">Resolve modes, devices and conflicts<a class="headerlink" href="#resolve-modes-devices-and-conflicts" title="Permanent link">¶</a></h3>
+<ul>
+<li><strong>Map modes</strong> lets you use or create a mode, map it to an existing mode, or skip it and its dependent mappings. Check the inheritance shown beside each source mode.</li>
+<li><strong>Singleton plugins</strong> prevents a second copy of a single-instance plugin. <strong>Skip</strong> keeps the current instance. <strong>Replace</strong> uses the imported configuration. <strong>Upgrade</strong>, when available, keeps existing settings and merges new bindings.</li>
+<li><strong>Map devices</strong> lets you redirect missing hardware to a local device, skip it or add an input device as disconnected. For missing outputs, choose a virtual controller or skip the output. With the bridge enabled, <strong>Create or activate</strong> can provision a GEX device during review, before you save the profile.</li>
+<li><strong>Map missing controls</strong> lets you select a compatible control or skip it. For example, redirect an unavailable axis to a spare axis on the selected controller. Check both input and output assignments.</li>
+<li><strong>Unresolved plugin conditions</strong> lets you skip dependent mappings or keep them if the required plugin will register the condition when it loads. Verify retained conditions before activating.</li>
+</ul>
+<p>If two mappings target the same input in the same mode, <strong>Resolve conflicts</strong> applies one policy to the conflicts in this merge. <strong>Skip existing mappings</strong> is the initial default. <strong>Append</strong> keeps both sets of actions, which can cause a command to run twice. <strong>Replace</strong> substitutes the imported mappings for the existing ones.</p>
+<h3 id="review-and-save-the-copy">Review and save the copy<a class="headerlink" href="#review-and-save-the-copy" title="Permanent link">¶</a></h3>
+<p>Check <strong>Merge statistics</strong>, <strong>Required modules</strong> and <strong>Details</strong> for skipped mappings or unavailable devices. Click <strong>Merge and save copy…</strong> and choose a new name with neither an existing XML nor a matching JSON file. GEX writes both files, enables the listed modules and opens the merged profile. Some services require a restart.</p>
+<p>Check each affected mode in <strong>Tools → Input Viewer</strong> and test the outputs. Keep the original files until you have verified the copy. For a worked example, <a href="../devices/star_citizen_user_guide/#merge-the-star-citizen-demo-profile">merge the Star Citizen demo</a>.</p>
 <h2 id="build-and-test-mappings">Build and test mappings<a class="headerlink" href="#build-and-test-mappings" title="Permanent link">¶</a></h2>
 <p>See <a href="../input_panel_user_guide/">Input Panel, Filters, and Pagination</a> to find an input, limit the displayed rows, and jump between pages.</p>
 <h3 id="containers">Containers<a class="headerlink" href="#containers" title="Permanent link">¶</a></h3>
@@ -3164,6 +3315,7 @@
 <p>Each linked template appears as its own row in the mapping editor. Open <strong>Edit shared template</strong> to edit its contents, or use that row’s <strong>Conditions</strong> tab to gate the whole entry for this input. Conditions inside the shared template apply wherever the template is linked. <strong>Convert to regular mapping</strong> copies the current contents into the input and preserves both levels of conditions.</p>
 <p>The catalog lives in <code>mapping_templates.sqlite3</code> in the GremlinEx user data directory. Profiles store template IDs and per-input conditions. Shared edits take effect the next time a profile is activated. Removing a template from the catalog hides it from the picker while preserving existing links. When moving templates to another machine, import their XML export to restore the template IDs. Review device, mode, and state references in the receiving profile. For a complete overlay layout with media, use an <a href="#share-an-overlay">overlay package</a>.</p>
 <h2 id="virtual-controllers">Virtual controllers<a class="headerlink" href="#virtual-controllers" title="Permanent link">¶</a></h2>
+<p><a href="../actions/map_to_virtual_user_guide/#how-virtual-remap-routes-an-input">Compare linear and momentary inputs in the Virtual Remap diagram</a> to choose an axis or button output.</p>
 <p>Choose GEX Maestro Bridge for a virtual joystick or Xbox 360-style XInput gamepad. Existing setups can use vJoy for virtual joysticks or ViGEm with <strong>Map to Gamepad</strong>. Create the virtual controller before assigning its controls in the game.</p>
 <p>GEX and Maestro Bridge installers select <strong>gex-rail</strong> train cab support by default. GEX installs or upgrades Maestro Bridge as needed and includes the train cab demo panel. Clearing the installer option preserves existing cabs. To add one later, select the experimental <strong>gex-rail</strong> profile in GEX's Maestro device manager. Its seven axes and 44 buttons are available to GEX output mappings. The cab's display and speaker state are available through the <strong>GEX Rail</strong> telemetry module when the simulator sends those reports.</p>
 <ol>
@@ -3175,6 +3327,7 @@
 <h3 id="loopback-device">Loopback device<a class="headerlink" href="#loopback-device" title="Permanent link">¶</a></h3>
 <p>Use <strong>Loopback</strong> to pass an axis or button between mappings in the same profile. In the <strong>Loopback</strong> tab, create a named control, such as <code>brake-mix</code> or <code>panel-toggle</code>. Map a source to it with <strong>Virtual Remap</strong>, then add actions to that named input or read it with a joystick condition. Set its startup value under <strong>Settings</strong> if needed. A game can receive the result through a separate output action. See the <a href="../devices/loopback_device_user_guide/">Loopback Device User Guide</a>.</p>
 <h3 id="state-device">State device<a class="headerlink" href="#state-device" title="Permanent link">¶</a></h3>
+<p><a href="../devices/state_device_user_guide/#how-states-and-conditions-work-together">Follow the state diagram</a> to see how two switches can enable a separate command and play a ready sound.</p>
 <p>Use the <strong>State</strong> device for named flags, such as whether an annunciator is armed. Define the state, use <a href="../actions/map_to_state_user_guide/">Map to State</a> to set, clear, toggle, or pulse it, and use a state condition to gate other actions. The state picker can search by partial name, category, and attribute. States can also drive an overlay LED or Stream Deck key appearance. See the <a href="../devices/state_device_user_guide/">State Device User Guide</a>.</p>
 <h2 id="osc-device-open-sound-control">OSC device (Open Sound Control)<a class="headerlink" href="#osc-device-open-sound-control" title="Permanent link">¶</a></h2>
 <p>Use the <strong>OSC</strong> tab to map incoming messages or shared game telemetry. The same editor can turn a source value into a continuous axis or a button event.</p>
