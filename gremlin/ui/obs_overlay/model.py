@@ -3712,10 +3712,15 @@ class OverlayScene(QtCore.QObject):
             return [self._legacy_page(data)]
         return []
 
-    def from_dict(self, data: dict[str, Any] | None):
+    def from_dict(self, data: dict[str, Any] | None, *, profile_path=None):
         data = data or {}
         self.clear_enabled_overrides()
         pages = self._layout_pages(data)
+        if profile_path:
+            # Scene listeners can render synchronously on the first change.
+            from .package_media import resolve_profile_images
+
+            resolve_profile_images(pages, profile_path)
         seen: set[str] = set()
         for page in pages:
             pid = str(page.get("id") or "")
@@ -5694,11 +5699,7 @@ class OverlayScene(QtCore.QObject):
         if isinstance(data, dict) and (data.get("pages") or data.get("widgets") or data.get("canvas")):
             self._profile_key = path
             self._path = json_path
-            self.from_dict(data)
-            if path:
-                from .package_media import resolve_profile_images
-
-                resolve_profile_images(self.pages, path)
+            self.from_dict(data, profile_path=path)
             self.sync_identity_refs(emit=False)
             self._dirty = False
             try:

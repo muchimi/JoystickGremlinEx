@@ -47,6 +47,26 @@ class OverlayImportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
+    def test_profile_images_resolved_before_first_scene_change(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            image = root / "overlay_images" / "shield.svg"
+            image.parent.mkdir()
+            image.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
+            relative = "./overlay_images/shield.svg"
+            widget = {"type": "gps_button", "style": {"image_path": relative}}
+            page = {"widgets": [widget]}
+            for layout in ({"pages": [page]}, page):
+                with self.subTest(legacy="pages" not in layout):
+                    profile = SimpleNamespace(profile_file=str(root / "flight.xml"), overlay_layout_at_load=layout)
+                    scene = OverlayScene(bind_events=False)
+                    seen = []
+                    scene.changed.connect(lambda: seen.append(scene.pages[0]["widgets"][0]["style"]["image_path"]))
+                    self.assertTrue(scene.load_for_profile(profile))
+                    self.assertTrue(seen)
+                    self.assertEqual(Path(seen[0]), image)
+                    self.assertEqual(widget["style"]["image_path"], relative)
+
     def test_demo_package_includes_all_profile_pages_and_artwork(self):
         from gremlin.ui.obs_overlay.overlay_package import read_package
 

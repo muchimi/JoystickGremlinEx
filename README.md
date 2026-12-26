@@ -69,20 +69,32 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 ### (m77T139)
 
-- New: Profile merging. Menu: **File/Merge...** Allows an existing profile to be merged (integrated) into the current profile.  The merge works on a per device (wholesale), per input (if needed or to resolve mapping conflicts), plugin, selective or wholesale method.  Supports remapping devices and inputs that are missing and modes.  Merged behavior includes replacing, adding or skipping for an a-la-carte merge.  The merge logic will handle disabled modules in case the merged mappings require functionality that is disabled (example, OSC, Web, Bitfocus...).  The logic will also offer to convert legacy mappings to new mappings if available and handle modes.
+- New: Profile merging (experimental). New menu option: **File/Merge...**   
  
-I've wanted this feature for a while now to solve QOL use-cases, and the code structure now makes this possible.  Some things you can do with this that may have been more difficult or certainly more labor intensive: 
+Allows merging of an external profile to the existing profile.  The merge operation works on a per device, optionally per input and handles plugins and profile modes, and checks GEX module configurations.
+ 
+Supports remapping devices and inputs that are missing and modes.  Supported merged behaviors include replace, add or skip.   
+ 
+The logic will also offer to convert legacy mappings to new mappings if available and handle modes.
+ 
+I've wanted this feature for a while now to solve QOL use-cases and also as a means to merge delivered features/examples into existing profiles to remove some of the guesswork and manual steps, especially for the less experienced profile designer still learning GEX.  The code structure now makes this possible.   
+ 
+Example use-cases: 
 
 1. Re-use mappings from another profile (while GEX now has a template catalog, it may be often easier to pull mappings from another profile).
-2. Add features from an external profile (such as, a GEX example profile) into an existing profile to instantly add a feature such as Bitfocus demo panels or Star Citizen plugin and associated web panels - not having to know how the "wiring" works.
+2. Add pre-wired features from an external profile (such as, a GEX example profile) into an existing profile to instantly add that feature. 
 3. Advanced remapping features from an old mapping to a new mapping instead of directly loading an older profile with missing devices and then doing a merge.  The difference is you can select via the UI what to merge or remap at the input/module level very selectively.
 
-The user interface (UI) for this may require some polish as the option set is quite rich and needs to cover multiple scenarios so this is V1 - and it will require more polish for sure.
+The user interface (UI) for this may require some polish as the option set is quite rich and needs to cover multiple scenarios so this is V1 - and it will require more polish for sure.  
+  
+As an example merge, you can merge the demo star citizen profile in plugins directly into your existing profile to setup the plugin and its panels.
 
 
-- Change: Shifted the update of numeric repeaters on a web panel to smooth out the value on the javascript side to make the visual smooth.  This is enabled via the smoothing option on the widget.  
+- Change: Also experimental, smoothing of numeric repeaters on a web panel to smooth the display between two values to make the visual smoother.  This is enabled via the smoothing option on the widget.
 
-- Change: documentation updates.
+- Change: documentation updates.  
+
+- Fix: image (svg) load order for web panel widget can cause a path error due to the update starting before the images are loaded or the path derived.
 
  
 ### Bridge 0.1.13

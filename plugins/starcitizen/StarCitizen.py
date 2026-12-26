@@ -19,6 +19,7 @@
 
 """Map Star Citizen telemetry events and held states in a GEX profile."""
 
+import logging
 from array import array
 from functools import partial
 from threading import Thread
@@ -459,6 +460,7 @@ class StarCitizenPanel(pluginPanelWidget):
             try:
                 self._plugin.registerTelemetryModule(path)
             except Exception as error:
+                logging.getLogger("system").exception("Cannot load Star Citizen telemetry module %s", path)
                 QtWidgets.QMessageBox.warning(self, "Cannot load telemetry module", str(error))
                 return
             self._refresh_module()

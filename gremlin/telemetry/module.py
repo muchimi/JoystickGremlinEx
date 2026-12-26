@@ -39,9 +39,9 @@ def _handler_type(module):
     cls = getattr(module, "telemetry_class", None)
     if cls is None:
         candidates = {
-            value for value in vars(module).values()
-            if isinstance(value, type) and value.__module__ == module.__name__
-            and issubclass(value, TelemetryModule) and value is not TelemetryModule
+            value
+            for value in vars(module).values()
+            if isinstance(value, type) and value.__module__ == module.__name__ and issubclass(value, TelemetryModule) and value is not TelemetryModule
         }
         if len(candidates) != 1:
             raise TypeError("Define one TelemetryModule subclass or select it with telemetry_class.")
@@ -103,13 +103,12 @@ class TelemetryModuleHost(QtCore.QObject):
                 restore(deepcopy(self.node), **{k: v for k, v in context.items() if k in params})
             # The initial two-argument API receives the latest reading. Handlers
             # accepting a third argument can also inspect the prior reading.
-            try:
-                inspect.signature(handler.telemetry_changed).bind(None, None, None)
-            except TypeError:
-                inspect.signature(handler.telemetry_changed).bind(None, None)
-                self._include_old = False
-            else:
-                self._include_old = True
+            signature = inspect.signature(handler.telemetry_changed)
+            params = signature.parameters.values()
+            self._include_old = any(p.kind == p.VAR_POSITIONAL for p in params) or sum(
+                p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) for p in params
+            ) >= 3
+            signature.bind(*([None] * (3 if self._include_old else 2)))
         if handler.button_inputs or handler.axis_inputs:
             self.plugin._register_module_inputs(handler)
         if selected and str(path) not in trusted:
