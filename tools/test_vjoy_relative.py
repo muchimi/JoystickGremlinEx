@@ -61,7 +61,7 @@ UI = dict(QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, QWidget=QtWidgets.QWi
 load("gremlin/ui/ui_common.py", {
     "QLineEdit", "QFloatLineEdit", "QComboBox", "QDataComboBox", "QSyncModeWidget", "getHContainer",
 }, UI)
-UI["QDelayWidget"] = QtWidgets.QSpinBox
+UI["QDelayWidget"] = lambda min_value_seconds=0: QtWidgets.QSpinBox(minimum=int(min_value_seconds * 1000))
 load("action_plugins/map_to_vjoy/__init__.py", {"VJoyRemapWidget"}, UI, {
     "_create_input_axis", "_create_sync_widget", "_default_value_changed", "_axis_reverse_changed",
     "_axis_mode_changed", "_axis_scaling_changed", "_relative_value_changed", "_use_relative_value_changed",
@@ -149,7 +149,7 @@ class Pulse:
 RUNTIME = dict(gremlin=SERVICES, VjoyAction=VjoyAction, InputType=InputType, PulseWorker=Pulse,
                syslog=logging.getLogger("relative-axis-checks"))
 load("action_plugins/map_to_vjoy/__init__.py", {"VJoyRemapFunctor"}, RUNTIME, {
-    "_process_event", "_relative_pulse_on", "_get_axis", "_set_axis",
+    "_process_event", "_relative_pulse_on", "_get_axis", "_output_control", "_set_axis",
 }, "object")
 
 
@@ -184,6 +184,28 @@ class RelativeAxisOutputChecks(unittest.TestCase):
                    getInputType=lambda: InputType.JoystickAxis)
         self.assertTrue(self.functor._process_event(event, NS(current=value, raw=value), None))
         return self.functor._relative_pulse_worker
+
+    def test_fixed_increment_stops_at_center_and_bounds_zero_delay(self):
+        self.functor.action_data.use_relative_value = False
+        self.functor.action_data.relative_pulse_delay = 0
+        self.assertIsNone(self.move(0.0))
+        worker = self.move(-0.5)
+        self.assertEqual(worker.interval, 0.001)
+        worker.tick()
+        for value in (0, 0.0, -0.019, 0.019):
+            self.move(value)
+            self.assertFalse(worker.is_running)
+            worker.tick()
+        self.assertAlmostEqual(self.axis.value, 0.2)
+        self.assertEqual(self.functor.remote_client.send_relative_axis.call_count, 1)
+        self.assertTrue(self.move(0.02).is_running)
+
+    def test_saturated_local_axis_keeps_independent_remote_delta(self):
+        self.axis.value = 1.0
+        self.functor._set_axis = Mock()
+        self.move(1.0).tick()
+        self.functor._set_axis.assert_not_called()
+        self.assertAlmostEqual(self.remote_value, 0.6)
 
     def test_repeated_pulses_apply_same_increment_locally_and_remotely(self):
         worker = self.move(0.5)

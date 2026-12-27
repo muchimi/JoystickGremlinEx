@@ -187,6 +187,39 @@ class LinkedMappingTests(unittest.TestCase):
         self._condition(container, "equal")
         self.entry = self.catalog.save(replace(MappingTemplate.new("momentary", mapping_xml([container])), name="Linked"))
 
+    def test_mapping_cache_switches_limits_without_rebuilding_live_pages(self):
+        from gremlin.input_item import InputItemMappingWidget
+        from gremlin.ui.ui_common import QSplitTabWidget, WidgetCacheTracker
+
+        cache = WidgetCacheTracker()
+        self.enterContext(patch.object(cache, "_widget_map", {}))
+        self.enterContext(patch.object(cache, "_enabled", False))
+        self.enterContext(patch.object(cache, "_max_widgets", 1))
+        tab = QSplitTabWidget("test", self.guid, enable_filter=False)
+        self.addCleanup(tab.deleteLater)
+        keys = [("Default", self.guid, BUTTON, i) for i in (self.source, self.other)]
+        pages = [InputItemMappingWidget(item) for item in (self.item, self.other_item)]
+        for key, page in zip(keys, pages):
+            tab.registerMappingWidget(key, page)
+        for i in range(20):
+            self.assertIs(tab.getRegisteredWidget(keys[i % 2]), pages[i % 2])
+        cache._enabled = True
+        cache._max_widgets = 0
+        for key, page in zip(keys, pages):
+            self.assertIs(tab.getRegisteredWidget(key), page)
+        cache._max_widgets = 1
+        for key, page in zip(keys, pages):
+            self.assertIs(tab.getRegisteredWidget(key), page)
+        self.app.processEvents()
+        self.assertIsNone(tab.getRegisteredWidget(keys[0]))
+        replacement = InputItemMappingWidget(self.item)
+        index = tab.registerMappingWidget(keys[0], replacement)
+        self.assertEqual(index, tab._right_panel_stacked_widget.indexOf(replacement))
+        self.assertIsNone(tab.getRegisteredWidget(keys[1]))
+        self.assertIs(tab.getRegisteredWidget(keys[0]), replacement)
+        tab.unregisterAllWidgets()
+        self.assertFalse(cache._widget_map)
+
     def test_macro_conversion_button_replaces_the_mapping_in_place(self):
         from action_plugins import macro as macro_plugin
         from container_plugins.sequence import SequenceMode
@@ -911,6 +944,53 @@ class LinkedMappingTests(unittest.TestCase):
         container.add_action(action)
         entry = self.catalog.save(replace(MappingTemplate.new("linear", mapping_xml([container])), name="Merge"))
         return entry, item, first, second
+
+    def test_gate_trigger_does_not_replay_sibling_axis_remap(self):
+        from gremlin.execution_graph import ExecutionGraphActionNode, ExecutionGraphGroupNode
+
+        # The STECS profile in #538 has both actions in one basic action set.
+        group = ExecutionGraphGroupNode()
+        remap = ExecutionGraphActionNode()
+        gate = ExecutionGraphActionNode()
+        remap.parent = group
+        gate.parent = group
+        context = ExecutionContext()
+        with (patch.object(context, "_functor_map", {"gate": []}),
+              patch.object(context, "_exec_map", {"gate": gate}),
+              patch.object(context, "execute_node", return_value=True) as execute):
+            for pressed in (True, False):
+                event = event_handler.Event(BUTTON, 1, self.guid, is_pressed=pressed)
+                extra = {"source": "Gate Condition"}
+                context.execute_functor_id("gate", event, pressed, extra, True)
+                execute.assert_called_once_with(gate, event, pressed, extra, True)
+                execute.reset_mock()
+
+    def test_merge_step_invert_matches_reversing_only_the_secondary_axis(self):
+        from action_plugins.map_to_vjoy import MergeOperationType
+
+        template, item, first, second = self._merge_template()
+        action = item.templateModel.add(template).refresh_children()[0].action_sets[0][0]
+        step, next_step = action.merge_data
+        action._merge_data = [step]
+        values = {self.axis: 0.25, first: 0.6, second: 0.2}
+        with (patch.object(joystick_handling, "get_curved_axis", side_effect=lambda guid, index: values[index]),
+              patch.object(step, "override_is_pressed", return_value=True)):
+            for operation in MergeOperationType:
+                if operation == MergeOperationType.NotSet:
+                    continue
+                with self.subTest(operation=operation):
+                    step.operation = operation
+                    step.invert = False
+                    values[first] = -0.6
+                    expected = action.get_merged_axis_value()
+                    step.invert = True
+                    values[first] = 0.6
+                    self.assertAlmostEqual(action.get_merged_axis_value(), expected)
+
+            step.operation = next_step.operation = MergeOperationType.Add
+            action.addMergeData(next_step)
+            action.invert_merged_output = True
+            self.assertAlmostEqual(action.get_merged_axis_value(), 0.15)
 
     def test_virtual_remap_deflection_modes_select_signed_values_and_save(self):
         from action_plugins.map_to_vjoy import MergeOperationType, MergeWidget

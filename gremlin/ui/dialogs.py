@@ -1613,7 +1613,7 @@ class OptionsDialog(BaseDialogUi):
         box.addWidget(widget)
 
         # cache widgets
-        cache_enabled = self.config.ui_max_input_maps >= 0
+        cache_enabled = self.config.ui_max_input_enabled
         cache_count_enable_widget = QDataCheckbox(
             "Enable widget cache",
             callback=self._handle_cache_count_enable_changed,

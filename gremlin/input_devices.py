@@ -891,15 +891,11 @@ class CallbackActions:
     def _release_callback_prototype(self, vjoy_input, is_local=False, is_remote=False, force_remote=False, client_list=None) -> None:
         key, button_id = vjoy_input
         device = gremlin.joystick_handling.get_virtual_device(key)
-        if device is None or button_id not in device.get_button_input_ids():
-            syslog.warning("Attempted to release a missing virtual output button: %s %s", key, button_id)
-            return
-        if device.device_type == gremlin.types.DeviceType.Loopback:
-            gremlin.joystick_handling.set_button(key, button_id, False)
-            return
-        if is_local:
-            gremlin.joystick_handling.set_button(key, button_id, False)
-        if is_remote or force_remote:
+        loopback = device is not None and device.device_type == gremlin.types.DeviceType.Loopback
+        if is_local or loopback:
+            if device is not None and button_id in device.get_button_input_ids():
+                gremlin.joystick_handling.set_button(key, button_id, False)
+        if not loopback and (is_remote or force_remote):
             gremlin.remote.remote_client.send_button(key, button_id, False, client_list=client_list, force_remote=force_remote)
 
     def _input_event_cb(self, event):

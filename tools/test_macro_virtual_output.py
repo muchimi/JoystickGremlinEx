@@ -165,6 +165,7 @@ common = module("gremlin.ui.ui_common", QFloatLineEdit=QFloatLineEdit, QDataComb
                 QHorizontalLine=QtWidgets.QFrame, NoKeyboardPushButton=QtWidgets.QPushButton,
                 getHContainer=container, getVContainer=container, clear_layout=clear_layout,
                 Buttons=NS(getListenWidget=lambda **kwargs: QtWidgets.QPushButton("Listen")))
+device_profiles = NS(model=lambda device: None)
 Buttons = common.Buttons
 load("gremlin/macro_handler.py", "MacroListModel")
 load("action_plugins/macro/__init__.py", "MacroActionEditor")

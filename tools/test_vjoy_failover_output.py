@@ -120,7 +120,7 @@ class FailoverOutputChecks(unittest.TestCase):
         self.handling.is_vjoy_connected = lambda index: True  # Failover metadata is connected.
         load("action_plugins/map_to_vjoy/__init__.py", {"VJoyRemapFunctor"}, self.namespace, {
             "_is_maestro_target", "_is_loopback_target", "_output_key", "_target_device", "_is_output_connected", "_output_device",
-            "_can_broadcast", "_send_flags", "client_list", "getSteppedIndexDataKey", "profile_start", "profile_mode_changed", "_set_axis", "_get_axis", "_bump_axis", "_process_event",
+            "_can_broadcast", "_send_flags", "client_list", "getSteppedIndexDataKey", "profile_start", "profile_mode_changed", "_output_control", "_set_axis", "_get_axis", "_bump_axis", "_process_event",
         })
         self.functor = self.namespace["VJoyRemapFunctor"]()
         f = self.functor
@@ -142,6 +142,7 @@ class FailoverOutputChecks(unittest.TestCase):
         self.runner = self.namespace["CodeRunner"]()
         self.actions, self.initial_values = [], []
         self.profile = NS(
+            plugins=[],
             get_missing_mode_references=Mock(return_value={}),
             filter_actions=lambda tags, callback: [callback(action, None) for action in self.actions if action.tag in tags],
             merge_axes=[], settings=NS(
@@ -495,6 +496,63 @@ class FailoverOutputChecks(unittest.TestCase):
         self.functor._set_axis(1, 1, 0.75)
         self.assertEqual(self.functor._get_axis(1, 1), 0.75)
         self.native.assert_not_called()
+
+    def test_native_setters_skip_controls_removed_since_enumeration(self):
+        services = self.namespace["gremlin"]
+        services.event_handler = NS(JoystickState=lambda: NS(outputIgnored=lambda key: False))
+        services.remote.remote_control.state = (True, True)
+        services.remote.remote_client = self.remote
+        self.vjoy.axis_count = self.vjoy.hat_count = 1
+        self.namespace["get_output_target"] = lambda key: NS(kind="vjoy", device=self.vjoy, out_id=1)
+        load("gremlin/joystick_handling.py", {"set_button", "set_axis", "set_hat"}, self.namespace)
+        for kind in ("button", "axis", "hat"):
+            setattr(self.backend, "is_" + kind + "_valid", Mock(return_value=False))
+            setattr(self.backend, kind, Mock())
+        with patch.dict(sys.modules, {
+            "gremlin": services, "gremlin.event_handler": services.event_handler, "gremlin.remote": services.remote,
+        }):
+            self.namespace["set_button"](1, 1, True, update_remote=True)
+            self.namespace["set_axis"](1, 1, 0.5, update_remote=True)
+            self.namespace["set_hat"](1, 1, (0, 1))
+        self.backend.button.assert_not_called()
+        self.backend.axis.assert_not_called()
+        self.backend.hat.assert_not_called()
+        self.remote.send_button.assert_called_once_with(1, 1, True)
+        self.remote.send_axis.assert_called_once_with(1, 1, 0.5)
+
+    def test_missing_local_button_does_not_block_remote_release(self):
+        services = self.namespace["gremlin"]
+        services.singleton_decorator = NS(SingletonDecorator=lambda cls: cls)
+        services.remote.remote_client = self.remote
+        services.types.DeviceType = DeviceType
+        self.handling.get_virtual_device = Mock(return_value=None)
+        self.handling.set_button = Mock()
+        load("gremlin/input_devices.py", {"CallbackActions"}, self.namespace, {"_release_callback_prototype"})
+        release = self.namespace["CallbackActions"]()._release_callback_prototype
+        release((1, 1), is_local=True, is_remote=True, client_list=[0])
+        self.handling.set_button.assert_not_called()
+        self.remote.send_button.assert_called_once_with(1, 1, False, client_list=[0], force_remote=False)
+
+    def test_missing_controls_on_connected_device_keep_remote_routes(self):
+        self.vjoy.data.clear()
+        self.use_maestro()
+        self.backend.is_button_valid = Mock(return_value=False)
+        self.backend.button = Mock()
+        self.backend.hat = lambda index: None
+        self.axis = None
+        event = NS(is_axis=False, force_remote=False, getInputType=lambda: InputType.JoystickHat)
+        with self.assertLogs("failover-output-checks", level="WARNING") as logs:
+            self.functor.profile_start()
+            self.functor._output_control(1, "button", 1)
+            self.functor._set_axis(1, 1, 0.75)
+            self.assertEqual(self.functor._get_axis(1, 1), 0.0)
+            self.functor._process_event(event, NS(current=(0, 1)), None)
+        self.assertEqual(len([line for line in logs.output if "Skipping local output" in line]), 3)
+        self.backend.button.assert_not_called()
+        self.remote.send_axis.assert_called_once_with(1, 1, 0.75, client_list=[0], force_remote=False)
+        self.remote.send_hat.assert_called_once_with(1, 1, (0, 1), client_list=[0])
+        self.backend.is_button_valid.return_value = True
+        self.assertIs(self.functor._output_control(1, "button", 1), self.backend.button.return_value)
 
     def test_hat_event_with_no_backend_skips_local_output_and_sends_remote(self):
         event = NS(is_axis=False, force_remote=False, getInputType=lambda: InputType.JoystickHat)

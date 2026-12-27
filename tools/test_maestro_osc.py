@@ -62,6 +62,7 @@ CONFIG = NS(
     verbose_mode_maestro=False,
     virtual_output_failover=False,
     verbose_mode_outputs=False,
+    enable_remote_broadcast=False,
 )
 CONFIG.getWindowSize = CONFIG.getWindowLocation = lambda *args: None
 CONFIG.setWindowSize = CONFIG.setWindowLocation = CONFIG.save = Mock()
@@ -975,13 +976,13 @@ class RemapRoutingTests(unittest.TestCase):
 
     def load_functor(self):
         names = {
-            "_is_maestro_target",
+            "_is_maestro_target", "_is_loopback_target", "_can_broadcast",
             "_output_key",
             "_target_device",
             "_is_output_connected",
             "_output_device",
             "_send_flags",
-            "_set_axis",
+            "_output_control", "_set_axis",
             "_get_axis",
             "_register_button_release",
         }
@@ -990,7 +991,7 @@ class RemapRoutingTests(unittest.TestCase):
         cls.body = [n for n in cls.body if getattr(n, "name", None) in names]
         cls.bases = []
         namespace = dict(
-            joystick_handling=GREMLIN.joystick_handling,
+            gremlin=GREMLIN, joystick_handling=GREMLIN.joystick_handling,
             DeviceType=GREMLIN.types.DeviceType,
             syslog=logging.getLogger("system"),
             input_devices=NS(CallbackActions=Mock()),
@@ -1025,7 +1026,7 @@ class RemapRoutingTests(unittest.TestCase):
     def test_remap_routes_maestro_to_osc_and_preserves_vjoy_routing(self):
         functor, namespace = self.load_functor()
         with patch.object(MAESTRO.Maestro, "instance", self.maestro):
-            functor._set_axis(0, 8, 0.5, send_flags=(False, True), force_remote=True)
+            functor._set_axis(0, 8, 0.5, force_remote=True)
             self.maestro.client.write.assert_called_with("/maestro_axis/gex-1/Dial", 0.75)
             self.assertAlmostEqual(functor._get_axis(0, 8), 0.5, places=4)
             functor._output_device(0).button(128).is_pressed = True
@@ -1045,11 +1046,12 @@ class RemapRoutingTests(unittest.TestCase):
         callbacks = namespace["input_devices"].CallbackActions.return_value
         with patch.object(MAESTRO.Maestro, "instance", self.maestro):
             functor._register_button_release((0, 128), "physical press", activate_on=False)
-            callback, event = callbacks.register_callback.call_args.args
-            self.assertEqual(event, "physical press")
-            callback()
+            callbacks.register_button_release.assert_called_once_with(
+                ("maestro", 128), "physical press", activate_on=False, client_list=[]
+            )
+            target, _ = callbacks.register_button_release.call_args.args
+            functor._output_device(target[0]).button(target[1]).is_pressed = False
         self.maestro.client.write.assert_called_with("/maestro_button/gex-1/128", 0)
-        callbacks.register_button_release.assert_not_called()
 
 
 @unittest.skipUnless(os.environ.get("MAESTRO_TEST_EXE"), "Set MAESTRO_TEST_EXE for C# mock integration")

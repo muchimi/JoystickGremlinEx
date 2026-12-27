@@ -2614,6 +2614,16 @@ class ProfileGraph:
             return self._root._graph_modes[mode_name]
         return None  # not found
 
+    def set_mode_parent(self, name: str, parent_name: str | None):
+        """Keep edited definitions available when the profile rebuilds its mode tree."""
+        modes = self._root._graph_modes
+        if name not in modes:
+            modes[name] = ProfileModeNode()
+            modes[name].name = name
+        mode = modes[name]
+        mode.inherit = parent_name
+        mode.parent = modes.get(parent_name)
+
     def rename_mode(self, old_mode: str, new_mode: str):
         """Update the cached mode definitions used when reloading the mode tree."""
         modes = self._root._graph_modes

@@ -71,7 +71,7 @@ _catalog_module = _load_companion("catalog")
 _routing = _load_companion("routing")
 _chart_sources = _load_companion("chart_sources")
 _MOUNT = "/sc-hauling/"
-_LOG = logging.getLogger("system")
+syslog = logging.getLogger("system")
 _CHART_PATH = _PLUGIN_DIR / "chart.json"
 _chart_lock = threading.Lock()
 _chart_refresh_slot = threading.Lock()
@@ -136,7 +136,7 @@ def _current_chart():
                 _chart_stamp = stamp
                 _chart_snapshot = _parse_chart(_CHART_PATH.read_bytes())
         except _chart_errors:
-            _LOG.warning("Could not reload the hauling star chart. The previous chart remains active.", exc_info=True)
+            syslog.warning("Could not reload the hauling star chart. The previous chart remains active.", exc_info=True)
         return _chart_snapshot
 
 
@@ -182,7 +182,7 @@ def _discord_bot_running():
 
 def _discord_start_warning(message, automatic):
     if automatic:
-        _LOG.warning("Hauling Discord Bot: %s", message)
+        syslog.warning("Hauling Discord Bot: %s", message)
     else:
         MessageBoxWarning("Hauling Discord Bot", message)
 
@@ -229,7 +229,7 @@ def _download_star_chart(on_refresh):
         _check_gateway_routes(snapshot.chart)
         _replace_chart(snapshot)
     except (*_chart_errors, HTTPException) as error:
-        _LOG.warning("Could not update the hauling star chart.", exc_info=True)
+        syslog.warning("Could not update the hauling star chart.", exc_info=True)
         InvokeUiMethod(
             MessageBoxWarning, "Star chart", f"Could not download the chart update. The previous chart is still active.\n\n{error}",
         )
@@ -428,7 +428,7 @@ class StarCitizenHauling(AbstractPluginModule):
         try:
             send_osc_trigger(address)
         except ValueError:
-            _LOG.warning("Invalid hauling route OSC address: %r", address)
+            syslog.warning("Invalid hauling route OSC address: %r", address)
         self.triggerInputItem(self.ROUTE_GENERATED)
 
     def _contract_saved(self, worker):
@@ -446,7 +446,7 @@ class StarCitizenHauling(AbstractPluginModule):
         except Exception:
             self._capture_slot.release()
             self._status = "Could not start capture. Check the GEX log for details."
-            _LOG.exception("Star Citizen hauling capture could not start")
+            syslog.exception("Star Citizen hauling capture could not start")
             return False
         job.add_done_callback(lambda _: self._capture_slot.release())
         return True
@@ -554,10 +554,10 @@ class StarCitizenHauling(AbstractPluginModule):
                 InvokeUiMethod(self._contract_saved, worker)
         except ValueError as error:
             self._status = str(error)
-            _LOG.warning("Star Citizen hauling capture: %s", error)
+            syslog.warning("Star Citizen hauling capture: %s", error)
         except Exception:
             self._status = "Capture failed. Check the GEX log for details."
-            _LOG.exception("Star Citizen hauling capture failed")
+            syslog.exception("Star Citizen hauling capture failed")
 
 
 

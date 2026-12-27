@@ -20,6 +20,7 @@
 import ast
 import logging
 import sys
+import threading
 import unittest
 from types import ModuleType
 from types import SimpleNamespace as NS
@@ -51,10 +52,11 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         modules_patch.start()
         self.addCleanup(modules_patch.stop)
         self.namespace = dict(
-            gremlin=self.services, DeviceType=DeviceType, InputType=InputType,
-            dinput=NS(GUID=str, DILL=Mock()), syslog=logging.getLogger("vjoy-lookup-checks"),
+            gremlin=self.services, DeviceSummary=NS, DeviceType=DeviceType, InputType=InputType,
+            dinput=NS(GEX_MAX_DEVICES=256, GUID=str, DILL=Mock()), syslog=logging.getLogger("vjoy-lookup-checks"),
             _joystick_initialized=True, _output_targets={}, _output_targets_failover=None, _OUTPUT_MISSING=object(),
-            refresh_devices=Mock(), _create_vjoy_device=Mock(),
+            active_loopback=lambda: None, is_loopback_output=lambda key: False,
+            _device_registry_lock=threading.RLock(), refresh_devices=Mock(), _create_vjoy_device=Mock(),
             set_axis=Mock(), set_button=Mock(),
         )
         for name in ("_all_devices_map", "_all_vjoy_devices_map", "_vjoy_devices_map", "_maestro_devices_map",
@@ -64,8 +66,8 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         for name in ("_vjoy_devices", "_joystick_devices", "_all_joystick_devices"):
             self.namespace[name] = []
         names = {
-            "OutputTarget", "_maestro_failover_id", "_maestro_output_summary", "_find_output_target", "get_output_target",
-            "parse_virtual_device_key", "virtual_device_key", "_native_vjoy_devices", "vjoy_devices",
+            "updateFailoverMap", "OutputTarget", "_maestro_failover_id", "_maestro_output_summary", "_find_output_target", "get_output_target",
+            "parse_virtual_device_key", "virtual_device_key", "get_native_vjoy_devices", "vjoy_devices",
             "maestro_devices", "virtual_devices", "virtual_device_map", "get_virtual_device",
             "vjoy_device_map", "getVjoyDeviceMap", "all_vjoy_devices", "vjoy_id_list", "vjoy_output_devices",
             "getDevice", "get_device", "getDeviceFromVjoyId", "getVjoyFirstIndex", "getVjoyDeviceGuid",
@@ -96,12 +98,13 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         self.namespace.update(
             _all_devices_map={dev.device_guid: dev for dev in devices},
             _joystick_device_guid_map={dev.device_guid: dev for dev in devices},
-            _all_vjoy_devices_map=dict(native), _vjoy_devices_map=dict(native),
-            _maestro_devices_map=maestro, _vjoy_devices=list(native.values()),
+            _native_vjoy_devices=dict(native), _all_vjoy_devices_map=dict(native), _vjoy_devices_map=dict(native),
+            _maestro_devices=list(maestro.values()), _maestro_devices_map=maestro, _vjoy_devices=list(native.values()),
             _joystick_devices=list(devices), _all_joystick_devices=list(devices),
             _all_virtual_devices_map={DeviceType.VJoy: native, DeviceType.Maestro: maestro},
         )
         self.namespace["_output_targets"].clear()
+        self.namespace["updateFailoverMap"]()
 
     def call(self, name, *args, **kwargs):
         return self.namespace[name](*args, **kwargs)
@@ -152,6 +155,7 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
 
     def test_native_vjoy_takes_precedence_in_all_lookups(self):
         self.vjoy.data.clear()
+        self.namespace["updateFailoverMap"]()
         self.assertIs(self.call("getDeviceFromVjoyId", 3), self.vjoy)
         self.assertIs(self.call("vjoy_info_from_vjoy_id", 3), self.vjoy)
         self.assertEqual(self.call("getVjoyDeviceGuid", 3), self.vjoy.device_guid)
@@ -187,12 +191,14 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
 
     def test_disabled_maestro_does_not_replace_the_requested_device(self):
         self.maestro.disabled = True
+        self.namespace["updateFailoverMap"]()
         self.assertIs(self.call("getDeviceFromVjoyId", 3), self.vjoy)
         self.assertEqual(self.call("vjoy_devices"), [])
         self.assertFalse(self.call("is_vjoy_connected", 3))
 
     def test_unverified_windows_order_blocks_automatic_failover_but_preserves_explicit_identity(self):
         self.maestro.data["maestro_hid_order_valid"] = False
+        self.namespace["updateFailoverMap"]()
         self.assertIs(self.call("getDeviceFromVjoyId", 3), self.vjoy)
         self.assertIsNone(self.call("get_output_target", 3))
         self.assertEqual(self.call("vjoy_devices"), [])
@@ -200,11 +206,12 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         self.assertIs(self.call("getDeviceFromVjoyId", self.maestro.device_guid), self.maestro)
         self.assertTrue(self.call("is_vjoy_guid_connected", self.maestro.device_guid))
         self.maestro.data["maestro_hid_order_valid"] = True
-        self.namespace["_output_targets"].clear()
+        self.namespace["updateFailoverMap"]()
         self.assertIs(self.call("getDeviceFromVjoyId", 3), self.maestro)
 
     def test_noncanonical_service_ids_do_not_claim_ordered_failover_numbers(self):
         self.maestro.data["maestro_key"] = "maestro://127.0.0.1:8010/gex-03"
+        self.namespace["updateFailoverMap"]()
         self.assertIsNone(self.call("get_output_target", 3))
 
     def test_native_maestro_input_without_an_output_slot_is_not_an_output_target(self):
@@ -218,6 +225,7 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         self.maestro.button_count = 10
         output.button_count = 32
         self.maestro.data["maestro_output_summary"] = output
+        self.namespace["updateFailoverMap"]()
         for key in (3, self.maestro.device_guid):
             self.assertIs(self.call("get_output_target", key).device, output)
         self.assertIs(self.namespace["_all_devices_map"][self.maestro.device_guid], self.maestro)
@@ -228,6 +236,7 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         output.device_guid = "stable-gamepad-output"
         self.maestro.data["maestro_output_summary"] = output
         self.namespace["_maestro_devices_map"] = {7: output}
+        self.namespace["updateFailoverMap"]()
         self.assertIs(self.call("getDevice", output.device_guid), output)
         self.assertIs(self.call("get_output_target", output.device_guid).device, output)
         self.assertNotIn(output.device_guid, self.namespace["_all_devices_map"])
@@ -285,40 +294,46 @@ class VJoyDeviceLookupChecks(unittest.TestCase):
         self.services.remote.remote_client.send_button.assert_called_once_with(3, 2, True)
 
     def startup_overrides(self, startup):
-        # Run the production startup loop without starting listeners or a profile worker.
         tree = ast.parse((ROOT / "gremlin/code_runner.py").read_bytes())
         runner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "CodeRunner")
-        start = next(node for node in runner.body if isinstance(node, ast.FunctionDef) and node.name == "start")
-        loop = next(node for node in ast.walk(start) if isinstance(node, ast.For)
-                    and ast.unparse(node.iter).startswith("gremlin.joystick_handling.vjoy_device_map("))
+        configure = next(node for node in runner.body if isinstance(node, ast.FunctionDef) and node.name == "_configure_startup_outputs")
         self.services.joystick_handling = NS(
-            vjoy_device_map=self.namespace["vjoy_device_map"],
-            get_virtual_device=self.namespace["get_virtual_device"],
+            VjoyStart=lambda: startup,
+            **{name: self.namespace[name] for name in (
+                "vjoy_device_map", "get_virtual_device", "virtual_device_key", "parse_virtual_device_key",
+            )},
         )
-        profile = NS(
-            getStartAxisEnabled=Mock(side_effect=lambda guid, axis: axis == 1),
-            getStartAxisValue=Mock(return_value=0.5),
-            getStartButtonState=Mock(side_effect=lambda guid, button: button == 2),
-        )
-        namespace = dict(self.namespace, profile=profile, vs=startup)
-        exec(compile(ast.Module(body=[loop], type_ignores=[]), "gremlin/code_runner.py", "exec"), namespace)
-        return profile
+        profile = NS(settings=NS(get_initial_vjoy_axis_value_list=lambda: []), _start_state={})
+        if self.vjoy in self.namespace["_vjoy_devices"]:
+            profile._start_state[self.vjoy.device_guid] = {
+                "axis": {1: 0.5, 2: 0.8}, "enabled": {1: True, 2: False}, "buttons": {2: True},
+            }
+        namespace = dict(self.namespace)
+        exec(compile(ast.Module(body=[configure], type_ignores=[]), "gremlin/code_runner.py", "exec"), namespace)
+        namespace[configure.name](None, profile)
 
     def test_profile_overrides_use_original_guid_and_vjoy_id_with_failover_capabilities(self):
         startup = self.namespace["VjoyStart"]()
         self.maestro.axis_count, self.maestro.button_count = 2, 4
-        profile = self.startup_overrides(startup)
-        profile.getStartAxisEnabled.assert_any_call(self.vjoy.device_guid, 1)
-        profile.getStartAxisValue.assert_called_once_with(3, 1)
+        self.startup_overrides(startup)
         self.assertEqual(startup._axis_data, {3: {1: 0.5}})
         self.assertEqual(startup._button_data, {3: {1: False, 2: True, 3: False, 4: False}})
 
-    def test_direct_maestro_profile_does_not_gain_unrequested_vjoy_defaults(self):
+    def test_direct_maestro_state_survives_failover_button_reset(self):
         self.install(self.maestro)
         startup = self.namespace["VjoyStart"]()
         startup.setStartState(self.maestro.device_guid, 2, True)
-        profile = self.startup_overrides(startup)
-        profile.getStartButtonState.assert_not_called()
+        self.startup_overrides(startup)
+        self.assertEqual(startup._button_data[self.maestro.device_guid], {2: True})
+        self.assertEqual(startup._button_data[3], dict.fromkeys(range(1, self.maestro.button_count + 1), False))
+
+    def test_direct_maestro_profile_does_not_gain_unrequested_vjoy_defaults(self):
+        self.config.virtual_output_failover = False
+        self.install(self.maestro)
+        startup = self.namespace["VjoyStart"]()
+        startup.setStartState(self.maestro.device_guid, 2, True)
+        self.startup_overrides(startup)
+        self.assertEqual(startup._axis_data, {})
         self.assertEqual(startup._button_data, {self.maestro.device_guid: {2: True}})
 
 

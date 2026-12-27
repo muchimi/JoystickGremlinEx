@@ -1948,7 +1948,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         self._use_relative_value_widget.setChecked(self.action_data.use_relative_value)
         self._use_relative_value_widget.clicked.connect(self._use_relative_value_changed)
 
-        self._relative_pulse_widget = QDelayWidget()
+        self._relative_pulse_widget = QDelayWidget(min_value_seconds=0.001)
         self._relative_pulse_widget.setToolTip("Pulse Delay in milliseconds while the input is deviated or pressed")
         self._relative_pulse_widget.setValue(self.action_data.relative_pulse_delay)
         self._relative_pulse_widget.valueChanged.connect(self._relative_pulse_value_changed)
@@ -2035,7 +2035,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
     def _relative_pulse_value_changed(self, value):
         """called when the pulse value changes"""
         if value >= 0:
-            self.action_data.relative_pulse_delay = value
+            self.action_data.relative_pulse_delay = max(1, value)
 
     def _create_output_range(self):
         """creates the output range widget"""
@@ -5672,6 +5672,32 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
     def _output_device(self, device_id):
         return joystick_handling.get_output_device(self._output_key(device_id))
 
+    def _output_control(self, device_id, kind, input_id):
+        """Resolve a local control without changing the independent remote route."""
+        device = self._output_device(device_id)
+        if device is None:
+            return None
+        # A connected device summary can outlive a change in driver capabilities.
+        # Check first so vJoy does not log the same invalid index on every event.
+        valid = getattr(device, f"is_{kind}_valid", None)
+        index = input_id
+        if kind == "axis" and valid is not None:
+            index = getattr(type(device), "axis_equivalence", {}).get(input_id, input_id)
+        control = getattr(device, kind)(input_id) if valid is None or valid(index) else None
+        missing = getattr(self, "_missing_controls", None)
+        if control is not None and not missing:
+            return control
+        key = (device_id, kind, input_id)
+        if control is None:
+            if missing is None:
+                missing = self._missing_controls = set()
+            if key not in missing:
+                missing.add(key)
+                syslog.warning("Virtual output %s has no %s %s. Skipping local output.", device_id, kind, input_id)
+        else:
+            missing.discard(key)
+        return control
+
     def _can_broadcast(self):
         return not self._is_loopback_target() and (not self._is_maestro_target() or gremlin.config.Configuration().enable_remote_broadcast)
 
@@ -6118,7 +6144,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     # Keep hardware input_id intact for later get_button(device_guid, input_id).
                     vjoy_button_id = self.action_data.vjoy_button_id
                     if vjoy_button_id in dev.get_button_input_ids():
-                        self._output_device(vjoy_id).button(vjoy_button_id).is_pressed = self.action_data.button_start_value
+                        if (control := self._output_control(vjoy_id, "button", vjoy_button_id)) is not None:
+                            control.is_pressed = self.action_data.button_start_value
                     else:
                         syslog.warning(f"VJOY: unable to set output button [{vjoy_button_id}] for vjoy [{vjoy_id}] (not found)")
                 else:
@@ -6339,7 +6366,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     position = self.action_data.vjoy_hat_position if is_pressed else self.action_data.vjoy_hat_return_position
                     if is_local:
                         if self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = position
+                            if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                                control.direction = position
                     if is_remote:
                         self.remote_client.send_hat(
                             self._output_key(self.vjoy_id),
@@ -6356,7 +6384,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     self.action_data.button_last_value = value
                     if is_local:
                         if self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = value
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = value
                     if is_remote or is_paired:
                         self.remote_client.send_button(
                             self._output_key(self.vjoy_id),
@@ -6449,7 +6478,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 position = (0, 0)  # return hat to center
                 if is_local:
                     if self._is_output_connected(self.vjoy_id):
-                        self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = position
+                        if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                            control.direction = position
                 if is_remote:
                     self.remote_client.send_hat(
                         self._output_key(self.vjoy_id),
@@ -6468,7 +6498,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 is_pressed = False
                 if is_local:
                     if self._is_output_connected(self.vjoy_id):
-                        self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = is_pressed
+                        if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                            control.is_pressed = is_pressed
                 if is_remote or is_paired:
                     self.remote_client.send_button(
                         self._output_key(self.vjoy_id),
@@ -6527,7 +6558,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                     if is_local:
                         if self._is_output_connected(device_id):
-                            self._output_device(device_id).button(input_id).is_pressed = True
+                            if (control := self._output_control(device_id, "button", input_id)) is not None:
+                                control.is_pressed = True
                     if is_remote:
                         self.remote_client.send_button(
                             self._output_key(device_id),
@@ -6541,7 +6573,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         syslog.info(f"pulse ON vjoy [{device_id}] hat [{input_id}] position: [{position}]")
                     if is_local:
                         if self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = position
+                            if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                                control.direction = position
                     if is_remote:
                         self.remote_client.send_hat(
                             self._output_key(self.vjoy_id),
@@ -6564,7 +6597,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     syslog.info(f"Pulse OFF vjoy [{device_id}] button {input_id}")
                 if is_local:
                     if self._is_output_connected(device_id):
-                        self._output_device(device_id).button(input_id).is_pressed = False
+                        if (control := self._output_control(device_id, "button", input_id)) is not None:
+                            control.is_pressed = False
                 if is_remote:
                     self.remote_client.send_button(
                         self._output_key(device_id),
@@ -6581,7 +6615,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     syslog.info(f"pulse OFF vjoy [{device_id}] hat [{input_id}] position: [{position}]")
                 if is_local:
                     if self._is_output_connected(self.vjoy_id):
-                        self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = position
+                        if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                            control.direction = position
                 if is_remote:
                     self.remote_client.send_hat(
                         self._output_key(self.vjoy_id),
@@ -6666,8 +6701,10 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 syslog.info(f"Tick: {offset:0.3f} scale: {self.scale_factor:0.3f}")
 
             if is_local:
-                value = gremlin.util.clamp(self._get_axis(vjoy_id, vjoy_input_id) + offset)
-                self._set_axis(vjoy_id, vjoy_input_id, value, send_flags=(True, False))
+                current = self._get_axis(vjoy_id, vjoy_input_id)
+                value = gremlin.util.clamp(current + offset)
+                if value != current:
+                    self._set_axis(vjoy_id, vjoy_input_id, value, send_flags=(True, False))
                 self.action_data.axis_last_value = value
             if is_remote:
                 # The receiver adds this delta to its own current position.
@@ -6765,7 +6802,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                 if self.action_data.use_relative_value:
                     # read the current output axis value
-                    value = self._output_device(self.vjoy_id).axis(self.vjoy_input_id).value
+                    axis = self._output_control(self.vjoy_id, "axis", self.vjoy_input_id)
+                    value = axis.value if axis is not None else 0.0
                     # apply the offset
                     value += target_value
                 else:
@@ -6982,7 +7020,9 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 if value is None:
                     return True
 
-            if value is None or not isinstance(value, float):
+            if axis_mode == "relative" and type(value) is int and -1 <= value <= 1:
+                value = float(value)
+            if not isinstance(value, float):
                 if verbose:
                     syslog.error(f"VJOYREMAP: invalid value {value} for axis")
                 return
@@ -7060,7 +7100,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                             syslog.info(f"VJOY: set device [{self.vjoy_id}] button {self.vjoy_input_id} pressed: {is_pressed}")
                         self.action_data.button_last_value = is_pressed
                         if is_local and self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = is_pressed
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = is_pressed
                         if is_remote:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7096,13 +7137,20 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         # relative mode
 
                         relative_input = event.value if event.value is not None else value
+                        # A fixed step still needs the physical input's center deadzone.
+                        if abs(relative_input) < 0.02:
+                            worker = self._relative_pulse_worker
+                            if worker is not None and worker.is_running:
+                                worker.stop()
+                            return True
+
                         direction = -1 if relative_input < 0 else 1
                         self.scale_factor = abs(relative_input) if self.action_data.use_relative_value else 1.0
                         worker_data = (self.vjoy_id, self.vjoy_input_id, is_local, is_remote, force_remote)
                         if self._relative_pulse_worker is None:
                             self._relative_pulse_worker = PulseWorker(
                                 0,
-                                self.action_data.relative_pulse_delay / 1000,
+                                max(1, self.action_data.relative_pulse_delay) / 1000,
                                 on_callback=self._relative_pulse_on,
                                 data=worker_data,
                             )
@@ -7112,23 +7160,11 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if self.action_data.reverse:
                             direction = -direction
 
-                        # update tracking values
-
                         self.direction = direction
-                        # self.lock.release()
-
                         if verbose_extra:
                             syslog.info(f"Tick value: {direction * self.scale_factor: 0.3f}")
-
-                        if self.scale_factor >= 0.02:
-                            if not self._relative_pulse_worker.is_running:
-                                if verbose_extra:
-                                    syslog.info("VJOY: Tick start")
-                                self._relative_pulse_worker.start()  # start pulsing updates to the axis while deviated
-                        else:
-                            if verbose_extra:
-                                syslog.info("VJOY: Tick stop")
-                            self._relative_pulse_worker.stop()  # stop pulsing updates to the axis if not deviated
+                        if not self._relative_pulse_worker.is_running:
+                            self._relative_pulse_worker.start()
 
                         return True  # done
 
@@ -7179,7 +7215,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                                 release_input_id = self.pressed_hat_buttons[pressed_position]
                                 if release_input_id > 0:
                                     if is_local and self._is_output_connected(device_id):
-                                        self._output_device(device_id).button(release_input_id).is_pressed = False
+                                        if (control := self._output_control(device_id, "button", release_input_id)) is not None:
+                                            control.is_pressed = False
                                     if is_remote:
                                         self.remote_client.send_button(
                                             self._output_key(device_id),
@@ -7205,7 +7242,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                 self.pressed_hat_buttons[position] = input_id
                 self.action_data.button_last_value = is_pressed
                 if is_local and self._is_output_connected(device_id):
-                    self._output_device(device_id).button(input_id).is_pressed = is_pressed
+                    if (control := self._output_control(device_id, "button", input_id)) is not None:
+                        control.is_pressed = is_pressed
                 if is_remote:
                     self.remote_client.send_button(self._output_key(device_id), input_id, is_pressed, client_list=self.client_list)
 
@@ -7226,7 +7264,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if verbose:
                             syslog.info(f"VJOY: set device [{self.vjoy_id}] button {input_id} pressed: False")
                         if is_local and self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).button(input_id).is_pressed = False
+                            if (control := self._output_control(self.vjoy_id, "button", input_id)) is not None:
+                                control.is_pressed = False
                         if is_remote:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7263,7 +7302,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if is_local and self._is_output_connected(self.vjoy_id):
                             if verbose:
                                 syslog.info(f"VJOY: set device [{self.vjoy_id}] button [{self.vjoy_input_id}] pressed: [True]")
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = pressed_value
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = pressed_value
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7319,7 +7359,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if is_local and self._is_output_connected(self.vjoy_id):
                             if verbose:
                                 syslog.info(f"\tTrigger vjoy [{self.vjoy_id}] button [{self.vjoy_input_id}] pressed: [{is_pressed}]")
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = pressed_value
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = pressed_value
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7341,7 +7382,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         direction = self.action_data.vjoy_hat_return_position
                     if is_local:
                         if self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = direction
+                            if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                                control.direction = direction
                         if is_remote or is_paired:
                             self.remote_client.send_hat(
                                 self._output_key(self.vjoy_id),
@@ -7358,7 +7400,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     direction = self.action_data.vjoy_hat_position
                     if is_local:
                         if self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = direction
+                            if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                                control.direction = direction
                         if is_remote or is_paired:
                             self.remote_client.send_hat(
                                 self._output_key(self.vjoy_id),
@@ -7406,7 +7449,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     if fire_event:
                         self.action_data.button_last_value = True
                         if is_local and self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = True
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = True
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7423,7 +7467,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     if fire_event:
                         self.action_data.button_last_value = False
                         if is_local and self._is_output_connected(self.vjoy_id):
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = False
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = False
                         if is_remote or is_paired:
                             self.remote_client.send_button(
                                 self._output_key(self.vjoy_id),
@@ -7438,11 +7483,12 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
                     if fire_event and input_type in [InputType.JoystickButton, InputType.Keyboard] and event.is_pressed:
                         if is_local and self._is_output_connected(self.vjoy_id):
-                            button = self._output_device(self.vjoy_id).button(self.vjoy_input_id)
-                            button.is_pressed = not button.is_pressed
-                            self.action_data.button_last_value = button.is_pressed
-                            if verbose:
-                                syslog.info(f"VJOY: set device [{self.vjoy_id}] button {input_id} pressed: {button.is_pressed}")
+                            button = self._output_control(self.vjoy_id, "button", self.vjoy_input_id)
+                            if button is not None:
+                                button.is_pressed = not button.is_pressed
+                                self.action_data.button_last_value = button.is_pressed
+                                if verbose:
+                                    syslog.info(f"VJOY: set device [{self.vjoy_id}] button {input_id} pressed: {button.is_pressed}")
                         if is_remote:
                             self.remote_client.toggle_button(
                                 self._output_key(self.vjoy_id),
@@ -7676,7 +7722,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                         if is_local and self._is_output_connected(self.vjoy_id):
                             if verbose:
                                 syslog.info(f"VJOY: send local button [{self.vjoy_id}] button: {self.vjoy_input_id} pressed: {is_pressed}")
-                            self._output_device(self.vjoy_id).button(self.vjoy_input_id).is_pressed = is_pressed
+                            if (control := self._output_control(self.vjoy_id, "button", self.vjoy_input_id)) is not None:
+                                control.is_pressed = is_pressed
                         if is_remote:
                             if verbose:
                                 syslog.info(f"VJOY: send remote button [{self.vjoy_id}] button: {self.vjoy_input_id} pressed: {is_pressed}")
@@ -7693,7 +7740,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             if is_local and self._is_output_connected(self.vjoy_id):
                 if self.verbose:
                     syslog.info(f"VJOY: send local hat: vjoy [{self.vjoy_id}] hat [{self.vjoy_input_id}] value: {action_value.current}")
-                self._output_device(self.vjoy_id).hat(self.vjoy_input_id).direction = action_value.current
+                if (control := self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)) is not None:
+                    control.direction = action_value.current
             if is_remote:
                 if self.verbose:
                     syslog.info(f"VJOY: send remote hat: vjoy [{self.vjoy_id}] hat [{self.vjoy_input_id}] value: {action_value.current}")
@@ -7759,7 +7807,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
             value = self.action_data.axis_last_value
             use_step_value = self.action_data.step_mode == StepMode.SteppedPID and self.action_data.curve_data is not None
             if (value is None or not use_step_value) and self._is_output_connected(self.vjoy_id):
-                value = self._output_device(self.vjoy_id).axis(self.vjoy_input_id).value
+                axis = self._output_control(self.vjoy_id, "axis", self.vjoy_input_id)
+                value = axis.value if axis is not None else None
         if value is None or not math.isfinite(value):
             value = 0.0
         with self._pid_axis_condition:
@@ -8000,11 +8049,11 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         if self.usage_data.is_inverted(self._output_key(vid), axis_id):
             value = -value
         if is_local:
-            device = self._output_device(vid)
-            if device is not None:
+            axis = self._output_control(vid, "axis", axis_id)
+            if axis is not None:
                 if self.verbose:
                     syslog.info(f"VJOY: send local axis: vjoy [{vid}] axis [{axis_id}] value: {value:0.03f}")
-                device.axis(axis_id).value = value
+                axis.value = value
         if is_remote:
             if self.verbose:
                 syslog.info(f"VJOY: send remote axis: vjoy [{vid}] axis [{axis_id}] value: {value:0.03f}")
@@ -8018,8 +8067,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
     def _get_axis(self, vid: int, axis_id: int) -> float:
         """gets the axis value using the inversion factor"""
-        device = self._output_device(vid)
-        value = device.axis(axis_id).value if device is not None else 0.0
+        axis = self._output_control(vid, "axis", axis_id)
+        value = axis.value if axis is not None else 0.0
         inverted = self.usage_data.is_inverted(self._output_key(vid), axis_id)
         if inverted:
             value = -value
@@ -8032,16 +8081,18 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
     def relative_axis_thread(self):
         if self._is_output_connected(self.vjoy_id):
+            axis = self._output_control(self.vjoy_id, "axis", self.vjoy_input_id)
+            if axis is None:
+                return
             self.thread_running = True
-            vjoy_dev = self._output_device(self.vjoy_id)
-            self.axis_value = vjoy_dev.axis(self.vjoy_input_id).value
+            self.axis_value = axis.value
             is_local, is_remote = self._send_flags()
             wait_event = threading.Event()
             while self.thread_running:
                 try:
                     # If the vjoy value has was changed from what we set it to
                     # in the last iteration, terminate the thread
-                    change = vjoy_dev.axis(self.vjoy_input_id).value - self.axis_value
+                    change = axis.value - self.axis_value
                     if abs(change) > 0.0001:
                         self.thread_running = False
                         self.should_stop_thread = True
@@ -8054,7 +8105,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
                     if is_local:
                         if self.verbose:
                             syslog.info(f"VJOY: send local relative axis: vjoy [{self.vjoy_id}] axis [{self.vjoy_input_id}] value: {value:0.03f}")
-                        vjoy_dev.axis(self.vjoy_input_id).value = value
+                        axis.value = value
                     if is_remote:
                         if self.verbose:
                             syslog.info(f"VJOY: send remote relative axis: vjoy [{self.vjoy_id}] axis [{self.vjoy_input_id}] value: {value:0.03f}")
@@ -8899,8 +8950,10 @@ Supports axis merging, curved output, command, hat and button mappings.
                         return gremlin.event_handler.AxisValues(actual=0.0, raw=raw_value, merged=merged_values)
                     return 0.0
 
+                # Match the primary axis order: invert this input before its curve.
+                if data.invert:
+                    v2 = -v2
                 if data.curve_data:
-                    # apply any curve to the merged data before applying it
                     v2 = data.curve_data.curve_value(v2)
 
                 if channels:
@@ -9726,7 +9779,7 @@ Supports axis merging, curved output, command, hat and button mappings.
                 self.use_relative_value = safe_read(node, "use_relative_value", bool, False)
 
             if "relative_pulse_delay" in node.attrib:
-                self.relative_pulse_delay = safe_read(node, "relative_pulse_delay", int, 500)
+                self.relative_pulse_delay = max(1, safe_read(node, "relative_pulse_delay", int, 500))
 
             if "range_low" in node.attrib:
                 self.button_range_min = safe_read(node, "range_low", float, -1.0)

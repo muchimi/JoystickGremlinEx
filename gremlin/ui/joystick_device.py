@@ -194,6 +194,14 @@ class JoystickConditionWidget(AbstractConditionWidget):
         super().__init__(condition, remove_callback=remove_callback, extra_data=extra_data, parent=parent)
         self.input_event = None
         self.setTitle("Joystick Condition")
+        gremlin.event_handler.EventListener().joystick_event_ui.connect(self._preview_axis)
+
+    @QtCore.Slot(object)
+    def _preview_axis(self, event):
+        if (not event.is_axis or not self.isVisible() or self.condition.input_type != InputType.JoystickAxis
+                or event.device_guid != self.condition.device_guid or event.identifier != self.condition.input_id):
+            return
+        self._update_range_state(self._axis_value())
 
     def _create_ui(self, extra_data: dict | None = None):
         """Creates the configuration UI for this widget."""
@@ -479,11 +487,8 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self._update_range_state(self._axis_value())
 
     def _axis_value(self):
-        if self.condition.use_calibrated_data:
-            value = gremlin.joystick_handling.get_axis(self.condition.device_guid, self.condition.input_id)
-        else:
-            value = gremlin.joystick_handling.get_curved_axis(self.condition.device_guid, self.condition.input_id)
-        return value
+        read = gremlin.joystick_handling.get_curved_axis if self.condition.use_calibrated_data else gremlin.joystick_handling.get_axis
+        return read(self.condition.device_guid, self.condition.input_id)
 
     def _button_ui(self):
         """Creates the UI needed to configure a button based condition."""
@@ -644,6 +649,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
         :param value the new value
         """
         self.condition.range[0] = value
+        self._update_range_state(self._axis_value())
 
     @QtCore.Slot(float)
     def _range_upper_changed_cb(self, value):
@@ -652,6 +658,7 @@ class JoystickConditionWidget(AbstractConditionWidget):
         :param value the new value
         """
         self.condition.range[1] = value
+        self._update_range_state(self._axis_value())
 
     @QtCore.Slot()
     def _grab_low(self):
@@ -666,10 +673,6 @@ class JoystickConditionWidget(AbstractConditionWidget):
         self.condition.use_calibrated_data = checked
         self._update_range_state(self._axis_value())
 
-    @QtCore.Slot(float, float)
-    def _axis_value_changed(self, value: float, curved_value: float):
-        self._update_range_state(value)
-
     def _update_range_state(self, value):
         gremlin.util.InvokeUiMethod(self._update_range_state_ui, value)  # ensure UI thread
 
@@ -678,6 +681,9 @@ class JoystickConditionWidget(AbstractConditionWidget):
         if not Shiboken.isValid(self.range_status_widget):
             return
         if self.range_status_widget:
+            if value is None:
+                self.range_status_widget.hide()
+                return
             visible = False
 
             v1, v2 = self.condition.range

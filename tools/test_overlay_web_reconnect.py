@@ -36,7 +36,11 @@ class PanelReconnectTest(unittest.TestCase):
             "page_id": "demo", "visible": True, "pages": [{"id": "demo", "name": "Demo"}],
             "web_js": """setTimeout(() => {
                 document.body.append(document.createElement("header"), document.createElement("footer"));
-            }, 25);""",
+            }, 25);
+            window.gexOverlay.signal.addEventListener("abort", () => setTimeout(() => {
+                document.body.append(document.createElement("header"), document.createElement("footer"));
+                window.lateCallbackRan = true;
+            }, 25));""",
         }).encode()
 
         class Handler(BaseHTTPRequestHandler):
@@ -46,8 +50,16 @@ class PanelReconnectTest(unittest.TestCase):
                 if path == "/":
                     documents.append(self.path)
                     body, mime = (WEB / "index.html").read_bytes(), "text/html"
+                elif path == "/host":
+                    body, mime = b'<iframe src="/?page=demo&embedded=1"></iframe>', "text/html"
+                elif path in ("/styles.css", "/branding.css"):
+                    body, mime = (WEB / path[1:]).read_bytes(), "text/css"
                 elif path in ("/app.js", "/readouts.js"):
                     body, mime = (WEB / path[1:]).read_bytes(), "text/javascript"
+                    if path == "/readouts.js":
+                        # Measure the shell before app.js gets a chance to run.
+                        body += b"""\nwindow.initialControls = [...document.querySelectorAll(
+                            '#toolbar, .gex-watermark')].filter(el => el.getClientRects().length).length;"""
                 elif path == "/api/session":
                     body, mime = session, "application/json"
                 elif path == "/frame.jpg" and online.is_set():
@@ -94,10 +106,12 @@ class PanelReconnectTest(unittest.TestCase):
             document.querySelectorAll("header").length === 1 &&
             document.querySelectorAll("footer").length === 1"""
         wait_for(mounted)
+        wait_for("window.initialControls === 2")
         for count in (1, 2):
             missed_frames.clear()
             online.clear()
             wait_for("document.getElementById('offline')?.hidden === false")
+            wait_for("window.lateCallbackRan && !document.querySelector('header, footer')")
             # The session is already reachable. A retry with no frame must
             # leave the offline screen in place without reloading the tab.
             deadline = time.monotonic() + 6
@@ -110,3 +124,6 @@ class PanelReconnectTest(unittest.TestCase):
             wait_for(mounted)
             self.assertEqual(len(documents), count + 1)
             self.assertEqual(page.url().toString(), address)
+
+        page.load(QtCore.QUrl(f"http://127.0.0.1:{server.server_port}/host"))
+        wait_for("window.frames[0]?.initialControls === 0 && !!window.frames[0].gexOverlay")

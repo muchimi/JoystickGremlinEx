@@ -34,6 +34,7 @@ import gremlin.event_handler
 import gremlin.input_item
 import gremlin.joystick_handling
 import gremlin.shared_state
+import gremlin.spline
 import gremlin.ui.ui_common
 import gremlin.util
 from gremlin.curve_handler import Point2D
@@ -125,14 +126,7 @@ class ControlPoint:
         :param emit_model_update if True a message will be emitted when the
             model changes
         """
-        if self._model.is_valid_point(point, self.identifier):
-            # Update handle locations if any are present
-            delta = self.center - point
-            for handle in self.handles:
-                handle.x -= delta.x
-                handle.y -= delta.y
-
-            # Update center position
+        if gremlin.spline.move_knot(self._model, self, point):
             self._center = point
 
             self._last_modified = time.time()
@@ -234,6 +228,13 @@ class AbstractCurveModel(QtCore.QObject):
         :return the newly created control point
         """
 
+        # Only insert between existing endpoints. Each Bezier endpoint has
+        # one handle and cannot become an interior knot by adding another.
+        if self._control_points:
+            xs = [cp.center.x for cp in self._control_points]
+            if not min(xs) < point.x < max(xs) or point.x in xs:
+                return None
+
         # don't add to an existing point
         new_point = self._create_control_point(point, handles)
         if new_point in self._control_points:
@@ -262,7 +263,7 @@ class AbstractCurveModel(QtCore.QObject):
         :param control_point the control point to remove
         """
         idx = self._control_points.index(control_point)
-        if idx:
+        if not gremlin.spline.is_endpoint(self._control_points, control_point):
             del self._control_points[idx]
             self.save_to_profile()
             self.content_added.emit()
@@ -393,19 +394,7 @@ class CubicBezierSplineModel(AbstractCurveModel):
 
         :return curve function corresponding to the model
         """
-        points = []
-        sorted_control_points = sorted(self._control_points, key=lambda e: e.center.x)
-        for i, pt in enumerate(sorted_control_points):
-            if i == 0:
-                points.append((pt.center.x, pt.center.y))
-                points.append((pt.handles[0].x, pt.handles[0].y))
-            elif i == len(self._control_points) - 1:
-                points.append((pt.handles[0].x, pt.handles[0].y))
-                points.append((pt.center.x, pt.center.y))
-            else:
-                points.append((pt.handles[0].x, pt.handles[0].y))
-                points.append((pt.center.x, pt.center.y))
-                points.append((pt.handles[1].x, pt.handles[1].y))
+        points = gremlin.spline.bezier_coordinates(self._control_points)
         if len(points) < 4:
             return None
         else:
@@ -466,19 +455,7 @@ class CubicBezierSplineModel(AbstractCurveModel):
 
     def save_to_profile(self):
         """Ensure that UI and profile data are in sync."""
-        control_points = sorted(self._control_points, key=lambda entry: entry.center.x)
-        self._profile_data.control_points = []
-        for cp in control_points:
-            if cp.center.x == -1:
-                self._profile_data.control_points.append([cp.center.x, cp.center.y])
-                self._profile_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-            elif cp.center.x == 1:
-                self._profile_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-                self._profile_data.control_points.append([cp.center.x, cp.center.y])
-            else:
-                self._profile_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-                self._profile_data.control_points.append([cp.center.x, cp.center.y])
-                self._profile_data.control_points.append([cp.handles[1].x, cp.handles[1].y])
+        self._profile_data.control_points = gremlin.spline.bezier_coordinates(self._control_points)
 
 
 class DataPointGraphicsItem(QtWidgets.QGraphicsEllipseItem):
@@ -574,11 +551,6 @@ class ControlPointGraphicsItem(QtWidgets.QGraphicsEllipseItem):
         """
         # Create desired point
         new_point = Point2D(gremlin.util.clamp(evt.scenePos().x() / g_scene_size, -1.0, 1.0), gremlin.util.clamp(-evt.scenePos().y() / g_scene_size, -1.0, 1.0))
-
-        # Only allow movement along the y axis if the point is on either
-        # end of the area
-        if abs(self.control_point.center.x) == 1.0:
-            new_point.x = self.control_point.center.x
 
         self.control_point.set_center(new_point)
 
@@ -716,8 +688,6 @@ class CurveView(QtWidgets.QGraphicsScene):
 
         if self.current_item:
             new_point = Point2D(self.point_editor.x_input.value(), self.point_editor.y_input.value())
-            if abs(self.current_item.control_point.center.x) == 1.0:
-                new_point.x = self.current_item.control_point.center.x
             self.current_item.control_point.set_center(new_point)
             self.model.save_to_profile()
 
@@ -791,7 +761,7 @@ class CurveView(QtWidgets.QGraphicsScene):
         """
         if evt.key() == QtCore.Qt.Key_Delete and isinstance(self.current_item, ControlPointGraphicsItem):
             # Disallow removing edge points
-            if abs(self.current_item.control_point.center.x) == 1.0:
+            if gremlin.spline.is_endpoint(self.model.get_control_points(), self.current_item.control_point):
                 return
 
             # Otherwise remove the currently active control point

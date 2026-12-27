@@ -66,6 +66,9 @@ for name in ("parse_virtual_device_key", "virtual_device_key", "get_virtual_devi
     load("gremlin/joystick_handling.py", name)
 Proxy = ENV["VJoyProxy"]
 Selector = load("gremlin/ui/ui_common.py", "VJoySelector")
+ENV.update(QLabel=QtWidgets.QLabel, QtCore=QtCore)
+load("gremlin/user_plugin.py", "_field_layout")
+load("gremlin/user_plugin.py", "_fit_dropdown")
 UserVariable = load("gremlin/user_plugin.py", "VirtualInputVariable", base="object")
 Split = load("action_plugins/split_axis/__init__.py", "SplitAxis", {
     "_parse_xml", "_generate_xml", "_is_valid",
@@ -107,11 +110,16 @@ macro.CONFIG.verbose_mode_condition = False
 for name in ("overlay_input_types_for_kind", "_device_has_input_types", "overlay_virtual_devices", "overlay_virtual_key",
              "overlay_virtual_device", "overlay_button_choices", "_virtual_input_only", "_virtual_target",
              "_proxy_axis_value", "_proxy_hat_direction", "binding_is_configured", "binding_source",
-             "binding_is_writable", "virtual_binding_writable", "read_axis", "read_button", "read_hat", "_invert",
+             "binding_is_writable", "virtual_binding_writable", "_read_axis_sample", "read_axis", "read_button", "read_hat", "_invert",
              "_clamp_axis", "write_axis", "write_button", "write_hat", "visibility_binding"):
     load("gremlin/ui/obs_overlay/bindings.py", name)
 ENV["_warn_once"] = Mock()
-ENV["MESSAGE_INPUT_SOURCES"] = ("telemetry", "osc")
+overlay_model = ast.parse((ROOT / "gremlin/ui/obs_overlay/model.py").read_bytes())
+for node in overlay_model.body:
+    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in {
+        "MESSAGE_INPUT_SOURCES", "VALUE_INPUT_SOURCES", "AXIS_CONDITION_KINDS",
+    }:
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "overlay-model", "exec"), ENV)
 ENV["QDataComboBox"] = macro.Combo
 ENV["Buttons"] = NS(getClearWidget=lambda **kwargs: QtWidgets.QPushButton("Clear"),
                     getListenWidget=lambda **kwargs: QtWidgets.QPushButton("Listen"))
@@ -298,7 +306,8 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         self.widgets.append(widget)
         widget.setLayout(variable.create_ui_element({"device_id": self.key, "input_id": 2,
                                                      "input_type": macro.InputType.JoystickAxis}))
-        selector = widget.layout().itemAtPosition(0, 1).widget()
+        selector = widget.findChild(Selector)
+        self.assertIsNotNone(selector)
         self.assertEqual(selector.get_selection()["device_id"], self.key)
         selector.input_item_dropdowns[selector.device_dropdown.currentIndex()].setCurrentIndex(0)
         self.assertEqual(variable.value_changed.emit.call_args.args[0]["device_id"], self.key)
@@ -732,7 +741,8 @@ class VirtualOutputSelectorTests(unittest.TestCase):
         spec = ENV["_normalize_node"]({"kind": "output", "props": {"vjoy_id": self.key, "axis_id": 12}})
         self.assertEqual(json.loads(json.dumps(spec))["props"]["vjoy_id"], self.key)
         self.assertEqual(spec["props"]["axis_id"], 12)
-        ENV["_write_output"](self.key, 1, 0.875, is_remote=True, client_list=[1])
+        with patch.object(macro.gremlin.shared_state, "is_running", True, create=True):
+            ENV["_write_output"](self.key, 1, 0.875, is_remote=True, client_list=[1])
         self.assertEqual(self.backends[self.maestro.device_guid].axis(1).value, 0.875)
         macro.REMOTE.send_axis.assert_called_once_with(self.key, 1, 0.875, client_list=[1])
         self.factory.assert_not_called()

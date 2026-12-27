@@ -3159,6 +3159,7 @@ class QFloatLineEdit(QWidget):
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self._widget = QLineEdit()
         self._widget.focusOut.connect(self._focus_out)
+        self._widget.returnPressed.connect(self._focus_out)
         self._supressed_stack = 0
 
         # validate on field lost focus only
@@ -3201,13 +3202,8 @@ class QFloatLineEdit(QWidget):
         return self._supressed_stack > 0
 
     def _focus_out(self):
-        # syslog.info("focus loss")
-        value = self._widget.text()
-        try:
-            value = float(value)
-        except Exception:
-            value = self.value()
-        self.setValue(value)
+        value = self._to_value()
+        self.setValue(self.value() if value is None else value)
 
     def setReadOnly(self, value: bool):
         """sets or clears readonly state"""
@@ -11446,204 +11442,47 @@ class QVContentWidget(QContentWidget):
 
 @gremlin.singleton_decorator.SingletonDecorator
 class WidgetCacheTracker:
-    """tracks mapping widgets to stay within QT memory budget"""
+    """Bound the live mapping pages. The owning tab builds missing pages."""
 
     def __init__(self):
-        config = gremlin.config.Configuration()
-        self._enabled = config.ui_max_input_enabled
-        self._max_widgets = config.ui_max_input_maps  # -1 if disabled
-        self._widget_map = {}  # list of widgets
-        self._key_time_map = {}  # map of keys to time stamp
-        self._param_map = {}  # list of paramaters to recreate the widget if needed
-
+        self._widget_map = {}
+        self._handle_config_changed()
         el = gremlin.event_handler.EventListener()
-        el.shutdown.connect(self.clear)  # cleanup on shutdown
+        el.shutdown.connect(self.clear)
         el.config_option_changed.connect(self._handle_config_changed)
 
     def _handle_config_changed(self):
-        """update when configuraiton changes"""
         config = gremlin.config.Configuration()
         self._enabled = config.ui_max_input_enabled
-        max_widgets = config.ui_max_input_maps
-        if max_widgets != self._max_widgets:
-            # change in cached queue size
-            self._max_widgets = max_widgets
-            if max_widgets > 0:
-                # remove excess items from the queu
-                while len(self._widget_map) > max_widgets:
-                    key = self.oldestKey()
-                    self._remove(key)
-            else:
-                # unlimited
-                self._widget_map.clear()
-
-    def _validate_key(self, key):
-        assert isinstance(key, tuple), "key must be a tuple of 4 parameters"
-        assert len(key) == 4, "key must be a tuple of 4 parameters (mode, device_guid, input_type, input_id)"
+        self._max_widgets = config.ui_max_input_maps
+        if self._enabled and self._max_widgets > 0:
+            self._trim()
+        else:
+            # Disabled or unlimited: existing pages still belong to their tabs.
+            self.clear()
 
     def addWidget(self, key, widget):
-        """adds a widget to the cache and drops the oldest one in round robin style if a cache size is specified
-        if a replacement, the widget is added to the back of the queue
-
-        :param key: unique key for the widget
-        :param widget: widget to cache
-        """
-
-        assert hasattr(widget, "fromParams") and hasattr(widget, "params") and hasattr(widget, "expired"), (
-            "Invalid widget for cache purposes - requires fromParams() and params methods and expired event"
-        )
-
-        # validate the key
-        if __debug__:
-            self._validate_key(key)
-
-        params = widget.params
-        # store the type name
-        instance_type = type(widget)
-        data = (
-            instance_type,
-            key,
-            params,
-        )  # store params to recreate the widget if needed
-
-        self._param_map[key] = data
-        max_widgets = self._max_widgets
-
-        verbose = gremlin.config.Configuration().verbose_mode_ui_level(1)
-        if self._enabled and max_widgets > 0:
-            # queue check
-
-            if len(self._widget_map) >= self._max_widgets:
-                while len(self._widget_map) > max_widgets:
-                    oldest_key = self.oldestKey()
-                    if verbose:
-                        syslog.info(f"WidgetCache: pop oldest widget key: [{oldest_key}] ")
-                    self._remove(oldest_key)
-            # add to the queue
-
-        else:
-            # cache disabled
-            if len(self._widget_map):
-                self._widget_map.clear()
-
-        # add to the cache (could also replace)
-        self._widget_map[key] = widget
-        self._key_time_map[key] = time.time()
-
-        if verbose:
-            syslog.info(f"WidgetCache: added new widget - cache size: {len(self._widget_map)}  known widgets to the cache: [{len(self._param_map)}]")
-
-    @property
-    def cacheEnabled(self) -> bool:
-        # true if cache is enabled
-        return self._max_widgets >= 0
-
-    def oldestKey(self):
-        """returns the oldest key in the cache based on the time stamp"""
-        if not self._key_time_map:
-            return None
-        return min(self._key_time_map, key=lambda k: self._key_time_map[k])
-
-    def _remove(self, key):
-        """removes a mapping and notifies the owner"""
-        if not self._enabled:
-            # caching disabled - never remove
+        if not self._enabled or self._max_widgets <= 0:
             return
+        self._widget_map.pop(key, None)
+        self._widget_map[key] = widget
+        self._trim()
 
-        if __debug__:
-            self._validate_key(key)
-
-        if key in self._widget_map:
-            widget = self._widget_map[key]
-            del self._widget_map[key]  # remove from the active widget list
-            del self._key_time_map[key]
-            del self._param_map[key]
-
+    def _trim(self):
+        while self._enabled and 0 < self._max_widgets < len(self._widget_map):
+            # Remove before notifying the owner. Its expiry handler can re-enter.
+            key = next(iter(self._widget_map))
+            widget = self._widget_map.pop(key)
             if Shiboken.isValid(widget):
-                try:
-                    widget.expired.emit(key, widget)
-                    gremlin.util.delete_widget(widget)
-                except Exception:
-                    pass  # C++ exception might occur here
+                widget.expired.emit(key, widget)
+                gremlin.util.delete_widget(widget)
 
-    def contains(self, key) -> bool:
-        """true if the key is in the cache for a valid widget"""
-        return key in self._widget_map
-
-    def removed(self, key) -> bool:
-        """true if the key was in the cache but no longer a valid widget"""
-        return key in self._param_map and key not in self._widget_map
-
-    def getParams(self, key) -> tuple[type, tuple]:
-        """gets the data from the registered item"""
-        if key in self._param_map:
-            return self._param_map[key]
-        return None
-
-    def getWidget(self, key) -> tuple[QWidget, bool]:
-        """gets an item from the cache and re-cache it"""
-        created = False
-        verbose = gremlin.config.Configuration().verbose_mode_ui_level(1)
-
-        if key in self._param_map:
-            if key not in self._widget_map:
-                # recreate the widget using the original data
-                try:
-                    # params hold (instance_type, some_other_data, params)
-                    data = self.getParams(key)
-                    assert len(data) == 3, "expected 3 elements in the parameter tuple (instance_type, key, params)"
-                    instance_type, _, params = data
-
-                except Exception as e:
-                    syslog.error(f"WidgetCache: failed to get parameters for key [{key}]")
-                    syslog.error(f"\treturned params: {self.getParams(key)}")
-                    syslog.error(f"\texception: {e}")
-                    syslog.error(f"\tstack trace: {traceback.format_exc()}")
-                    return (None, created)
-                if verbose:
-                    syslog.info(f"WidgetCache: create instance from parameter for key [{key}] [{instance_type.__name__}]")
-                try:
-                    widget = instance_type()
-                    widget.fromParams(params)
-                    self.addWidget(key, widget)  # update the cache
-                    created = True
-                except Exception as e:
-                    syslog.error(f"WidgetCache: failed to create widget for key [{key}]")
-                    syslog.error(f"\tparams: {params}")
-                    syslog.error(f"\texception: {e}")
-                    syslog.error(f"\tstack trace: {traceback.format_exc()}")
-                    return (None, created)
-            else:
-                # existing widget in the cache
-                widget = self._widget_map[key]
-                if verbose:
-                    syslog.info(f"WidgetCache: using cached widget [{type(widget).__name__}]")
-
-            return (widget, created)
-        # not in the cache and not able to re-create it
-        return (None, created)
-
-    def removeWidget(self, key, keep_params=True):
-        """removes a widget from the cache, keeping the parameters optionally"""
-
-        verbose = gremlin.config.Configuration().verbose_mode_ui_level(1)
-        if key in self._param_map:
-            self._remove(key)
-            if verbose:
-                syslog.info(f"WidgetCache: remove cached widget [{key}]")
-            if not keep_params:
-                if verbose:
-                    syslog.info("\tremove params")
-                del self._param_map[key]
-            else:
-                if verbose:
-                    syslog.info("\tkeep params")
+    def removeWidget(self, key, widget):
+        if self._widget_map.get(key) is widget:
+            self._widget_map.pop(key, None)
 
     def clear(self):
-        """resets the cache - does not delete widgets from memory"""
         self._widget_map.clear()
-        self._key_time_map.clear()
-        self._param_map.clear()
 
 
 class QSplitTabWidget(QDataWidget):
@@ -11990,8 +11829,10 @@ class QSplitTabWidget(QDataWidget):
         if hasattr(widget, "params"):
             # add to the cache and bounce the oldest iteration if a cache limit is set
             iim = WidgetCacheTracker()
-            iim.addWidget(key, widget)
             widget.expired.connect(self._handle_expired_widget)
+            iim.addWidget(key, widget)
+            # Evicting another page in this stack shifts the new page's index.
+            index = self._right_panel_stacked_widget.indexOf(widget)
 
         for callback in self._registered_callbacks:
             callback(key, index, widget)
@@ -12017,7 +11858,7 @@ class QSplitTabWidget(QDataWidget):
         """called by the widget cache when a widget is being removed from the cache"""
         if Shiboken.isValid(self) and Shiboken.isValid(widget):
             verbose = gremlin.config.Configuration().verbose_mode_ui_level(1)
-            if key in self._widget_config_index_map:
+            if self._registered_widget_map.get(key) is widget:
                 # one of ours - unregister it
                 if verbose:
                     syslog.info(f" QtSplitTabWidget: Expired widget: [{key}]")
@@ -12071,10 +11912,7 @@ class QSplitTabWidget(QDataWidget):
 
         if key in self._widget_config_index_map:
             index = self._widget_config_index_map[key]
-            iis = WidgetCacheTracker()
-            if iis.contains(key):
-                # this will trigger the expired event that will remove the widget
-                iis.removeWidget(key)
+            WidgetCacheTracker().removeWidget(key, self._registered_widget_map.get(key))
 
             if key in self._registered_widget_map:
                 widget = self._registered_widget_map[key]
@@ -12115,8 +11953,14 @@ class QSplitTabWidget(QDataWidget):
                     del self._widget_config_index_map[key]
                 if key in self._registered_widget_map:
                     del self._registered_widget_map[key]
-                if index != -1 and index in self._widget_config_device_map:
-                    del self._widget_config_device_map[index]
+                if index != -1:
+                    # QStackedWidget shifts every page following the removed one.
+                    self._widget_config_device_map.pop(index, None)
+                    for i in range(index, self._right_panel_stacked_widget.count()):
+                        moved = self._widget_config_device_map.pop(i + 1, None)
+                        if moved is not None:
+                            self._widget_config_index_map[moved] = i
+                            self._widget_config_device_map[i] = moved
 
     def getCurrentRegisteredWidgetDevice(self):
         """gets the device ID for the currently selected device widget"""
@@ -12137,8 +11981,7 @@ class QSplitTabWidget(QDataWidget):
         iis = WidgetCacheTracker()
         keys = list(self._widget_config_index_map.keys())
         for key in keys:
-            if iis.contains(key):
-                iis.removeWidget(key)
+            iis.removeWidget(key, self._registered_widget_map.get(key))
 
             index = self._widget_config_index_map.get(key, -1)
             if index != -1:
@@ -12159,31 +12002,6 @@ class QSplitTabWidget(QDataWidget):
             # ensure key is hashable
             _h = hash(key)
         if key in self._widget_config_index_map:
-            # see if widget needs to be recreated
-            iim = WidgetCacheTracker()
-            if iim.removed(key):
-                # widget was cached but removed - recache it
-                widget, recreated = iim.getWidget(key)
-                if widget:
-                    # widget in the cach or recreated
-                    if recreated:
-                        # register the widget if recreated
-                        self.registerMappingWidget(key, widget)
-
-                else:
-                    # widget removed from cache - sync up if needed
-                    if key in self._widget_config_index_map:
-                        index = self._widget_config_index_map[key]
-                        del self._widget_config_index_map[key]
-                        del self._widget_config_device_map[index]
-                        widget = self._registered_widget_map.get(key, None)
-                        del self._registered_widget_map[key]
-                        if widget and Shiboken.isValid(widget):
-                            widget.hide()
-                            self._right_panel_stacked_widget.removeWidget(widget)
-                            gremlin.util.delete_widget(widget)
-                    return None
-
             # return the registered widget if it exists
             widget = self._registered_widget_map.get(key, None)
             if widget and not Shiboken.isValid(widget):
@@ -12196,6 +12014,8 @@ class QSplitTabWidget(QDataWidget):
                         del self._widget_config_device_map[index]
                 return None
 
+            if hasattr(widget, "params"):
+                WidgetCacheTracker().addWidget(key, widget)
             return widget
 
         return None

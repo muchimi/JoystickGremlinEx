@@ -18,6 +18,12 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <script>
+    // The host already provides controls. Hide ours before the first paint.
+    if (window.parent !== window && new URLSearchParams(location.search).has("embedded")) {
+      document.body.classList.add("embedded");
+    }
+  </script>
   <div id="viewport">
     <div id="stage">
       <img id="frame" alt="" draggable="false" />

@@ -37,7 +37,8 @@ Move the axis and compare **Input** with **Curved** below the graph. Check the r
 ## Edit points and handles
 
 - Choose **Cubic Spline** to define the curve with points, **Cubic Bezier Spline** to adjust slopes with handles, or **Full Axis** to use its fixed shape and choose an **Inflection point**.
-- In the editable spline modes, double-click empty graph space to add a point. Drag it or select it and enter **X** and **Y** values. Press **Delete** to remove a selected interior point. Endpoints and locked points stay in place.
+- In either spline mode, drag either endpoint horizontally or vertically, or select it and enter **X** and **Y** values. Beyond each endpoint, the output stays at its **Y** value. Set the right endpoint to **X = 0.5** and **Y = 1** to reach full output halfway from center to maximum input.
+- Double-click between the endpoints to add a point. Press **Delete** to remove a selected interior point. Endpoints and locked points cannot be deleted.
 - In Bézier mode, use **Smooth handles** to align tangents and **Straighten segments** to remove bending. Select a segment and use **Insert point** to split it while keeping its shape.
 - Use **Mirror X** to flip the input direction or **Mirror Y** to flip the output direction. **Diagonal Symmetry** keeps corresponding edits mirrored when available. Use **Undo** or **Ctrl+Z** to step back.
 - Use the curve clipboard controls to **Copy curve** or **Paste curve**. Use **Save preset** and **Load preset** to reuse curves from a file across profiles.

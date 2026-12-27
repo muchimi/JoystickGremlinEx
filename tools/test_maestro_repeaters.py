@@ -45,6 +45,8 @@ from gremlin.types import CallbackMode, EventSourceType, HatDirection, Visualiza
 macro = outputs.macro
 ENV = dict(
     outputs.ENV,
+    joystick_number=maestro_identity.joystick_number,
+    device_profiles=NS(model=macro.device_profiles.model, device_label=lambda device: device.name),
     math=math,
     struct=struct,
     threading=threading,
@@ -116,6 +118,7 @@ class Event:
 
 class Bus(QtCore.QObject):
     shutdown = QtCore.Signal()
+    plugin_viewers_changed = QtCore.Signal()
     profile_loaded = QtCore.Signal()
     profile_unhook = QtCore.Signal()
     device_initialized = QtCore.Signal()
@@ -202,7 +205,7 @@ Maestro = load(
 )
 for name in ("MaestroAxis", "MaestroButton", "MaestroHat", "MaestroOutputDevice"):
     load("gremlin/maestro.py", name)
-for name in ("_viewer_loopback_device", "_viewer_input_devices"):
+for name in ("_viewer_loopback_device", "_viewer_input_devices", "_order_viewer_gex_devices"):
     load("gremlin/ui/input_viewer.py", name)
 Selector = load(
     "gremlin/ui/input_viewer.py", "VisualizationSelector", {"selectVirtualDevice", "_available_devices", "_reload_selector_ui"}, "QtWidgets.QWidget"
@@ -219,7 +222,7 @@ RemapFunctor = load(
     {
         "process_event",
         "_process_event",
-        "_set_axis",
+        "_output_control", "_set_axis",
         "_is_maestro_target",
         "_is_loopback_target",
         "_output_key",
@@ -888,7 +891,12 @@ class MaestroRepeaterTests(unittest.TestCase):
         widget._refresh_after_remap = Mock()
         self.bus.profile_devices_remapped.connect(widget._refresh_after_remap)
         widget._observe_loopback = Mock()
+        widget.plugin_selector = Mock()
+        self.bus.plugin_viewers_changed.connect(widget.plugin_selector.refresh)
         widget._closed()
+        widget.plugin_selector.release.assert_called_once()
+        self.bus.plugin_viewers_changed.emit()
+        widget.plugin_selector.refresh.assert_not_called()
         self.assertFalse(widget._rail_timer.isActive())
         widget._cleanup_joystick_widgets.assert_called_once()
         self.bus.profile_loaded.emit()

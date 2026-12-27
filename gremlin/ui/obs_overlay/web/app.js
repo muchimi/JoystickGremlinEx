@@ -32,8 +32,7 @@
   const stage = document.getElementById("stage");
   const frameEl = document.getElementById("frame");
   const hitEl = document.getElementById("hit");
-  const embedded = window.parent !== window && new URL(location.href).searchParams.has("embedded");
-  if (embedded) document.body.classList.add("embedded");
+  const embedded = document.body.classList.contains("embedded");
   let webLayer = null;
   let pageStyle = null;
   let pageAbort = null;
@@ -411,7 +410,7 @@
       // Never run a second copy in this document, even after a layout change.
       refreshOnRecovery = true;
       // Page scripts can mount headers and footers outside the scaled layer.
-      // Track only elements added during script execution, leaving client UI intact.
+      // Snapshot the client shell before any synchronous or delayed page work.
       const hosts = [document.body, stage.parentElement, stage, document.getElementById("toolbar")];
       const shellElements = () => hosts.flatMap(host => Array.from(host.children));
       const existing = new Set(shellElements());
@@ -419,9 +418,17 @@
       script.textContent = "(() => {\n" + session.web_js + "\n})();";
       document.body.append(script);
       script.remove();
-      const additions = shellElements().filter(element => !existing.has(element));
       pageAbort.signal.addEventListener("abort", () => {
-        for (const element of additions) element.remove();
+        // Uncancelled page timers can still append UI while we wait for the
+        // recovery reload. Only watch the shell, never the live widget tree.
+        const cleanShell = () => {
+          for (const element of shellElements()) {
+            if (!existing.has(element)) element.remove();
+          }
+        };
+        const observer = new MutationObserver(cleanShell);
+        for (const host of hosts) observer.observe(host, {childList: true});
+        cleanShell();
       }, {once: true});
     }
     layoutHit();

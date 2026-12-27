@@ -2621,7 +2621,8 @@ class Profile:
         from gremlin.ui.loopback import Loopback
 
         self.id = get_guid()
-        self._mode_tree = None  # holds the mode tree (anytree, m73 and later) - this holds the profile's mode hiarchy
+        self._mode_tree = None
+        self._mode_parents = None
         self.devices = TriggerDict(name="profile devices")  # holds devices for this profile keyed by guid -> Device
         self.devices.addCallback(self._handle_device_node_changed)
         self.vjoy_devices = {}  # holds the list of vjoy devices found in the profile
@@ -3282,6 +3283,7 @@ class Profile:
 
         if not self._mode_tree or reset:
             self._mode_tree = ModeNode(is_root=True)  # root node
+            self._mode_parents = None
 
             # read from the profile configuration
             mode_map = {}
@@ -3470,7 +3472,9 @@ class Profile:
             return False
 
         name = name.strip()
-        if name in self.mode_list():
+        if self._mode_tree is None:
+            self._ensure_mode_tree()
+        if any(node.name == name for node in self._mode_tree.descendants):
             if validate:
                 syslog.warning(f"Add Mode: error: mode {name} already exists")
                 QMessageBox.warning(
@@ -3504,6 +3508,10 @@ class Profile:
                     parent_node = existing_parent_node
 
             node.parent = parent_node
+            node.parent_name = parent_name
+            self._mode_parents = None
+            if self._profile_graph is not None and self._profile_graph.getModeNode(name) is None:
+                self._profile_graph.set_mode_parent(name, parent_name)
 
         if emit:
             import gremlin.event_handler
@@ -3531,6 +3539,9 @@ class Profile:
 
         node.parent = node_parent
         node.parent_name = inherited_name
+        self._mode_parents = None
+        if self._profile_graph is not None:
+            self._profile_graph.set_mode_parent(name, inherited_name)
 
         mode_list = self.mode_list()
         if name in mode_list and (inherited_name is None or inherited_name in mode_list):
@@ -3691,6 +3702,7 @@ class Profile:
             child.parent = parent
             child.parent_name = parent_name
         node.parent = None
+        self._mode_parents = None
         if self._profile_graph is not None:
             self._profile_graph.remove_mode(name, parent_name)
 
@@ -3745,28 +3757,21 @@ class Profile:
             self._mode_tree = Node("")
             default_node = Node("Default")
             default_node.parent = self._mode_tree
+            self._mode_parents = None
 
         return modes  # unduplicated
 
-    def get_parent_mode(self, mode: str) -> str:
-        """gets the name of the parent (inherited) mode for the given mode.
+    @property
+    def mode_parents(self) -> frozendict:
+        """Index the live tree once per edit. A new index invalidates cached event chains."""
+        if self._mode_parents is None:
+            self._ensure_mode_tree()
+            self._mode_parents = frozendict((node.name, node.parent.name or None) for node in self._mode_tree.descendants)
+        return self._mode_parents
 
-        Returns None if the mode has no parent (root mode) or is unknown.
-        Used to resolve input item inheritance at event-match time.
-        """
-        if not mode:
-            return None
-        try:
-            mode_node = self._profile_graph.getModeNode(mode)
-        except Exception:
-            return None
-        if mode_node is None:
-            return None
-        parent = mode_node.inherit
-        # guard against a mode inheriting from itself
-        if parent == mode:
-            return None
-        return parent
+    def get_parent_mode(self, mode: str) -> str | None:
+        """Return the current parent, or None for roots and unknown modes."""
+        return self.mode_parents.get(mode) if mode else None
 
     def get_xml_modes(self, node, casefold=False) -> list[str]:
         """reads profile modes from an XML mode"""
@@ -3929,6 +3934,7 @@ class Profile:
                 # Retain unresolved references so activation can report them.
                 node.parent_name = parent_name
                 node.parent = node_map.get(parent_name, self._mode_tree)
+        self._mode_parents = None
 
     def rename_mode(self, old_mode: str, new_mode: str, emit=False) -> bool:
         """Rename a mode and keep the device mappings and inheritance in sync."""
@@ -3958,6 +3964,7 @@ class Profile:
             return False
 
         node.name = new_mode
+        self._mode_parents = None
         for child in node.children:
             child.parent_name = new_mode
 

@@ -997,8 +997,6 @@ class MacroActionEditor(QtWidgets.QWidget):
         widgets = []
         rb = QDataRadioButton("Press", data=(action, "press"))
         rb.setToolTip("Sets the state")
-        if action.value is None:
-            action.action = "press"
         if action.action == "press":
             rb.setChecked(True)
         rb.clicked.connect(self._state_mode_changed)
@@ -1050,6 +1048,11 @@ class MacroActionEditor(QtWidgets.QWidget):
                     index = self.state_selector.findText(key)
                     if index >= 0:
                         self.state_selector.setCurrentIndex(index)
+                elif action._state_id:
+                    # Opening the editor must not silently rebind a missing target.
+                    self.state_selector.setCurrentIndex(-1)
+                    self.setStateDescription(f"Missing state: {action._state_id}")
+                    return
                 else:
                     _, action.state = self.state_selector.currentData()
 
@@ -2236,37 +2239,20 @@ To send complex sequences, please look at the sequence container."""
 
             elif child.tag == "state":
                 state_action = gremlin.macro.StateAction()
-                state = None
-                id = None
-                if "id" in child.attrib:
-                    id = safe_read(child, "id", str, "")
-                    state = sd.getStateById(id)
-
+                state_action.action = state_action.decode_action(child.get("action"), child.get("value"))
+                state_id = child.get("id")
                 key = child.get("key")
-                if "description" in child.attrib:
-                    description = child.get("description")
-
-                if not state:
-                    if id:
-                        # use ID as primary
-                        state = sd.getStateById(id)
-                    elif key:
-                        # use key as secondary (legacy profiles)
-                        state = sd.getState(key)
-                    description = None
-
-                value = False
-                if "action" in child.attrib:
-                    action = safe_read(child, "action", str, "press")
+                state = sd.getStateById(state_id) if state_id else None
+                if state is None and key:
+                    state = sd.getState(key)
+                    if state is None:
+                        initial = "action" not in child.attrib and state_action.value is True
+                        state = sd.register(key, initial, child.get("description"))
+                if state is None:
+                    syslog.warning("MACRO: missing state reference %r", state_id)
+                    state_action._state_id = state_id
                 else:
-                    value = safe_read(child, "value", bool, False)
-                    action = "press" if value else "release"
-
-                if not state and key:
-                    state = sd.register(key, value, description)
-
-                state_action.action = action
-                state_action.state = state
+                    state_action.state = state
                 self.sequence.append(state_action)
 
             elif child.tag == "description":
@@ -2376,8 +2362,10 @@ To send complex sequences, please look at the sequence container."""
                 action_list.append(action_node)
             elif isinstance(entry, gremlin.macro.StateAction):
                 state_node = ElementTree.Element("state")
-                state_node.set("id", write_guid(entry._state_id))
-                state_node.set("key", entry.key)
+                if entry._state_id:
+                    state_node.set("id", write_guid(entry._state_id))
+                if entry.key:
+                    state_node.set("key", entry.key)
                 state_node.set("action", entry.action)
                 action_list.append(state_node)
             elif isinstance(entry, gremlin.macro.MacroDescriptionAction):

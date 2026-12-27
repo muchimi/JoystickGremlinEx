@@ -67,6 +67,38 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 # Change log
 
 
+### (m77T140):
+
+- Change: UI (axis curves): allow curve endpoints to move horizontally (issue #333).
+
+- Fix: (web panels): resolve two causes of duplicated header and footer when the page detects a server disconnect due to async behavior and page rebuild/update order (javascript). 
+
+- Fix: API: resolve a scope issue when Gated Axis and another action are added to the same input to ensure the execution engine keeps the scope of Gated Axis actions only to itself (issue #538).
+
+- Fix: API: individual merge-axis inversion now applies to individual steps (issue #535)
+
+- Fix: UI: workaround for dynamic container layout issue with QT (issue #393)
+
+- Fix: UI: calibration editor - update calibration dialog (issue #286).
+
+- Fix: UI: QT exception when widget cache is disabled in settings (note, caching is recommended however it can increase memory usage in larger profiles, while also greatly increasing UI responsiveness).  If you see sluggish UI performance, consider reducing the number of inputs visible on a page using the newer pagination controls and input filters to reduce the number of widgets the UI has to update which can be thousands without these filters in place.
+
+- Fix: UI: Pass against QT axis, button or hat widgets that do not exist yet and can interrupt routing to a valid output.
+
+- Fix: API (Virtual Remap): In some situations, scale_factor is not initialized properly causing an exception.
+
+- Fix: API: detection of axis center through calibration when using stepped increments could cause centering/detection issues when step value was too large for the calibration window.
+
+- Fix: API (optimization): do not process redundant axis writes if already at output limits.
+
+- Fix: API (modes): resolve a potential inheritance cache desync at runtime that could cause a child mode to forget about its parent and not process inheritance branching correctly. (issue #413).
+
+- Fix: TempoEx Container: resolve an issue with handling legacy virtual input buttons in some instances of the Loopback device, vJoy as input or bridge button input. (issue #408)
+
+- Fix: Macro state actions preserve settings for older profiles. (issue #398).
+
+
+
 ### (m77T139)
 
 - New: Profile merging (experimental). New menu option: **File/Merge...**   

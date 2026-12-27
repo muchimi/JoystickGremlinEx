@@ -27,6 +27,7 @@ import logging
 import math
 import os
 import sys
+import tempfile
 import threading
 import unittest
 import uuid
@@ -136,7 +137,9 @@ def load_calibration(source=None):
     services.ui.ui_common.Buttons = NS(getOkWidget=lambda callback: QtWidgets.QPushButton("OK"))
     util.clear_layout = services.ui.ui_common.clear_layout
     namespace = dict(
-        gremlin=services, QtWidgets=QtWidgets, QtCore=QtCore, QtGui=QtGui,
+        getHContainer=lambda widget, **kwargs: QtWidgets.QWidget() if isinstance(widget, list) else widget, Buttons=services.ui.ui_common.Buttons, Icons=NS(warningIcon=QtGui.QIcon),
+        QDataComboBox=QtWidgets.QComboBox, QDataPushButton=QtWidgets.QPushButton,
+        clear_layout=util.clear_layout, BaseDialogUi=BaseDialog, gremlin=services, QtWidgets=QtWidgets, QtCore=QtCore, QtGui=QtGui,
         InputType=InputType, Shiboken=Shiboken, QColor=QtGui.QColor, etree=etree,
         os=os, threading=threading, QSliderWidget=Slider, ui_common=services.ui.ui_common,
         parse_guid=uuid.UUID, safe_read=utilities["safe_read"], safe_format=utilities["safe_format"],
@@ -443,6 +446,7 @@ class CalibrationChecks(unittest.TestCase):
                     )
                     item.setInputType = lambda value: setattr(item, "input_type", value)
                     root = etree.fromstring(f'<mode name="Default"><axis {attributes}><{tag}/></axis></mode>')
+                    item._load_containers_from_xml = Mock()
                     reader(item, root[0], item)
                     self.assertEqual(item.input_id, expected_id)
                     self.assertTrue(item.is_axis)
@@ -459,11 +463,38 @@ class CalibrationChecks(unittest.TestCase):
         )
         item.setInputType = lambda value: setattr(item, "input_type", value)
         root = etree.fromstring('<mode name="Default"><axis id="6"/></mode>')
+        item._load_containers_from_xml = Mock()
         reader(item, root[0], item)
         self.assertEqual(item.input_id, 6)
         self.assertTrue(item.is_axis)
         self.assertIsNone(item.curve_data)
         self.config.get_calibration.assert_not_called()
+
+    def test_failed_save_keeps_existing_file_and_allows_retry(self):
+        manager = self.ns["CalibrationManager"]()
+        self.services.joystick_handling.getDevice = lambda guid: self.device
+        self.data.device_guid, self.data.input_id = DEVICE, 6
+        guid = self.services.util.normalize_guid(DEVICE)
+        previous = self.data.clone()
+        manager.calibration_map = {guid: {6: previous}}
+        self.data.deadzone = [-0.95, -0.12, 0.23, 0.8]
+        result = Mock()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "calibration.xml"
+            path.write_bytes(b"<root/>")
+            manager.global_calibration_file = str(path)
+            with patch.object(QtCore, "QSaveFile") as output:
+                output.return_value.open.return_value = False
+                manager.saveCalibration(self.data, callback=result)
+            result.assert_called_once_with(False)
+            self.assertIs(manager.calibration_map[guid][6], previous)
+            self.assertEqual(path.read_bytes(), b"<root/>")
+            result.reset_mock()
+            manager.saveCalibration(self.data, callback=result)
+            result.assert_called_once_with(True)
+            self.assertIs(manager.calibration_map[guid][6], self.data)
+            node = etree.parse(str(path)).getroot().find("*")
+            self.assertAlmostEqual(float(node.get("deadzone-center-max")), 0.23)
 
     def test_manager_save_dispatches_only_when_off_ui_thread(self):
         manager = self.ns["CalibrationManager"]()

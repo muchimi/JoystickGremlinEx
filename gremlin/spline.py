@@ -25,10 +25,60 @@ import gremlin.util
 TPoint2D = collections.namedtuple("TPoint2D", ["x", "y"])
 
 
+def is_endpoint(points, point):
+    """Endpoints are the outer knots, even when they lie inside the input range."""
+    return point is min(points, key=lambda p: p.center.x) or point is max(points, key=lambda p: p.center.x)
+
+
+def move_knot(model, knot, position):
+    """Keep an edited knot between its neighbors at the editor's precision."""
+    ordered = sorted(model.get_control_points(), key=lambda p: p.center.x)
+    index = ordered.index(knot)
+    low, high = -1.0, 1.0
+    if index:
+        low = min(knot.center.x, ordered[index - 1].center.x + 0.001)
+    if index + 1 < len(ordered):
+        high = max(knot.center.x, ordered[index + 1].center.x - 0.001)
+    position.x = gremlin.util.clamp(position.x, low, high)
+    position.y = gremlin.util.clamp(position.y)
+    if not model.is_valid_point(position, knot.identifier):
+        return False
+
+    delta = position - knot.center
+    for handle in knot.handles:
+        handle.x += delta.x
+        handle.y += delta.y
+
+    # Keep the X lookup monotonic when a segment shrinks past its handles.
+    if delta.x and knot.handles:
+        if index:
+            left = ordered[index - 1]
+            for handle in (left.handles[-1], knot.handles[0]):
+                handle.x = gremlin.util.clamp(handle.x, left.center.x, position.x)
+        if index + 1 < len(ordered):
+            right = ordered[index + 1]
+            for handle in (knot.handles[-1], right.handles[0]):
+                handle.x = gremlin.util.clamp(handle.x, position.x, right.center.x)
+    return True
+
+
+def bezier_coordinates(points):
+    """Serialize each segment as an outgoing handle, incoming handle and end knot."""
+    ordered = sorted(points, key=lambda p: p.center.x)
+    coordinates = []
+    for index, knot in enumerate(ordered):
+        if index:
+            coordinates.append([knot.handles[0].x, knot.handles[0].y])
+        coordinates.append([knot.center.x, knot.center.y])
+        if index + 1 < len(ordered):
+            coordinates.append([knot.handles[-1].x, knot.handles[-1].y])
+    return coordinates
+
+
 class CubicSpline:
 
     """Creates a new cubic spline based interpolation.
-    
+
     The methods requires a set of control points which are used to
     create a C2 spline which passes through all of them.
     """
@@ -41,10 +91,10 @@ class CubicSpline:
         # Order the points by increasing x coordinate to guarantee proper
         # functioning of the spline code
 
-        
 
 
-        ordered_points = sorted(list(set(points)), key=lambda x: x[0])
+
+        ordered_points = sorted(set(points), key=lambda x: x[0])
 
         self.x = [v[0] for v in ordered_points]
         self.y = [v[1] for v in ordered_points]
@@ -67,7 +117,7 @@ class CubicSpline:
         for i in range(n):
             h[i] = self.x[i+1] - self.x[i]
             if h[i] == 0:
-                b[i] = (self.y[i+1] - self.y[i]) 
+                b[i] = (self.y[i+1] - self.y[i])
             else:
                 b[i] = (self.y[i+1] - self.y[i]) / h[i]
 
@@ -88,6 +138,10 @@ class CubicSpline:
         :param x the location at which to evaluate the function
         :return function value at the provided position
         """
+        if x <= self.x[0]:
+            return self.y[0]
+        if x >= self.x[-1]:
+            return self.y[-1]
         n = len(self.x)
 
         i = 0
@@ -139,7 +193,7 @@ class CubicBezierSpline:
             # Get t -> coordinate mappings
             step_size = 1.0 / 100
             self._lookup.append([])
-            for j in range(0, 101):
+            for j in range(101):
                 t = j * step_size
                 self._lookup[-1].append((t, self._value_at_t(points, t)))
 
@@ -173,22 +227,15 @@ class CubicBezierSpline:
         :param x the location at which to evaluate the function
         :return function value at the provided position
         """
-        # Ensure we have a valid value for x
-        x = gremlin.util.clamp(x, -1.0, 1.0)
+        if x <= self.x[0]:
+            return self.y[0]
+        if x >= self.x[-1]:
+            return self.y[-1]
 
-        # Determine spline group to use
-        index = 0
-        if self.knots[0][0] > x:
-            index = 0
-        elif self.knots[-1][0] <= x:
-            index = len(self._lookup)-1
-        else:
-            segment_count = int((len(self.x) - 4) / 3) + 1
-            for i in range(segment_count):
-                offset = i * 3
-                if self.x[offset] <= x <= self.x[offset+3]:
-                    index = i
-                    break
+        # Find the segment containing this input.
+        for index in range(len(self._lookup)):
+            if x <= self.knots[index + 1][0]:
+                break
 
         # Linearly interpolate the lookup table data
         interval = [0, len(self._lookup[index])]

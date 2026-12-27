@@ -19,6 +19,7 @@
 from __future__ import annotations  # deprecated with python 3.14+
 
 import enum
+import itertools
 import logging
 import math
 import os
@@ -42,9 +43,9 @@ import gremlin.event_handler
 import gremlin.joystick_handling
 import gremlin.shared_state
 import gremlin.singleton_decorator
+import gremlin.spline
 import gremlin.ui.ui_common
 import gremlin.util
-from gremlin.ui import ui_common
 from gremlin.ui.deadzone import DeadzonePreset, DeadzoneWidget
 from gremlin.ui.ui_common import (
     Buttons,
@@ -107,9 +108,7 @@ class BezierPresetRange(enum.Enum):
     BothEnds = "Both ends"
 
 
-def bezier_preset_points(
-    shape: BezierPresetShape, region: BezierPresetRange, strength: float, *, lock_center: bool = False
-) -> list[tuple[float, float]]:
+def bezier_preset_points(shape: BezierPresetShape, region: BezierPresetRange, strength: float, *, lock_center: bool = False) -> list[tuple[float, float]]:
     """Build editable Bézier segments with fixed endpoints and optional neutral anchoring."""
     logarithmic = shape == BezierPresetShape.Logarithmic
     log_factor = 15.0
@@ -169,14 +168,16 @@ def bezier_preset_points(
 
 def _bezier_points_from_tangents(knots, values, slopes):
     points = [(knots[0], values[0])]
-    for index, (left, right) in enumerate(zip(knots, knots[1:])):
+    for index, (left, right) in enumerate(itertools.pairwise(knots)):
         offset = (right - left) / 3.0
         # Match each endpoint's slope with its handle and keep x linear within the segment.
-        points.extend([
-            (left + offset, values[index] + offset * slopes[index]),
-            (right - offset, values[index + 1] - offset * slopes[index + 1]),
-            (right, values[index + 1]),
-        ])
+        points.extend(
+            [
+                (left + offset, values[index] + offset * slopes[index]),
+                (right - offset, values[index + 1] - offset * slopes[index + 1]),
+                (right, values[index + 1]),
+            ]
+        )
     return points
 
 
@@ -200,8 +201,7 @@ class Point2D:
 
     def __iter__(self):
         """iterator version"""
-        for value in [self.x, self.y]:
-            yield value
+        yield from [self.x, self.y]
 
     def __getitem__(self, item):
         """indexable version"""
@@ -265,7 +265,7 @@ def _parse_curve_samples(text: str) -> list[tuple[float, float]]:
         return [(-1.0 + 2.0 * index / (len(samples) - 1), row[0]) for index, row in enumerate(samples)]
 
     samples.sort(key=lambda row: row[0])
-    if any(left[0] == right[0] for left, right in zip(samples, samples[1:])):
+    if any(left[0] == right[0] for left, right in itertools.pairwise(samples)):
         raise ValueError("Each X position must be unique.")
     return samples
 
@@ -280,13 +280,13 @@ def _fit_sampled_bezier(samples: list[tuple[float, float]]) -> list[tuple[float,
         knots.append(1.0)
         values.append(values[-1])
 
-    widths = [right - left for left, right in zip(knots, knots[1:])]
+    widths = [right - left for left, right in itertools.pairwise(knots)]
     secants = [(right - left) / width for left, right, width in zip(values, values[1:], widths)]
     slopes = [secants[0]]
-    for index, (left, right) in enumerate(zip(secants, secants[1:])):
+    for index, (left, right) in enumerate(itertools.pairwise(secants)):
         if left * right > 0.0:
             # A weighted harmonic mean accounts for uneven spacing.
-            left_width, right_width = widths[index:index + 2]
+            left_width, right_width = widths[index : index + 2]
             left_weight = 2.0 * right_width + left_width
             right_weight = right_width + 2.0 * left_width
             slopes.append((left_weight + right_weight) / (left_weight / left + right_weight / right))
@@ -298,10 +298,10 @@ def _fit_sampled_bezier(samples: list[tuple[float, float]]) -> list[tuple[float,
         # Add a point at neutral while preserving the fit between its neighboring samples.
         index = next(index for index, knot in enumerate(knots) if knot > 0.0) - 1
         start = 3 * index
-        segment = [Point2D(*point) for point in points[start:start + 4]]
+        segment = [Point2D(*point) for point in points[start : start + 4]]
         split = _subdivide_bezier(*segment, fraction=-knots[index] / widths[index])
         split[3].x = 0.0
-        points[start:start + 4] = [tuple(point) for point in split]
+        points[start : start + 4] = [tuple(point) for point in split]
     return points
 
 
@@ -439,14 +439,7 @@ class ControlPoint:
         if self._model.is_point_locked(self) and (point.x != self.x or point.y != self.y):
             eh.message.emit("The center point is locked.")
             return
-        if self._model.is_valid_point(point, self.identifier):
-            # Update handle locations if any are present
-            delta = self.center - point
-            for handle in self.handles:
-                handle.x -= delta.x
-                handle.y -= delta.y
-
-            # Update center position
+        if gremlin.spline.move_knot(self._model, self, point):
             self._center = point
 
             self._last_modified = time.time()
@@ -588,6 +581,13 @@ class AbstractCurveModel(QtCore.QObject):
         :return the newly created control point
         """
 
+        # Only insert between existing endpoints. Each Bezier endpoint has
+        # one handle and cannot become an interior knot by adding another.
+        if self._control_points:
+            xs = [cp.center.x for cp in self._control_points]
+            if not min(xs) < point.x < max(xs) or point.x in xs:
+                return None
+
         cp = self._create_control_point(point, handles)
         self._control_points.append(cp)
 
@@ -616,7 +616,7 @@ class AbstractCurveModel(QtCore.QObject):
         :param control_point the control point to remove
         """
         idx = self._control_points.index(control_point)
-        if idx and not self.is_point_locked(control_point):
+        if not gremlin.spline.is_endpoint(self._control_points, control_point) and not self.is_point_locked(control_point):
             del self._control_points[idx]
             self.save_to_profile()
             self.content_added.emit()
@@ -686,12 +686,11 @@ class AbstractCurveModel(QtCore.QObject):
         :param mode the symmetry mode to use
         """
         self.symmetry_mode = mode
-        if mode == SymmetryMode.Diagonal:
-            if len(self._control_points) == 2:
-                # if only two points (the ends) - add a center point '''
-                self.add_control_point(Point2D(0.0, 0.0))
-                self.content_added.emit()
-                self._enforce_symmetry()
+        if mode == SymmetryMode.Diagonal and len(self._control_points) == 2:
+            # if only two points (the ends) - add a center point '''
+            self.add_control_point(Point2D(0.0, 0.0))
+            self.content_added.emit()
+            self._enforce_symmetry()
 
 
 class CubicSplineModel(AbstractCurveModel):
@@ -747,9 +746,8 @@ class CubicSplineModel(AbstractCurveModel):
         """Ensures that the control point data is properly recorded in
         the profile data."""
         self._action_data.mapping_type = CurveType.Cubic
-        self._action_data.control_points = []
-        for cp in self._control_points:
-            self._action_data.control_points.append((cp.center.x, cp.center.y))
+        self._action_data.control_points = [(cp.center.x, cp.center.y) for cp in self._control_points]
+        self._action_data.response_fn = None
 
 
 class CubicBezierSplineModel(AbstractCurveModel):
@@ -783,19 +781,7 @@ class CubicBezierSplineModel(AbstractCurveModel):
 
         :return curve function corresponding to the model
         """
-        points = []
-        sorted_control_points = sorted(self._control_points, key=lambda e: e.center.x)
-        for i, pt in enumerate(sorted_control_points):
-            if i == 0:
-                points.append((pt.center.x, pt.center.y))
-                points.append((pt.handles[0].x, pt.handles[0].y))
-            elif i == len(self._control_points) - 1:
-                points.append((pt.handles[0].x, pt.handles[0].y))
-                points.append((pt.center.x, pt.center.y))
-            else:
-                points.append((pt.handles[0].x, pt.handles[0].y))
-                points.append((pt.center.x, pt.center.y))
-                points.append((pt.handles[1].x, pt.handles[1].y))
+        points = gremlin.spline.bezier_coordinates(self._control_points)
         if len(points) < 4:
             return None
         else:
@@ -819,10 +805,11 @@ class CubicBezierSplineModel(AbstractCurveModel):
             directions[index] = 1
 
         y_directions = [0 if self.is_point_locked(point) else direction for point, direction in zip(points, directions)]
-        x_directions = [0 if abs(point.x) == 1.0 else direction for point, direction in zip(points, y_directions)]
+        x_directions = y_directions.copy()
+        x_directions[0] = x_directions[-1] = 0  # Segment drags keep the input limits set by the user.
 
         x_min, x_max = -2.0, 2.0
-        for index, (left, right) in enumerate(zip(points, points[1:])):
+        for index, (left, right) in enumerate(itertools.pairwise(points)):
             difference = x_directions[index + 1] - x_directions[index]
             if difference:
                 # Keep knots ordered and avoid pushing a handle past a neighboring knot.
@@ -865,10 +852,8 @@ class CubicBezierSplineModel(AbstractCurveModel):
 
         splits = []
         for index in indices:
-            left, right = points[index:index + 2]
-            _, left_handle, incoming, center, outgoing, right_handle, _ = _subdivide_bezier(
-                left.center, left.handles[-1], right.handles[0], right.center
-            )
+            left, right = points[index : index + 2]
+            _, left_handle, incoming, center, outgoing, right_handle, _ = _subdivide_bezier(left.center, left.handles[-1], right.handles[0], right.center)
             if not left.x < center.x < right.x:
                 return None
             point = self._create_control_point(center, (incoming, outgoing))
@@ -886,7 +871,7 @@ class CubicBezierSplineModel(AbstractCurveModel):
     def adjust_handles(self, *, smooth: bool, segment_index: int | None = None):
         """Align mismatched joins or straighten the requested spans between control points."""
         points = sorted(self._control_points, key=lambda point: point.x)
-        if len(points) < 2 or any(left.x == right.x for left, right in zip(points, points[1:])):
+        if len(points) < 2 or any(left.x == right.x for left, right in itertools.pairwise(points)):
             return
         if smooth:
             if not self._smooth_handle_joins(points):
@@ -895,8 +880,8 @@ class CubicBezierSplineModel(AbstractCurveModel):
             if segment_index is not None:
                 if not 0 <= segment_index < len(points) - 1:
                     return
-                points = points[segment_index:segment_index + 2]
-            for left, right in zip(points, points[1:]):
+                points = points[segment_index : segment_index + 2]
+            for left, right in itertools.pairwise(points):
                 offset = Point2D((right.x - left.x) / 3.0, (right.y - left.y) / 3.0)
                 left.handles[-1] = left.center + offset
                 right.handles[0] = right.center - offset
@@ -975,21 +960,7 @@ class CubicBezierSplineModel(AbstractCurveModel):
         return is_valid
 
     def _init_from_profile_data(self):
-        """Initializes the spline with profile data.
-
-        expecting 3 points and 3 handles - the points must be left, center and right with x = -1, x = 0, and x = 1
-        the second value in the series is the handle coordinate
-
-
-        point_first handle_first  (x must be -1)
-        ...
-        point_center point_handle_1 point_handle_2  # point is centered and has two handles
-        point_center point_handle_1 point_handle_2
-        point_center point_handle_1 point_handle_2
-        ...
-        point_last handle_last (x must be + 1)
-
-        """
+        """The outer knots each have one handle, and interior knots have two."""
         # If the data appears to be invalid insert a valid default
         if len(self._action_data.control_points) < 4:
             self._action_data.control_points = []
@@ -1028,20 +999,8 @@ class CubicBezierSplineModel(AbstractCurveModel):
 
         self._action_data.mapping_type = CurveType.Bezier
 
-        control_points = sorted(self._control_points, key=lambda entry: entry.center.x)
-        self._action_data.control_points = []
-
-        for cp in control_points:
-            if cp.center.x == -1:  # left point
-                self._action_data.control_points.append([cp.center.x, cp.center.y])
-                self._action_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-            elif cp.center.x == 1:  # right point
-                self._action_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-                self._action_data.control_points.append([cp.center.x, cp.center.y])
-            else:  # other points in the middle
-                self._action_data.control_points.append([cp.handles[0].x, cp.handles[0].y])
-                self._action_data.control_points.append([cp.center.x, cp.center.y])
-                self._action_data.control_points.append([cp.handles[1].x, cp.handles[1].y])
+        self._action_data.control_points = gremlin.spline.bezier_coordinates(self._control_points)
+        self._action_data.response_fn = None
 
 
 class FullAxisCurveModel(AbstractCurveModel):
@@ -1182,11 +1141,6 @@ class ControlPointGraphicsItem(QtWidgets.QGraphicsEllipseItem):
                 x, y = gremlin.util.snap_to_grid(x, y, 50)
 
         new_point = Point2D(x, y)
-
-        # Only allow movement along the y axis if the point is on either
-        # end of the area
-        if abs(self.control_point.center.x) == 1.0:
-            new_point.x = self.control_point.center.x
 
         self.control_point.set_center(new_point)
 
@@ -1452,6 +1406,8 @@ class CurveView(QtWidgets.QGraphicsScene):
             return
 
         cp = self.model.add_control_point(point, handles)
+        if cp is None:
+            return
         self._populate_from_model()
 
         item = self.item_list_map[cp]
@@ -1476,8 +1432,6 @@ class CurveView(QtWidgets.QGraphicsScene):
             item: CurveHandleGraphicsItem = self.current_item
             item.parent.control_point.set_handle(item.index, new_point)
         elif isinstance(self.current_item, ControlPointGraphicsItem):
-            if abs(self.current_item.control_point.center.x) == 1.0:
-                new_point.x = self.current_item.control_point.center.x
             self.current_item.control_point.set_center(new_point)
         self.model.save_to_profile()
 
@@ -1560,8 +1514,8 @@ class CurveView(QtWidgets.QGraphicsScene):
                 return
 
             # don't remove the edges
-            if abs(self.current_item.control_point.center.x) == 1.0:
-                MessageBox(prompt="Enpoints cannot be removed.")
+            if gremlin.spline.is_endpoint(self.model.get_control_points(), self.current_item.control_point):
+                MessageBox(prompt="Endpoints cannot be removed.")
                 return
 
         message_box = QtWidgets.QMessageBox()
@@ -1695,8 +1649,12 @@ class CurveView(QtWidgets.QGraphicsScene):
         if curve_fn:
             if isinstance(self.model, CubicBezierSplineModel):
                 knots = sorted(point.x for point in self.model.get_control_points())
-                for index, (left, right) in enumerate(zip(knots, knots[1:])):
+                if knots[0] > -1.0:
+                    self._draw_curve_path(curve_fn, -1.0, knots[0])
+                for index, (left, right) in enumerate(itertools.pairwise(knots)):
                     self._draw_curve_path(curve_fn, left, right, index)
+                if knots[-1] < 1.0:
+                    self._draw_curve_path(curve_fn, knots[-1], 1.0)
             else:
                 self._draw_curve_path(curve_fn, -1.0, 1.0)
 
@@ -1797,14 +1755,13 @@ class CurveView(QtWidgets.QGraphicsScene):
 
         :param evt the mouse event to process
         """
-        if evt.button() == QtCore.Qt.LeftButton:
-            if not any(isinstance(item, ControlPointGraphicsItem) for item in self.items(evt.scenePos())):
-                self.add_control_point(
-                    Point2D(
-                        evt.scenePos().x() / g_scene_size,
-                        evt.scenePos().y() / -g_scene_size,
-                    )
+        if evt.button() == QtCore.Qt.LeftButton and not any(isinstance(item, ControlPointGraphicsItem) for item in self.items(evt.scenePos())):
+            self.add_control_point(
+                Point2D(
+                    evt.scenePos().x() / g_scene_size,
+                    evt.scenePos().y() / -g_scene_size,
                 )
+            )
 
     def keyPressEvent(self, evt):
         """Removes the currently selected control point if the Del
@@ -1816,7 +1773,7 @@ class CurveView(QtWidgets.QGraphicsScene):
         item = self.current_item
         if key == QtCore.Qt.Key_Delete and isinstance(item, ControlPointGraphicsItem):
             # Disallow removing endpoints or locked points.
-            if abs(item.control_point.x) == 1.0 or self.model.is_point_locked(item.control_point):
+            if gremlin.spline.is_endpoint(self.model.get_control_points(), item.control_point) or self.model.is_point_locked(item.control_point):
                 return
 
             # Otherwise remove the currently active control point
@@ -2016,8 +1973,17 @@ class AxisCurveWidget(QtWidgets.QWidget):
     """response curve standalone widget - displays the curve option UI"""
 
     _undo_fields = (
-        "id", "mapping_type", "full_axis_inflection", "full_axis_inverted", "symmetry_mode", "isCentered", "lock_center",
-        "isFiltered", "filterSamples", "filterWindow", "filterOrder",
+        "id",
+        "mapping_type",
+        "full_axis_inflection",
+        "full_axis_inverted",
+        "symmetry_mode",
+        "isCentered",
+        "lock_center",
+        "isFiltered",
+        "filterSamples",
+        "filterWindow",
+        "filterOrder",
     )
     _undo_limit = 20
 
@@ -2273,9 +2239,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
         self.paste_button_widget.setMaximumWidth(24)
         self._update_clipboard()
 
-        self.undo_button = QDataPushButton(
-            "Undo", clicked=self._undo_curve_edit, tooltip="Undo the last curve edit (Ctrl+Z).", enabled=False
-        )
+        self.undo_button = QDataPushButton("Undo", clicked=self._undo_curve_edit, tooltip="Undo the last curve edit (Ctrl+Z).", enabled=False)
         undo_shortcut = QtGui.QShortcut(QtGui.QKeySequence.StandardKey.Undo, self)
         undo_shortcut.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
         undo_shortcut.setAutoRepeat(False)
@@ -2323,9 +2287,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
             tooltip="Choose how far the preset bends away from a linear response.",
         )
         self.lock_center_widget = QtWidgets.QCheckBox("Lock center at zero")
-        self.lock_center_widget.setToolTip(
-            "Keep the Bézier curve at zero output when the input is zero. Unlocking also turns off Centered."
-        )
+        self.lock_center_widget.setToolTip("Keep the Bézier curve at zero output when the input is zero. Unlocking also turns off Centered.")
         self.lock_center_widget.clicked.connect(self._lock_center_changed)
         self.apply_bezier_preset_button = QDataPushButton(
             "Apply", clicked=self._apply_bezier_preset, tooltip="Replace the current curve with editable Bézier points."
@@ -2412,7 +2374,14 @@ class AxisCurveWidget(QtWidgets.QWidget):
         )
         self.curve_scene.segment_selection_changed.connect(self._update_segment_controls)
         self.container_curve_buttons = getHContainer(
-            [self.smooth_handles_button, self.straighten_segments_button, self.insert_point_button, "|", mirror_x_button, mirror_y_button,],
+            [
+                self.smooth_handles_button,
+                self.straighten_segments_button,
+                self.insert_point_button,
+                "|",
+                mirror_x_button,
+                mirror_y_button,
+            ],
             widget_only=True,
         )
 
@@ -2551,9 +2520,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
         dialog = QRememberDialog("AxisCurveValuesDialog", width=500, height=460, parent=self)
         dialog.setWindowTitle("Curve Values")
         layout = QtWidgets.QVBoxLayout(dialog)
-        instructions = QDataLabel(
-            "Paste one Y value per line for evenly spaced inputs, or one X,Y pair per line. Values must be between -1 and +1."
-        )
+        instructions = QDataLabel("Paste one Y value per line for evenly spaced inputs, or one X,Y pair per line. Values must be between -1 and +1.")
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
         values = QtWidgets.QPlainTextEdit(parent=dialog)
@@ -2728,16 +2695,14 @@ class AxisCurveWidget(QtWidgets.QWidget):
     @QtCore.Slot(int)
     def _handle_filter_samples_changed(self, value: int):
         if self.curve_data.filterSamples != value:
-            if value < 10:
-                value = 10  # 10 is the smallest sample size
+            value = max(value, 10)  # 10 is the smallest sample size
             self.curve_data.filterSamples = value
             if self.curve_data.filterWindow > value:
                 # sliding window must be less than the total samples
                 if value % 2 == 0:
                     # even
                     value -= 1
-                if value < 1:
-                    value = 1
+                value = max(value, 1)
                 self.curve_data.filterWindow = value
                 with QtCore.QSignalBlocker(self.filter_window_widget):
                     self.filter_window_widget.setValue(value)
@@ -2757,8 +2722,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
     def _handle_filter_window_changed(self, widget, value: int):
         if self.curve_data.filterSamples != value:
             p_value = value
-            if value > self.curve_data.filterSamples:
-                value = self.curve_data.filterSamples
+            value = min(value, self.curve_data.filterSamples)
             if value % 2 == 0:
                 # even
                 value -= 1
@@ -2827,13 +2791,13 @@ class AxisCurveWidget(QtWidgets.QWidget):
     def _curve_set_preset_cb(self):
         """sets the curve points to max bezier"""
 
-        # point_first handle_first  (x must be -1)
+        # point_first handle_first
         # ...
         # point_handle_1 point_center point_handle_2  # point is centered and has two handles
         # ...
         # point_handle_1 point_center point_handle_2
         # ...
-        # handle_last point_last (x must be + 1)
+        # handle_last point_last
 
         widget = self.sender()
         preset: CurvePreset = widget.data
@@ -3023,9 +2987,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
         try:
             if x:
                 # Input deadzones move with the mirrored input axis.
-                self.curve_data.deadzone = [
-                    -value if value is not None else None for value in reversed(self.curve_data.deadzone)
-                ]
+                self.curve_data.deadzone = [-value if value is not None else None for value in reversed(self.curve_data.deadzone)]
             if self.curve_data.mapping_type == CurveType.FullAxis:
                 if x:
                     self.curve_data.full_axis_inflection = FullAxisInflection(-self.curve_data.full_axis_inflection.value)
@@ -3048,9 +3010,8 @@ class SmoothingFilter:
         samples = max(samples, 10)  # 10 is the min
         self.count = 0  # number of values in the array
         self.filtered_data = None
-        if window_size > samples:
-            if samples % 2 == 0:
-                window_size = samples - 1
+        if window_size > samples and samples % 2 == 0:
+            window_size = samples - 1
         self.samples = samples
         self.window_size = window_size
         self.poly_order = poly_order
@@ -3087,14 +3048,13 @@ class SmoothingFilter:
 class AxisCurveData:
     """holds the data for a curved axis"""
 
-    # map of curve types to curve models
-    model_map = {
-        CurveType.Cubic: CubicSplineModel,
-        CurveType.Bezier: CubicBezierSplineModel,
-        CurveType.FullAxis: FullAxisCurveModel,
-    }
-
     def __init__(self):
+        # map of curve types to curve models
+        self.model_map = {
+            CurveType.Cubic: CubicSplineModel,
+            CurveType.Bezier: CubicBezierSplineModel,
+            CurveType.FullAxis: FullAxisCurveModel,
+        }
         self.id = gremlin.util.get_guid()  # unique ID for this curve
         self.deadzone = [-1, 0, 0, 1]
         self.sensitivity = 1.0

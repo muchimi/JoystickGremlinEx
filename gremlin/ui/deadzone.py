@@ -125,7 +125,7 @@ class DeadzoneWidget(QtWidgets.QWidget):
         self.right_lower.setToolTip("Center right deadzone")
 
         self.right_upper = QFloatLineEdit()
-        self.right_lower.setToolTip("High (+1.0) deadzone")
+        self.right_upper.setToolTip("High (+1.0) deadzone")
         self.right_upper.setSingleStep(0.05)
         self.right_upper.setMinimum(0.0)
         self.right_upper.setMaximum(1.0)
@@ -418,7 +418,6 @@ class DeadzoneWidget(QtWidgets.QWidget):
             v1, v4 = data
             data = [v1, 0.0, 0.0, v4]
         self.setValues(data)
-        self.profile_data.deadzone = data
         self.changed.emit()  # notify we changed
 
     def _update_ui(self):

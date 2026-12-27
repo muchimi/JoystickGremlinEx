@@ -753,8 +753,20 @@ class CalibrationManager:
         if device_guid not in self.calibration_map:
             self.calibration_map[device_guid] = {}
 
-        self.calibration_map[device_guid][input_id] = calibration
-        self._save(to_global, to_local, callback)
+        axes = self.calibration_map[device_guid]
+        previous = axes.get(input_id)
+        axes[input_id] = calibration
+
+        def saved(success):
+            if not success and axes.get(input_id) is calibration:
+                if previous is None:
+                    axes.pop(input_id)
+                else:
+                    axes[input_id] = previous
+            if callback:
+                callback(success)
+
+        self._save(to_global, to_local, saved)
 
     def clearCalibration(self, data, to_global=True, to_local=False):
         """clears a calibration entry"""
@@ -878,17 +890,23 @@ class CalibrationManager:
             f_list.append(self.profile_calibration_file)
 
         for fname in f_list:
-            if fname:
-                try:
-                    if os.path.isfile(fname):
-                        os.unlink(fname)
-                    tree.write(fname, pretty_print=True, xml_declaration=True, encoding="utf-8")
-                    if verbose:
-                        syslog.info(f"Calibration data saved to [{fname}]")
-                except Exception as ex:
-                    syslog.error(f"Error saving calibration: {ex}")
-                    if callback:
-                        callback(False)
+            try:
+                if not fname:
+                    raise ValueError("Save the profile before saving its calibration.")
+                # Commit only after the complete XML has been written.
+                payload = etree.tostring(tree, pretty_print=True, xml_declaration=True, encoding="utf-8")
+                output = QtCore.QSaveFile(fname)
+                if not output.open(QtCore.QIODevice.WriteOnly):
+                    raise OSError(output.errorString())
+                if output.write(payload) != len(payload) or not output.commit():
+                    raise OSError(output.errorString())
+                if verbose:
+                    syslog.info(f"Calibration data saved to [{fname}]")
+            except Exception as ex:
+                syslog.error(f"Error saving calibration: {ex}")
+                if callback:
+                    callback(False)
+                return
 
         if callback:
             callback(True)
@@ -1197,7 +1215,7 @@ class CalibrationDialogEx(QtWidgets.QDialog):
             self._calibrated_max_widget,
         ]
 
-        widget = getHContainer(widgets, widget_only=True)
+        widget = getHContainer(widgets, widget_only=True, left_stretch=True, right_stretch=True)
 
         self._raw_container_repeater_layout.addWidget(QtWidgets.QLabel("Input:"))
         self._raw_container_repeater_layout.addWidget(self._raw_value_widget)
@@ -1311,7 +1329,6 @@ class CalibrationDialogEx(QtWidgets.QDialog):
             return
         try:
             self.mgr.saveCalibration(self.action_data, to_global=True, to_local=False, callback=self._handle_global_result)
-            self.action_data = self.source_data
         except Exception:
             self._lock.release()
             raise
@@ -1322,6 +1339,8 @@ class CalibrationDialogEx(QtWidgets.QDialog):
                 self.source_data.copyFrom(self.action_data)
                 self._status_widget.setText("Saved to global calibration data")
                 self.close()
+            else:
+                self._status_widget.setText("Could not save global calibration. Check the log and retry.")
         finally:
             if self._lock.locked():
                 self._lock.release()
@@ -1333,7 +1352,6 @@ class CalibrationDialogEx(QtWidgets.QDialog):
             return
         try:
             self.mgr.saveCalibration(self.action_data, to_global=False, to_local=True, callback=self._handle_local_result)
-            self.action_data = self.source_data
         except Exception:
             self._lock.release()
             raise
@@ -1345,6 +1363,8 @@ class CalibrationDialogEx(QtWidgets.QDialog):
                 self.source_data.copyFrom(self.action_data)
                 self._status_widget.setText("Saved to profile calibration data")
                 self.close()
+            else:
+                self._status_widget.setText("Could not save calibration. Make sure the profile is saved and writable.")
         finally:
             if self._lock.locked():
                 self._lock.release()
@@ -1524,7 +1544,14 @@ class CalibrationDialogEx(QtWidgets.QDialog):
     def _deadzone_changed(self):
         """deadzone widget changed"""
         values = self._deadzone_widget.values()
-        self.action_data.deadzone = values
+        if not self.action_data.centered:
+            values = [values[0], values[-1]]
+        self.action_data.deadzone = self._deadzone_coordinates(values)
+
+    def _deadzone_coordinates(self, values):
+        # The editor follows physical input. Calibration applies inversion
+        # before the deadzone, so the same reflection converts both ways.
+        return [-v for v in reversed(values)] if self.action_data.inverted else values
 
     @QtCore.Slot(bool)
     def _centered_changed(self, checked: bool):
@@ -1571,7 +1598,10 @@ class CalibrationDialogEx(QtWidgets.QDialog):
 
         with QtCore.QSignalBlocker(self._deadzone_widget):
             self._deadzone_widget.isCentered = is_centered
-            self._deadzone_widget.setValues(self.action_data.deadzone)
+            # An automatic calibration refresh must not overwrite an edit in progress.
+            focus = QtWidgets.QApplication.focusWidget()
+            if focus is None or not self._deadzone_widget.isAncestorOf(focus):
+                self._deadzone_widget.setValues(self._deadzone_coordinates(self.action_data.deadzone))
 
         self._update_axis_widget_ui(
             raw_value,

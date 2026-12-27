@@ -930,6 +930,7 @@ class EventListener(QtCore.QObject):
 
         # TEST / POSSIBLE FUTURE WORK internal vjoy event handling for vjoy loopback cases
         self._vjoy_events = {}  # map of processed events
+        self._vjoy_button_lock = threading.RLock()
         # self._vjoy_events_times = {} # map of processed events times
         self._vjoy_events_delay = 0.250  # quarter second delay for event loopback checking
         self._vjoy_events_use_time = False  # config.vjoy_loopback_use_time
@@ -1160,7 +1161,8 @@ class EventListener(QtCore.QObject):
         self._cancel_axis_settle_timers()
         if dinput.DILL.initialized:
             dinput.DILL.reset_axis_ema()
-        self._vjoy_events.clear()
+        with self._vjoy_button_lock:
+            self._vjoy_events.clear()
         self._vjoy_callbacks.clear()
         self._mode_lookup_cache.clear()
 
@@ -1473,7 +1475,8 @@ class EventListener(QtCore.QObject):
         self._handle_options_changed()
 
         # loopback configuration for vjoy events
-        self._vjoy_events.clear()  # map of processed events
+        with self._vjoy_button_lock:
+            self._vjoy_events.clear()  # map of processed events
         # self._vjoy_events_times.clear()# map of processed events times
 
         # update valid device map on profile start
@@ -1825,6 +1828,16 @@ class EventListener(QtCore.QObject):
         while not self._keep_alive_event.wait(timeout=interval):
             self.heartbeat.emit()
 
+    def _queue_vjoy_button(self, vjoy_id, event):
+        """Serialize internal button edges and optional DirectInput echoes."""
+        if gremlin.shared_state.is_joystick_suspended or event.device_guid not in self._valid_device_map:
+            return
+        if self.js.inputIgnored(event.device_guid):
+            return
+        with self._vjoy_button_lock:
+            if self.shouldProcessVjoy(vjoy_id, InputType.JoystickButton, event.identifier, event.is_pressed):
+                self.queueJoystickEvent(event)
+
     def _handle_vjoy_event(self, vjoyevent: VjoyEvent):
         """handles internal loopback events
 
@@ -1849,7 +1862,12 @@ class EventListener(QtCore.QObject):
             if verbose:
                 syslog.info(f"VJOY EVENT:  [{vjoy_id}] [{input_type.name}] [{input_id}]  value: [{value}]")
 
-            # if self.shouldProcessVjoy(vjoy_id, input_type, input_id, value):
+            if input_type == InputType.JoystickButton:
+                event = Event.from_vjoyEvent(vjoyevent)
+                event.is_virtual = True
+                self._queue_vjoy_button(vjoy_id, event)
+                return
+
             if AxisState().shouldProcess(vjoyevent):
                 # issue a loop back internal event
                 if verbose:
@@ -2247,8 +2265,13 @@ class EventListener(QtCore.QObject):
                 if dinput_event.input_type == dinput.InputType.Axis:
                     input_type = InputType.JoystickAxis
                 elif dinput_event.input_type == dinput.InputType.Button:
-                    input_type = InputType.JoystickButton
-                    value = value != 0  # convert to boolean - true if pressed, false if not
+                    # Use the same edge history as internal reports. A second
+                    # native-only filter would drop presses after a missed release.
+                    self._queue_vjoy_button(vjoy_id, Event(
+                        event_type=InputType.JoystickButton, device_guid=dinput_event.device_guid,
+                        identifier=input_id, is_pressed=bool(value), value=bool(value), is_virtual=True,
+                    ))
+                    return
                 elif dinput_event.input_type == dinput.InputType.Hat:
                     input_type = InputType.JoystickHat
                     # convert value to tuple for hat value comparisons
@@ -2697,6 +2720,7 @@ class EventHandler(QtCore.QObject):
         self._mode_queue_timer.timeout.connect(self._drain_mode_queue)
         self._mode_change_queued.connect(self._drain_mode_queue, QtCore.Qt.ConnectionType.QueuedConnection)
         self._mode_queue_dispatching = False
+        self._mode_lookup_parents = None
         self._mode_lookup_cache = {}
         self._mode_lookup_cache_lock = threading.RLock()
 
@@ -2782,7 +2806,9 @@ class EventHandler(QtCore.QObject):
         with self._plugin_osc_lock:
             self._plugin_osc_triggers = {}
             self._plugin_osc_pressed_until = {}
-        self._mode_lookup_cache.clear()
+        with self._mode_lookup_cache_lock:
+            self._mode_lookup_parents = None
+            self._mode_lookup_cache.clear()
         self.callbacks = {}
         self.callback_key_map = {}  # map of event callbackKey to event
         self.input_item_map = {}  # map of input items keyed by device_guid, mode, input_type, input_id
@@ -3106,11 +3132,7 @@ class EventHandler(QtCore.QObject):
 
         with self._lock:
             if device_guid in self.input_item_map:
-                # walk the mode inheritance chain: a child mode inherits its
-                # parent's input items unless it defines its own. input_item_map is
-                # only populated for the mode where an input is declared, so we must
-                # fall back to parent modes here (mirrors build_event_lookup, which
-                # only propagates inheritance into the callbacks maps, not this one).
+                # Match the nearest explicit binding, just as callback resolution does.
 
                 for lookup_mode in modes:
                     visited.clear()
@@ -3407,77 +3429,28 @@ class EventHandler(QtCore.QObject):
             if verbose:
                 syslog.info(f"matching key event {event.identifier} to {gremlin.keyboard.KeyMap.keyid_tostring(keyid)}")
 
-        # event_key = Key(scan_code = identifier[0], is_extended = identifier[1], is_mouse = is_mouse, virtual_code= virtual_code)
-        input_items = []
-
-        if device_guid in self.latched_events and self.runtime_mode in self.latched_events[event.device_guid]:
-            # print (f"found guid: {device_guid}")
-            data = self.latched_events[event.device_guid][self.runtime_mode]
-            matching_keys = []
-            # ensure index is the correct format
-            # (a, b), c = keyid
-            # # if a == 0x1000 + 2:
-            # #     pass
-            if keyid in data:
-                # print ("found identifier")
-                matching_keys = data[keyid]
-
-            if not matching_keys:
-                index_ex = (keyid[0], not keyid[1])
-                if index_ex in data:
-                    matching_keys = data[index_ex]
-
-            input_items = list(matching_keys)
-
-            if verbose:
-                syslog.info(f"KEY: found {len(input_items)} matching items")
-            return input_items
-
+        device_modes = self.latched_events.get(device_guid, {})
+        for mode in self._mode_lookup_chain(event):
+            data = device_modes.get(mode)
+            if not data:
+                continue
+            matching_keys = data.get(keyid) or data.get((keyid[0], not keyid[1]))
+            if matching_keys:
+                if verbose:
+                    syslog.info(f"KEY: found {len(matching_keys)} matching items")
+                return list(matching_keys)
         return []
 
     def build_event_lookup(self, inheritance_tree):
-        """Builds the lookup table linking event to callback.
-
-        This takes mode inheritance into account.
-
-        :param inheritance_tree the tree of parent and children in the
-                inheritance structure
-        """
-        # Propagate events from parent to children if the children lack
-        # handlers for the available events
-        with self._lock:
-            callbacks_list = [self.callbacks, self.latched_callbacks, self.latched_events]
-
-            # build the inheritance modes
-            node = inheritance_tree
-            if node.name:
-                parent = node.name
-                children = [n.name for n in node.children]
-
-                # Each device is treated separately
-                for callback_items in callbacks_list:
-                    for device_guid in callback_items:
-                        # Only attempt to copy handlers if we have any available in
-                        # the parent mode
-                        if parent in callback_items[device_guid]:
-                            device_cb = callback_items[device_guid]
-                            parent_cb = device_cb[parent]
-                            # Copy the handlers into each child mode, unless they
-                            # have their own handlers already defined
-                            for child in children:
-                                if child not in device_cb:
-                                    device_cb[child] = {}
-                                for event, callbacks in parent_cb.items():
-                                    if isinstance(event, gremlin.event_handler.Event):
-                                        key = event.callbackKey
-                                    else:
-                                        key = event
-                                    if key not in device_cb[child]:
-                                        device_cb[child][key] = callbacks
-
-            # Recurse until we've dealt with all modes
-            for child in node.children:
-                self.build_event_lookup(child)
+        """Cache mode chains without copying inherited bindings into child modes."""
+        profile = gremlin.shared_state.current_profile
+        parents = getattr(profile, "mode_parents", None)
+        with self._mode_lookup_cache_lock:
+            self._mode_lookup_cache.clear()
+            self._mode_lookup_parents = parents
+            for node in inheritance_tree.descendants:
+                key = (id(profile), node.name, None, None)
+                self._mode_lookup_cache[key] = tuple(n.name for n in reversed(node.path) if n.name)
 
     def change_profile(self, new_profile):
         """requests a profile load"""
@@ -4578,14 +4551,19 @@ class EventHandler(QtCore.QObject):
     def _mode_lookup_chain(self, event: Event):
         """Return ordered mode candidates including inherited parents for the event."""
         extra = event.extra_data or {}
+        profile = gremlin.shared_state.current_profile
+        parents = getattr(profile, "mode_parents", None)
         mode_key = (
-            id(gremlin.shared_state.current_profile),
+            id(profile),
             event.mode if event.mode else self.runtime_mode,
             extra.get("mode"),
             extra.get("target_mode"),
         )
 
         with self._mode_lookup_cache_lock:
+            if self._mode_lookup_parents is not parents:
+                self._mode_lookup_cache.clear()
+                self._mode_lookup_parents = parents
             cached = self._mode_lookup_cache.get(mode_key)
             if cached is not None:
                 return cached
@@ -4602,7 +4580,6 @@ class EventHandler(QtCore.QObject):
         add_mode(extra.get("target_mode"))
         add_mode(event.mode if event.mode else self.runtime_mode)
 
-        profile = gremlin.shared_state.current_profile
         for mode in mode_list:
             parent_mode = profile.get_parent_mode(mode) if profile is not None else None
             while parent_mode and parent_mode not in seen:
@@ -4611,7 +4588,8 @@ class EventHandler(QtCore.QObject):
 
         mode_chain = tuple(mode_list)
         with self._mode_lookup_cache_lock:
-            self._mode_lookup_cache[mode_key] = mode_chain
+            if self._mode_lookup_parents is parents:
+                self._mode_lookup_cache[mode_key] = mode_chain
 
         return mode_chain
 

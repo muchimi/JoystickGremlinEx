@@ -934,8 +934,9 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
 
         verbose = self.verbose
 
-        # A hat's center event must not overwrite the direction to replay.
-        if not is_hat or is_pressed:
+        # Release-activated actions replay both edges. Keep the original event
+        # and Value together, including button state and hat direction.
+        if is_pressed:
             self.value_press = copy.deepcopy(value)
             self.event_press = event.clone()
             self.event_press.is_axis = False
@@ -945,6 +946,9 @@ class TempoExContainerFunctor(gremlin.base_profile.AbstractTriggerFunctor):
             if self.activate_on == "press" and self.trigger_mode == "long":
                 self._trigger_long_press(self.event_press, self.value_press, extra_data, update=True)
             return False
+
+        if not is_pressed and self.event_press is None:
+            return False  # No matching press since startup or a mode change.
 
         self.value_release = copy.deepcopy(value)
         self.event_release = event.clone()

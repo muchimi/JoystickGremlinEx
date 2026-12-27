@@ -75,7 +75,7 @@ def load(path, names, namespace, methods=None, base=None):
 
 class Events(QtCore.QObject):
     virtual_as_input_changed = QtCore.Signal()
-    remote_control_client_change = QtCore.Signal()
+    remote_control_client_change = Signal()
     profile_loaded = QtCore.Signal()
     tabs_loaded = QtCore.Signal()
     config_option_changed = QtCore.Signal()
@@ -99,6 +99,9 @@ class Device:
     vendor_id: int = 0
     product_id: int = 0
     data: dict = field(default_factory=dict)
+
+    def get_mappable_button_ids(self):
+        return list(range(1, self.button_count + 1))
 
     device_id = property(lambda self: self.name)
     device_guid = property(lambda self: self.name)
@@ -126,7 +129,9 @@ class VirtualInputChecks(unittest.TestCase):
             verbose_mode_vjoy=False,
             verbose_mode_ui_level=lambda level: False,
             virtual_output_failover=False,
+            vjoy_failover=False,
             startup_loopback_enabled=True,
+            startup_space_mouse_enabled=False,
             startup_star_citizen_enabled=True,
             tab_list={},
             setDeviceVisible=Mock(),
@@ -143,6 +148,9 @@ class VirtualInputChecks(unittest.TestCase):
         )
         self.ui = dict(
             COMMON,
+            active_loopback=lambda: None,
+            _XINPUT_SLOT_GUID_PREFIX="6456d62099d947b0ad7621ffedf4ae",
+            device_profiles=NS(model=lambda device: None, device_label=lambda device: device.name),
             gremlin=self.services,
             # The AST loader removes service imports. This fixture has no DILL.
             can_mute=lambda device: False,
@@ -173,12 +181,13 @@ class VirtualInputChecks(unittest.TestCase):
         self.state = self.ui["JoystickState"]()
         self.services.event_handler.JoystickState = lambda: self.state
         self.settings = self.make_settings()
-        self.profile = NS(settings=self.settings, devices={}, vjoy_devices={})
+        self.profile = NS(settings=self.settings, devices={}, vjoy_devices={}, plugins=[])
         self.services.shared_state.current_profile = self.profile
         self.services.joystick_handling = NS(
             virtual_devices=lambda connected_only=True: [
                 dev for dev in self.devices if dev.is_virtual and (dev.connected or not connected_only)
             ],
+            active_loopback=lambda: None,
             all_joystick_devices=lambda: list(self.devices),
             display_devices=lambda profile: list(self.devices),
             getAllDevices=lambda: list(self.devices),
@@ -405,14 +414,14 @@ class VirtualInputChecks(unittest.TestCase):
     def test_default_order_groups_hardware_virtual_inputs_special_and_fixed_tabs(self):
         special = [Device(kind.name, kind) for kind in DeviceType if kind not in (
             DeviceType.NotSet, DeviceType.Joystick, DeviceType.VJoy, DeviceType.Maestro,
-            DeviceType.Settings, DeviceType.Plugins,
+            DeviceType.Settings, DeviceType.Plugins, DeviceType.StarCitizen,
         )]
         gamepad = Device("A gamepad", DeviceType.Joystick)
         missing = Device("Z missing stick", DeviceType.Joystick, connected=False)
         settings = Device("Settings", DeviceType.Settings, visible=False)
         plugins = Device("Plugins", DeviceType.Plugins, visible=False)
         self.devices.extend([*reversed(special), plugins, gamepad, settings, missing])
-        self.services.joystick_handling.getSpecialDevices = lambda: special
+        self.services.joystick_handling.getSpecialDevices = lambda: [d for d in special if d.device_type != DeviceType.PluginDevice]
         self.services.joystick_handling.getConfigDevices = lambda: [plugins, settings]
         for device in self.devices[:2]:
             self.settings.setVirtualAsInput(device)
@@ -817,6 +826,7 @@ class VirtualInputChecks(unittest.TestCase):
 
     def test_device_mapping_shortcut_requires_failover_without_native_vjoy(self):
         remap = Mock()
+        self.config.vjoy_failover = True
         self.services.shared_state.ui = NS(_remap_profile_devices_cb=remap)
         widget = self.widget("VirtualAsInputWidget")
         button = widget._device_mapping_button
@@ -878,6 +888,14 @@ class VirtualInputChecks(unittest.TestCase):
         self.services.shared_state.settings_tab_id = "settings"
         self.services.tabstate = NS(TabState=lambda: NS(getData=lambda key: NS(populateEnabled=True)))
         self.ui["DefaultModeSelector"] = lambda settings: QtWidgets.QLabel("Mode")
+
+        class OutputProcessWidget(QtWidgets.QWidget):
+            changed = QtCore.Signal()
+
+            def __init__(self, settings):
+                super().__init__()
+
+        self.ui["ProfileOutputProcessWidget"] = OutputProcessWidget
         self.ui["DefaultDelay"] = lambda settings: QtWidgets.QLabel("Delay")
         self.services.ui.ui_common.getGridContainer = lambda: (QtWidgets.QWidget(), QtWidgets.QGridLayout())
         self.ui["getGridContainer"] = self.services.ui.ui_common.getGridContainer
@@ -1100,6 +1118,7 @@ class VirtualInputChecks(unittest.TestCase):
         window = self.ui["GremlinUi"]()
         self.addCleanup(self.delete_widget, window)
         window.config, window.profile = self.config, self.profile
+        window._input_history_profile = self.profile
         window._suspend_ui_update = 0
         window._creating_tabs = window._tabs_rebuild_pending = window._ui_enable_after_refresh = False
         window._tab_device_map, window._tab_index_map = {}, {}
@@ -1197,7 +1216,8 @@ class VirtualInputChecks(unittest.TestCase):
         native_types = NS(Axis=1, Button=2, Hat=3)
         self.ui.update(
             dinput=NS(InputEvent=lambda event: event, InputType=native_types),
-            Event=lambda **kwargs: NS(**kwargs),
+            Event=lambda event_type, identifier, device_guid, **kwargs: NS(
+                event_type=event_type, identifier=identifier, device_guid=device_guid, **kwargs),
             AxisState=lambda: NS(shouldProcess=lambda event: True),
             DInputState=lambda: NS(shouldProcess=lambda event: True),
             dill_hat_lookup={9000: (1, 0)},
@@ -1206,7 +1226,7 @@ class VirtualInputChecks(unittest.TestCase):
             "gremlin/event_handler.py",
             {"EventListener"},
             self.ui,
-            {"_dinput_event_handler", "process_joystick_input", "_queue_settled_axis_event"},
+            {"_dinput_event_handler", "process_joystick_input", "_queue_settled_axis_event", "_hat_transition"},
             "Widget",
         )
         listener = self.ui["EventListener"]()

@@ -9206,6 +9206,27 @@ class ConditionStateTracker:
                 pass
 
 
+class _ContainerTabs(QDataTab):
+    """Keep the common width, but size the dock to the selected page."""
+
+    def _page_size(self, size, minimum):
+        page = self.currentWidget()
+        if page is not None:
+            hint = page.minimumSizeHint() if minimum else page.sizeHint()
+            height = max(page.minimumHeight(), hint.height(), page.minimumSizeHint().height())
+            bar = self.tabBar()
+            bar_height = bar.minimumSizeHint().height() if minimum else bar.sizeHint().height()
+            frame = self.style().pixelMetric(QtWidgets.QStyle.PM_DefaultFrameWidth, None, self)
+            size.setHeight(max(height, bar_height) + 2 * frame)
+        return size
+
+    def sizeHint(self):
+        return self._page_size(super().sizeHint(), False)
+
+    def minimumSizeHint(self):
+        return self._page_size(super().minimumSizeHint(), True)
+
+
 class AbstractContainerWidget(QtWidgets.QDockWidget):
     """Base class for container widgets."""
 
@@ -9308,7 +9329,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
         self.setTitleBarWidget(self.collapsible_widget)
 
         # Create tab widget to display various UI controls in
-        self.dock_tabs = QDataTab()
+        self.dock_tabs = _ContainerTabs()
         self.dock_tabs.setStyleSheet(Color().cssVerticalTab())
 
         background_color = Color().selectedDockTabBackgroundColor()
@@ -9848,6 +9869,7 @@ class AbstractContainerWidget(QtWidgets.QDockWidget):
 
     def _tab_changed(self, index):
         """called when a device tab is selected"""
+        self.dock_tabs.updateGeometry()
         config = gremlin.config.Configuration()
         verbose = config.verbose_mode_device
         verbose_detailed = config.verbose_mode_details
@@ -10911,7 +10933,7 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         super().__init__(parent)
 
         if input_item is None:
-            return  # empty shell, initialized later by fromParams()
+            return  # empty shell
 
         assert isinstance(input_item, InputItem), "invalid input type"
         assert input_item.input_id is not None, "invalid input id on input item"
@@ -10963,13 +10985,6 @@ class InputItemMappingWidget(QtWidgets.QWidget):
         """callback for when an input item changes"""
         if operation in ("add", "update"):
             self.refresh()
-
-    def fromParams(self, params) -> InputItemMappingWidget:
-        """recreates the widget from self"""
-        input_item, input_type, object_name, spacer_height, parent = params
-        self.__init__(input_item, input_type, object_name, spacer_height, parent)
-        input_item.setMappingWidget(self)  # keep a reference
-        return self
 
     def _mapping_changed(self, input_item: InputItem):
         """occurs when a device mapping changed through user interaction with the UI"""

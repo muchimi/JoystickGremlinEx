@@ -2299,32 +2299,12 @@ class ExecutionContext:
 
         """
 
-        result = True  # assume pass
-        functor_map = self._functor_map
+        if id not in self._functor_map:
+            return True
 
-        # if extra_data and "trigger" in extra_data:
-        # trigger = extra_data["trigger"]
-        # if trigger.condition == gremlin.gated_handler.GateConditionType.EnterRange:
-        #     syslog.info(id)
-        #     pass
-
-        # if id in self._exec_map:
-        #     root : ExecutionGraphNode = self._exec_map[id]
-        #     result = self.execute_node(root, event, value, extra_data, manual)
-        #     return result
-
-        if id in functor_map:
-            # cache hit
-            root: ExecutionGraphNode = self._exec_map[id]
-            parent = root.parent
-            if isinstance(parent, ExecutionGraphGroupNode):
-                # action groups
-                action_nodes = [node for node in parent.children if isinstance(node, ExecutionGraphActionNode)]
-                for node in action_nodes:
-                    result = result and self.execute_node(node, event, value, extra_data, manual)
-            else:
-                result = result and self.execute_node(root, event, value, extra_data, manual)
-        return result
+        # A gate's synthetic press/release belongs only to its subtree.
+        # Sibling axis remaps already receive the original physical event.
+        return self.execute_node(self._exec_map[id], event, value, extra_data, manual)
 
     def isConditionNode(self, node: ExecutionGraphNode):
         return node is not None and node.is_condition

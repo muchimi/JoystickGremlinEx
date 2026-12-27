@@ -1992,16 +1992,40 @@ class StateAction(MacroAbstractAction):
         self._state = None
         self._state_id = None
         self._register_check = True
-        self.action = "press"  # action requested
-        self.value = True  # press by default
+        self.action = "press"
         sd = gremlin.ui.state_device.StateData()
         sd.crud.connect(self._data_changed)
+
+    @staticmethod
+    def decode_action(action, value):
+        """Read the current action or a legacy boolean without losing a toggle."""
+        for candidate in (action, value):
+            if candidate is None:
+                continue
+            token = str(candidate).strip().casefold()
+            if token in ("press", "release", "toggle"):
+                return token
+            if token in ("true", "1"):
+                return "press"
+            if token in ("false", "0"):
+                return "release"
+        # Do not turn an unreadable command into an unintended state change.
+        syslog.warning("Unrecognized macro state action %r (legacy value %r)", action, value)
+        return str(action or value or "")
+
+    @property
+    def value(self):
+        """Compatibility view for legacy boolean state steps."""
+        return {"press": True, "release": False}.get(self.action)
+
+    @value.setter
+    def value(self, value):
+        self.action = self.decode_action(None, value)
 
     def __getstate__(self):
         """serialize"""
 
         state = super().__getstate__()
-        # state['state'] = self._state
         state["state_id"] = self._state_id
         state["register_check"] = self._register_check
         state["value"] = self.value
@@ -2015,9 +2039,8 @@ class StateAction(MacroAbstractAction):
         super().__setstate__(state)
         # self._state  = state['state']
         self._state_id = state["state_id"]
-        self._register_check = state["register_check"]
-        self.action = state["action"]
-        self.value = state["value"]
+        self._register_check = state.get("register_check", True)
+        self.action = self.decode_action(state.get("action"), state.get("value"))
         sd = gremlin.ui.state_device.StateData()
         self._state = sd.getStateById(self._state_id)
         # sd.crud.connect(self._data_changed)
@@ -2064,6 +2087,10 @@ class StateAction(MacroAbstractAction):
         import gremlin.ui.state_device
 
         sd = gremlin.ui.state_device.StateData()
+        if self._state is None:
+            self._state = sd.getStateById(self._state_id)
+            if self._state is None:
+                return
         if self._register_check:
             # first time check for the state to exist
             if not sd.exists(self.key):

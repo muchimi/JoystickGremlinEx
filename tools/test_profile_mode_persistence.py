@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import anytree
+from frozendict import frozendict
 from lxml import etree
 
 from gremlin.template_catalog import iter_live_xml
@@ -34,7 +35,7 @@ plugin_variable_types = SimpleNamespace(Mode="mode", String="string")
 NAMESPACE = dict(
     iter_live_xml=iter_live_xml, os=os,
     AbstractContainerAction=NestedAction, PluginInstance=type('PluginInstance', (), {}), PluginVariableType=plugin_variable_types, InputType=SimpleNamespace(State="state"),
-    anytree=anytree, Node=anytree.Node, etree=etree, html=html, logging=logging, syslog=logging.getLogger(__name__),
+    anytree=anytree, frozendict=frozendict, Node=anytree.Node, etree=etree, html=html, logging=logging, syslog=logging.getLogger(__name__),
     safe_read=lambda node, key, cast, default: cast(node.get(key)) if key in node.attrib else default,
     gremlin=SimpleNamespace(
         shared_state=shared_state,
@@ -72,7 +73,7 @@ def load_class(path, name, methods=None, base=None):
 
 load_class("gremlin/base_profile.py", "ModeNode")
 Profile = load_class("gremlin/base_profile.py", "Profile", {
-    "registry", "sync", "_ensure_mode_tree", "mode_list", "get_modes", "add_mode", "modeExists",
+    "registry", "sync", "_ensure_mode_tree", "get_parent_mode", "mode_parents", "set_mode_parent", "mode_list", "get_modes", "add_mode", "modeExists",
     "build_inheritance_tree", "mode_tree", "reload_modes", "rename_mode", "_rename_mode_references", "to_xml",
     "_mode_conditions", "_iter_mode_mappings", "_mode_plugin_variables", "get_missing_mode_references", "getDeviceLabel",
     "remove_mode", "_mode_mapping_removals", "get_mode_removal_usage", "_remove_mode_references", "_class_plugin_instances",
@@ -81,7 +82,7 @@ CycleModes = load_class("action_plugins/cycle_modes/__init__.py", "CycleModes", 
 GraphRoot = load_class("gremlin/profile_graph.py", "ProfileRootNode", {"from_xml"}, "object")
 GraphMode = load_class("gremlin/profile_graph.py", "ProfileModeNode", {"from_xml"}, "anytree.NodeMixin")
 GraphMode.inherit = None
-ProfileGraph = load_class("gremlin/profile_graph.py", "ProfileGraph", {"getModeList", "getModeNode", "rename_mode", "remove_mode"})
+ProfileGraph = load_class("gremlin/profile_graph.py", "ProfileGraph", {"getModeList", "getModeNode", "set_mode_parent", "rename_mode", "remove_mode"})
 
 
 def profile_fixture():
@@ -151,6 +152,28 @@ class ModePersistenceTests(unittest.TestCase):
         reloaded._profile_graph._root = root
         reloaded.reload_modes(update_devices=True)
         self.assert_mode_xml(reloaded.to_xml())
+
+    def test_edited_parents_survive_rebuilding_the_tree(self):
+        profile = profile_fixture()
+        profile._ensure_mode_tree()
+        root = GraphRoot()
+        root._graph_modes = {}
+        root.from_xml(etree.fromstring(profile.to_xml()))
+        profile._profile_graph = ProfileGraph()
+        profile._profile_graph._root = root
+        self.assertEqual(profile.get_parent_mode("Landing"), "Combat")
+        self.assertTrue(profile.add_mode("Approach", "Default", emit=False))
+        self.assertTrue(profile.set_mode_parent("Landing", "Approach", emit=False))
+        self.assertEqual(profile.get_parent_mode("Landing"), "Approach")
+        profile.reload_modes()
+        self.assertEqual(profile.get_parent_mode("Landing"), "Approach")
+        self.assertEqual(profile.get_parent_mode("Approach"), "Default")
+        self.assertTrue(profile.rename_mode("Approach", "Final"))
+        self.assertEqual(profile.get_parent_mode("Landing"), "Final")
+        self.assertIsNone(profile.get_parent_mode("Approach"))
+        self.assertTrue(profile.remove_mode("Final", force=True, emit=False))
+        self.assertEqual(profile.get_parent_mode("Landing"), "Default")
+        self.assertIsNone(profile.get_parent_mode("Final"))
 
     def test_renamed_mode_preserves_mappings_and_inheritance_after_reloading_tree(self):
         profile = profile_fixture()

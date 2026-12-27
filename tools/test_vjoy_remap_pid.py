@@ -52,6 +52,7 @@ class ActionDataFixture:
 
     def __init__(self, **attributes):
         self._latched_keys = []
+        self.virtual_device = None
         for name, value in attributes.items():
             setattr(self, name, value)
 
@@ -674,6 +675,8 @@ latched_class = next(n for n in handler_tree.body if isinstance(n, ast.ClassDef)
 wanted = {
     "addCallback",
     "execute_event",
+    "execute_direct_momentary_event",
+    "_matching_functors",
     "_execute_event",
     "_trigger_callbacks",
     "_trigger_functor_callbacks",
@@ -740,6 +743,8 @@ class LatchedRoutingChecks(unittest.TestCase):
         h = CheckHandler()
         h.registry = NS(update=lambda e: None)
         h.process_callbacks = True
+        h._plugin_triggers = {}
+        h.latched_functors = {}
         h.latched_callbacks, h.latched_input_map = {}, {}
         h._keyboard_callback_map = {}
         h._install_plugins = lambda cb: cb
@@ -770,7 +775,7 @@ class LatchedRoutingChecks(unittest.TestCase):
         native_calls = []
         h._matching_callbacks = lambda e, item: [lambda e: native_calls.append(e)]
         h._matching_functors = lambda e: [f]
-        handler_gremlin.actions = NS(Value=lambda value: NS(current=value, raw=value))
+        handler_gremlin.actions = NS(Value=lambda value, is_pressed=None: NS(current=value, raw=value, is_pressed=is_pressed))
         with f._pid_axis_condition:
             h._execute_event(e, NS(enabled=True, display_name="Secondary device button"))
             self.assertEqual(native_calls, [e])

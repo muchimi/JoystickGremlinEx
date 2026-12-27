@@ -174,7 +174,7 @@ MainWindow = load_methods("gremlinEx.py", "GremlinUi", {
     "_edit_mode_update", "_edit_mode_update_ui", "_update_mode_status_bar", "_update_mode_status_bar_ui",
     "setTabsDirty", "_handle_maestro_show_config", "_handle_devices_changed", "_device_change_ui",
     "_resolve_tab_selection", "getActiveTabDeviceGuid", "getActiveTabType", "_reindex_tabs",
-}, WorkManager=lambda: WORK, sys=sys, QThread=QtCore.QThread, BaseDeviceTabWidget=StartupDeviceTab)
+}, WorkManager=lambda: WORK, TelemetryHub=Mock(), sys=sys, QThread=QtCore.QThread, BaseDeviceTabWidget=StartupDeviceTab)
 
 
 def main_window():
@@ -198,6 +198,8 @@ def main_window():
     ui.getActiveTabDeviceGuid = Mock(return_value="device")
     ui._refresh_tab = Mock()
     ui.setUIState = Mock()
+    ui.ui_enabled = True
+    ui._update_device_page_access = Mock()
     ui._update_status_bar_active = Mock()
     ui._update_highlight_toolbar_enabled = Mock()
     ui.ui = NS(tab_content_widget=QtWidgets.QWidget(ui))
@@ -344,6 +346,7 @@ class MainRefreshTests(unittest.TestCase):
     def setUp(self):
         SERVICES.shared_state.profile_loading = SERVICES.shared_state.is_running = False
         WORK.submit.reset_mock()
+        self.enterContext(patch.object(SERVICES, "profile", Mock(), create=True))
         self.ui = main_window()
 
     def tearDown(self):
@@ -668,6 +671,7 @@ class EditModeTests(unittest.TestCase):
         self.editor = QtWidgets.QLabel(self.ui)
         self.ui._create_tabs_ui.side_effect = lambda: self.editor.setText(SERVICES.shared_state.edit_mode)
         self.selector = ModeSelector(self.ui)
+        self.selector._auto_size = True
         self.selector.edit_mode_selector = QtWidgets.QComboBox(self.selector)
         self.selector.edit_mode_selector.autoSize = Mock()
         self.selector.edit_mode_selector.currentIndexChanged.connect(self.selector._edit_mode_changed_cb)
@@ -1204,10 +1208,11 @@ class OverlayRuntimeLockTests(unittest.TestCase):
         self.designer.canvas.detach_from_scene = Mock()
         self.controls = []
         for attr in ("_palette_panel", "inspector", "_page_bar_widget", "_selection_pane",
-                     "_interactive_box", "_export_btn", "_import_btn", "_vars_btn", "_undo_btn", "_redo_btn"):
+                     "_interactive_box", "_vars_btn", "_undo_btn", "_redo_btn"):
             widget = QtWidgets.QPushButton("Edit", self.designer)
             setattr(self.designer, attr, widget)
             self.controls.append(widget)
+        self.designer.inspector.rebuild = Mock()
         self.designer.inspector._detach_scene = Mock()
         self.designer._control_button = QtWidgets.QPushButton(self.designer)
         self.designer._action_banner = QtWidgets.QWidget(self.designer)
@@ -1341,9 +1346,10 @@ class RunnerStopTests(unittest.TestCase):
             SERVICES.shared_state.is_running, context.clear.called,
         ))
         runner_type = load_methods("gremlin/code_runner.py", "CodeRunner", {"stop"},
-                                   vjoy=Mock(), sendinput=Mock(), sync_publisher_with_runtime=Mock(),
+                                   vjoy=Mock(), sendinput=Mock(), close_maestro_output=Mock(), sync_publisher_with_runtime=Mock(),
                                    perf_counter=Mock(side_effect=(0, 0.1, 0.2, 1.3, 1.4, 1.5, 1.6, 1.7)))
         runner = runner_type()
+        runner._stop_bitfocus = Mock()
         runner._multimode_functors = []
         runner._startup_profile = None
         runner.event_handler = handler

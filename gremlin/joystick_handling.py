@@ -1448,7 +1448,12 @@ def set_button(device_guid: str | dinput.GUID | int, index: int, is_pressed: boo
         if target.kind == "maestro":
             target.maestro.button(index).is_pressed = is_pressed
         else:
-            VJoyProxy()[target.out_id].button(index).is_pressed = is_pressed
+            output = VJoyProxy()[target.out_id]
+            valid = getattr(output, "is_button_valid", None)
+            if output is not None and (valid is None or valid(index)):
+                control = output.button(index)
+                if control is not None:
+                    control.is_pressed = is_pressed
 
     if update_remote:
         (_, is_remote) = gremlin.remote.remote_control.state
@@ -1482,7 +1487,12 @@ def set_axis(device_guid, index: int, value: float, update_remote: bool = False)
         if target.kind == "maestro":
             target.maestro.axis(index).value = value
         else:
-            VJoyProxy()[target.out_id].axis(index).value = value
+            output = VJoyProxy()[target.out_id]
+            valid = getattr(output, "is_axis_valid", None)
+            if output is not None and (valid is None or valid(getattr(type(output), "axis_equivalence", {}).get(index, index))):
+                control = output.axis(index)
+                if control is not None:
+                    control.value = value
 
     if update_remote:
         (_, is_remote) = gremlin.remote.remote_control.state
@@ -1503,7 +1513,12 @@ def set_hat(device_guid: str | dinput.GUID | int, index: int, direction: tuple):
         if target.kind == "maestro":
             target.maestro.hat(index).direction = direction
         else:
-            VJoyProxy()[target.out_id].hat(index).direction = direction
+            output = VJoyProxy()[target.out_id]
+            valid = getattr(output, "is_hat_valid", None)
+            if output is not None and (valid is None or valid(index)):
+                control = output.hat(index)
+                if control is not None:
+                    control.direction = direction
 
 
 def physical_devices():

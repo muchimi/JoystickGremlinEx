@@ -26,7 +26,7 @@ Handles are points anchored to the control point that are used to define the cur
 
 Use **Smooth handles** to align mismatched tangents where segments meet. Existing smooth joins and end handles stay in place. Click a Bézier segment to highlight it, then use **Straighten selected segment** to make it a straight line between its control points. Click an empty part of the graph or press Escape to clear the selection. With no segment selected, **Straighten segments** applies to the whole curve.
 
-Drag a Bézier segment to move its control points and handles. Axis endpoints stay at their existing input positions, and a locked center stays at zero. With **Diagonal Symmetry** enabled, the opposite segment moves in the opposite direction. A segment that mirrors onto itself stays in place. One **Undo** restores the previous curve. Both tools keep the control points in place.
+Drag a Bézier segment to move its control points and handles. Axis endpoints stay at their existing input positions, and a locked center stays at zero. With **Diagonal Symmetry** enabled, the opposite segment moves in the opposite direction. A segment that mirrors onto itself stays in place. One **Undo** restores the previous curve.
 
 ## Adding points
 
@@ -38,7 +38,7 @@ Select a Bézier segment and click **Insert point** to split it without changing
 
 Points and handles (if in bezier mode) can be selected and clicked/dragged with the mouse.  Snap to grid is available via the shift and control keys for fine and coarse snapping.
 
-The control point coordinates (-1.0 to +1.0) in x and y can also be entered manually in the input boxes below the graph.
+Drag either endpoint to change its input (**X**) and output (**Y**), or enter coordinates from -1 to +1 in the boxes below the graph. The output stays flat beyond each endpoint. For example, set the right endpoint to **X = 0.5** and **Y = 1** to reach full output at half of the positive input range.
 
 ## Deselect a handle
 
@@ -73,7 +73,7 @@ Presets can be saved or recalled via the save preset and load preset respectivel
 
 You can later recall that preset by reloading that xml file into the tool.
 
-The **Bézier presets** row offers **S-curve** and **Logarithmic** shapes. Choose **Low**, **Center**, or **High** to make small movements gentler in that part of the axis. Choose a strength from **Gentle** to **Very aggressive**, then select **Apply** to load editable Bézier points. Both endpoints stay fixed. **Low** and **High** can shift the neutral output on a non-centered curve. Enable **Lock center at zero** to anchor neutral. Centered curves keep neutral at zero. Clearing the lock also turns off **Centered**.
+The **Bézier presets** row offers **S-curve** and **Logarithmic** shapes. Choose **Low**, **Center**, or **High** to make small movements gentler in that part of the axis. Choose a strength from **Gentle** to **Very aggressive**, then select **Apply** to load editable Bézier points. Presets start with endpoints at X = -1 and X = +1. You can move them after applying the preset. **Low** and **High** can shift the neutral output on a non-centered curve. Enable **Lock center at zero** to anchor neutral. Centered curves keep neutral at zero. Clearing the lock also turns off **Centered**.
 
 For cubic smoothstep across the whole axis, choose **S-curve**, **Both ends**, and **Very aggressive**. Lower strengths blend the curve with a linear response.
 

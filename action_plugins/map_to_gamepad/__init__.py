@@ -52,7 +52,7 @@ syslog = logging.getLogger("system")
 
 
 class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
-    """UI widget for mapping inputs to mouse motion or buttons."""
+    """Select the Xbox controller and target control for an input."""
 
     def __init__(self, action_data, parent=None):
         """Creates a new instance.
@@ -100,7 +100,9 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
         self.setEnabled(is_enabled)
         with QtCore.QSignalBlocker(self.device_selector):
             self.device_selector.clear()
-            for index, device in enumerate(devices):
+            # Match the registry key even when controller slots are sparse.
+            for device in devices:
+                index = device.get_index() - 1
                 self.device_selector.addItem(f"Controller (XBOX 360 For Windows) [{index + 1}]", index)
 
         with QtCore.QSignalBlocker(self.output_selector):
@@ -111,8 +113,6 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
                 self.output_selector.addItem("Left Stick Y Axis", GamePadOutput.LeftStickY)
                 self.output_selector.addItem("Right Stick X Axis", GamePadOutput.RightStickX)
                 self.output_selector.addItem("Right Stick Y Axis", GamePadOutput.RightStickY)
-                self.output_selector.addItem("Left Trigger", GamePadOutput.LeftTrigger)
-                self.output_selector.addItem("Right Trigger", GamePadOutput.RightTrigger)
             else:
                 # button
                 self.output_selector.addItem("Button A", GamePadOutput.ButtonA)
@@ -131,19 +131,23 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
                 self.output_selector.addItem("Button DPad Up", GamePadOutput.ButtonDpadUp)
                 self.output_selector.addItem("Button DPad Down", GamePadOutput.ButtonDpadDown)
 
+            self.output_selector.addItem("Left Trigger", GamePadOutput.LeftTrigger)
+            self.output_selector.addItem("Right Trigger", GamePadOutput.RightTrigger)
+
             index = self.device_selector.findData(self.action_data.device_index)
-            if index != -1:
-                self.device_selector.setCurrentIndex(index)
-            else:
-                # pick the first entry
-                self.device_selector.setCurrentIndex(0)
-                self.action_data.device_index = 0
+            if index == -1 and is_enabled and self.action_data.output_mode == GamePadOutput.NotSet:
+                index = 0
+                self.action_data.device_index = self.device_selector.itemData(index)
+            self.device_selector.setCurrentIndex(index)
 
             output_id = self.action_data.output_mode
             output_index = self.output_selector.findData(output_id)
             syslog.info(f"Mode: {output_id.name} Index: {output_index}")
-            if index != -1:
-                self.output_selector.setCurrentIndex(output_index)
+            self.output_selector.setCurrentIndex(output_index)
+            self.output_selector.setToolTip(
+                "Triggers follow axis travel." if self.action_data.get_input_type() == InputType.JoystickAxis
+                else "For either trigger, press for full travel and release to return to zero."
+            )
 
     @QtCore.Slot()
     def _gamepad_count_changed(self):
@@ -165,12 +169,7 @@ class MapToGamepadWidget(gremlin.input_item.AbstractActionWidget):
 
 
 class MapToGamepadFunctor(gremlin.base_profile.AbstractFunctor):
-    """Implements the functionality required to move a mouse cursor.
-
-    This moves the mouse cursor by issuing relative motion commands. This is
-    only implemented for axis and hat inputs as they can control a cursor
-    properly with a single input, at least partially.
-    """
+    """Route analog axes and momentary inputs to local or remote Xbox controls."""
 
     def __init__(self, action_data, parent=None):
         """Creates a new functor with the provided data.
@@ -205,10 +204,14 @@ class MapToGamepadFunctor(gremlin.base_profile.AbstractFunctor):
         if output_mode == GamePadOutput.NotSet:
             return True  # nothing to do
         # vigem : vg.VX360Gamepad
-        if event.is_axis:
-            vscaled = value.current
-            if output_mode in (GamePadOutput.LeftTrigger, GamePadOutput.RightTrigger):
-                vscaled = gremlin.util.scale_to_range(vscaled, target_min=0.0, target_max=1.0)
+        trigger = output_mode in (GamePadOutput.LeftTrigger, GamePadOutput.RightTrigger)
+        if event.is_axis or trigger:
+            if not event.is_axis:
+                vscaled = 1.0 if event.is_pressed else 0.0
+            elif trigger:
+                vscaled = gremlin.util.scale_to_range(value.current, target_min=0.0, target_max=1.0)
+            else:
+                vscaled = value.current
             if is_local:
                 if output_mode == GamePadOutput.LeftStickX:
                     if verbose:
@@ -304,11 +307,7 @@ class MapToGamepadFunctor(gremlin.base_profile.AbstractFunctor):
 
 
 class MapToGamepad(gremlin.input_item.AbstractAction):
-    """Action data for the map to mouse action.
-
-    Map to mouse allows controlling of the mouse cursor using either a joystick
-    or a hat.
-    """
+    """Map a physical input to a virtual Xbox controller."""
 
     name = "(legacy) Map to GamePad"
     tag = "map-to-gamepad"
