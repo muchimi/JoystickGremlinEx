@@ -378,6 +378,13 @@ class StarCitizenCockpitTests(unittest.TestCase):
         self.assertEqual([chart["label"] for chart in self.state("debug")["charts"]], ["Game FPS", "Server FPS"])
         self.assertEqual(self.cockpit.get("state/main/9.9")[0], 404)
 
+    def test_heading_rounds_to_three_digits_and_wraps_at_north(self):
+        graphics = import_module(f"{plugin_package}.cockpit_graphics")
+        path = "vehicle/flight/instruments/heading"
+        with patch.object(graphics, "_segment", side_effect=lambda text: text):
+            for value, expected in ((7.8, "008"), (359.6, "000"), (-1.2, "359")):
+                self.assertEqual(graphics.CockpitGraphics._instrument_images([(path, value)])[path], expected)
+
     def test_cockpit_serves_native_widget_artwork(self):
         from PySide6.QtGui import QImage
 
@@ -1383,6 +1390,12 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
             self.assertFalse(any(w["name"] == "Vehicle class" for w in main["widgets"]))
             instruments = [w for w in main["widgets"] if w["name"] in ("Speed", "Altitude", "Heading")]
             self.assertEqual(len(instruments), 3)
+            for display in instruments:
+                self.assertEqual(display["style"]["segment_decimals"], 0)
+                display["style"]["segment_decimals"] = 2
+            self.assertTrue(panel_assets["configure_instruments"](main))
+            self.assertTrue(all(w["style"]["segment_decimals"] == 0 for w in instruments))
+            self.assertFalse(panel_assets["configure_instruments"](main))
             for key in ("speed", "altitude"):
                 self.assertTrue(any(w["style"].get("web_component") == f"sc:main:{key}-units" for w in main["widgets"]))
                 display, = [w for w in instruments if w["binding"]["telemetry_address"] == f"/star-citizen/{key}_display"]
@@ -1525,7 +1538,7 @@ class StarCitizenPluginMigrationTests(unittest.TestCase):
                 plugin.from_xml(previous)
                 plugin._install_web_panels()
                 self.assertTrue(plugin._panels_installed)
-                self.assertIn('cockpit-layout-version="20"', filename.read_text(encoding="utf-8"))
+                self.assertIn('cockpit-layout-version="21"', filename.read_text(encoding="utf-8"))
                 saved = json.loads(filename.with_suffix(".json").read_text(encoding="utf-8"))[OVERLAY_CONFIG_KEY]
                 for snapshot in (profile.overlay_layout_at_load, saved):
                     pages = {p["id"]: p for p in snapshot["pages"]}

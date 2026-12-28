@@ -171,8 +171,11 @@ function format(value, path) {
     if (value === null || value === undefined || value === "") return "—";
     if (typeof value === "number") {
         if (path === "vehicle/flight/instruments/heading") {
-            const degrees = ((Number(value.toFixed(1)) % 360) + 360) % 360;
-            return degrees.toFixed(1).padStart(5, "0");
+            const degrees = ((Math.round(value) % 360) + 360) % 360;
+            return String(degrees).padStart(3, "0");
+        }
+        if (path === "vehicle/flight/instruments/speed" || path === "vehicle/flight/instruments/altitude") {
+            return number.format(Math.round(value) || 0);
         }
         if (path?.endsWith("ends-at-unix-ms") && value > 0) {
             const date = new Date(value);
@@ -275,7 +278,7 @@ function numericDisplay(reading) {
     let display = numericDisplays.get(key);
     if (!display || display.unit !== reading.unit) {
         const text = node("span", "", "numeric-display");
-        display = new GexReadout(text, value => { text.textContent = number.format(value); }, {smooth, whole});
+        display = new GexReadout(text, value => { text.textContent = format(value, key); }, {smooth, whole});
         display.unit = reading.unit;
         numericDisplays.set(key, display);
     }

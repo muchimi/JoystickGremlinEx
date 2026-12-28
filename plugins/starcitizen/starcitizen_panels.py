@@ -49,7 +49,7 @@ LEGACY_LINKS = {
     "80d99dfd-2d5f-4e41-bb0e-132a476e3443": ("Scanning", "scanning"),
     "12f96828-25d4-402e-ab6f-188b32630b0f": ("Mining", "mining"),
 }
-COCKPIT_LAYOUT_VERSION = "20"
+COCKPIT_LAYOUT_VERSION = "21"
 RETIRED_FLIGHT_ID = str(uuid5(NAMESPACE_URL, "gex:star-citizen:cockpit:flight"))
 RETIRED_SHIP_ID = str(uuid5(NAMESPACE_URL, "gex:star-citizen:cockpit:ship"))
 COCKPIT_IDS = {key: str(uuid5(NAMESPACE_URL, f"gex:star-citizen:cockpit:{key}")) for key in STATIONS if key not in ("flight", "ship")}
@@ -362,7 +362,7 @@ def configure_instruments(page: dict) -> bool:
         return False
     station = PAGES[page["id"]][1]
     changed = False
-    for key in ("speed", "altitude"):
+    for key in ("speed", "altitude", "heading"):
         path = "vehicle/flight/instruments/" + key
         for widget in page["widgets"]:
             if widget["type"] != "segment_display" or widget["style"].get("web_component") != "reading:" + path:
@@ -370,6 +370,11 @@ def configure_instruments(page: dict) -> bool:
             binding = widget["binding"]
             if (binding.get("source") == "telemetry" and
                     binding.get("telemetry_address") in ("/star-citizen/" + path, f"/star-citizen/{key}_display")):
+                if widget["style"].get("segment_decimals") != 0:
+                    widget["style"]["segment_decimals"] = 0
+                    changed = True
+                if key == "heading":
+                    continue
                 for option in ("web_smooth", "web_whole"):
                     if option not in widget["style"]:
                         widget["style"][option] = True

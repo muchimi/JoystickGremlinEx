@@ -258,7 +258,7 @@ def _data_url(png):
 
 @lru_cache(maxsize=256)
 def _segment(value):
-    item = _widget("segment_display", 170, 40, segment_count=9, segment_layout="14", segment_decimals=2)
+    item = _widget("segment_display", 170, 40, segment_count=9, segment_layout="14", segment_decimals=0)
     return _data_url(_widget_png(item, value))
 
 
@@ -350,7 +350,7 @@ class CockpitGraphics(QtCore.QObject):
     @staticmethod
     def _instrument_images(values):
         return {
-            path: _segment(f"{round(value, 1) % 360:05.1f}" if path == "vehicle/flight/instruments/heading" else round(value, 2))
+            path: _segment(f"{math.floor(value + 0.5) % 360:03d}" if path == "vehicle/flight/instruments/heading" else round(value))
             for path, value in values
         }
 
