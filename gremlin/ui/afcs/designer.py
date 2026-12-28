@@ -2379,7 +2379,8 @@ class AfcsDesignerWidget(QtWidgets.QWidget):
             return
         data = curve_from_xml(str(node.get_property("curve_xml") or ""))
         dialog = gremlin.curve_handler.AxisCurveDialog(data, self)
-        dialog.exec()
+        if not dialog.exec():
+            return
         node.set_property("curve_xml", curve_to_xml(data))
         if kind == "limiter":
             self._update_limiter_preview(node)

@@ -16097,14 +16097,14 @@ class QCurveWidget(QWidget):
     def _curve_button_cb(self):
         import gremlin.curve_handler
 
-        if not self.curve_data:
+        curve_data = self.curve_data
+        if not curve_data:
             curve_data = gremlin.curve_handler.AxisCurveData()
             curve_data.curve_update()
-            self.curve_data = curve_data
 
-        syslog.info(f"Before curve update: {self.curve_data}")
+        syslog.info(f"Before curve update: {curve_data}")
 
-        dialog = gremlin.curve_handler.AxisCurveDialog(self.curve_data)
+        dialog = gremlin.curve_handler.AxisCurveDialog(curve_data)
         gremlin.util.centerDialog(dialog, dialog.width(), dialog.height())
         # setup the update handler for value inputs into the curve
         self.curve_update_handler = dialog.curve_update_handler
@@ -16112,11 +16112,13 @@ class QCurveWidget(QWidget):
 
         # disable highlighting
         gremlin.shared_state.push_suspend_highlighting()
-        dialog.exec()
-        gremlin.shared_state.pop_suspend_highlighting()
-        self.curve_update_handler = None
+        try:
+            if not dialog.exec():
+                return
+        finally:
+            gremlin.shared_state.pop_suspend_highlighting()
+            self.curve_update_handler = None
         self.curve_data = dialog.getCurveData()
-        self.curve_data.curve_update()  # update any changes to the curve
 
         syslog.info(f"After curve update: {self.curve_data}")
 

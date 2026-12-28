@@ -7388,9 +7388,9 @@ class BaseInputActionCondition(BaseAbstractCondition):
     or not the input item is being pressed or released.
     """
 
-    def __init__(self, target=None):
+    def __init__(self, extra_data: dict | None = None, target: AbstractContainer | AbstractAction = None):
         """Creates a new instance."""
-        super().__init__(target=target)
+        super().__init__(extra_data, target=target)
         self._comparison = "always"  # default comparison is press or release
 
     def from_xml(self, node, data=None, extra_data=None):

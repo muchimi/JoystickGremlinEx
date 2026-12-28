@@ -18,6 +18,7 @@
 
 from __future__ import annotations  # deprecated with python 3.14+
 
+import copy
 import enum
 import itertools
 import logging
@@ -1974,6 +1975,7 @@ class AxisCurveWidget(QtWidgets.QWidget):
 
     _undo_fields = (
         "id",
+        "sensitivity",
         "mapping_type",
         "full_axis_inflection",
         "full_axis_inverted",
@@ -2037,16 +2039,25 @@ class AxisCurveWidget(QtWidgets.QWidget):
             self._last_curve_edit = state
             self.undo_button.setEnabled(True)
 
+    @staticmethod
+    def _restore_curve_values(curve_data, values):
+        for name, value in values.items():
+            if name in ("deadzone", "control_points"):
+                value = list(value)
+            setattr(curve_data, name, value)
+
+    def apply_to(self, curve_data):
+        values, _ = self._curve_edit_state()
+        self._restore_curve_values(curve_data, values)
+        curve_data.curve_update()
+
     def _undo_curve_edit(self):
         if not self._undo_history or self._curve_edit_in_progress:
             return
         values, smooth_handles = self._undo_history.pop()
         self._begin_curve_edit()
         try:
-            for name, value in values.items():
-                if name in ("deadzone", "control_points"):
-                    value = list(value)
-                setattr(self.curve_data, name, value)
+            self._restore_curve_values(self.curve_data, values)
             self._change_curve_type(self.curve_data.mapping_type, self.curve_data.control_points)
             self.curve_model.symmetry_mode = self.curve_data.symmetry_mode
             self.curve_symmetry.setChecked(self.curve_data.symmetry_mode == SymmetryMode.Diagonal)
@@ -3048,13 +3059,13 @@ class SmoothingFilter:
 class AxisCurveData:
     """holds the data for a curved axis"""
 
+    model_map = {  # noqa: RUF012
+        CurveType.Cubic: CubicSplineModel,
+        CurveType.Bezier: CubicBezierSplineModel,
+        CurveType.FullAxis: FullAxisCurveModel,
+    }
+
     def __init__(self):
-        # map of curve types to curve models
-        self.model_map = {
-            CurveType.Cubic: CubicSplineModel,
-            CurveType.Bezier: CubicBezierSplineModel,
-            CurveType.FullAxis: FullAxisCurveModel,
-        }
         self.id = gremlin.util.get_guid()  # unique ID for this curve
         self.deadzone = [-1, 0, 0, 1]
         self.sensitivity = 1.0
@@ -3392,9 +3403,25 @@ class AxisCurveDialog(QRememberDialog):
 
         self.main_layout = QtWidgets.QVBoxLayout(self)
 
-        self.widget = AxisCurveWidget(curve_data, self)
+        self._curve_data = curve_data
+        draft = copy.copy(curve_data)
+        draft.deadzone = list(curve_data.deadzone)
+        draft.control_points = copy.deepcopy(curve_data.control_points)
+        draft.curve_filter = None
+        draft.curve_update()
+        self.widget = AxisCurveWidget(draft, self)
         self.main_layout.addWidget(self.scroll_area)
         self.scroll_layout.addWidget(self.widget)
+
+        self.buttons = QtWidgets.QHBoxLayout()
+        self.buttons.addStretch()
+        apply_button = Buttons.getOkWidget(label="Apply and Close", tooltip="Apply curve changes and close")
+        cancel_button = Buttons.getCancelWidget(tooltip="Discard curve changes")
+        apply_button.clicked.connect(self.accept)
+        cancel_button.clicked.connect(self.reject)
+        self.buttons.addWidget(apply_button)
+        self.buttons.addWidget(cancel_button)
+        self.main_layout.addLayout(self.buttons)
 
         self.setMinimumSize(400, 400)
         self._resize_to_contents()
@@ -3410,7 +3437,7 @@ class AxisCurveDialog(QRememberDialog):
         frame = self.scroll_area.frameWidth() * 2
         preferred = content_size + QtCore.QSize(
             margins.left() + margins.right() + frame,
-            margins.top() + margins.bottom() + frame,
+            margins.top() + margins.bottom() + frame + self.main_layout.spacing() + self.buttons.sizeHint().height(),
         )
         preferred = preferred.expandedTo(self.minimumSize())
         screen = self.screen()
@@ -3424,8 +3451,12 @@ class AxisCurveDialog(QRememberDialog):
             preferred = preferred.boundedTo(available)
         self.resize(preferred)
 
+    def accept(self):
+        self.widget.apply_to(self._curve_data)
+        super().accept()
+
     def getCurveData(self):
-        return self.widget.curve_data
+        return self._curve_data
 
     @property
     def curve_update_handler(self):

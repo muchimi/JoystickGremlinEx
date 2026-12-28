@@ -2332,7 +2332,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
     QtCore.Slot()
 
     def _curve_button_cb(self):
-        if not self.action_data.curve_data:
+        curve_data = self.action_data.curve_data
+        if not curve_data:
             curve_data = gremlin.curve_handler.AxisCurveData()
             if self.action_data.input_is_axis():
                 curve_data.calibration = gremlin.ui.axis_calibration.CalibrationManager().getCalibration(
@@ -2340,11 +2341,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                     self.action_data.hardware_input_id,
                 )
             curve_data.curve_update()
-            self.action_data.curve_data = curve_data
 
-        syslog.info(f"Before curve update: {self.action_data.curve_data}")
+        syslog.info(f"Before curve update: {curve_data}")
 
-        dialog = gremlin.curve_handler.AxisCurveDialog(self.action_data.curve_data)
+        dialog = gremlin.curve_handler.AxisCurveDialog(curve_data)
         util.centerDialog(dialog, dialog.width(), dialog.height())
         # setup the update handler for value inputs into the curve
         self.curve_update_handler = dialog.curve_update_handler
@@ -2367,11 +2367,11 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             # disable highlighting
             gremlin.shared_state.push_suspend_highlighting()
             try:
-                dialog.exec()
+                if not dialog.exec():
+                    return
             finally:
                 gremlin.shared_state.pop_suspend_highlighting()
             self.action_data.curve_data = dialog.getCurveData()
-            self.action_data.curve_data.curve_update()  # update any changes to the curve
         finally:
             if is_axis:
                 joystick_events.unregisterListenerUICallback(

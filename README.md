@@ -67,6 +67,14 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 # Change log
 
 
+### (m77T141):
+
+- Change: UI (curve dialog): added ability to apply or cancel a curve change.
+
+- Fix: UI (axis curves): fixed a regression issue with the new move horizontal option (issue #540).
+
+- Fix: API (conditions): fixed missing extra_data parameter in BaseInputActionCondition constructor.
+
 ### (m77T140):
 
 - Change: UI (axis curves): allow curve endpoints to move horizontally (issue #333).

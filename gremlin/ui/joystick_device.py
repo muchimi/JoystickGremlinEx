@@ -851,7 +851,6 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
             curve_data = gremlin.curve_handler.AxisCurveData()
             curve_data.calibration = gremlin.ui.axis_calibration.CalibrationManager().getCalibration(device_guid, input_id)
             curve_data.curve_update()
-            input_item.curve_data = curve_data
 
         dialog = gremlin.curve_handler.AxisCurveDialog(curve_data)
         gremlin.util.centerDialog(dialog, dialog.width(), dialog.height())
@@ -870,7 +869,8 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
         # disable highlighting
         gremlin.shared_state.push_suspend_highlighting()
         try:
-            dialog.exec()
+            if not dialog.exec():
+                return
         finally:
             self._unhook_curve()
             self.curve_update_handler.pop(index, None)
@@ -880,7 +880,7 @@ class AxisCurveDeviceTab(gremlin.input_item.BaseDeviceTabWidget):
                 _active_curve_dialog = None
             dialog.deleteLater()
 
-        curve_data.curve_update()
+        input_item.curve_data = curve_data
         self._update_curve_icon(index, input_item)
 
     def _unhook_curve(self):
