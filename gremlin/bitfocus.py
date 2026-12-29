@@ -17,10 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 
-"""Bitfocus Companion page design, append-only publishing and live feedback.
+"""Bitfocus Companion page design, publishing and live feedback.
 
 Page numbers start at one. Rows and columns start at zero. All writes target
-new pages or individually verified GEX copies. No direct database access.
+new pages or verified Companion pages. No direct database access.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ import logging
 import math
 import os
 import re
+import socket
 import uuid
 import winreg
 from collections import deque
@@ -58,6 +59,7 @@ log = logging.getLogger("system")
 LOCAL = "http://127.0.0.1:8010"
 PANELS = {"Stream Deck XL": (4, 8), "Stream Deck": (3, 5), "Stream Deck Mini": (2, 3), "Stream Deck +": (3, 4), "Loupedeck Live": (4, 8)}
 PNG = "data:image/png;base64,"
+_AUTO_OSC = "/gex/bitfocus/key/"
 
 
 _TOKEN_TARGET = "GremlinEx/Bitfocus/Companion/127.0.0.1:8010"
@@ -258,6 +260,27 @@ class Companion:
     def pages(self) -> list[dict]:
         snapshot = self.call("pages.watch", method="subscription")
         return [snapshot["pages"][key] for key in snapshot["order"]]
+
+    def show_live_page(self, page):
+        """Switch a connected surface without invoking a key or changing the layout."""
+        group = page.group
+        if not group or any(ch.isspace() for ch in group):
+            return "Choose a connected device in Browse to show the page. You can still update it without a device."
+        if not any(row[0] == group for row in surfaces(self)):
+            return "The selected Companion surface is offline. Reconnect it and refresh the device list."
+        config = self.call("userConfig.watchConfig", method="subscription")["config"]
+        if not config.get("tcp_enabled"):
+            return "Enable TCP control in Companion to show this page on the device. Editing and updating pages do not require TCP control."
+        port = config["tcp_listen_port"]
+        # Companion's page-set command uses a position, so verify the live ID
+        # immediately before sending it, even for pages outside the profile.
+        _verify_page_slot(self.pages(), page.number, page.identity, page.name)
+        with socket.create_connection(("127.0.0.1", port), timeout=3) as connection:
+            connection.sendall(f"surface {group} page-set {page.number}\n".encode())
+            with connection.makefile("rb") as stream:
+                reply = stream.readline(1024).strip()
+        if reply == b"+OK Page not found" or reply.partition(b" ")[0] != b"+OK":
+            raise RuntimeError(f"Companion could not show page {page.number}. Refresh the page list and check TCP control.")
 
     def version(self) -> str:
         if not self._version:
@@ -949,6 +972,10 @@ class Page:
             row, col = key.split(",")
             old = baseline.buttons[key]
             button = self.buttons[key]
+            # A pasted control brings its own native actions and style. Only
+            # merge edits with the old slot when editing the same control.
+            if old.original != button.original:
+                continue
             control = built["page"]["controls"][row][col]
             original = source["page"]["controls"][row][col]
             if old.destination and not button.destination and not button.command:
@@ -1129,6 +1156,12 @@ def _post(number, row, column, operation, payload):
 def _verify(pages, number, identity, name, *, bound_display=False):
     if not identity or not (bound_display or name.startswith("GEX ")) or not 1 <= number <= len(pages):
         raise ValueError("Publish this page as a GEX copy first")
+    _verify_page_slot(pages, number, identity, name)
+
+
+def _verify_page_slot(pages, number, identity, name):
+    if not identity or not 1 <= number <= len(pages):
+        raise ValueError("The Companion page is no longer available. Refresh the page list.")
     current = pages[number - 1]
     if current["id"] != identity or current["name"] != name:
         raise ValueError(f"Page {number} changed in Companion. Reload the layout.")
@@ -1170,6 +1203,7 @@ class Bitfocus(QtCore.QObject):
         self.timer.timeout.connect(self._tick)
         self._update.connect(self._queue)
         self._pending = {}
+        self._pulse_until = {}
         self._sent_tiles = {}
         self._last = {}
         self._job = None
@@ -1230,7 +1264,9 @@ class Bitfocus(QtCore.QObject):
 
     def design(self, parent=None, *, profile_file: str | None = None):
         if self.timer.isActive():
-            QtWidgets.QMessageBox.information(parent, "Companion", "Stop the profile before editing pages.")
+            from gremlin.ui.ui_common import MessageBoxInfo
+
+            MessageBoxInfo(title="Companion", prompt="Stop the profile before editing pages.", parent=parent)
             return
         dialog = Designer(self, parent)
         QtCore.QTimer.singleShot(0, dialog, dialog.discover_pages)
@@ -1259,6 +1295,16 @@ class Bitfocus(QtCore.QObject):
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Companion")
         self._hub = TelemetryHub()
         self._osc = OscInterface()
+        # Rotary gestures send both edges together. Remember short presses
+        # between display samples, without replaying the OSC command.
+        self._pulse_until = {
+            address.casefold(): 0.0
+            for page in self.pages if page.identity
+            for button in page.buttons.values() if button.feedback.startswith(_AUTO_OSC)
+            for address in (button.command, button.left, button.right) if address.startswith(_AUTO_OSC)
+        }
+        if self._pulse_until:
+            self._osc.osc_message.connect(self._record_press)
         from gremlin.event_handler import EventListener
 
         EventListener().osc_loopback.connect(self._osc_navigation)
@@ -1272,6 +1318,9 @@ class Bitfocus(QtCore.QObject):
             from gremlin.event_handler import EventListener
 
             EventListener().osc_loopback.disconnect(self._osc_navigation)
+            if self._pulse_until:
+                self._osc.osc_message.disconnect(self._record_press)
+                self._pulse_until.clear()
         self._navigation_commands.clear()
         self._last_surface = None
         self._startup_pending = False
@@ -1285,6 +1334,11 @@ class Bitfocus(QtCore.QObject):
         self._callbacks.clear()
         self._pending.clear()
         self._last.clear()
+
+    @QtCore.Slot(str, object)
+    def _record_press(self, address, args):
+        if address in self._pulse_until and args and args[0] == 1:
+            self._pulse_until[address] = monotonic() + 0.2
 
     def set_button(self, page: int, row: int, column: int, pressed: bool):
         self.set_value(page, row, column, int(pressed))
@@ -1365,6 +1419,10 @@ class Bitfocus(QtCore.QObject):
                 if args is None and self._hub.command(address) is None:
                     args = self._osc.latest_message(address)
                 value = args[button.argument] if args and 0 <= button.argument < len(args) else None
+                if address.startswith(_AUTO_OSC) and button.mode == "Button" and not button.callback and button.argument == 0:
+                    now = monotonic()
+                    if any(self._pulse_until.get(path, 0) > now for path in (button.command, button.left, button.right)):
+                        value = 1
                 index = page.number, key
                 if type(value) is float and not math.isfinite(value):
                     value = None
@@ -1546,6 +1604,8 @@ def osc_inputs(profile, mode: str, address: str) -> list:
     from gremlin import shared_state
     from gremlin.input_types import InputType
 
+    # A newly created profile may not have populated its inheritance tree yet.
+    profile.mode_tree(as_tree=True)
     for name in [mode, *reversed(profile.get_mode_ancestors(mode))]:
         node = profile.getModeNode(shared_state.osc_tab_guid, name)
         if node:
@@ -1572,6 +1632,9 @@ def create_osc_input(profile, mode: str, address: str, *, rotary: bool):
     if rotary:
         item.autorelease_delay = 50
     node.addInputItem(item)
+    from gremlin.event_handler import EventListener
+
+    EventListener().profile_mappings_changed.emit()
     return item
 
 
@@ -1729,7 +1792,9 @@ class DeviceSettings(QtWidgets.QDialog):
         try:
             fn()
         except Exception as exc:
-            QtWidgets.QMessageBox.warning(self, "Bitfocus settings", str(exc))
+            from gremlin.ui.ui_common import MessageBoxWarning
+
+            MessageBoxWarning(title="Bitfocus settings", prompt=str(exc), parent=self)
 
     def discover(self, client):
         self.records = surfaces(client, details=True)
@@ -1844,7 +1909,7 @@ class Designer(QtWidgets.QDialog):
 
     def __init__(self, manager: Bitfocus, parent=None):
         super().__init__(parent)
-        from gremlin.ui.ui_common import Buttons, QDataComboBox, QDataPushButton
+        from gremlin.ui.ui_common import Buttons, Color, Icons, QDataComboBox, QDataPushButton
 
         self.manager = manager
         self.setWindowTitle("Bitfocus Companion  •  Page designer")
@@ -1854,23 +1919,21 @@ class Designer(QtWidgets.QDialog):
         self.key = None
         self.draft = None
         outer = QtWidgets.QVBoxLayout(self)
-        live = QtWidgets.QHBoxLayout()
-        outer.addLayout(live)
-        live.addWidget(QtWidgets.QLabel("Companion pages"))
-        self.live_pages = QDataComboBox()
-        self.live_pages.setPlaceholderText("Select a Companion page to edit")
-        self.live_pages.currentIndexChanged.connect(self._select_live_page)
-        live.addWidget(self.live_pages, 1)
-        live.addWidget(QDataPushButton("Refresh", clicked=lambda: self._run(self._connect)))
-        live.addWidget(QDataPushButton("Browse...", clicked=lambda: self._run(self._load_companion)))
         self.settings = DeviceSettings(self)
         toolbar = QtWidgets.QHBoxLayout()
         outer.addLayout(toolbar)
+        self._live_pages = []
         self.pages = QDataComboBox()
-        self.pages.setPlaceholderText("Profile pages")
-        self.pages.currentIndexChanged.connect(self._select_profile_page)
-        toolbar.addWidget(QtWidgets.QLabel("Profile pages"))
+        self.pages.setPlaceholderText("Select a page or draft")
+        self.pages.currentIndexChanged.connect(self._select_page)
+        self.pages.activated.connect(self._reselect_page)
+        page_label = QtWidgets.QLabel("Page")
+        page_label.setBuddy(self.pages)
+        toolbar.addWidget(page_label)
         toolbar.addWidget(self.pages, 1)
+        toolbar.addWidget(QDataPushButton("New", clicked=lambda: self._discard_edits() and self._new()))
+        toolbar.addWidget(QDataPushButton("Refresh", clicked=lambda: self._run(self._connect)))
+        toolbar.addWidget(QDataPushButton("Browse...", clicked=lambda: self._run(self._load_companion)))
         toolbar.addWidget(QDataPushButton("Import…", clicked=lambda: self._run(self._import_panels)))
         toolbar.addWidget(QDataPushButton("Export…", clicked=lambda: self._run(self._export_panels)))
         self.connected_surfaces = []
@@ -1884,11 +1947,10 @@ class Designer(QtWidgets.QDialog):
         device_label.setBuddy(self.devices)
         device_row.addWidget(device_label)
         device_row.addWidget(self.devices, 1)
-        device_row.addWidget(QDataPushButton("Devices && settings…", clicked=self._device_settings))
         self.connections = QDataComboBox()
-        toolbar.addWidget(QtWidgets.QLabel("OSC connection"))
-        toolbar.addWidget(self.connections)
-        toolbar.addWidget(QDataPushButton("New", clicked=lambda: self._discard_edits() and self._new()))
+        device_row.addWidget(QtWidgets.QLabel("OSC connection"))
+        device_row.addWidget(self.connections, 1)
+        device_row.addWidget(QDataPushButton("Devices && settings…", clicked=self._device_settings))
         module_row = QtWidgets.QHBoxLayout()
         self.settings.profile_layout.addLayout(module_row)
         module_row.addWidget(QtWidgets.QLabel("Profile backing module"))
@@ -1926,15 +1988,52 @@ class Designer(QtWidgets.QDialog):
         keys_area.setWidgetResizable(True)
         keys_area.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         keys_grid = QtWidgets.QWidget()
+        self._copied_button = None
+        self._copied_image = ""
+        self.image_tools = {}
+        for standard, callback in (
+            (QtGui.QKeySequence.StandardKey.Copy, self._copy_key),
+            (QtGui.QKeySequence.StandardKey.Paste, self._paste_key),
+        ):
+            shortcut = QtGui.QShortcut(standard, keys_grid)
+            shortcut.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(callback)
         self.grid = QtWidgets.QGridLayout(keys_grid)
         self.grid.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        # One outline spans the entire control, including gaps between tiles.
+        self.selection_frame = QtWidgets.QFrame(keys_grid)
+        self.selection_frame.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.selection_frame.setStyleSheet(
+            f"background: transparent; border: 3px solid {Color().greenColor()}; border-radius: 10px;"
+        )
+        self._drag_start = None
+        self._drop_target = None
+        self._drop_frame = QtWidgets.QFrame(keys_grid)
+        self._drop_frame.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._drop_frame.setStyleSheet(f"background: transparent; border: 3px dashed {Color().greenColor()}; border-radius: 10px;")
+        self._drop_frame.hide()
         keys_area.setWidget(keys_grid)
         left.addWidget(keys_area, 1)
+        key_tools = QtWidgets.QHBoxLayout()
+        self.copy_key = QDataPushButton(
+            "Copy key", icon=Icons.copyIcon(), clicked=self._copy_key, tooltip="Copy the selected control (Ctrl+C in the grid)."
+        )
+        self.paste_key = QDataPushButton(
+            "Paste key", icon=Icons.pasteIcon(), clicked=self._paste_key, tooltip="Paste at the selected key (Ctrl+V in the grid)."
+        )
+        self.paste_key.setEnabled(False)
+        key_tools.addWidget(self.copy_key)
+        key_tools.addWidget(self.paste_key)
+        self.clear_key = QDataPushButton(
+            "Clear key", icon=Icons.trashIcon(), clicked=self._clear, tooltip="Remove the selected button or dial and all its tiles from the draft."
+        )
+        key_tools.addWidget(self.clear_key)
+        key_tools.addStretch()
+        left.addLayout(key_tools)
         self.note = QtWidgets.QLabel()
         self.note.setWordWrap(True)
         left.addWidget(self.note)
-        self.update_existing = QDataPushButton("Update Companion page", clicked=lambda: self._run(self._update_existing))
-        left.addWidget(self.update_existing)
+        self.backups = Path(QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.AppLocalDataLocation)) / "Companion" / "Backups"
         self.preview = QtWidgets.QCheckBox("Preview pressed / maximum")
         self.preview.toggled.connect(self._draw)
         left.addWidget(self.preview)
@@ -1953,6 +2052,7 @@ class Designer(QtWidgets.QDialog):
         images = QtWidgets.QHBoxLayout()
         images.addWidget(QDataPushButton("Set image for preview state...", clicked=lambda: self._run(self._state_image)))
         images.addWidget(QDataPushButton("Clear state image", clicked=lambda: self._run(lambda: self._state_image(True))))
+        self._add_image_tools(images, "state", "preview state")
         left.addLayout(images)
         inspector = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout(inspector)
@@ -2014,15 +2114,17 @@ class Designer(QtWidgets.QDialog):
             line = QtWidgets.QHBoxLayout()
             line.addWidget(field_widget)
             if key in ("image", "active", "color"):
-                line.addWidget(QDataPushButton("…", clicked=lambda checked=False, k=key: self._browse(k)))
+                line.addWidget(QDataPushButton(icon=Icons.folderIcon(), tooltip="Browse for artwork", clicked=lambda checked=False, k=key: self._browse(k)))
             if key in ("image", "active"):
                 line.addWidget(QDataPushButton("Library", clicked=lambda checked=False, k=key: self._run(lambda: self._library(k))))
+                self._add_image_tools(line, key, caption.lower())
             if key in ("command", "left", "right"):
                 field_widget.setPlaceholderText("/osc/address")
-                action = QDataPushButton("Actions...", clicked=lambda checked=False, k=key: self._run(lambda: self._actions(k)))
+                action = QDataPushButton("Mappings…", clicked=lambda checked=False, k=key: self._run(lambda: self._actions(k)))
                 self.action_buttons[key] = action
                 line.addWidget(action)
                 field_widget.textChanged.connect(lambda text, k=key: self._update_action_button(k))
+                field_widget.editingFinished.connect(lambda k=key: self._finish_address_edit(k))
                 self._update_action_button(key)
             if key == "feedback":
                 line.addWidget(QDataPushButton("Telemetry...", clicked=lambda: self._run(self._choose_telemetry)))
@@ -2047,12 +2149,17 @@ class Designer(QtWidgets.QDialog):
         )
         help_text.setWordWrap(True)
         form.addRow(help_text)
-        form.addRow(QDataPushButton("Clear key", clicked=self._clear))
         footer = QtWidgets.QHBoxLayout()
         outer.addLayout(footer)
+        self.save_device = QDataPushButton("Save to device", icon=Icons.saveIcon(), clicked=lambda: self._run(self._save_to_device))
+        self.save_shortcut = QtGui.QShortcut(QtGui.QKeySequence.StandardKey.Save, self)
+        self.save_shortcut.activated.connect(self.save_device.click)
+        footer.addWidget(self.save_device)
+        self.publish_copy = QDataPushButton("Publish as copy", clicked=lambda: self._run(self._publish))
+        self.publish_copy.setToolTip("Give the copy a unique name to publish it as a separate Companion page.")
+        footer.addWidget(self.publish_copy)
         for title, callback in (
             ("Save draft", self._save),
-            ("Publish new page", self._publish),
             ("Publish navigation", self._navigation),
             ("Show on device", self._show),
         ):
@@ -2072,14 +2179,24 @@ class Designer(QtWidgets.QDialog):
         try:
             fn()
         except Exception as exc:
-            QtWidgets.QMessageBox.warning(self, "Companion", str(exc))
+            from gremlin.ui.ui_common import MessageBoxWarning
+
+            MessageBoxWarning(title="Companion", prompt=str(exc), parent=self)
 
     def _refresh(self):
-        # Adding the first item can select it before the rest of the list is ready.
+        # Live rows use stable Companion IDs. Local rows use profile indices
+        # because multiple unpublished drafts can have the same name.
+        live_ids = {page["id"] for page in self._live_pages}
         with QtCore.QSignalBlocker(self.pages):
             self.pages.clear()
-            for page in self.manager.pages:
-                self.pages.addItem(f"{page.number or 'Draft'}  ·  {page.name}")
+            for number, page in enumerate(self._live_pages, 1):
+                self.pages.addItem(f"{number}  ·  {page['name'] or '(untitled)'}", page["id"])
+            for index, page in enumerate(self.manager.pages):
+                if page.identity and page.identity in live_ids:
+                    continue
+                label = f"Profile {page.number}" if page.identity else "Draft"
+                self.pages.addItem(f"{label}  ·  {page.name}", index)
+            self._sync_page_selection()
 
     def _choose_panels(self, pages, module, current=None):
         importing = current is None
@@ -2237,18 +2354,19 @@ class Designer(QtWidgets.QDialog):
         self._load(first)
         self.note.setText(message)
 
+    def _confirm(self, title, prompt):
+        from gremlin.ui.ui_common import ConfirmBox
+
+        return ConfirmBox(title=title, prompt=prompt, parent=self, default_no=True)
+
     def _choose_module(self):
         path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Choose a Bitfocus backing module", self.manager.module_path, "Python (*.py)")
         if not path:
             return
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        if self._confirm(
             "Trust Bitfocus backing module?",
             f"{path}\n\nThis file runs as Python code when the profile starts. Only approve code you trust.",
-            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
-            QtWidgets.QMessageBox.No,
-        )
-        if answer == QtWidgets.QMessageBox.Yes:
+        ):
             self._set_module(*bitfocus_module.approve(path))
 
     def _set_module(self, path, names):
@@ -2291,46 +2409,42 @@ class Designer(QtWidgets.QDialog):
             self.note.setText(f"Companion unavailable. Use Refresh to retry. {exc}")
 
     def _set_live_pages(self, pages):
-        with QtCore.QSignalBlocker(self.live_pages):
-            self.live_pages.clear()
-            for number, page in enumerate(pages, 1):
-                self.live_pages.addItem(f"{number}  ·  {page['name'] or '(untitled)'}", page["id"])
-            self._sync_live_selection()
+        self._live_pages = list(pages)
+        self._refresh()
 
-    def _sync_live_selection(self):
-        with QtCore.QSignalBlocker(self.live_pages):
-            self.live_pages.setCurrentIndex(self.live_pages.findData(self.source["page"]["id"]) if self.source else -1)
+    def _sync_page_selection(self):
+        row = -1
+        if self.draft is not None:
+            if self.draft.identity:
+                row = self.pages.findData(self.draft.identity)
+            if row < 0 and self.index >= 0:
+                row = self.pages.findData(self.index)
+        with QtCore.QSignalBlocker(self.pages):
+            self.pages.setCurrentIndex(row)
 
     def _discard_edits(self):
         if self.draft == self.baseline and self.name.text() == self.baseline.name:
             return True
-        return (
-            QtWidgets.QMessageBox.question(
-                self,
-                "Unsaved changes",
-                "Discard the unsaved edits to this page?",
-                QtWidgets.QMessageBox.StandardButton.Discard | QtWidgets.QMessageBox.StandardButton.Cancel,
-                QtWidgets.QMessageBox.StandardButton.Cancel,
-            )
-            == QtWidgets.QMessageBox.StandardButton.Discard
-        )
+        return self._confirm("Unsaved changes", "Discard the unsaved edits to this page?")
 
-    def _select_profile_page(self, index):
-        if index >= 0 and self._discard_edits():
-            self._load(index)
-        else:
-            with QtCore.QSignalBlocker(self.pages):
-                self.pages.setCurrentIndex(self.index)
+    def _reselect_page(self, index):
+        # Discovery can merge the open local page with a live row without
+        # changing its selection. Selecting that row again opens it in place.
+        if self.source is None and index == self.pages.currentIndex() and 0 <= index < len(self._live_pages):
+            self._select_page(index)
 
-    def _select_live_page(self, index):
+    def _select_page(self, index):
         if index < 0:
             return
         try:
             if not self._discard_edits():
                 return
-            identity = self.live_pages.itemData(index)
+            identity = self.pages.itemData(index)
+            if isinstance(identity, int):
+                self._load(identity)
+                return
             panel, group = self.devices.currentData()
-            self.live_pages.setEnabled(False)
+            self.pages.setEnabled(False)
             with self._client() as client:
                 data = client.export(index + 1)
             if data["page"]["id"] != identity:
@@ -2338,21 +2452,28 @@ class Designer(QtWidgets.QDialog):
             root = Path(QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.AppLocalDataLocation))
             self._open_existing(index + 1, data, panel, group, root)
         except Exception as exc:
-            QtWidgets.QMessageBox.warning(self, "Companion", str(exc))
+            from gremlin.ui.ui_common import MessageBoxWarning
+
+            MessageBoxWarning(title="Companion", prompt=str(exc), parent=self)
         finally:
-            self.live_pages.setEnabled(True)
-            self._sync_live_selection()
+            self.pages.setEnabled(True)
+            self._sync_page_selection()
 
     def _connect(self):
-        with self._client() as client:
-            version = client.version()
-            self._set_live_pages(client.pages())
-            devices = self.settings.discover(client)
-            connections = client.connections()
+        try:
+            with self._client() as client:
+                version = client.version()
+                self._set_live_pages(client.pages())
+                devices = self.settings.discover(client)
+                connections = client.connections()
+        except OSError:
+            # Stale live rows would hide their offline profile copies.
+            self._set_live_pages([])
+            raise
         self._populate_devices(devices, connections)
         self._select_device()
         api = "REST v2" if client.token else "local admin"
-        self.note.setText(f"Companion {version} connected via {api}. {len(devices)} surfaces online. Select a Companion page to edit it.")
+        self.note.setText(f"Companion {version} connected via {api}. {len(devices)} surfaces online. Select a numbered page to edit it in place.")
 
     def _populate_devices(self, devices, connections):
         self.connected_surfaces = list(devices)
@@ -2475,71 +2596,89 @@ class Designer(QtWidgets.QDialog):
         draft.name = source["name"]
         self._edit(draft, index)
         self.source = data
-        self._sync_live_selection()
         self.backups = root / "Companion" / "Backups"
         self.devices.setEnabled(False)
-        self.update_existing.setText(f"Update Companion page {number}")
-        self.update_existing.show()
-        self.note.setText(f"Editing Companion page {number} · {draft.name}. Update saves in place after confirmation. Publish new page creates a copy.")
+        self.note.setText(f"Editing Companion page {number} · {draft.name}. Save to device updates this page in place.")
+
+    def _save_to_device(self):
+        """Save a linked page in place. Only an unpublished draft can append a page here."""
+        if not self.save_device.isEnabled():
+            return
+        self.save_device.setEnabled(False)
+        try:
+            if self.baseline.identity:
+                self._update_existing()
+            else:
+                self._publish()
+        finally:
+            self.save_device.setEnabled(True)
 
     def _update_existing(self):
-        if self.source is None:
-            return
-        self._prepare(existing=True)
         number = self.baseline.number
+        if not self.baseline.identity or number < 1:
+            raise ValueError("Select a published Companion page to save in place.")
+        self._prepare(existing=True)
+        if not self._redraw_spans and self.draft == self.baseline:
+            self.note.setText("No changes to save.")
+            return
         if self.index >= 0 and self.baseline.name.startswith("GEX ") and not self.draft.name.startswith("GEX "):
             raise ValueError("Keep the GEX prefix on a profile-managed page so its feedback and navigation stay active.")
         attach = self.index < 0 and any(b.feedback or b.span > 1 or b.rows > 1 or b.mode != "Button" for b in self.draft.buttons.values())
         detail = "\nThe widget settings and feedback bindings will also be added to this GEX profile." if attach else ""
-        answer = QtWidgets.QMessageBox.question(
-            self,
-            "Update Companion page",
-            f"Replace page {number} · {self.source['page']['name']} in Companion with these edits?\nA backup will be saved in {self.backups}.{detail}",
-            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No,
-        )
-        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+        if not self._confirm(
+            "Save to device",
+            f"Save changes to Companion page {number} · {self.baseline.name}? Devices showing this page will update immediately.\n"
+            f"A backup will be saved in {self.backups}.{detail}",
+        ):
             return
         with self._client() as client:
-            update = self.draft.build_update(self.source, self.baseline, client.connections(), redraw_spans=self._redraw_spans)
-            saved, backup = client.update_page(number, self.source, update, self.backups)
+            # A profile page can be open before Companion discovery, or have
+            # just been published. Never use a matching number alone.
+            source = self.source if self.source is not None else client.export(number)
+            if source["page"]["id"] != self.baseline.identity or source["page"]["name"] != self.baseline.name:
+                raise ValueError("The linked page moved or was renamed in Companion. Refresh and reopen it before saving.")
+            connections = self._page_connections(client)
+            update = self.draft.build_update(source, self.baseline, connections, redraw_spans=self._redraw_spans)
+            saved, backup = client.update_page(number, source, update, self.backups)
         self.source = saved
         self._redraw_spans = False
         self.baseline = copy.deepcopy(self.draft)
-        self._sync_live_selection()
-        if self.live_pages.currentIndex() >= 0:
-            self.live_pages.setItemText(self.live_pages.currentIndex(), f"{number}  ·  {self.draft.name}")
-        message = f"Updated page {number}. Backup saved to {backup}"
+        for page in self._live_pages:
+            if page["id"] == self.draft.identity:
+                page["name"] = self.draft.name
+                break
+        message = f"Saved to Companion page {number} · {self.draft.name}. Backup saved to {backup}"
         if attach:
             self.index = len(self.manager.pages)
             self.manager.pages.append(copy.deepcopy(self.draft))
             self.remove_page.setEnabled(True)
         if self.index >= 0:
             self.manager.pages[self.index] = copy.deepcopy(self.draft)
-            self._refresh()
-            with QtCore.QSignalBlocker(self.pages):
-                self.pages.setCurrentIndex(self.index)
             self._refresh_osc_selection()
             message += "\nSave your GEX profile to keep the updated bindings."
+        self._refresh()
         self.note.setText(message)
 
     def _edit(self, page, index):
         self.source = None
-        self._sync_live_selection()
         self.baseline = copy.deepcopy(page)
         self._redraw_spans = False
-        self.update_existing.hide()
+        self.save_device.setText("Save to device" if page.identity else "Publish to device")
+        self.save_device.setToolTip(
+            f"Update Companion page {page.number} in place (Ctrl+S)." if page.identity else "Create a new page in Companion (Ctrl+S)."
+        )
+        self.publish_copy.setVisible(bool(page.identity))
         self.devices.setEnabled(True)
         self.draft = page
         self.mirror_dials.setVisible(page.panel == "Loupedeck Live")
         self.mirror_dials.setChecked(page.mirror_dials)
         self.index = index
-        with QtCore.QSignalBlocker(self.pages):
-            self.pages.setCurrentIndex(index)
+        self._sync_page_selection()
         self.remove_page.setEnabled(index >= 0)
         self._refresh_osc_selection()
         self.name.setText(page.name)
         self._select_device()
+        self.grid.removeWidget(self.selection_frame)
         while self.grid.count():
             old_key = self.grid.takeAt(0).widget()
             old_key.hide()
@@ -2549,26 +2688,82 @@ class Designer(QtWidgets.QDialog):
         for row in range(rows):
             for col in range(cols):
                 key = f"{row},{col}"
-                widget = self.button("", clicked=lambda checked=False, k=key: self._pick(k))
+                widget = self.button("", data=key, clicked=lambda checked=False, k=key: self._pick(k))
+                widget.setAcceptDrops(True)
+                widget.installEventFilter(self)
                 widget.setFixedSize(76, 76)
                 widget.setIconSize(QtCore.QSize(68, 68))
                 widget.setCheckable(True)
                 widget.setToolTip(f"Row {row}, column {col}")
                 self.keys[key] = widget
                 self.grid.addWidget(widget, row, col)
-        self.note.setText("Editing a local copy. Select a Companion page above to edit it in place.")
+        self.note.setText(
+            f"Save to device updates Companion page {page.number} in place." if page.identity
+            else "Publish to device creates a Companion page. Save draft keeps a local copy."
+        )
         with QtCore.QSignalBlocker(self.sample):
             self.sample.setEditText("")
         self._pick("0,0")
 
-    def _pick(self, key):
+    def _key_anchor(self, key):
+        """Resolve any tile in a multi-key control to its editable key."""
         row, col = map(int, key.split(","))
         if key not in self.draft.buttons:
             for anchor, previous in self.draft.buttons.items():
                 y, x = map(int, anchor.split(","))
                 if y <= row < y + previous.rows and x <= col < x + previous.span:
-                    key, row, col = anchor, y, x
-                    break
+                    return anchor
+        return key
+
+    def eventFilter(self, widget, event):
+        # QDataPushButton handles clicks on press. Observe the gesture first
+        # and let normal selection run until the drag threshold is reached.
+        kind = event.type()
+        events = QtCore.QEvent.Type
+        left = QtCore.Qt.MouseButton.LeftButton
+        actions = QtCore.Qt.DropAction
+        if kind == events.MouseButtonPress and event.button() == left:
+            self._drag_start = event.position().toPoint()
+        elif kind == events.MouseButtonRelease:
+            self._drag_start = None
+        elif kind == events.MouseMove and self._drag_start is not None and event.buttons() & left:
+            if (event.position().toPoint() - self._drag_start).manhattanLength() >= QtWidgets.QApplication.startDragDistance():
+                start, self._drag_start = self._drag_start, None
+                if self._key_anchor(widget.data) in self.draft.buttons:
+                    drag = QtGui.QDrag(widget)
+                    mime = QtCore.QMimeData()
+                    mime.setData("application/x-gex-bitfocus-key", widget.data.encode())
+                    drag.setMimeData(mime)
+                    drag.setPixmap(widget.grab())
+                    drag.setHotSpot(start)
+                    self._drop_target = None
+                    result = drag.exec(actions.MoveAction | actions.CopyAction, actions.MoveAction)
+                    self._drop_frame.hide()
+                    # Finish the native drag before opening an overwrite prompt.
+                    if self._drop_target is not None and result != actions.IgnoreAction:
+                        self._drop_key(widget.data, self._drop_target, result == actions.CopyAction)
+                    return True
+        elif kind == events.DragLeave:
+            self._drop_frame.hide()
+        elif kind in (events.DragEnter, events.DragMove, events.Drop):
+            source = event.source()
+            if source is None or source not in self.keys.values() or not event.mimeData().hasFormat("application/x-gex-bitfocus-key"):
+                return False
+            copying = bool(event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier)
+            event.setDropAction(actions.CopyAction if copying else actions.MoveAction)
+            event.accept()
+            if kind == events.Drop:
+                self._drop_target = widget.data
+            else:
+                self._drop_frame.setGeometry(widget.geometry())
+                self._drop_frame.raise_()
+                self._drop_frame.show()
+            return True
+        return super().eventFilter(widget, event)
+
+    def _pick(self, key):
+        key = self._key_anchor(key)
+        row, col = map(int, key.split(","))
         self.key = key
         self._update_heading()
         self.loading = True
@@ -2576,6 +2771,7 @@ class Designer(QtWidgets.QDialog):
         self.fields["span"].setMaximum(columns - col)
         self.fields["rows"].setMaximum(rows - row)
         button = self.draft.buttons.get(key, Button())
+        self._gesture_addresses = {gesture: getattr(button, gesture) for gesture in self.action_buttons}
         for field_name, widget in self.fields.items():
             value = getattr(button, field_name)
             if isinstance(widget, QtWidgets.QComboBox):
@@ -2650,10 +2846,22 @@ class Designer(QtWidgets.QDialog):
         dialog.deleteLater()
 
     def _draw(self):
+        self.copy_key.setEnabled(self.key in self.draft.buttons)
+        self.clear_key.setEnabled(self.key in self.draft.buttons)
+        self._update_image_tools()
         gap_x, gap_y = key_gap(self.draft.panel)
         # The 76 px preview buttons already have 8 px of padding around their 68 px images.
         self.grid.setHorizontalSpacing(max(0, round(68 * gap_x / 100) - 8))
         self.grid.setVerticalSpacing(max(0, round(68 * gap_y / 100) - 8))
+        row, col = map(int, self.key.split(","))
+        selected = self.draft.buttons.get(self.key)
+        rows, cols = panel_size(self.draft.panel)
+        bounds = (row, col, min(selected.rows, rows - row), min(selected.span, cols - col)) if selected else (row, col, 1, 1)
+        index = self.grid.indexOf(self.selection_frame)
+        if index < 0 or self.grid.getItemPosition(index) != bounds:
+            self.grid.removeWidget(self.selection_frame)
+            self.grid.addWidget(self.selection_frame, *bounds)
+            self.selection_frame.raise_()
         for key, widget in self.keys.items():
             row, col = map(int, key.split(","))
             encoder = (self.draft.panel == "Loupedeck Live" and col in (0, 7) and row < 3) or (self.draft.panel == "Stream Deck +" and row == 2)
@@ -2684,11 +2892,57 @@ class Designer(QtWidgets.QDialog):
                 for dy, dx in button.offsets():
                     widget = self.keys[f"{row + dy},{col + dx}"]
                     widget.setChecked(key == self.key)
-                    widget.setToolTip(f"{button.mode} · {button.span} × {button.rows} · Key {key}")
+                    widget.setToolTip(f"{button.mode} · {button.span} × {button.rows} · Key {key}\nDrag to move or swap. Ctrl+drag to copy.")
                     widget.setText("")
                     widget.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(face.crop_key(image, dy, dx))))
         except ValueError as exc:
             self.note.setText(str(exc))
+
+    def _add_image_tools(self, layout, slot, caption):
+        from gremlin.ui.ui_common import Buttons
+
+        copy_image = Buttons.getCopyWidget(f"Copy {caption} image only")
+        paste_image = Buttons.getPasteWidget(f"Paste image as {caption} artwork only")
+        copy_image.clicked.connect(lambda: self._copy_image(slot))
+        paste_image.clicked.connect(lambda: self._paste_image(slot))
+        for tool in (copy_image, paste_image):
+            tool.setAccessibleName(tool.toolTip())
+            layout.addWidget(tool)
+        self.image_tools[slot] = copy_image, paste_image
+
+    def _image_path(self, slot):
+        button = self.draft.buttons.get(self.key)
+        if not button:
+            return ""
+        if slot == "state":
+            return button.state_images.get(self.sample.currentText().strip().casefold(), "")
+        return getattr(button, slot)
+
+    def _update_image_tools(self):
+        for slot, (copy_image, paste_image) in self.image_tools.items():
+            copy_image.setEnabled(bool(self._image_path(slot)))
+            paste_image.setEnabled(bool(self._copied_image) and (slot != "state" or bool(self.sample.currentText().strip())))
+
+    def _copy_image(self, slot):
+        path = self._image_path(slot)
+        if path:
+            self._copied_image = path
+            self._update_image_tools()
+            self.note.setText(f"Copied image: {Path(path).name}")
+
+    def _paste_image(self, slot):
+        state = self.sample.currentText().strip().casefold()
+        if not self._copied_image or (slot == "state" and not state):
+            return
+        button = self.draft.buttons.setdefault(self.key, Button())
+        if slot == "state":
+            button.state_images[state] = self._copied_image
+        else:
+            setattr(button, slot, self._copied_image)
+            with QtCore.QSignalBlocker(self.fields[slot]):
+                self.fields[slot].setText(self._copied_image)
+        self.note.setText(f"Pasted {Path(self._copied_image).name} at key {self.key}.")
+        self._draw()
 
     def _state_image(self, clear=False):
         state = self.sample.currentText().strip().casefold()
@@ -2758,12 +3012,61 @@ class Designer(QtWidgets.QDialog):
         valid = not address or (address.startswith("/") and not any(ch.isspace() for ch in address))
         button = self.action_buttons[gesture]
         button.setEnabled(valid)
-        hint = f"Edit GEX actions for {address}" if valid else "Enter an OSC address starting with / and containing no spaces."
+        hint = f"Edit GEX Mappings for {address}" if valid else "Enter an OSC address starting with / and containing no spaces."
         if not address:
-            hint = "Create an OSC command for this gesture and edit its GEX actions."
+            hint = "Open GEX mappings. A unique OSC address and feedback will be set up automatically."
         button.setToolTip(hint)
         field.setToolTip(hint)
         return valid
+
+    def _finish_address_edit(self, gesture):
+        """Keep a generated binding and its paired feedback together on rename."""
+        if self.loading:
+            return
+        field = self.fields[gesture]
+        address = field.text().strip()
+        old = self._gesture_addresses[gesture]
+        if address != field.text():
+            field.setText(address)
+        if address == old or not self._update_action_button(gesture):
+            return
+        self._gesture_addresses[gesture] = address
+        if not old.startswith(_AUTO_OSC):
+            return
+        if self.fields["feedback"].text() == old:
+            self.fields["feedback"].setText(address)
+        if not address:
+            return
+        from gremlin import shared_state
+
+        profile = shared_state.current_profile
+        if not profile or profile.bitfocus is not self.manager or shared_state.is_running:
+            return
+        mode = shared_state.edit_mode or profile.get_default_mode()
+        matches = osc_inputs(profile, mode, old)
+        if len(matches) != 1 or matches[0].profile_mode != mode or osc_inputs(profile, mode, address):
+            return
+        # A pasted key may intentionally share its input with the original.
+        for page in [self.draft, *self.manager.pages]:
+            for key, button in page.buttons.items():
+                if self.index >= 0 and page is self.manager.pages[self.index] and key == self.key:
+                    continue
+                if old in (button.command, button.left, button.right, button.feedback):
+                    self.note.setText("Other keys use the previous address. Click Mappings to configure the new address separately.")
+                    return
+        from gremlin.event_handler import EventListener
+        from gremlin.input_types import InputType
+
+        item = matches[0]
+        inputs = profile.getModeNode(shared_state.osc_tab_guid, mode).getConfig(InputType.OpenSoundControl)
+        old_key = item.message_key
+        if inputs.get(old_key) is not item or address in inputs:
+            return
+        item.message = address
+        if item.message_key != old_key:
+            inputs.pop(old_key, None)
+            inputs[item.message_key] = item
+        EventListener().profile_mappings_changed.emit()
 
     def _actions(self, gesture):
         if not self._update_action_button(gesture):
@@ -2782,29 +3085,15 @@ class Designer(QtWidgets.QDialog):
         mode = shared_state.edit_mode or profile.get_default_mode()
         generated = not address
         if generated:
+            button = self.draft.buttons.get(self.key)
+            event = {"command": "down", "left": "rotate_left", "right": "rotate_right"}[gesture]
+            if button:
+                actions = action_sets(button.original) if button.original else {}
+                replaces = actions.get(event) or (gesture == "command" and (button.destination or actions.get("up")))
+                if replaces and not self._confirm("Replace Companion action?", "Updating Companion will replace this gesture’s existing action. Continue?"):
+                    return
             address = self._suggested_address(gesture)
         matches = osc_inputs(profile, mode, address)
-        if generated or not matches:
-            if matches:
-                message = f"This gesture has no OSC command. Use the existing OSC input {address} in {mode}?"
-            else:
-                message = f"No OSC command exists for this gesture in {mode}. GEX will create it automatically.\n\n{address}"
-            if generated:
-                button = self.draft.buttons.get(self.key)
-                event = {"command": "down", "left": "rotate_left", "right": "rotate_right"}[gesture]
-                if button and ((gesture == "command" and button.destination) or (button.original and action_sets(button.original).get(event))):
-                    message += "\n\nUpdating Companion will replace this gesture’s existing action."
-            if (
-                QtWidgets.QMessageBox.question(
-                    self,
-                    "Set up OSC command",
-                    message,
-                    QtWidgets.QMessageBox.StandardButton.Ok | QtWidgets.QMessageBox.StandardButton.Cancel,
-                    QtWidgets.QMessageBox.StandardButton.Cancel,
-                )
-                != QtWidgets.QMessageBox.StandardButton.Ok
-            ):
-                return
         if not matches:
             item = create_osc_input(profile, mode, address, rotary=gesture != "command")
         elif len(matches) == 1:
@@ -2818,13 +3107,21 @@ class Designer(QtWidgets.QDialog):
         if generated and gesture == "command":
             self.fields["destination"].setValue(0)
         self.fields[gesture].setText(address)
+        self._gesture_addresses[gesture] = address
+        feedback = self.fields["feedback"].text().strip()
+        paired_dial = feedback.startswith(_AUTO_OSC) and feedback in (self.fields["left"].text(), self.fields["right"].text())
+        if generated and (not feedback or (gesture == "command" and paired_dial)) and not self.callback_box.currentData():
+            self.fields["feedback"].setText(address)
+            self.fields["argument"].setValue(0)
         self._edit_osc_actions(item, address)
+        if generated:
+            self.note.setText("Mapping created. Press Ctrl+S to send the page to Companion, then save your GEX profile to keep the mapping.")
 
     def _edit_osc_actions(self, item, address):
         from gremlin.input_item import InputItemMappingWidget
 
         dialog = QtWidgets.QDialog(self)
-        dialog.setWindowTitle(f"OSC actions - {address} - {item.profile_mode}")
+        dialog.setWindowTitle(f"GEX mappings - {address} - {item.profile_mode}")
         dialog.resize(960, 680)
         layout = QtWidgets.QVBoxLayout(dialog)
         layout.addWidget(QtWidgets.QLabel("Changes apply to this profile's OSC input and all buttons using it."))
@@ -2918,16 +3215,16 @@ class Designer(QtWidgets.QDialog):
         if kind == "back":
             number, label = -1, "‹ BACK"
         else:
-            if not self.live_pages.count():
+            if not self._live_pages:
                 self._connect()
-            choices = [self.live_pages.itemText(i) for i in range(self.live_pages.count())]
+            choices = [self.pages.itemText(i) for i in range(len(self._live_pages))]
             if not choices:
                 self.note.setText("No Companion pages available. Connect to Companion and refresh.")
                 return
             if kind == "index":
                 # Prefer the navigation index published with this profile.
                 ids = {p.identity for p in self.manager.pages if p.name.startswith("GEX Navigation")}
-                indexes = [i for i in range(len(choices)) if self.live_pages.itemData(i) in ids]
+                indexes = [i for i, page in enumerate(self._live_pages) if page["id"] in ids]
                 if len(indexes) == 1:
                     number = indexes[0] + 1
                 else:
@@ -2948,18 +3245,84 @@ class Designer(QtWidgets.QDialog):
         self.fields["label"].setText(label)
 
     def _suggested_address(self, gesture):
-        name = re.sub(r"[^a-z0-9_-]+", "_", self.name.text().lower()).strip("_") or "page"
-        path = f"/gex/{name}/{self.key.replace(',', '/')}"
-        return path if gesture == "command" else f"{path}/{gesture}"
+        return f"{_AUTO_OSC}{uuid.uuid4().hex}/{gesture}"
 
     def _suggest(self):
         path = self.fields["command"].text() or self._suggested_address("command")
         self.fields["command"].setText(path)
+        self._gesture_addresses["command"] = path
         self.fields["feedback"].setText(path)
+
+    def _copy_key(self):
+        button = self.draft.buttons.get(self.key)
+        if button is None:
+            self.note.setText("Select a populated key to copy.")
+            return
+        self._copied_button = copy.deepcopy(button)
+        self.paste_key.setEnabled(True)
+        self.note.setText(f"Copied key {self.key}. Select a destination on this page or another page and paste.")
+
+    def _paste_key(self):
+        if self._copied_button is None:
+            self.note.setText("Copy a key first.")
+            return
+        self._place_key(self._copied_button, self.key)
+
+    def _drop_key(self, source, target, copying):
+        origin = self._key_anchor(source)
+        destination = self._key_anchor(target)
+        if origin not in self.draft.buttons or source == target:
+            return
+        if destination == origin:
+            # Let a wide control slide by one key into its own old footprint.
+            if copying or target == origin:
+                return
+            destination = target
+        self._place_key(self.draft.buttons[origin], destination, None if copying else origin)
+
+    def _place_key(self, button, target, origin=None):
+        """Validate both sides of the move before changing the draft."""
+        buttons = self.draft.buttons.copy()
+        previous = buttons.get(target)
+        if origin is None and previous == button:
+            self.note.setText("The selected key already matches the copied control.")
+            return
+        if origin is None:
+            buttons[target] = copy.deepcopy(button)
+            operation = "Copied"
+        else:
+            buttons[target] = buttons.pop(origin)
+            if previous is not None:
+                buttons[origin] = previous
+            operation = "Swapped" if previous is not None else "Moved"
+        try:
+            replace(self.draft, buttons=buttons).validate()
+        except ValueError as exc:
+            action = "paste" if origin is None else "move or swap"
+            self.note.setText(f"Cannot {action} here. {exc}")
+            return
+        if origin is None and previous is not None and not self._confirm("Paste key", f"Replace the control at key {target} with the copied control?"):
+            return
+        self.draft.buttons = buttons
+        self._pick(target)
+        self.note.setText(f"{operation} control at key {target}. Press Ctrl+S to send changes to Companion.")
 
     def _clear(self):
         self.draft.buttons.pop(self.key, None)
         self._pick(self.key)
+        self.note.setText(f"Cleared key {self.key} in the draft.")
+
+    def _page_connections(self, client):
+        """Resolve an unassigned OSC connection when publishing an offline draft."""
+        connections = client.connections()
+        if not self.draft.connection and any(b.command or b.left or b.right for b in self.draft.buttons.values()):
+            candidates = [cid for cid, info in connections.items() if info.get("moduleId") == "generic-osc" and info.get("enabled")]
+            if not candidates:
+                raise ValueError("Add or enable a Generic OSC connection to GEX in Companion, then click Refresh.")
+            if len(candidates) > 1:
+                raise ValueError("Click Refresh and choose the OSC connection that sends to GEX.")
+            self.draft.connection = candidates[0]
+        return connections
 
     def _prepare(self, *, existing=False):
         panel, group = self.devices.currentData()
@@ -2997,9 +3360,9 @@ class Designer(QtWidgets.QDialog):
         self._load(self.index)
         self.note.setText("Saved in memory. Save the GEX profile to keep your changes.")
         if page.identity:
-            if self.live_pages.count() + 1 == page.number:
-                with QtCore.QSignalBlocker(self.live_pages):
-                    self.live_pages.addItem(f"{page.number}  ·  {page.name}", page.identity)
+            if len(self._live_pages) + 1 == page.number:
+                self._live_pages.append({"id": page.identity, "name": page.name})
+                self._refresh()
             else:
                 self.discover_pages()
 
@@ -3007,14 +3370,10 @@ class Designer(QtWidgets.QDialog):
         if self.index < 0:
             return
         page = self.manager.pages[self.index]
-        answer = QtWidgets.QMessageBox.question(
-            self,
+        if not self._confirm(
             "Remove from profile",
             f"Remove {page.name} and its feedback bindings from this profile? Any published page will remain in Companion.",
-            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No,
-        )
-        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+        ):
             return
         if self.manager.startup_pages.get(page.group) == page.identity:
             self.manager.startup_pages.pop(page.group, None)
@@ -3037,9 +3396,10 @@ class Designer(QtWidgets.QDialog):
         if not self.draft.buttons:
             raise ValueError("Add at least one control before publishing")
         with self._client() as client:
-            data = self.draft.build(client.connections())
+            data = self.draft.build(self._page_connections(client))
             self.draft.number, self.draft.identity = client.append(data)
         self._store(self.draft)
+        self.note.setText(f"Published Companion page {self.draft.number} · {self.draft.name}. Save your GEX profile to keep the page link.")
 
     def _navigation(self):
         name, ok = QtWidgets.QInputDialog.getText(self, "Publish navigation", "New page name", text="GEX Navigation")
@@ -3082,4 +3442,19 @@ class Designer(QtWidgets.QDialog):
             self.note.setText("OSC selection command copied. Send 1 on press and 0 on release.")
 
     def _show(self):
-        self.manager.show_page(self.draft.number)
+        page = self.baseline
+        if not page.number or not page.identity:
+            self.note.setText("Publish this draft or open a live Companion page before showing it on a device.")
+            return
+        if not page.group:
+            self.note.setText("This layout has no device. Select a connected device in Browse to show it. You can still update the page.")
+            return
+        if self.index >= 0 and page.name.startswith("GEX "):
+            self.manager.show_page(page.number)
+        else:
+            with self._client() as client:
+                hint = client.show_live_page(page)
+                if hint:
+                    self.note.setText(hint)
+                    return
+        self.note.setText(f"Selected Companion page {page.number} · {page.name}. Unsaved edits stay in the editor.")

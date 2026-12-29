@@ -5103,6 +5103,14 @@ class Configuration(QtCore.QObject):
     def last_merge_path(self, value: str):
         self._set_data("last_merge_path", value)
 
+    @property
+    def show_bridge_nagging_message(self) -> bool:
+        return self._get_data("show_bridge_nagging_message", True)
+
+    @show_bridge_nagging_message.setter
+    def show_bridge_nagging_message(self, value: bool):
+        self._set_data("show_bridge_nagging_message", value)
+
 
 """ END OF CONFIG PROPERTIES ---------------------------------- """
 

@@ -66,6 +66,23 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T142):
+
+- Change: UI (Bitfocus Editor): Polish. Add move, swap, copy and paste of buttons/knobs (manual and via drag/drop).  Add save to device, editing of panels not defined in the profile, highlight selected entry.  Simplified the UI.  More work on this is still needed - not where I want it to be yet but a step in that direction.
+
+- Change: UI: GEX is more assertive on startup if the bridge is not detected to encourage a migration to the new higher performance/higher featured system and away from the legacy vJOY framework that is no longer actively supported.
+
+- Change: API (HidHide): Modified the startup logic to check for the most common reason access to HidHide is denied which is because the HidHide UI is running and thus has exclusive access to the HidHide drivers.  GEX will also try to determine the cause and display instructions to fix if possible, as well as a retry option.
+
+- Fix: UI: filter dialog desync with QT and should check if pagination is available first rather than assuming it is loaded/cached already.
+
+- Fix: UI: Improve handling of HID Hide access denied error that cascades into downstream errors. 
+
+- Fix: Web Panels: rework of header/footer to remove another source of duplicates until hard page reload when server disconnects with active clients and reconnects later.
+
+### (m77T141A):
+
+- Fix: API (legacy TTS) - exception if a voice is not found.  Note: legacy TTS has been deprecated and replaced with the new Play Sound action using AI sound generation for high quality and variety of voice generation.
 
 ### (m77T141):
 

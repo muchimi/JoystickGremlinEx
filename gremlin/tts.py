@@ -32,6 +32,7 @@ import os
 import threading
 import time
 import traceback
+from contextlib import ExitStack
 
 import pythoncom
 import pyttsx3
@@ -62,7 +63,7 @@ class TextToSpeech:
         # syslog = logging.getLogger("system")
         gremlin.util.assert_ui_thread()
         self.valid = False
-        self.voices = None
+        self.voices = []
         self.default_voice = None
         # el = gremlin.event_handler.EventListener()
         # el.tts_change.connect(self._tts_changed)
@@ -81,12 +82,17 @@ class TextToSpeech:
         self._queue_thread = None
         self._queue = FastQueue()  # queue.Queue()
         self._engine_lock = threading.Lock()  # pyttsx3/SAPI5 is not thread-safe; serialize access
-        self.valid = config.tts_enabled
         try:
-            pythoncom.CoInitialize()
-            engine = pyttsx3.init()
-            self.voices = engine.getProperty("voices")
-            self.default_voice = next((voice for voice in self.voices if "David Desktop" in voice.name), None)
+            with ExitStack() as cleanup:
+                pythoncom.CoInitialize()
+                cleanup.callback(pythoncom.CoUninitialize)
+                engine = pyttsx3.init()
+                cleanup.callback(engine.stop)
+                voices = engine.getProperty("voices") or []
+
+            self.default_voice = next((voice for voice in voices if "David Desktop" in voice.name), None)
+            self.voices = voices
+            self.valid = config.tts_enabled and bool(voices)
 
             if verbose:
                 syslog.info("TTS voice listing:")
@@ -95,15 +101,8 @@ class TextToSpeech:
                 if self.default_voice:
                     syslog.info(f"TTS default voice: {self.default_voice.name}  (id: {self.default_voice.id})")
 
-            engine.stop()
-            # if self.valid:
-            #     self.start()
-
         except Exception as err:
             syslog.error(f"TTS: unable to initialize TTS: {err}")
-        finally:
-            engine.stop()
-            pythoncom.CoUninitialize()
 
     def profile_start(self):
         """called on profile start"""

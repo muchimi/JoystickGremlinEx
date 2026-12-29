@@ -33,7 +33,10 @@ class PanelReconnectTest(unittest.TestCase):
         documents = []
         missed_frames = []
         session = json.dumps({
-            "page_id": "demo", "visible": True, "pages": [{"id": "demo", "name": "Demo"}],
+            "page_id": "demo", "visible": True, "pages": [
+                {"id": "demo", "name": "Demo"},
+                {"id": "mount:/cockpit/", "name": "Cockpit", "href": "/cockpit/"},
+            ],
             "web_js": """setTimeout(() => {
                 document.body.append(document.createElement("header"), document.createElement("footer"));
             }, 25);
@@ -51,7 +54,9 @@ class PanelReconnectTest(unittest.TestCase):
                     documents.append(self.path)
                     body, mime = (WEB / "index.html").read_bytes(), "text/html"
                 elif path == "/host":
-                    body, mime = b'<iframe src="/?page=demo&embedded=1"></iframe>', "text/html"
+                    body, mime = b"""<script>
+                        window.onmessage = event => window.destination = event.data.gexPage;
+                    </script><iframe src="/?page=demo&embedded=1"></iframe>""", "text/html"
                 elif path in ("/styles.css", "/branding.css"):
                     body, mime = (WEB / path[1:]).read_bytes(), "text/css"
                 elif path in ("/app.js", "/readouts.js"):
@@ -107,6 +112,16 @@ class PanelReconnectTest(unittest.TestCase):
             document.querySelectorAll("footer").length === 1"""
         wait_for(mounted)
         wait_for("window.initialControls === 2")
+        # Live page scripts can refresh their shell without a new document.
+        page.runJavaScript("""for (let i = 1; i <= 3; ++i) {
+            const header = document.createElement("header");
+            const footer = document.createElement("footer");
+            header.textContent = footer.textContent = String(i);
+            document.body.prepend(header);
+            document.body.append(footer);
+        }""")
+        wait_for(mounted + """ && document.querySelector('header').textContent === '3'
+            && document.querySelector('footer').textContent === '3'""")
         for count in (1, 2):
             missed_frames.clear()
             online.clear()
@@ -125,5 +140,15 @@ class PanelReconnectTest(unittest.TestCase):
             self.assertEqual(len(documents), count + 1)
             self.assertEqual(page.url().toString(), address)
 
+        for count in (4, 5):
+            page.runJavaScript("window.reloading = true; location.reload()")
+            wait_for("!window.reloading && " + mounted)
+            self.assertEqual(len(documents), count)
+            self.assertEqual(page.url().toString(), address)
+
         page.load(QtCore.QUrl(f"http://127.0.0.1:{server.server_port}/host"))
         wait_for("window.frames[0]?.initialControls === 0 && !!window.frames[0].gexOverlay")
+        page.runJavaScript("window.frames[0].location.href = '/?embedded=1&index=1'")
+        wait_for("window.frames[0]?.document.querySelectorAll('#chooser-pages button').length === 2")
+        page.runJavaScript("window.frames[0].document.querySelectorAll('#chooser-pages button')[1].click()")
+        wait_for("window.destination === 'mount:/cockpit/'")

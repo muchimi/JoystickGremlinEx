@@ -2,7 +2,7 @@
 
 Install **Bitfocus Companion 5.2 or later on the GEX computer** to use the built-in page editor. GEX checks the installed Windows executable before enabling **Tools → Bitfocus manager…**. This is the recommended route for Stream Deck, Loupedeck Live and other Companion-supported button panels.
 
-[Set up Companion](#install-companion-and-create-an-api-key) · [Device aliases](#device-aliases) · [Connect OSC](#connect-companion-to-the-gex-osc-listener) · [Manage pages](#design-companion-pages-from-gex) · [Internal OSC commands](#internal-osc-commands) · [Build a working flight panel](#build-a-flight-panel) · [Backing module API](#change-a-key-image-from-a-backing-module)
+[Set up Companion](#install-companion-and-create-an-api-key) · [Enable TCP](#enable-tcp-for-show-on-device) · [Device aliases](#device-aliases) · [Connect OSC](#connect-companion-to-the-gex-osc-listener) · [Manage pages](#design-companion-pages-from-gex) · [Internal OSC commands](#internal-osc-commands) · [Build a working flight panel](#build-a-flight-panel) · [Backing module API](#change-a-key-image-from-a-backing-module)
 
 ## How GEX and Companion exchange data
 
@@ -21,6 +21,16 @@ Use **Tools → Bitfocus manager…** to [design and publish a page](#design-com
 5. **Save token** uses Windows Credential Manager for your account. **Forget token** removes the saved copy from GEX. To revoke a lost key, delete it in Companion and generate a replacement. Keep credentials out of profiles and backing modules.
 
 The token enables REST discovery and access to Companion’s image library. Basic page editing can use local admin discovery without a token. The manager can also read `GEX_COMPANION_TOKEN`. An unsaved token applies only to the current editor session.
+
+## Enable TCP for Show on device
+
+**Show on device** requires Companion’s TCP listener to switch a connected panel directly to a live page outside the GEX profile. Editing, saving and publishing pages work without TCP control. Profile-managed GEX pages use their published navigation keys.
+
+1. In Companion admin, open **Settings → Protocols → TCP** and enable **TCP Raw Socket**.
+2. Leave **Listen Port** at `16759` or keep your existing port. GEX reads this setting from Companion and connects to `127.0.0.1`. Leave **Deprecated TCP API** off.
+3. After connecting your panel, open **Tools → Bitfocus manager…** in GEX. Click **Refresh**, choose a connected device and a live page in **Browse…**, then click **Show on device**. The panel should switch to the saved page.
+
+TCP control is separate from the web admin port (`8010`) and the [OSC connection](#connect-companion-to-the-gex-osc-listener). Keep **Generic OSC** set to **UDP** for button presses and dial turns.
 
 ## Connect the Stream Deck to Companion
 
@@ -64,6 +74,7 @@ The editor sends live key artwork through the HTTP location API. Only configure 
 | --- | --- |
 | **Bitfocus manager…** is disabled | Install Companion 5.2 or later locally, reopen the Tools menu and check that Windows lists Companion as installed. |
 | **Refresh** fails | Check that the Companion admin page opens on port 8010. For REST errors, check the key and its **read** and **connections** scopes. |
+| **Show on device** asks for TCP control | [Enable TCP Raw Socket](#enable-tcp-for-show-on-device) in Companion, then retry with a connected device selected. |
 | A callback shows **Unavailable** | Review and reselect the local Python file, then choose a function under **Update callback**. Save the profile and restart it. |
 | The physical key is blank or shows a different action | Check that the deck appears as a Companion surface and is displaying the page with your Gear button. Open Companion’s **Emulator** to test the same page without the hardware. |
 | GEX’s **Listen for input** captures nothing | Check Companion’s target IP, UDP port, and `osc` connection. Compare them with the address shown in the GEX listener. For a second computer, allow inbound UDP on the GEX machine’s private network. |
@@ -82,27 +93,46 @@ when you switch GEX profiles.
 
 The manager works with any profile, including profiles with no plugins. Older Star Citizen layouts
 load automatically and move to profile-level storage on the next save.
-The editor manages two kinds of pages. **Profile pages** contains drafts and references saved with the GEX profile. **Companion pages** shows the live layouts on the server. To change a published page in place, open it from **Companion pages**. For a new layout choose the target surface and enabled OSC connection, click **New** and give the page a unique name.
+The **Page** selector lists numbered Companion pages, saved drafts and profile pages that are unavailable in Companion. A page linked to the profile appears only once when connected. Select its numbered entry to edit it in place. For a new layout, choose the target surface and OSC connection, then click **New** and give the page a unique name.
 
-1. Select a page in **Companion pages** to open it immediately, including pages created outside GEX.
+1. Select a page in the **Page** list to open it immediately, including pages created outside GEX.
    Use **Refresh** to pick up changes made in Companion. **Browse...** lets you search by name
    or number, choose a target panel, or load a copy. You can use a layout preset while a device is offline.
-   **Update Companion page** asks for confirmation, checks for changes in Companion, saves a
-   backup and updates the same page number. The designer displays the backup path after saving.
+   Click **Save to device** or press **Ctrl+S** to apply edits to the existing page. GEX asks for confirmation, checks for changes in Companion, saves a
+   backup and updates the same page number. Devices already showing that page refresh through Companion. The designer displays the backup path after saving.
    If the page has changed, reload it before editing again.
-   **Load copy** opens a separate draft. **Save draft** adds it to **Profile pages**. Save the
-   GEX profile to keep it. **Publish new page** leaves the source intact.
+   To display a live page outside the profile, select a connected device in **Browse…** and
+   [enable TCP control](#enable-tcp-for-show-on-device) in Companion. **Show on device** switches to the saved page without
+   publishing your edits. You can edit and update pages with TCP control disabled.
+   **Load copy** opens a separate draft. **Save draft** adds it to the **Page** list. Save the
+   GEX profile to keep it. **Publish as copy** creates a separate page with a new name.
    Layered buttons retain their action sequences. The inspector edits the first step. Embedded
    and library PNGs become local files. Back up the artwork folder with the profile because
    paths are absolute. For a blank grid, select a surface and choose **New**.
+   Drag a button or dial to an empty key to move it, or onto another control to swap them.
+   Hold **Ctrl** when dropping to copy instead. The dashed outline marks the destination.
+   Multi-key controls move together. GEX rejects a drop if either control would overlap
+   another key or extend past the panel. Press **Ctrl+S** to send the changes to Companion.
+
+   To duplicate a button or dial across pages, select it and click **Copy key**. Select the destination
+   on this page or another page in the same editor and click **Paste key**. With the grid
+   focused, use **Ctrl+C** and **Ctrl+V**. For a multi-key control, choose the upper-left
+   destination key. GEX asks before replacing a control and leaves overlapping neighbors intact.
 2. Select a key and choose its released and pressed artwork. Use **Library** beside either image to choose Companion artwork or **…** for a local file. Enter a label, position, pixel size
    and color. Use `\n` for a line break. **Preview pressed / maximum** shows the alternate state.
+   Use the copy and paste icons beside **Released**, **Pressed**, or the preview state controls
+   to reuse just one image. You can paste it into a different state or page without changing
+   the destination key’s label, actions, feedback or other artwork.
    The Loupedeck Live uses Companion's logical 8 × 4 grid. The outer columns of the first three
    rows contain dial inputs. Configure the push command and the two rotation commands separately.
    Existing encoder action sequences are preserved until you replace that gesture.
-3. Click **Actions...** beside a blank gesture to generate an OSC address. Confirm the proposed
-   address to create the input and open its action editor. Left and right rotations get separate addresses.
-   **Suggest two-way OSC** pairs the command and feedback addresses. A new push command sends
+3. Click **Mappings…** beside a blank press or rotation gesture. GEX creates a unique address,
+   opens the mapping editor and pairs the key with its feedback automatically. Assign the actions,
+   click **Done**, press **Ctrl+S**, then save your GEX profile. Each direction gets
+   its own address. Existing feedback sources stay in place. GEX asks before replacing a native action.
+   You can edit the generated address later. Copied keys share the original mapping until you
+   assign a different address. **Suggest two-way OSC** also pairs a manually entered press
+   address with feedback. A new push command sends
    float 1 on press and 0 on release. A newly configured dial sends 1 followed by 0 on the chosen direction's
    address. Choose a separate feedback address when a game reports actual state independently.
    The first OSC argument drives the display by default. A nonzero number, `on`, or `deployed` lights the key.
@@ -119,8 +149,8 @@ The editor manages two kinds of pages. **Profile pages** contains drafts and ref
 5. For navigation, select a key and use **Page…** to choose a Companion page, **Back** to
    return to the previous page, or **Index** to open the profile's published navigation page.
    If there is no unique index, choose one from the page list. These shortcuts act on the
-   surface where you press the key. **Save draft** keeps a local version. **Publish new page**
-   appends a uniquely named GEX page. **Update Companion page** applies edits in place.
+   surface where you press the key. **Save draft** keeps a local version. **Publish to device**
+   appends a uniquely named GEX page. **Save to device** applies edits in place.
 6. **Publish navigation** adds a separate page with jump keys for published layouts and a Back key for each surface group. Select a
    published layout and click **Show on device** to run its verified jump key. Publish another
    uniquely named navigation page after adding more layouts. Save the GEX profile after editing.
@@ -131,7 +161,7 @@ The editor manages two kinds of pages. **Profile pages** contains drafts and ref
 
 Use **Map to OSC** on a joystick button, keyboard key or other GEX input to change the panel shown by Companion. The profile must be running. These commands use GEX’s internal OSC loopback. External UDP messages do not invoke them.
 
-1. In **Tools → Bitfocus manager…**, publish your layouts to their intended surfaces. Note the Companion page numbers under **Profile pages**. Drafts have no page number.
+1. In **Tools → Bitfocus manager…**, publish your layouts to their intended surfaces. Note the Companion page numbers in the **Page** list. Drafts have no page number.
 2. Click **Publish navigation** and give the navigation page a unique name. If you published one before Back support was added, publish a new one. GEX checks each navigation key against the live Companion page before pressing it. Save the GEX profile.
 3. Enable OSC in [Options → OSC/MIDI](osc_device_user_guide.md#connect-the-sender-to-gex). In **Map to OSC**, set **Target IP** to the exact **GremlinEx IP** and **Target Port** to the GEX **Input port** (usually `8000`). Matching both values keeps the command inside GEX. Leave **Parameter 2** disabled unless you are sending two names with **Map to OSC Ex**.
 4. Enable **Parameter 1**. Set **Press Value** as shown below and **Release Value** to `0`. Keep both values enabled so a release sends an explicit zero. GEX ignores the zero.
@@ -147,7 +177,7 @@ Use **Map to OSC** on a joystick button, keyboard key or other GEX input to chan
 
 ### Select a device and panel by name
 
-In **Tools → Bitfocus manager…**, click **Refresh**, then select a published layout under **Profile pages**. The read-only **OSC selection** field below the page name shows the command. Click the copy icon beside the field to copy the entire address or select text in the field and press **Ctrl+C**. Paste the address into **Map to OSC** and send `1` on press and `0` on release. The copied address encodes spaces as `%20` and slashes as `%2F`. Use it as copied.
+In **Tools → Bitfocus manager…**, click **Refresh**, then select a published layout in the **Page** list. The read-only **OSC selection** field below the page name shows the command. Click the copy icon beside the field to copy the entire address or select text in the field and press **Ctrl+C**. Paste the address into **Map to OSC** and send `1` on press and `0` on release. The copied address encodes spaces as `%20` and slashes as `%2F`. Use it as copied.
 
 If the assigned device is offline or its name matches multiple groups, the field shows the numbered command instead. Hover over the field for details. Drafts have no selection command until you publish them. Unsaved edits do not change the published command.
 
@@ -182,12 +212,12 @@ Open **Tools → Bitfocus manager… → Import…**. The file picker opens the 
 
 Click **Refresh** first if you just connected a device. GEX checks each compatible page and suggests a device in the **Local device** column. A smaller button grid can fit a larger grid when all occupied keys and spans fit. Loupedeck Live and Stream Deck + layouts require their own dial and touch arrangements. A page with **No compatible device connected** stays unchecked. You can check it for offline editing. With no surfaces connected, all layouts open as offline drafts.
 
-The demos leave fixed page jumps unassigned because Companion assigns page numbers locally. Publish the layouts first, then reopen each source under **Companion pages**. Select the page key, use **Page…** beside **Go to page** to pick its destination, and choose **Update Companion page**. The original SC home keys use **Back**. On SC_LD the speed dial uses the Companion custom variable `speed_axis` with an initial value of `0`. The Flight Live and Instruments Live dials use separate OSC commands instead.
+The demos leave fixed page jumps unassigned because Companion assigns page numbers locally. Publish the layouts first, then reopen each source under the **Page** list. Select the page key, use **Page…** beside **Go to page** to pick its destination, and choose **Save to device**. The original SC home keys use **Back**. On SC_LD the speed dial uses the Companion custom variable `speed_axis` with an initial value of `0`. The Flight Live and Instruments Live dials use separate OSC commands instead.
 
 ### Export one or more panels
 
-1. Stop the profile and open **Tools → Bitfocus manager…**. To include several pages from Companion, open each one and use **Save draft** so it appears under **Profile pages**.
-2. Click **Export…** beside **Profile pages**. The current layout is checked, including edits you have yet to save. Check other pages or choose **Select all**.
+1. Stop the profile and open **Tools → Bitfocus manager…**. To include several pages from Companion, open each one and use **Save draft** to keep a separate copy in the profile.
+2. Click **Export…** on the **Page** toolbar. The current layout is checked, including edits you have yet to save. Check other pages or choose **Select all**.
 3. Review the module shown in the dialog. The entire attached Python file goes into the package, even when only one page uses it. Check the source and native button actions for private data before sharing. Click **Export**, choose a filename and save.
 
 The package carries panel dimensions, button spans, styles, released and pressed images, named state artwork, page variables, native button actions, OSC addresses, feedback settings and callback names. Shared images are stored once. If artwork is missing, restore it or clear its assignment before exporting.
@@ -200,8 +230,8 @@ Each panel can go to a different device. For example, if you have two Stream Dec
 
 1. Choose **Import…**, open the `.gexbitfocus` file and check the pages you want. For each row, choose a compatible **Local device** or **Layout only (offline)** to leave it unassigned. Click **Import**. GEX adds drafts and numbers duplicate names. Existing pages stay in place. You can preview the drafts offline.
 2. Open **Devices & settings…**. If **Review module** appears, open the file shown under **Profile backing module** in a text editor. If you trust it, click **Browse…**, select that file and approve it. Importing a package never runs Python. A profile shares one module across all pages. For a different module, use a separate profile to keep the current callbacks intact.
-3. Check the **Device** row and select your local OSC connection. Review native Companion actions and **Go to page** numbers, especially if the destination pages moved. For the Flight example, use **Actions…** beside `/gear_toggle` to [map the gear command](#capture-a-press-and-release). Enable Star Citizen telemetry to drive the displays.
-4. Save the GEX profile to keep the drafts. When ready, choose **Publish new page** for each layout, set any startup page and save the profile again.
+3. Check the **Device** row and select your local OSC connection. Review native Companion actions and **Go to page** numbers, especially if the destination pages moved. For the Flight example, use **Mappings…** beside `/gear_toggle` to [map the gear command](#capture-a-press-and-release). Enable Star Citizen telemetry to drive the displays.
+4. Save the GEX profile to keep the drafts. When ready, choose **Publish to device** for each layout, set any startup page and save the profile again.
 
 GEX copies the selected artwork and module into its local Companion folder. You can move the exchange file afterward. Device aliases, Companion credentials, installed connections, startup assignments, game plugins and the profile’s OSC action mappings stay local. If custom Python imports other libraries or reads additional files, install those dependencies separately.
 
@@ -214,19 +244,19 @@ This example uses a Stream Deck with five columns. The first key sends the landi
 ### Capture a press and release
 
 1. Enable [Star Citizen telemetry](star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50) for live feedback. Select the intended GEX edit mode. Open **Tools → Bitfocus manager…**, choose the surface and the `osc` connection, click **New**, and name the page **Flight**.
-2. Select the top-left key **0,0**. Choose **Display → Button**, enter **GEAR** under **Label**, and put `/gear_toggle` in **Press / release**. Click **Actions…** next to it. Confirm creation of the OSC input if prompted. If the address already exists, GEX opens its existing mappings. Check them before adding another action.
+2. Select the top-left key **0,0**. Choose **Display → Button**, enter **GEAR** under **Label**, and put `/gear_toggle` in **Press / release**. Click **Mappings…** next to it. If the address already exists, GEX opens its existing mappings. Check them before adding another action.
 3. Add a **Basic** container and **Map to Keyboard/Mouse Ex**. For the SC Ex example, use **N**, **Pulse**, **125 ms**, on press only. Use your actual game binding. Close the action editor. These mappings belong to the GEX profile even if you later discard the page draft.
-4. Choose **Publish new page** and save the GEX profile. Select the published page on the surface or in Companion’s **Emulator**. Companion sends float `1.0` to `/gear_toggle` on press and `0.0` on release.
+4. Choose **Publish to device** and save the GEX profile. Select the published page on the surface or in Companion’s **Emulator**. Companion sends float `1.0` to `/gear_toggle` on press and `0.0` on release.
 5. To capture a key already configured in Companion, open **OSC → Add → Listen for input** with the profile stopped and press it. Check **Cmd**, **Message only**, **Button** and argument **0**. Leave **Trigger on message** off so the release resets the button. Cancel the new input if the mapping already exists.
 
 ![OSC input mapper showing the address field and Listen control](../assets/osc-input-mapper.png)
 
 ### Show a telemetry value
 
-1. Reopen **Flight** from **Companion pages**. Select **0,1**, choose **Readout**, and set **Keys across** to **3**. Leave the next two positions empty before expanding the readout.
+1. Reopen **Flight** from the **Page** list. Select **0,1**, choose **Readout**, and set **Keys across** to **3**. Leave the next two positions empty before expanding the readout.
 2. Click **Telemetry…** beside **Feedback**. Choose `/star-citizen/vehicle/flight/instruments/speed`, **Argument index** **0**, **Decimal places** **0**, and **Update callback → Direct feedback**. Use `{value}` for the label. Put **m/s** on **0,4**.
 3. To light the GEAR key without Python, select **0,0**, choose **Annunciator**, set **Feedback** to `/star-citizen/gear` and keep **Direct feedback**. The key tracks the aircraft even if a joystick operates the gear.
-4. Choose **Update Companion page**, confirm the backup and save the profile. Activate it with Companion open. Test a gear cycle and vary speed. If the ship reports 100 m/s, the readout shows **100**. A missing speed sample displays a dash.
+4. Choose **Save to device**, confirm the backup and save the profile. Activate it with Companion open. Test a gear cycle and vary speed. If the ship reports 100 m/s, the readout shows **100**. A missing speed sample displays a dash.
 
 ### Change a key image from a backing module
 
@@ -284,7 +314,7 @@ Companion reports bitmap sizes and logical positions. Its grid offsets move a
 surface within a group. For the physical gaps, the Stream Deck XL estimate uses
 36 pixels per 96-pixel image, following the [Stream Deck tiling example](https://github.com/abcminiuser/python-elgato-streamdeck/blob/master/src/example_tileimage.py).
 The Loupedeck Live estimate uses 10 pixels per 80-pixel image. Adjust these values
-to match the hardware. Use **Update Companion page** or publish again to replace
+to match the hardware. Use **Save to device** or publish again to replace
 static images on an existing panel.
 
 ### Startup animation
@@ -343,9 +373,9 @@ mode. The remaining left dials adjust engine power and volume. The right dials a
 weapons and MFD selection. Press the volume dial to mute or the MFD dial for communications.
 
 **Bind a button to an action.** In the designer, enter an existing OSC address or use
-**Suggest two-way OSC**. Select **Actions...** beside the press, left or right gesture.
+**Suggest two-way OSC**. Select **Mappings…** beside the press, left or right gesture.
 The editor opens the matching OSC device input in the active edit mode or its nearest ancestor.
-If the address is new, confirm creation of a button mapping. All controls using the same input
+GEX creates the input automatically for a new address. All controls using the same input
 share its containers. Action edits affect the profile immediately, even if the page draft is discarded.
 
 **Bind a display.** Choose **Telemetry...** beside Feedback and filter by module, label or address.

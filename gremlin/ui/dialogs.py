@@ -2287,8 +2287,6 @@ class OptionsDialog(BaseDialogUi):
         box.addWidget(self.generate_on_load_widget)
         box.addWidget(self.skip_legacy_tts_conversion_widget)
 
-        tts = gremlin.tts.TextToSpeech()
-
         self.voice_widget = QDataComboBox()
         tts = gremlin.tts.TextToSpeech()
         for voice in tts.getVoices():
@@ -2301,6 +2299,10 @@ class OptionsDialog(BaseDialogUi):
         self.apply_voice_index_widget = QDataPushButton("Apply")
         self.apply_voice_index_widget.setToolTip("Applies default selection to all TTS entries in the profile")
         self.apply_voice_index_widget.clicked.connect(self._handle_apply_voice_index)
+        if not self.voice_widget.count():
+            self.voice_widget.setPlaceholderText("No TTS voices available")
+            self.voice_widget.setEnabled(False)
+            self.apply_voice_index_widget.setEnabled(False)
 
         self.apply_voice_volume_widget = QDataPushButton("Apply")
         self.apply_voice_volume_widget.setToolTip("Applies default volume to all TTS entries in the profile")
@@ -3059,6 +3061,15 @@ Note that firewall rules must allow traffic on the selected IP addresses/ports f
                 )
                 widget = getHContainer([widget, settings_button, "||"], widget_only=True)
             widgets.append(widget)
+            if data == "maestro":
+                widgets.append(
+                    QDataCheckbox(
+                        "Show the GEX Maestro Bridge migration reminder at startup",
+                        value=self.config.show_bridge_nagging_message,
+                        tooltip="Show the reminder when GEX detects vJoy but cannot find GEX Maestro Bridge.",
+                        callback=lambda checked: setattr(self.config, "show_bridge_nagging_message", checked),
+                    )
+                )
 
         widgets.append(
             QDataCheckbox(

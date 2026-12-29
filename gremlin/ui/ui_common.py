@@ -5435,7 +5435,7 @@ class ConfirmBoxEx(QtWidgets.QDialog):
         return self._result
 
 
-def ConfirmBox(prompt="Are you sure", informative_text=None, parent=None) -> bool:
+def ConfirmBox(prompt="Are you sure", informative_text=None, parent=None, *, title="Notice", default_no=False) -> bool:
 
     result = False
 
@@ -5443,8 +5443,17 @@ def ConfirmBox(prompt="Are you sure", informative_text=None, parent=None) -> boo
         nonlocal result
         result = value == QtWidgets.QMessageBox.StandardButton.Yes
 
-    MessageBoxYesNo(prompt=prompt, informative_text=informative_text, callback=set_result, parent=parent)
+    MessageBoxYesNo(
+        title=title, prompt=prompt, informative_text=informative_text, callback=set_result, parent=parent,
+        default_button=QtWidgets.QMessageBox.StandardButton.No if default_no else None,
+    )
     return result
+
+
+def MessageBoxRetry(title, prompt, cancel_text="Cancel", parent=None):
+    """Ask synchronously on the UI thread, including before the main window opens."""
+    result = _message_box_ui(title, prompt, mode="retry", parent=parent, cancel_text=cancel_text)
+    return result == QtWidgets.QMessageBox.StandardButton.Retry
 
 
 def MessageBoxWarning(title="Warning", prompt="Operation", informative_text=None, parent=None, width=200, *, copy_text=None):
@@ -5508,11 +5517,15 @@ def _message_box_ui(
     default_button=None,
     *,
     copy_text=None,
+    cancel_text=None,
 ):
     buttons = QtWidgets.QMessageBox.StandardButton.Ok
     if parent is None:
         parent = gremlin.shared_state.ui
     match mode:
+        case "retry":
+            icon = Icons.warningIcon()
+            buttons = QtWidgets.QMessageBox.StandardButton.Retry | QtWidgets.QMessageBox.StandardButton.Cancel
         case "warning":
             # warning icon
             icon = Icons.warningIcon()
@@ -5538,6 +5551,10 @@ def _message_box_ui(
     if informative_text:
         msgbox.setInformativeText(informative_text)
     msgbox.setStandardButtons(buttons)
+    if mode == "retry":
+        msgbox.setAttribute(QtCore.Qt.WidgetAttribute.WA_QuitOnClose, False)
+        msgbox.button(QtWidgets.QMessageBox.StandardButton.Cancel).setText(cancel_text)
+        msgbox.setDefaultButton(QtWidgets.QMessageBox.StandardButton.Retry)
     if copy_text is not None:
         copy_button = msgbox.addButton("Copy error", QtWidgets.QMessageBox.ButtonRole.ActionRole)
         copy_button.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(copy_text))
@@ -5560,6 +5577,7 @@ def _message_box_ui(
                 callback(result)
             case _:
                 callback(result, data)
+    return result
 
 
 class QHLine(QtWidgets.QFrame):

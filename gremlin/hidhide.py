@@ -66,6 +66,8 @@ def _kernel():
 
 @contextmanager
 def _control_device():
+    if not is_installed():
+        raise RuntimeError("HidHide is not installed.")
     api = _kernel()
     with _lock:
         # GENERIC_READ, share read/write/delete, OPEN_EXISTING.
@@ -140,6 +142,17 @@ def is_installed():
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\HidHide"):
             return True
     except OSError:
+        return False
+
+
+def client_running():
+    """Detect the configuration UI, excluding the watchdog and CLI."""
+    import psutil
+
+    try:
+        return any((process.info["name"] or "").casefold() == "hidhideclient.exe" for process in psutil.process_iter(["name"]))
+    except (psutil.Error, OSError) as error:
+        log.debug("Could not check for the HidHide Configuration Client: %s", error)
         return False
 
 
@@ -229,7 +242,7 @@ class HidHide:
 
     def gex_allowed(self):
         """Check whether this executable can see hidden devices without enumerating them."""
-        with _control_device() as handle:
+        with _control_device() as handle: # @IgnoreException
             return self._gex_allowed(handle, _flag(handle, GET_INVERSE))
 
     def read(self):
@@ -258,6 +271,7 @@ class HidHide:
                 _device_io(handle, SET_ACTIVE, bytes((active,)))
 
     def allow_gex(self):
+        """ allow this executable to read hidden devices in HidHide """
         image = _process_image()
         key = image.casefold()
         with _control_device() as handle:

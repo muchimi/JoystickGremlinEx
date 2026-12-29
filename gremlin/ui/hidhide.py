@@ -32,6 +32,8 @@ from shiboken6 import Shiboken
 from gremlin import hidhide, shared_state
 from gremlin.ui.ui_common import (
     BaseDialogUi,
+    MessageBoxRetry,
+    MessageBoxWarning,
     QDataCheckbox,
     QDataLabel,
     QDataPushButton,
@@ -43,16 +45,49 @@ from gremlin.worker import WorkManager
 log = logging.getLogger("system")
 
 
+def _report_error(operation, error):
+    if isinstance(error, PermissionError):
+        log.warning("%s: %s", operation, error)
+        return (
+            "Access to HidHide configuration was denied. Hidden controllers may be unavailable to GEX. "
+            "Close the HidHide Configuration Client if it is open, then try again. If the problem persists, check driver permissions."
+        )
+    log.exception(operation)
+    return str(error)
+
+
+def warn_if_missing(parent):
+    """Explain duplicate input when HidHide is absent."""
+    if not hidhide.is_installed():
+        MessageBoxWarning(
+            title="HidHide is not installed",
+            prompt="Target applications may detect both the physical and virtual controller, causing duplicate inputs.",
+            informative_text="Bind only the virtual controller or use HidHide to hide the physical controller from those applications.",
+            parent=parent,
+        )
+
+
+def _retry_startup(message):
+    return MessageBoxRetry("HidHide access", message, cancel_text="Continue without access")
+
+
 def offer_startup_access():
     """Offer HidHide access before DirectInput initializes."""
-    if not hidhide.is_installed():
-        return
-    client = hidhide.HidHide()
-    try:
-        if client.gex_allowed():
-            return
-    except OSError, RuntimeError:
-        log.exception("Could not check GEX access in HidHide at startup")
+    while hidhide.is_installed():
+        if hidhide.client_running():
+            if not _retry_startup("The HidHide Configuration Client is running. Close it, then select Retry so GEX can check access to hidden controllers."):
+                return
+            continue
+        client = hidhide.HidHide()
+        try:
+            if client.gex_allowed(): # @IgnoreException
+                return
+            break
+        except (OSError, RuntimeError) as error:
+            message = _report_error("Could not check GEX access in HidHide at startup", error)
+            if not isinstance(error, PermissionError) or not _retry_startup(message):
+                return
+    else:
         return
 
     dialog = HidHideStartupDialog(client)
@@ -84,10 +119,10 @@ class HidHideStartupDialog(QRememberDialog):
         self._error.hide()
         layout.addWidget(self._error)
 
-        allow = QDataPushButton(
+        self._allow_button = QDataPushButton(
             "Whitelist (allow) GEX", clicked=self._allow, tooltip="Ensures the current GEX executable is allowed by HID Hide to view and read hidden devices."
         )
-        allow.setAutoDefault(False)
+        self._allow_button.setAutoDefault(False)
         skip = QDataPushButton(
             "Continue without access",
             clicked=self.reject,
@@ -96,16 +131,20 @@ class HidHideStartupDialog(QRememberDialog):
         skip.setDefault(True)
         skip.setFocus()
         layout.addStretch()
-        layout.addWidget(getHContainer(["||", allow, skip], widget_only=True))
+        layout.addWidget(getHContainer(["||", self._allow_button, skip], widget_only=True))
 
     def _allow(self):
+        if not hidhide.is_installed():
+            self.reject()
+            return
         try:
-            self._client.allow_gex()
-            if not self._client.gex_allowed():
+            self._client.allow_gex() # @IgnoreException
+            if not self._client.gex_allowed(): # @IgnoreException
                 raise RuntimeError("HidHide still reports that GEX cannot read hidden devices.")
         except (OSError, RuntimeError) as error:
-            log.exception("Could not allow GEX to read hidden HidHide devices")
-            self._error.setText(str(error))
+            if isinstance(error, PermissionError):
+                self._allow_button.setText("Retry")
+            self._error.setText(_report_error("Could not allow GEX to read hidden HidHide devices", error))
             self._error.show()
         else:
             self.accept()
@@ -185,17 +224,21 @@ class HidHideDeviceWidget(QtWidgets.QWidget):
         client = self._client
 
         def run(_):
+            if not hidhide.is_installed():
+                return None, "HidHide is not installed.", False
             error = ""
             if change is not None:
                 try:
                     error = change(client, profile, master_mode) or ""
                 except (OSError, RuntimeError) as exc:
-                    error = str(exc)
+                    error = _report_error("Could not update HidHide configuration", exc)
             try:
                 snapshot = hidhide.read_devices(client, profile, master_mode)
             except Exception as exc:
-                log.exception("Could not read HidHide devices")
-                return None, "\n".join(filter(None, (error, str(exc)))), keep_edits
+                message = _report_error("Could not read HidHide devices", exc)
+                if error and error != message:
+                    message = f"{error}\n{message}"
+                return None, message, keep_edits
             return snapshot, error, keep_edits
 
         def complete(result, _):
@@ -209,6 +252,7 @@ class HidHideDeviceWidget(QtWidgets.QWidget):
         self._busy = False
         previous = self._snapshot
         self._snapshot, error, keep_edits = result
+        self._refresh.setText("Retry" if self._snapshot is None else "Reload")
         if self._snapshot is None:
             self._desired.clear()
             self._bulk_selected.clear()

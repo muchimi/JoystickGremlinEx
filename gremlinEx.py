@@ -7327,7 +7327,7 @@ if __name__ == "__main__":
 
         syslog.info(f"ENV: {'production' if PACKAGED else 'dev'}")
 
-        from gremlin.ui.hidhide import offer_startup_access
+        from gremlin.ui.hidhide import offer_startup_access, warn_if_missing
 
         offer_startup_access()
 
@@ -7501,6 +7501,11 @@ if __name__ == "__main__":
         el.ui_ready.emit()
 
         syslog.info("Apply settings...")
+        warn_if_missing(ui)
+        if config.show_bridge_nagging_message:
+            gremlin.virtual_output_startup.suggest_bridge_migration(
+                ui, config.vjoy_installed or vjoy_count > 0, bool(bridge_version or maestro.service_running)
+            )
         gremlin.virtual_output_startup.show_startup_ui(ui, config, maestro, gremlin.shared_state.vjoy_enabled)
 
         # identify self to the network on start

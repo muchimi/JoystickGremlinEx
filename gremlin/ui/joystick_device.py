@@ -1366,7 +1366,8 @@ class JoystickDeviceTabWidget(AxisCurveDeviceTab):
             index = model.indexOf(selected) if selected is not None else -1
             if model.count():
                 view.selectItemAt(max(0, index))
-            self.pagination_widget.refresh()
+            if self.pagination_widget is not None:
+                self.pagination_widget.refresh()
             self.update_stats_display()
         finally:
             gremlin.util.delete_widget(dialog)

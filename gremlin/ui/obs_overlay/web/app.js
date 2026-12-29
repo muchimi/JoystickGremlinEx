@@ -414,11 +414,27 @@
       const hosts = [document.body, stage.parentElement, stage, document.getElementById("toolbar")];
       const shellElements = () => hosts.flatMap(host => Array.from(host.children));
       const existing = new Set(shellElements());
+      // A live script may prepend a fresh header and append a fresh footer
+      // on every update. Keep the newest nodes (and their event handlers)
+      // in insertion order. Never touch sections inside individual widgets.
+      const regions = new Map();
+      const liveShell = new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.parentElement !== record.target || !node.matches?.("header, footer")) continue;
+            const previous = regions.get(node.tagName);
+            if (previous !== node && hosts.includes(previous?.parentElement)) previous.remove();
+            regions.set(node.tagName, node);
+          }
+        }
+      });
+      for (const host of hosts) liveShell.observe(host, {childList: true});
       const script = document.createElement("script");
       script.textContent = "(() => {\n" + session.web_js + "\n})();";
       document.body.append(script);
       script.remove();
       pageAbort.signal.addEventListener("abort", () => {
+        liveShell.disconnect();
         // Uncancelled page timers can still append UI while we wait for the
         // recovery reload. Only watch the shell, never the live widget tree.
         const cleanShell = () => {
@@ -1066,6 +1082,12 @@
   }
 
   async function openPage(page) {
+    // The host owns navigation, including mounted HTML pages. Loading a
+    // cockpit inside its own editor iframe would nest another full shell.
+    if (embedded && (page.href || page.id !== session.page_id)) {
+      parent.postMessage({gexPage: page.id}, location.origin);
+      return false;
+    }
     if (page.href) {
       location.assign(page.href);
       return false;
@@ -1074,10 +1096,6 @@
     target.searchParams.delete("index");
     target.searchParams.set("page", page.id);
     if (page.id !== session.page_id) {
-      if (embedded) {
-        parent.postMessage({gexPage: page.id}, location.origin);
-        return false;
-      }
       location.assign(target);
       return false;
     }

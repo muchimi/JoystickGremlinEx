@@ -66,11 +66,11 @@ class TextToSpeechWidget(gremlin.input_item.AbstractActionWidget):
         for voice in tts.getVoices():
             self.voice_widget.addItem(voice.name, voice.id)
 
-        try:
+        if self.voice_widget.count():
             self.voice_widget.setCurrentIndex(self.action_data.voice_index)
             self.action_data.voice_name = self.voice_widget.currentText()
-        except Exception:
-            pass
+        else:
+            self.voice_widget.setEnabled(False)
 
         self.sound = gremlin.sound.Sound()
 
@@ -310,13 +310,12 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
         self.rate = config.initial_load_rate_tts  # default wpm set in options
         tts = gremlin.tts.TextToSpeech()
         voices = tts.getVoicesMap()
-        assert voices, "No TTS voices available"
         index = config.TTSDefaultVoiceIndex
-        if index not in voices:
+        if voices and index not in voices:
             index = 0
 
         self._voice_index = index
-        self._voice_name = voices[index]
+        self._voice_name = voices.get(index, "")
         self._timed_random = TimedRandomInt(0, 10, 10)
         self._last_phrase = None  # last spoken phrase
 
@@ -377,9 +376,10 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
         if value != self._voice_index:
             tts = gremlin.tts.TextToSpeech()
             voices = tts.getVoicesMap()
-            if value not in voices:
+            if voices and value not in voices:
                 raise ValueError(f"Voice index {value} not found in available voices.")
-            self._voice_name = voices[value]
+            if voices:
+                self._voice_name = voices[value]
             self._voice_index = value
 
     @property
@@ -414,12 +414,10 @@ class TextToSpeech(gremlin.input_item.AbstractAction):
                 voice_id = 0
 
             voices = tts.getVoicesMap()
-            if voices and voice_id in voices:
-                self.voice_name = voices[voice_id]
-            else:
+            if voices and voice_id not in voices:
                 voice_id = 0
-
-            self.voice_name = voices[voice_id]
+            if not voices:
+                self.voice_name = html.unescape(node.get("speaker", ""))
             self.voice_index = voice_id
 
         if "volume" in node.attrib:

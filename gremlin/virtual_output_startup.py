@@ -112,6 +112,25 @@ def bridge_installed(require_running=False):
     return bool(location and (Path(location) / f"{_BRIDGE_SERVICE}.exe").is_file())
 
 
+def suggest_bridge_migration(parent, vjoy_detected, bridge_detected):
+    """Remind vJoy users at each startup until a local or remote bridge is detected."""
+    if not vjoy_detected or bridge_detected or bridge_installed():
+        return
+    from gremlin.ui.ui_common import MessageBoxInfo
+
+    MessageBoxInfo(
+        title="Switch to GEX Maestro Bridge",
+        prompt="GEX detected vJoy. Consider switching to GEX Maestro Bridge for virtual joysticks and gamepads.",
+        informative_text=(
+            "You can keep using vJoy for now. When you're ready to switch, back up your profile and disable vJoy and ViGEm "
+            "before starting the bridge to avoid driver conflicts. Install GEX Maestro Bridge, then configure your devices "
+            "in Tools > Maestro Devices and check your output mappings."
+        ),
+        parent=parent,
+        width=460,
+    )
+
+
 def install_bridge(parent=None):
     """Run the same download helper as setup, keeping the UI responsive."""
     helper = Path(__file__).resolve().parents[1] / "installer" / "dependencies.ps1"
