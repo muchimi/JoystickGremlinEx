@@ -2489,7 +2489,8 @@
 <h2 id="edit-points-and-handles">Edit points and handles<a class="headerlink" href="#edit-points-and-handles" title="Permanent link">¶</a></h2>
 <ul>
 <li>Choose <strong>Cubic Spline</strong> to define the curve with points, <strong>Cubic Bezier Spline</strong> to adjust slopes with handles, or <strong>Full Axis</strong> to use its fixed shape and choose an <strong>Inflection point</strong>.</li>
-<li>In the editable spline modes, double-click empty graph space to add a point. Drag it or select it and enter <strong>X</strong> and <strong>Y</strong> values. Press <strong>Delete</strong> to remove a selected interior point. Endpoints and locked points stay in place.</li>
+<li>In either spline mode, drag either endpoint horizontally or vertically, or select it and enter <strong>X</strong> and <strong>Y</strong> values. Beyond each endpoint, the output stays at its <strong>Y</strong> value. Set the right endpoint to <strong>X = 0.5</strong> and <strong>Y = 1</strong> to reach full output halfway from center to maximum input.</li>
+<li>Double-click between the endpoints to add a point. Press <strong>Delete</strong> to remove a selected interior point. Endpoints and locked points cannot be deleted.</li>
 <li>In Bézier mode, use <strong>Smooth handles</strong> to align tangents and <strong>Straighten segments</strong> to remove bending. Select a segment and use <strong>Insert point</strong> to split it while keeping its shape.</li>
 <li>Use <strong>Mirror X</strong> to flip the input direction or <strong>Mirror Y</strong> to flip the output direction. <strong>Diagonal Symmetry</strong> keeps corresponding edits mirrored when available. Use <strong>Undo</strong> or <strong>Ctrl+Z</strong> to step back.</li>
 <li>Use the curve clipboard controls to <strong>Copy curve</strong> or <strong>Paste curve</strong>. Use <strong>Save preset</strong> and <strong>Load preset</strong> to reuse curves from a file across profiles.</li>
