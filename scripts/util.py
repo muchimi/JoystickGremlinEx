@@ -265,8 +265,9 @@ def SetMode(mode_name: str):
 
 def SetLastMode():
     """returns to the last mode"""
-    eh = gremlin.event_handler.EventHandler()
-    eh.change_mode(eh.previous_mode)
+    import gremlin.control_action
+
+    gremlin.control_action.switch_to_previous_mode()
 
 
 def RunMacro(macro):

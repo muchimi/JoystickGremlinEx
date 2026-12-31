@@ -1333,7 +1333,7 @@ class OptionsDialog(BaseDialogUi):
             "Check for updates",
             checked=self.config.check_for_updates_enabled,
             callback=self._handle_check_for_updates_changed,
-            tooltip="If enabled, GremlinEx will check for updates on startup.",
+            tooltip="Check GitHub on startup and show a prompt when a newer GremlinEx build is available.",
         )
 
         column_widget = QtWidgets.QWidget()
@@ -1901,7 +1901,7 @@ class OptionsDialog(BaseDialogUi):
         self.tab_container.addTab(content_widget, "Remote Control")
 
     def _handle_check_for_updates_changed(self, checked: bool):
-        self.config.check_for_updates = checked
+        self.config.check_for_updates_enabled = checked
 
     def _handle_firewall_check(self):
         """Checks firewall rules and applies the accepted settings to Options."""

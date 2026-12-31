@@ -66,6 +66,18 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T143):
+
+- Fix: API (mouse): mouse controller stops after first frame on profile start.
+
+- Fix: API (previous mode): prior mode gets overwritten with new mode so previous mode calls do not change modes.
+
+- Fix: UI (system): update notifications goes to the log file only and not the main UI.  If a new version is available, a message box will pop up offering to upgrade.
+
+- Fix: API (star citizen telemetry): button hold virtual telemetry and transition (state change) telemetry run on the same UI thread that could cause, on the inputs that do both a virtual hold and a change trigger, a potential deadlock circular wait on the UI thread.  Moved the updates to a worker thread.
+
+
+
 ### (m77T142):
 
 - Change: UI (Bitfocus Editor): Polish. Add move, swap, copy and paste of buttons/knobs (manual and via drag/drop).  Add save to device, editing of panels not defined in the profile, highlight selected entry.  Simplified the UI.  More work on this is still needed - not where I want it to be yet but a step in that direction.

@@ -9,8 +9,8 @@ $ProgressPreference='SilentlyContinue'
 $repository='muchimi/JoystickGremlinEx'
 $releasesApi="https://api.github.com/repos/$repository/releases"
 $headers=@{'User-Agent'='GremlinEx-Installer';'Accept'='application/vnd.github+json'}
-$zipPattern='^gremlinEx_(\d+)_(\d+)_m(\d+)(?:(RC|T)(\d+)([A-Za-z]?))?\.zip$'
-$installerPattern='^GremlinEx-Setup-(\d+)\.(\d+)(?:ex)?-m(\d+)(?:(RC|T)(\d+)([A-Za-z]*))?\.exe$'
+$zipPattern='^gremlinEx_(\d+)_(\d+)_m(\d+)(?:((?i:RC|R|T))(\d+)([A-Za-z]*))?\.zip$'
+$installerPattern='^GremlinEx-Setup-(\d+)\.(\d+)(?:ex)?-m(\d+)(?:((?i:RC|R|T))(\d+)([A-Za-z]*))?\.exe$'
 $versionFields = 'Major', 'Minor', 'Milestone', 'Priority', 'Build', 'Revision'
 
 function Get-AssetVersion($Name, $Pattern) {

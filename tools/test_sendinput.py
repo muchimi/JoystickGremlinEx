@@ -612,7 +612,7 @@ class ControllerChecks(unittest.TestCase):
                 idle.clear()
                 controller.set_absolute_motion(10, -20)
                 self.assertTrue(emitted.wait(timeout=1))
-                send.assert_called_with(10, -20)
+                send.assert_called_with(1, -1)
                 controller.set_absolute_motion(0, 0)
                 self.assertTrue(idle.wait(timeout=1))
                 thread = controller._thread
@@ -663,29 +663,29 @@ class ControllerChecks(unittest.TestCase):
                 patch.object(controller._motion_condition, "wait", side_effect=AssertionError("active motion slept indefinitely")), \
                 patch.object(sendinput, "send_mouse_motion") as send:
             controller._control_loop()
-        self.assertEqual(send.call_args_list, [call(2, 3), call(2, 3)])
+        self.assertEqual(send.call_args_list, [call(1, 1), call(1, 1)])
         self.assertEqual(ticks, [.01, .01, .01])
 
     def test_motion_updates_keep_the_existing_active_tick(self):
         controller = self.make_controller()
-        controller.set_absolute_motion(2, 3)
-        controller._delta_generator._rate = 0
+        controller.set_absolute_motion(200, 300)
         ticks = []
 
         def wait(delay):
             ticks.append(delay)
             if len(ticks) == 1:
-                controller.set_absolute_motion(dx=7)
+                controller.set_absolute_motion(dx=-700)
             else:
                 controller._stop.set()
 
-        with patch.object(controller._stop, "wait", side_effect=wait), \
+        with patch.object(sendinput, "time", SimpleNamespace(monotonic=Mock(side_effect=[100.0, 100.02]))), \
+                patch.object(controller._stop, "wait", side_effect=wait), \
                 patch.object(sendinput, "send_mouse_motion") as send:
             controller._control_loop()
-        self.assertEqual(send.call_args_list, [call(2, 3), call(7, 3)])
+        self.assertEqual(send.call_args_list, [call(2, 3), call(-7, 3)])
         self.assertEqual(ticks, [.01, .01])
 
-    def test_profile_reset_stops_worker_and_preserves_its_stop_event(self):
+    def test_profile_restart_replaces_worker_and_accepts_axis_motion(self):
         controller = self.make_controller()
         stop_event = controller._stop
         idle = threading.Event()
@@ -702,12 +702,18 @@ class ControllerChecks(unittest.TestCase):
                 controller.start()
                 self.assertTrue(idle.wait(timeout=1))
                 thread = controller._thread
-                controller._profile_start()
+                controller.start_profile()
                 self.assertFalse(thread.is_alive())
+                self.assertTrue(controller.started)
                 self.assertIs(controller._stop, stop_event)
                 self.assertIsNone(controller._delta_generator)
                 self.assertIsNone(controller._accel_generator)
-                controller._profile_stop()
+                emitted = threading.Event()
+                with patch.object(sendinput, "send_mouse_motion", side_effect=lambda *args: emitted.set()):
+                    controller.set_absolute_motion(None, -15)
+                    self.assertTrue(emitted.wait(timeout=1))
+                    controller._profile_stop()
+                self.assertFalse(controller.started)
                 self.assertIs(controller._stop, stop_event)
             finally:
                 controller.stop()

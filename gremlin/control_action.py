@@ -56,7 +56,9 @@ def switch_mode(mode):
 def switch_to_previous_mode():
     """Switches to the previously active mode."""
     eh = gremlin.event_handler.EventHandler()
-    eh.change_mode(eh.previous_mode)
+    previous = eh.previous_runtime_mode
+    if previous and previous != eh.runtime_mode:
+        eh.change_mode(previous)
 
 
 def cycle_modes(mode_list : list):

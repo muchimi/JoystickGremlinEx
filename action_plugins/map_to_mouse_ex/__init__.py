@@ -1205,6 +1205,7 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
 
         if self.get_input_type() == InputType.JoystickAxis:
             self.action_mode = MouseAction.MouseMotion
+            self.motion_input = True
         else:
             self.action_mode = MouseAction.MouseButton
 
@@ -1249,7 +1250,7 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
         """
         # Need virtual buttons for button inputs on axes and hats
         if self.get_input_type() in [InputType.JoystickAxis, InputType.JoystickHat]:
-            return not self.motion_input
+            return self.action_mode != MouseAction.MouseMotion
         return False
 
     def _parse_xml(self, node, data=None, extra_data=None):
@@ -1259,9 +1260,10 @@ Note: Map to Keyboard Ex can also be used to send mouse button and wheel data.""
             instance
         """
 
-        self.action_mode = MouseAction.from_string(safe_read(node, "mode", str, "mousebutton"))
+        default_mode = "mousemotion" if read_bool(node, "motion-input", False) else "mousebutton"
+        self.action_mode = MouseAction.from_string(safe_read(node, "mode", str, default_mode))
 
-        self.motion_input = read_bool(node, "motion-input", False)
+        self.motion_input = self.action_mode == MouseAction.MouseMotion
         try:
             self.button_id = gremlin.types.MouseButton(safe_read(node, "button-id", int, 1))
         except ValueError as e:

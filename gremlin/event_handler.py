@@ -941,7 +941,7 @@ class EventListener(QtCore.QObject):
         self._mode_lookup_cache_lock = threading.RLock()
 
         # setup the event queue for joystick events
-        self._event_queue: FastQueue[Event] = FastQueue[Event](name="event listener queue")  # queue.Queue() # holds the queue of events waiting to be processed
+        self._event_queue: FastQueue[Event | Callable[[], None]] = FastQueue(name="event listener queue")
         self._valid_device_map = gremlin.joystick_handling.getValidJoystickDevicesMap()
 
         self.joystick_event_ui.connect(self._fireUIJoystickEventCallbacks_ui, QtCore.Qt.ConnectionType.QueuedConnection)  # no wait signal for speed
@@ -1021,6 +1021,10 @@ class EventListener(QtCore.QObject):
     def vjoy_callback(self, event: VjoyEvent):
         for callback in self._vjoy_callbacks:
             callback(event)
+
+    def queueInputCallback(self, callback: Callable[[], None]):
+        """Dispatch virtual input with its source-specific state on the joystick worker."""
+        self._event_queue.put(callback)
 
     def queueJoystickEvent(self, event):
         """queues a single joystick event"""
@@ -1138,6 +1142,12 @@ class EventListener(QtCore.QObject):
             is_running = gremlin.shared_state.is_running
 
             for event in coalesced_list:
+                if callable(event):
+                    try:
+                        event()
+                    except Exception:
+                        syslog.exception("Virtual input dispatch failed")
+                    continue
                 joystick_event_emit(event)
                 joystick_event_ui_emit(event)
 
@@ -3606,6 +3616,14 @@ class EventHandler(QtCore.QObject):
             syslog.info(f"Mode: update selector to: [{mode}]")
         el.edit_mode_ui_update.emit(mode)
 
+    def _commit_runtime_mode(self, new_mode, *, startup=False):
+        """Keep the last distinct mode across forced refreshes within a run."""
+        if startup:
+            self.previous_runtime_mode = None
+        elif new_mode != self.runtime_mode:
+            self.previous_runtime_mode = self.runtime_mode
+        self.runtime_mode = new_mode
+
     def _change_mode(self, new_mode: str, args: tuple | None = None, *, startup=False):
         """Changes the GremlinEx currently active mode.
 
@@ -3772,12 +3790,7 @@ class EventHandler(QtCore.QObject):
 
                         if self._mode_timers.activation is not activation:
                             return
-                        self.previous_runtime_mode = self.runtime_mode
-                        gremlin.shared_state.runtime_mode = new_mode
-                        # remember the last mode for this profile
-
-                        self.previous_runtime_mode = self.runtime_mode
-                        self.runtime_mode = new_mode
+                        self._commit_runtime_mode(new_mode, startup=startup)
                         if verbose:
                             syslog.info(f"CHANGE MODE: [{current_profile.name}] - Runtime Mode switch to: {new_mode}")
                         if emit:

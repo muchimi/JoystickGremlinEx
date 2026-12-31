@@ -33,7 +33,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _REPOSITORY = "muchimi/JoystickGremlinEx"
 _RELEASE_API = f"https://api.github.com/repos/{_REPOSITORY}/releases/latest"
-_VERSION = r"(\d+)\.(\d+)(?:ex)?-m(\d+)(?:(RC|T)(\d+)([A-Za-z]*))?"
+_VERSION = r"(\d+)\.(\d+)(?:ex)?-m(\d+)(?:((?i:RC|R|T))(\d+)([A-Za-z]*))?"
 _SERIES_TAG = re.compile(r"m(\d+)_series")
 _INSTALLER = re.compile(rf"GremlinEx-Setup-({_VERSION})(-Online)?\.exe")
 _DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
@@ -49,11 +49,12 @@ class UpdateInstaller:
 
 
 def _version_key(major, minor, milestone, kind, build, revision):
-    return int(major), int(minor), int(milestone), {None: 2, "RC": 1, "T": 0}[kind], int(build or 0), (revision or "").upper()
+    stage = {"R": 2, "RC": 1, "T": 0}[(kind or "R").upper()]
+    return int(major), int(minor), int(milestone), stage, int(build or 0), (revision or "").upper()
 
 
 def find_update(current_version):
-    """Return a newer setup from the latest stable release, preferring bundled at equal versions."""
+    """Compare every installer under the shared series tag, preferring bundled builds on ties."""
     current = re.fullmatch(_VERSION, current_version)
     if not current:
         raise ValueError("Unrecognized GremlinEx version")

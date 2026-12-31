@@ -157,18 +157,21 @@ class FixedMouseMotion(MouseMotion):
 
         :param dx motion along the x axis in pixels per rate
         :param dy motion along the y axis in pixels per rate
-        :param rate: rate in seconds
+        :param rate: seconds between fixed steps, or None for pixels per second
         """
         super().__init__(dx, dy)
         self._call_time = None
-        rate = max(rate, 0)
-        self._rate = rate
+        self._rate = None if rate is None else max(rate, 0)
 
     def set_dx(self, value):
         """Updates the x velocity.
 
         :param value speed in pixels per second along the x axis
         """
+        if self._rate is None and value != self.dx:
+            self._tick_dx_value, self._tick_dx_time = self._compute_values(value)
+            if self.dx * value <= 0:
+                self._dx_timestamp = 0
         self.dx = value
 
     def set_dy(self, value):
@@ -176,9 +179,15 @@ class FixedMouseMotion(MouseMotion):
 
         :param value speed in pixels per second along the y axis
         """
+        if self._rate is None and value != self.dy:
+            self._tick_dy_value, self._tick_dy_time = self._compute_values(value)
+            if self.dy * value <= 0:
+                self._dy_timestamp = 0
         self.dy = value
 
     def __call__(self):
+        if self._rate is None:
+            return super().__call__()
         time_now = time.monotonic()
         if self._call_time is None or self._call_time <= time_now:
             self._call_time = time_now + self._rate  # next call time
@@ -269,14 +278,12 @@ class MouseController:
         self._motion_condition = threading.Condition()
         self._thread = None
         el = gremlin.event_handler.EventListener()
-        el.profile_start.connect(self._profile_start)
         el.profile_stop.connect(self._profile_stop)
 
-    def _profile_start(self):
-        self.stop()
-        with self._motion_condition:
-            self._delta_generator = None
-            self._accel_generator = None
+    def start_profile(self):
+        """Reset before starting so profile_start callbacks can submit motion."""
+        self._profile_stop()
+        self.start()
 
     def _profile_stop(self):
         self.stop()
@@ -295,7 +302,7 @@ class MouseController:
         with self._motion_condition:
             self._motion_type = MotionType.Fixed
             if self._delta_generator is None:
-                self._delta_generator = FixedMouseMotion(dx, dy)
+                self._delta_generator = FixedMouseMotion(dx, dy, rate=None)
             else:
                 if dx is not None:
                     self._delta_generator.set_dx(dx)

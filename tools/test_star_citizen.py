@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from importlib import import_module
@@ -2180,6 +2181,19 @@ class StarCitizenInputTests(unittest.TestCase):
         joystick_handling.registerSpecialDevices()
         joystick_handling._joystick_initialized = True
         cls.device = joystick_handling.getDevice(shared_state.star_citizen_tab_guid)
+        # Run just the input worker without installing global keyboard/mouse hooks.
+        from gremlin.event_handler import EventListener
+        from gremlin.fastqueue import FastQueue
+
+        listener = EventListener()
+        if getattr(listener, "_event_thread", None) is None:
+            worker_state = patch.multiple(
+                listener, create=True, _event_queue=FastQueue(), _event_event=threading.Event(), _event_thread=None
+            )
+            worker_state.start()
+            cls.addClassCleanup(worker_state.stop)
+            listener.startEventThread()
+            cls.addClassCleanup(listener.stopEventThread)
 
     def setUp(self):
         from gremlin import base_profile, shared_state
@@ -2557,6 +2571,52 @@ class StarCitizenInputTests(unittest.TestCase):
         with patch.object(config, "_profile_data", saved):
             self.assertEqual(config.get_last_input(self.guid), (self.device.device_id, InputType.StarCitizen, 4))
 
+    def drain_inputs(self, service):
+        done = threading.Event()
+        service._listener.queueInputCallback(done.set)
+        self.assertTrue(done.wait(3), "input worker did not drain telemetry events")
+
+    def test_delayed_telemetry_dispatch_preserves_edges_and_drops_previous_activation(self):
+        from gremlin import shared_state
+
+        with patch.object(telemetry, "telemetry_enabled", return_value=False):
+            service = StarCitizenClient.klass()
+        self.addCleanup(service.close)
+        listener = service._listener
+        service._profile_started()
+        field = "vehicle/flight/instruments/boost/engaged"
+        boost = telemetry.TelemetryInput(1869702001, "Boost Engaged", f"/star-citizen/{field}/state", field)
+        held = boost.button
+        pulse = telemetry.BUTTONS[1]
+        received = []
+
+        def record(event):
+            if event.device_guid == self.guid:
+                received.append((threading.current_thread(), event.identifier, event.is_pressed, service.is_pressed(event.identifier)))
+
+        listener.joystick_event.connect(record)
+        self.addCleanup(listener.joystick_event.disconnect, record)
+        with (
+            patch.object(shared_state, "is_running", True),
+            patch.object(telemetry, "_catalog_buttons", return_value={held: boost, pulse.button: pulse}),
+        ):
+            gate = threading.Event()
+            listener.queueInputCallback(lambda: gate.wait(3))
+            try:
+                service._emit_inputs(service._activation, [], {held})
+                service._profile_stopping()
+                service._profile_started()
+                service._emit_inputs(service._activation, [], {held})
+                service._emit_inputs(service._activation, [(pulse, "off", "on")], set())
+                self.assertEqual(received, [])
+            finally:
+                gate.set()
+            self.drain_inputs(service)
+        self.assertEqual(received, [
+            (listener._event_thread, button, pressed, pressed)
+            for button in (held, pulse.button) for pressed in (True, False)
+        ])
+
     def test_telemetry_pulse_reaches_a_registered_button_callback(self):
         from gremlin import shared_state
         from gremlin.event_handler import Event, EventHandler
@@ -2576,6 +2636,7 @@ class StarCitizenInputTests(unittest.TestCase):
         service._profile_started()
         with patch.object(shared_state, "is_running", True), patch.object(shared_state, "runtime_mode", self.mode):
             service._emit_inputs(service._activation, [(telemetry.BUTTONS[1], "retracted", "deployed")], frozenset())
+            self.drain_inputs(service)
         self.assertEqual(
             [(event.event_type, event.getInputType(), event.identifier, event.is_pressed) for event in received],
             [
@@ -2610,6 +2671,7 @@ class StarCitizenInputTests(unittest.TestCase):
             service._emit_inputs(activation, [], {gear})
             service._emit_inputs(activation, [], set())
             self.assertFalse(joystick_handling.get_button(self.guid, gear))
+            self.drain_inputs(service)
         self.assertEqual(received, [(gear, True, True), (engines, True, True), (engines, False, False), (gear, False, False)])
 
 
@@ -3156,6 +3218,7 @@ class StarCitizenInputTests(unittest.TestCase):
         ):
             service._read_telemetry()
             self.app.processEvents()
+            self.drain_inputs(service)
 
         self.assertEqual(edges, [True, False] * 2)
         self.assertEqual(initial.count("/star-citizen/engines/on"), 2)

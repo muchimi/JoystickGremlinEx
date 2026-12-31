@@ -732,7 +732,7 @@ class CodeRunner:
             else:
                 syslog.info(f"PROFILE START: Restoring the last active profile mode for this profile: '{mode}'")
 
-            sendinput.MouseController().start()
+            sendinput.MouseController().start_profile()
 
             if mode not in mode_list:
                 syslog.error(f"Unable to select startup mode: '{mode}' no longer exists")
@@ -1013,7 +1013,7 @@ class CodeRunner:
         """Resets all states to their default values."""
         first_node = self._inheritance_tree.children[0].name
         self.event_handler.active_mode = first_node
-        self.event_handler.previous_mode = first_node
+        self.event_handler.previous_runtime_mode = None
         gremlin.input_devices.callback_registry.clear()
 
 

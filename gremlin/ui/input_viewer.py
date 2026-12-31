@@ -25,7 +25,7 @@ from collections.abc import Callable
 
 from lxml import etree
 from psygnal import Signal
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from shiboken6 import Shiboken
 
 import dinput
@@ -68,6 +68,28 @@ from gremlinEx import DeviceSummary
 
 syslog = logging.getLogger("system")
 QWIDGETSIZE_MAX = 16777215
+
+
+class CursorPositionLabel(QtWidgets.QLabel):
+    """Show desktop coordinates while the keyboard/mouse viewer is visible."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._timer = QtCore.QTimer(self)
+        self._timer.timeout.connect(self._update_position)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._update_position()
+        self._timer.start(50)
+
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def _update_position(self):
+        pos = QtGui.QCursor.pos()
+        self.setText(f"Keyboard/Mouse Visualizer    Cursor X: {pos.x()}    Y: {pos.y()}")
 
 
 @gremlin.singleton_decorator.SingletonDecorator
@@ -1935,7 +1957,7 @@ States can be toggled by clicking on the state button.  Expression states will u
         if not widget:
             widget = QtWidgets.QWidget()
             layout = QtWidgets.QVBoxLayout(widget)
-            layout.addWidget(QtWidgets.QLabel("Keyboard/Mouse Visualizer:"))
+            layout.addWidget(CursorPositionLabel(widget))
 
             self.keyboard_widget = gremlin.ui.virtual_keyboard.QKeyboardWidget(release_wheel=True)
             # self.keyboard_widget.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)

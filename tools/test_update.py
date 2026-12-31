@@ -27,6 +27,25 @@ def make_asset(version, suffix="", *, tag="m77_series", **overrides):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_shared_tag_uses_stage_then_numeric_build_regardless_of_asset_order(self):
+        release = {"tag_name": "m77_series", "draft": False, "prerelease": False}
+        for installed, builds, expected in (
+            ("T9", ["T142", "T99", "T141A"], "T142"),
+            ("T999", ["RC10", "T1000", "RC9"], "RC10"),
+            ("RC999", ["T1000", "R2", "RC1000", "R1"], "R2"),
+            ("R2", ["R10", "R9", "RC999"], "R10"),
+            ("R10", ["R10", "RC999", "T999"], None),
+            ("RC1", ["T999"], None),
+        ):
+            with self.subTest(installed=installed), patch.object(update, "build_opener") as opener:
+                release["assets"] = [make_asset("1.0ex-m77" + build) for build in builds]
+                opener.return_value.open.return_value = io.BytesIO(json.dumps(release).encode())
+                result = update.find_update("1.0ex-m77" + installed)
+                if expected:
+                    self.assertEqual(result.version, "1.0ex-m77" + expected)
+                else:
+                    self.assertIsNone(result)
+
     def test_chooses_newest_revision_and_prefers_bundled_installer(self):
         release = {
             "tag_name": "m77_series",
@@ -108,7 +127,7 @@ class UpdateTests(unittest.TestCase):
 
 
 class UpdateDialogTests(unittest.TestCase):
-    def test_help_action_displays_results_through_shared_message_boxes(self):
+    def test_startup_and_help_use_shared_message_boxes(self):
         from PySide6 import QtCore, QtGui, QtWidgets
 
         import gremlin.base_profile
@@ -135,9 +154,9 @@ class UpdateDialogTests(unittest.TestCase):
         self.addCleanup(timer.stop)
 
         installer = update.UpdateInstaller("1.0ex-m77T999", "setup.exe", "https://github.com/example", 100, None)
-        for result in (None, installer):
+        for check, result in ((controller.check, None), (controller.check, installer), (action.trigger, None), (action.trigger, installer)):
             with patch.object(update, "find_update", return_value=result):
-                action.trigger()
+                check()
                 deadline = monotonic() + 2
                 while (controller._checking or not action.isEnabled()) and monotonic() < deadline:
                     app.processEvents()
@@ -145,10 +164,12 @@ class UpdateDialogTests(unittest.TestCase):
                 self.assertTrue(action.isEnabled())
                 self.assertFalse(controller._checking)
 
-        self.assertEqual(len(dialogs), 2)
-        self.assertEqual(dialogs[0][:2], ("No updates available.", f"Installed version: GremlinEx {version.APPLICATION_VERSION}"))
-        self.assertIn(installer.version, dialogs[1][0])
-        self.assertEqual(dialogs[1][2], QtWidgets.QMessageBox.StandardButton.No)
+        self.assertEqual(len(dialogs), 3)
+        self.assertEqual(dialogs[1][:2], ("No updates available.", f"Installed version: GremlinEx {version.APPLICATION_VERSION}"))
+        self.assertEqual(dialogs[0], dialogs[2])
+        self.assertIn(installer.version, dialogs[0][0])
+        self.assertIn(version.APPLICATION_VERSION, dialogs[0][1])
+        self.assertEqual(dialogs[0][2], QtWidgets.QMessageBox.StandardButton.No)
 
 
 if __name__ == "__main__":

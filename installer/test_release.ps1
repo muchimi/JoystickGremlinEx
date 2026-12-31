@@ -74,6 +74,11 @@ try {
     Assert-Update '1.0ex-m77T110A'
     Assert-Update '1.0ex-m77T111'
     Assert-Update '1.0ex-m77'
+    $latestRelease.assets += New-Asset 'GremlinEx-Setup-1.0ex-m77RC2.exe'
+    Assert-Update '1.0ex-m77T999' 'GremlinEx-Setup-1.0ex-m77RC2.exe'
+    $latestRelease.assets += New-Asset 'GremlinEx-Setup-1.0ex-m77R1.exe'
+    Assert-Update '1.0ex-m77RC999' 'GremlinEx-Setup-1.0ex-m77R1.exe'
+    Assert-Update '1.0ex-m77R1'
     $latestRelease = $releases[1]
     Assert-Update '1.0ex-m77T110' 'GremlinEx-Setup-1.0ex-m78.exe' 'm78_series'
     $latestRelease.prerelease = $true

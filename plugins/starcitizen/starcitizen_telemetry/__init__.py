@@ -703,7 +703,8 @@ class StarCitizenClient(QtCore.QObject):
 
         self.device_guid = shared_state.star_citizen_tab_guid
         self.current_button = None
-        self._held_buttons = set()
+        self._held_buttons = frozenset()
+        self._dispatch_state = threading.local()
         self._held_definitions = {}
         self.preview_held_buttons = frozenset()
         self.status = "Waiting for Star Citizen"
@@ -808,6 +809,10 @@ class StarCitizenClient(QtCore.QObject):
         self.frame_changed.emit(frame)
 
     def is_pressed(self, button):
+        state = getattr(self._dispatch_state, "buttons", None)
+        if state is not None:
+            held, pulse = state
+            return button == pulse or button in held
         return button == self.current_button or button in self._held_buttons
 
     @property
@@ -972,7 +977,7 @@ class StarCitizenClient(QtCore.QObject):
         with self._lock:
             self._activation = None
             self._started_session = None
-            self._held_buttons.clear()
+            self._held_buttons = frozenset()
             self._held_definitions.clear()
             pending = tuple(self._commands)
         for command in pending:
@@ -1320,7 +1325,7 @@ class StarCitizenClient(QtCore.QObject):
         released = self._held_buttons - held_buttons
         pressed = held_buttons - self._held_buttons
         previous_definitions = self._held_definitions
-        self._held_buttons = set(held_buttons)
+        self._held_buttons = frozenset(held_buttons)
         self._held_definitions = {button: definitions[button] for button in held_buttons}
         osc = None
         if (released or pressed or transitions) and gremlin.config.Configuration().startup_osc_enabled:
@@ -1348,12 +1353,24 @@ class StarCitizenClient(QtCore.QObject):
 
     def _emit_button(self, activation, item, previous, value, pressed, osc):
         event = self._button_event(item, previous, value, pressed)
+        # The UI may have processed later frames by the time mappings query this edge.
+        buttons = self._held_buttons, self.current_button
         self.input_event.emit(event)
         if self._activation is not activation:
             return
-        self._listener.joystick_event.emit(event)
+        self._listener.queueInputCallback(lambda: self._dispatch_button(activation, event, buttons))
         if osc is not None and self._activation is activation:
             osc.osc_message.emit(item.address, (float(pressed),))
+
+    def _dispatch_button(self, activation, event, buttons):
+        # Mappings can wait for UI-thread vJoy writes. Never run them on the UI thread.
+        if self._activation is not activation or not gremlin.shared_state.is_running:
+            return
+        self._dispatch_state.buttons = buttons
+        try:
+            self._listener.joystick_event.emit(event)
+        finally:
+            del self._dispatch_state.buttons
 
     def _button_event(self, item, previous, value, pressed):
         from gremlin.event_handler import Event

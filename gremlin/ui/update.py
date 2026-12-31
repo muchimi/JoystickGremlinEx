@@ -67,9 +67,7 @@ class UpdateController(QtCore.QObject):
         manual, self._manual = self._manual, False
         if error is not None:
             syslog.warning("Update check failed: %s", error)
-        if not manual:
-            if installer is not None:
-                syslog.info("GremlinEx %s is available. Use Help > Check for Updates to download it.", installer.version)
+        if not manual and installer is None:
             return
 
         self._action.setEnabled(False)
@@ -86,8 +84,11 @@ class UpdateController(QtCore.QObject):
             else:
                 MessageBoxYesNo(
                     title=_TITLE,
-                    prompt=f"GremlinEx {installer.version} is available. Download the installer?",
-                    informative_text=f"Current build {version.APPLICATION_VERSION}. Download size {installer.size / (1024 * 1024):,.0f} MiB.",
+                    prompt=f"GremlinEx {installer.version} is available.",
+                    informative_text=(
+                        f"Installed version: GremlinEx {version.APPLICATION_VERSION}\n\n"
+                        f"Download the new installer ({installer.size / (1024 * 1024):,.0f} MiB)?"
+                    ),
                     callback=lambda result: self._download(installer) if result == QtWidgets.QMessageBox.StandardButton.Yes else None,
                     parent=self._window,
                     default_button=QtWidgets.QMessageBox.StandardButton.No,

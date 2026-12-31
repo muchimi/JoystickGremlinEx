@@ -154,6 +154,46 @@ class ProfileStopTests(unittest.TestCase):
 
         self.assertEqual(starts, [0, 1, 2])
 
+    def test_mouse_axis_moves_and_stops_without_a_virtual_button(self):
+        from action_plugins.map_to_mouse_ex import MapToMouseEx, MapToMouseExFunctor, MouseAction
+        from gremlin import sendinput
+
+        action = SimpleNamespace(
+            get_input_type=lambda: InputType.JoystickAxis, action_mode=MouseAction.MouseMotion,
+            motion_input=False, direction=90, deadzone=0.01, invert=False, min_speed=5,
+            max_speed=15, exec_on_press=True, exec_on_release=False,
+        )
+        self.assertFalse(MapToMouseEx.requires_virtual_button(action))
+        functor = SimpleNamespace(action_data=action, getCurveData=lambda *_: [])
+        functor._perform_axis_motion = MapToMouseExFunctor._perform_axis_motion.__get__(functor)
+        event = SimpleNamespace(event_type=InputType.JoystickAxis, value=-1.0, is_pressed=False)
+        with patch.object(sendinput, "MouseController") as controller:
+            MapToMouseExFunctor.process_event(functor, event, None)
+            controller.return_value.set_absolute_motion.assert_called_with(-15, None)
+            event.value = 0.0
+            MapToMouseExFunctor.process_event(functor, event, None)
+            controller.return_value.set_absolute_motion.assert_called_with(0, None)
+
+    def test_previous_mode_tracks_distinct_switches_within_one_run(self):
+        from gremlin.control_action import switch_to_previous_mode
+
+        handler = EventHandler()
+        with (
+            patch.object(shared_state, "runtime_mode", "Old"),
+            patch.object(shared_state, "previous_runtime_mode", "Older"),
+            patch.object(handler, "change_mode", side_effect=handler._commit_runtime_mode) as change,
+        ):
+            handler._commit_runtime_mode("Default", startup=True)
+            switch_to_previous_mode()
+            change.assert_not_called()
+            handler.change_mode("Combat")
+            handler.change_mode("Landing")
+            handler._commit_runtime_mode("Landing")
+            switch_to_previous_mode()
+            self.assertEqual(handler.runtime_mode, "Combat")
+            switch_to_previous_mode()
+            self.assertEqual(handler.runtime_mode, "Landing")
+
     def test_stop_discards_blocked_mode_change_before_restart(self):
         handler = EventHandler()
         self.addCleanup(handler.stop_mode_queue)
