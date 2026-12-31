@@ -15,6 +15,11 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# THIRD PARTY LICENSE NOTICE
+# This module uses third-party software features data subject to the publisher's own licensing terms.
+# Please refer to the respective licensing documentation for details on their licenses.
+# https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE
 
 
 """File-backed Star Citizen telemetry changes and connection diagnostics."""
@@ -28,7 +33,6 @@ from threading import Event, Lock, Thread
 
 from gremlin.telemetry import TelemetryHub
 from gremlin.util import userprofile_path
-
 
 MAX_BYTES = 10_000_000
 _started = set()

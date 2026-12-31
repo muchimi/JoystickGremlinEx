@@ -16,6 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+# THIRD PARTY LICENSE NOTICE
+# This module uses third-party software features data subject to the publisher's own licensing terms.
+# Please refer to the respective licensing documentation for details on their licenses.
+# https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE
 
 """Wire-compatible subset of the Star Citizen telemetry service.
 

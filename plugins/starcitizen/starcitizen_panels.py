@@ -15,7 +15,11 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-
+#
+# THIRD PARTY LICENSE NOTICE
+# This module uses third-party software features data subject to the publisher's own licensing terms.
+# Please refer to the respective licensing documentation for details on their licenses.
+# https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE
 
 """Native Overlay/Web pages delivered with the Star Citizen plugin."""
 
@@ -26,15 +30,15 @@ from html import escape
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-from .cockpit_layout import PAGES as STATIONS
-
 from gremlin import shared_state
 from gremlin.ui.obs_overlay import OverlayManager
 from gremlin.ui.obs_overlay.bindings import binding_is_configured
-from gremlin.ui.obs_overlay.overlay_package import PackageImport, read_package
 from gremlin.ui.obs_overlay.images import overlay_images_dir
-from gremlin.ui.obs_overlay.package_media import install_media
 from gremlin.ui.obs_overlay.overlay_input import restore_overlay_mappings_from_widgets
+from gremlin.ui.obs_overlay.overlay_package import PackageImport, read_package
+from gremlin.ui.obs_overlay.package_media import install_media
+
+from .cockpit_layout import PAGES as STATIONS
 
 syslog = logging.getLogger("system")
 ASSET_DIR = Path(__file__).resolve().parent / "panels"

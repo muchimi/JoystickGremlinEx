@@ -844,6 +844,9 @@ If the key does not arrive, watch **Panel Command** in Input Viewer while you ta
 
 The **Star Citizen Cockpit** entry in the Web Services index opens all ten panels. Use the tabs along the top to move between them. You can add the cockpit to your existing profile without importing a demo layout.
 
+**IMPORTANT** This feature utilizes a game feature subject to a third party license governing its use.  Please review the [Cloud Imperium Games Star Citizen Telemetry feature license](# https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE).  You are responsible for ensuring that your usage of GEX features and usage of Star Citizen Telemetry data is compliant with these terms.
+
+
 #### Connect the cockpit to your ship
 
 1. Stop the profile in GEX. Under **Plugins**, select **Star Citizen**. If it is missing, choose **Add Plugin** and open `starcitizen/StarCitizen.py`.

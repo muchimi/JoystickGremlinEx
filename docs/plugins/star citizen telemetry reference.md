@@ -1,5 +1,8 @@
 # Star Citizen 5.0 telemetry reference
 
+**IMPORTANT** This feature utilizes a game feature subject to a third party license governing its use.  Please review the [Cloud Imperium Games Star Citizen Telemetry feature license](# https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE).  You are responsible for ensuring that your usage of GEX features and usage of Star Citizen Telemetry data is compliant with these terms.
+
+
 Use this reference to find a GremlinEx reading, check its units and trace it to the field sent by Star Citizen. The **183 reading addresses** below include 169 scalar game fields, six readings from collections and eight values calculated by GremlinEx. The six game events are separate button pulses.
 
 [Connection setup](../devices/star_citizen_user_guide.md#enable-telemetry-in-star-citizen-50) · [Inputs and triggers](../devices/star_citizen_inputs.md) · [Backing module examples](../devices/star_citizen_module_api.md) · [Game actions](#game-actions)
