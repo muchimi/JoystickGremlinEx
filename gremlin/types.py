@@ -1289,6 +1289,7 @@ class VjoyAction(enum.Enum):
     VJoyHatPress = 25  # hat press mode
     VJoyHatPulse = 26  # hat pulse mode
     VJoyBumpAxis = 27  # pulse and restore the intended axis output
+    VJoyAxisToHat = 28
 
     @staticmethod
     def is_button_action(mode):
@@ -1319,6 +1320,7 @@ class VjoyAction(enum.Enum):
     def is_hat_action(mode):
         """true if the mode is a hat output mode"""
         return mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -1380,6 +1382,8 @@ class VjoyAction(enum.Enum):
                 return "Toggles the vjoy button state"
             case VjoyAction.VJoyRangeAxis:
                 return "Sets the vjoy axis active output range"
+            case VjoyAction.VJoyAxisToHat:
+                return "Maps two axes to a four-way or eight-way hat within a radial range"
             case VjoyAction.VJoyAxisToButton:
                 return "Maps an axis range to a button value when the axis is in that range"
             case VjoyAction.VJoyEnableLocalOnly:
@@ -1447,6 +1451,8 @@ class VjoyAction(enum.Enum):
                 return "Button (Toggle)"
             case VjoyAction.VJoyRangeAxis:
                 return "Set Axis Range"
+            case VjoyAction.VJoyAxisToHat:
+                return "Axis to Hat"
             case VjoyAction.VJoyAxisToButton:
                 return "Axis to Button"
             case VjoyAction.VJoyEnableLocalOnly:

@@ -66,6 +66,12 @@ The test versions are available here: https://github.com/muchimi/JoystickGremlin
 
 # Change log
 
+### (m77T144):
+
+- New: Virtual Remap: **Axis to Hat** mode.  Meant for thumbstick to hat mapping, lets you take one axis (such as X), latch it to another axis (such as Y - does not have to be the same device).  Based on the position of the two axes output to a 4 way or 8 way hat (request #334). 
+
+- Updated third party licensing terms.
+
 ### (m77T143):
 
 - Fix: API (mouse): mouse controller stops after first frame on profile start.

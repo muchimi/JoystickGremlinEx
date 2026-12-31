@@ -192,6 +192,11 @@ def template_inputs(root):
             mode = node.get("mode", "").casefold().replace("-", "").replace("_", "")
             if mode in ("vjoymergeaxis", "20") and "merge_device_id" in node.attrib and "merge_input_id" in node.attrib:
                 entry = _binding(node, "Merged axis", "axis", "merge_device_id", "merge_input_id", allow_unassigned=True)
+            elif mode in ("vjoyaxistohat", "28"):
+                yield _binding(node, "Hat Y axis", "axis", "y-device", "y-axis", "y-guid", allow_unassigned=True)
+                modifier = node.find("hat-modifier")
+                if modifier is not None and modifier.get("input-type") == "3":
+                    entry = _binding(modifier, "Hat modifier", "button", "device-guid", "input-id", "input-guid")
             elif mode in ("vjoysetaxisstepped", "22"):
                 step_mode = node.get("step-mode", "").casefold()
                 latched = node.get("latched", "true").casefold() in ("1", "true", "yes")

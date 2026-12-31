@@ -19,6 +19,7 @@ Start on the left with the signal your control supplies. A **linear input** repo
 | --- | --- |
 | Linear → axis | Use [Absolute](#absolute-axis-mapping) to follow position. Use [Relative](#relative-axis-mapping) to adjust the current output while the source is deflected. |
 | Linear → button | Set an [axis range](#turn-an-axis-range-into-a-button) around a detent. Choose **Hold** for the time spent in the range or **Pulse** for a timed press. |
+| Two linear axes → hat | Choose [Axis to Hat](#axis-to-hat) to turn a thumbstick into a four-way or eight-way hat. |
 | Momentary → button | Choose [Hold](#map-buttons) to follow the physical press, **Pulse** for a fixed duration or **Toggle** to alternate on and off. |
 | Momentary → axis | [Set a fixed value](#set-an-axis-with-a-button), or use [Velocity, Stepped or Encoder](#control-an-axis-with-two-inputs) for movement while held, preset positions or individual pulses. |
 
@@ -47,6 +48,7 @@ This guide applies to GEX m77 and later. See the walkthroughs for single-axis ma
     - [Pulse timing](#pulse-timing)
   - [Turn an axis range into a button](#turn-an-axis-range-into-a-button)
   - [Map hats](#map-hats)
+    - [Axis to Hat](#axis-to-hat)
     - [Hat to virtual hat](#hat-to-virtual-hat)
     - [Button to hat](#button-to-hat)
     - [Hat to buttons](#hat-to-buttons)
@@ -139,7 +141,7 @@ The Mode list changes with the input type. Select the source input first, then c
 
 | Source | Available behavior families |
 | --- | --- |
-| Axis | Direct axis output, axis-to-button, axis merging |
+| Axis | Direct axis output, axis-to-button, axis merging, or Axis to Hat with a second axis |
 | Button or input treated as a button | Button hold, invert, press, release, pulse, or toggle. Hat output, axis inversion, fixed or stepped axis values, axis bump, axis range, axis merging, and local or remote control commands. |
 | Hat | Direct hat output or hat-to-button mapping |
 
@@ -261,6 +263,21 @@ Use Hold or Pulse when the output needs to respond to the axis entering or leavi
 ## Map hats
 
 Select the whole-hat row to send every direction to a virtual hat or assign several directions in **Hat to buttons**. To map just one direction or the return to center, select its [hat position button](../devices/joystick_gamepad_user_guide.md#map-individual-hat-positions) on the device tab. Virtual Remap then offers the same output choices as for a joystick button.
+
+### Axis to Hat
+
+Use **Axis to Hat** to turn a thumbstick into a four-way or eight-way virtual hat. Add the action once, on the horizontal axis. Moving either axis updates the hat.
+
+1. On the stick's **X axis**, add **Virtual Remap** and select **Axis to Hat**.
+2. Choose a virtual device and the output hat.
+3. Under **Secondary axis (Y)**, use **Listen** and move the stick vertically, or select the device and axis manually. This uses the same picker as Merge Axis and can read another device.
+4. Choose **4-way** for the cardinal directions or **8-way** to include diagonals. Each direction covers 90 or 45 degrees respectively.
+5. Set **Inner radius** and **Outer radius**. The defaults of **95%** and **100%** activate the hat only near the rim. For a stick that falls short of full travel, try **90%** and **100%**.
+6. To use the hat only while holding a pinky button, bind it under **Hold to enable (optional)**. Pressing or releasing the button updates the hat even when the stick is stationary. If you also map the stick to analog outputs, configure those actions separately to run while the button is released.
+
+The radius measures distance from the center, capped at 100% so full diagonals stay active. Both limits are inclusive. The center always returns the hat to neutral, as does moving outside the selected range or releasing the modifier.
+
+Check the output in the Input Viewer. With the defaults, moving halfway right should leave the hat centered. Moving fully right should send East. In eight-way mode, rolling the stick along the rim toward the top should send North-East and then North.
 
 ### Hat to virtual hat
 

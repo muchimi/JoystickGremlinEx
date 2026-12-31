@@ -95,6 +95,12 @@ def _action_references(action, device_guid):
         elif VjoyAction.is_hat_action(mode):
             yield (HAT, action.vjoy_hat_id), "Virtual Remap target"
 
+    if mode == VjoyAction.VJoyAxisToHat:
+        radial = action.radial_hat
+        if radial.secondary.device_guid == device_guid:
+            yield (AXIS, radial.secondary.input_id), "Hat Y axis"
+        if radial.modifier and radial.modifier.device_guid == device_guid:
+            yield (radial.modifier.kind, radial.modifier.input_id), "Hat modifier"
     if action.stepped_device_guid == device_guid:
         yield (action.stepped_input_type, action.stepped_input_id), "Secondary input"
     for source in action.merge_data:

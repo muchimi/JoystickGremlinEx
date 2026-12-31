@@ -253,7 +253,7 @@ class MergeWidget(QDataWidget):
     delete_requested = QtCore.Signal(object)  # requesdt to delete (passes the data block)
     changed = QtCore.Signal(object)  # request to update visualization (passes the data block)
 
-    def __init__(self, data, label: str | None = None, filter_input=None, action_data=None, parent=None):
+    def __init__(self, data, label: str | None = None, filter_input=None, action_data=None, parent=None, *, selector_only=False):
         """creates a merge axis selector
 
         :param data : the merge block that sets or stores the return data
@@ -284,23 +284,20 @@ class MergeWidget(QDataWidget):
         self.merge_selector_device_widget = QDataComboBox()
         self.merge_selector_input_widget = QDataComboBox()
 
-        merge_remove_widget = Buttons.getRemoveWidget(callback=self._remove_cb)
-
         device_widget = QtWidgets.QWidget()
         device_layout = QtWidgets.QGridLayout(device_widget)
-        device_layout.addWidget(QtWidgets.QLabel("Merge Device:"), 0, 0)
+        device_layout.addWidget(QtWidgets.QLabel("Device:" if selector_only else "Merge Device:"), 0, 0)
         device_layout.addWidget(self.merge_selector_device_widget, 0, 1)
         device_layout.addWidget(QtWidgets.QLabel(" "), 0, 2)
-        device_layout.addWidget(QtWidgets.QLabel("Merge Axis:"), 1, 0)
+        device_layout.addWidget(QtWidgets.QLabel("Y axis:" if selector_only else "Merge Axis:"), 1, 0)
         device_layout.addWidget(self.merge_selector_input_widget, 1, 1)
 
-        self.merge_device_listen_widget = Buttons.getListenWidget(callback=self._listen_cb, tooltip="Listen for axis to merge")
+        self.merge_device_listen_widget = Buttons.getListenWidget(callback=self._listen_cb, tooltip="Listen for the secondary axis")
         device_layout.addWidget(self.merge_device_listen_widget, 0, 2)
-        device_layout.addWidget(merge_remove_widget, 0, 3)
+        if not selector_only:
+            device_layout.addWidget(Buttons.getRemoveWidget(callback=self._remove_cb), 0, 3)
         device_layout.setColumnStretch(4, 2)
 
-        self.merge_curve_widget = QCurveWidget()
-        self.merge_curve_widget.curveChanged.connect(self._handle_curve_changed)
         self._repeater_widget = None
         self._repeater_label_widget = None
 
@@ -314,6 +311,13 @@ class MergeWidget(QDataWidget):
         self.merge_input_map = {}  # holds the list of axes for the given device by device_id(str)
         self._merge_enabled = False
 
+        if selector_only:
+            self.main_layout.addWidget(self.container_merge_widget)
+            self.updateDevices()
+            return
+
+        self.merge_curve_widget = QCurveWidget()
+        self.merge_curve_widget.curveChanged.connect(self._handle_curve_changed)
         # merge operation mode
         self._merge_widgets_map = {}
 
@@ -434,53 +438,18 @@ class MergeWidget(QDataWidget):
             return
 
         devices = sorted(joystick_handling.axis_input_devices(), key=lambda x: x.name.casefold())
-        self._merge_enabled = len(devices) > 0  # assume enabled
+        devices = [dev for dev in devices if dev.device_guid != self.action_data.hardware_device_guid or dev.axis_count > 1]
+        self._merge_enabled = bool(devices)
 
-        # figure out the default device to use
-        default_device = None
-        selected_input_id = 1
-        if self.data.device_id:
-            default_device: dinput.DeviceSummary = next((dev for dev in devices if dev.device_id == self.data.device_id), None)
-            if default_device:
-                if default_device.device_guid == self.action_data.hardware_device_guid:
-                    # the merge device to pick is the same as the current device
-                    if default_device.axis_count == 1:
-                        # there is only one input which is already used
-                        self._merge_enabled = False
-
-                valid_input_ids = default_device.getValidAxisInputIds()
-                if self.data.input_id and self.data.input_id in valid_input_ids:
-                    selected_input_id = self.data.input_id
-
-        if not default_device:
-            default_device = next(
-                (dev for dev in devices if dev.device_guid == self.action_data.hardware_device_guid),
-                None,
-            )
-            if default_device:
-                axis_count = default_device.axis_count
-                if axis_count == 1:
-                    # there is only one input which is already used
-                    self._merge_enabled = False
-
-                else:
-                    # pick a suitable input
-                    input_id = self.action_data.hardware_input_id
-                    if input_id < axis_count:
-                        # pick next if possible
-                        selected_input_id = input_id + 1
-                    elif input_id > 1:
-                        # pick one below if next not available
-                        selected_input_id = input_id - 1
-
-                    self.data.input_id = selected_input_id
-
-        if not self._merge_enabled:
+        if not devices:
+            self.merge_selector_device_widget.setPlaceholderText("No other axis available")
             return
-
-        if not default_device:
-            # pick the first one if nothing else got selected
-            default_device = devices[0]
+        default_device = next((dev for dev in devices if dev.device_id == self.data.device_id), None)
+        missing_device = self.data.device_id and default_device is None
+        selected_input_id = self.data.input_id
+        if default_device is None:
+            default_device = next((dev for dev in devices if dev.device_guid == self.action_data.hardware_device_guid), devices[0])
+            selected_input_id = self.action_data.hardware_input_id + 1 if default_device.device_guid == self.action_data.hardware_device_guid else None
 
         selected_device_index = devices.index(default_device)
         with QtCore.QSignalBlocker(self.merge_selector_device_widget):
@@ -500,16 +469,17 @@ class MergeWidget(QDataWidget):
 
         self.last_merge_device_id = None
 
+        if missing_device:
+            # Keep the saved binding intact until the user chooses a replacement.
+            with QtCore.QSignalBlocker(self.merge_selector_device_widget):
+                self.merge_selector_device_widget.setPlaceholderText("Saved device unavailable")
+                self.merge_selector_device_widget.setCurrentIndex(-1)
+            return
         self._update_axis_list(default_device.device_id, selected_input_id)
 
         # select the default device
         with QtCore.QSignalBlocker(self.merge_selector_device_widget):
             self.merge_selector_device_widget.setCurrentIndex(selected_device_index)
-
-        selected_input_index = self.merge_selector_input_widget.findData(selected_input_id)
-        if selected_input_index == -1:
-            selected_input_index = 0
-        self.merge_selector_input_widget.setCurrentIndex(selected_input_index)
 
     def event(self, event):
         if event.type() == QtCore.QEvent.Show:
@@ -559,31 +529,17 @@ class MergeWidget(QDataWidget):
         if self.last_merge_device_id and gremlin.util.compare_guid(self.last_merge_device_id, device_id):
             return
 
-        device = joystick_handling.getDevice(device_id)
-        input_device_guid = self.action_data.hardware_device_guid
-        input_input_id = self.action_data.hardware_input_id
-        verbose = gremlin.config.Configuration().verbose_mode_merge
+        device = self.merge_device_map.get(device_id)
 
         with QtCore.QSignalBlocker(self.merge_selector_input_widget):
             self.merge_selector_input_widget.clear()
             if not device:
                 return
-            index = 0
-
-            valid_input_ids = device.getValidAxisInputIds()
-            # gremlin.util.compare_guid(device.device_guid, input_device_id)
-            for input_id in valid_input_ids:
-                if input_id == input_input_id and gremlin.util.compare_guid(input_device_guid, device_id):
-                    # skip current input as a merge target
-                    continue
-                axis_name = device.getAxisName(input_id)
-                if verbose:
-                    syslog.info(f"merged axis: {axis_name}  input id: {input_id} item input id: {input_input_id}")
+            for input_id, axis_name in self.merge_input_map.get(device.device_id, {}).items():
                 self.merge_selector_input_widget.addItem(axis_name, input_id)
 
             index = self.merge_selector_input_widget.findData(select_input_id)
-            if index != 1:
-                self.merge_selector_input_widget.setCurrentIndex(index)
+            self.merge_selector_input_widget.setCurrentIndex(max(0, index))
 
             self.last_merge_device_id = device.device_id
 
@@ -600,8 +556,6 @@ class MergeWidget(QDataWidget):
         input_id = self.data.input_id
 
         self._update_axis_list(device_id, input_id)
-        self.data.device_id = device_id
-        self.data.input_id = input_id
         self.changed.emit(self.data)
 
     @QtCore.Slot()
@@ -2116,6 +2070,42 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
         """creates the axis merging UI components"""
         self.container_merge_stack_widget = QtWidgets.QStackedWidget()
         self.main_layout.addWidget(self.container_merge_stack_widget)
+        self.radial_widget = None
+
+    def _create_radial_widget(self):
+        from gremlin.ui.momentary_input import MomentaryBindingWidget
+
+        radial = self.action_data.radial_hat
+        self.radial_widget = MergeWidget(
+            radial.secondary, "Secondary axis (Y)", filter_input=self._filter_input,
+            action_data=self.action_data, selector_only=True,
+        )
+        self.main_layout.addWidget(self.radial_widget)
+        layout = self.radial_widget.main_layout
+        ways = QtWidgets.QComboBox()
+        for count in (4, 8):
+            ways.addItem(f"{count}-way", count)
+        ways.setCurrentIndex(ways.findData(radial.ways))
+        ways.currentIndexChanged.connect(lambda index: setattr(radial, "ways", ways.itemData(index)))
+
+        inner, outer = QtWidgets.QDoubleSpinBox(), QtWidgets.QDoubleSpinBox()
+        for box, value in ((inner, radial.inner), (outer, radial.outer)):
+            box.setRange(0, 100)
+            box.setSuffix("%")
+            box.setValue(value * 100)
+
+        def update_radius():
+            inner.setMaximum(outer.value())
+            outer.setMinimum(inner.value())
+            radial.inner, radial.outer = inner.value() / 100, outer.value() / 100
+
+        update_radius()
+        inner.valueChanged.connect(update_radius)
+        outer.valueChanged.connect(update_radius)
+        layout.addWidget(getHContainer(["Directions", ways, "Inner radius", inner, "Outer radius", outer], widget_only=True))
+        modifier = MomentaryBindingWidget(radial.modifier)
+        modifier.bindingChanged.connect(lambda binding: setattr(radial, "modifier", binding))
+        layout.addWidget(getHContainer(["Hold to enable (optional)", modifier], widget_only=True))
 
     def ensureMergeMappingLoaded(self):
         if not self._merged_ui_loaded:
@@ -2282,7 +2272,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _filter_input(self, event: gremlin.event_handler.Event) -> bool:
         # only accept axes different from the current input axis
-        if gremlin.util.compare_guid(event.device_id, self.action_data.hardware_device_id) and event.identifier == self.action_data.get_input_id():
+        if gremlin.util.compare_guid(event.device_id, self.action_data.hardware_device_id) and event.identifier == self.action_data.hardware_input_id:
             # don't listen to the same input as the current input for merged axis
             return False
         return True
@@ -2558,6 +2548,8 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
         # command modes
         match self.action_data.action_mode:
+            case VjoyAction.VJoyAxisToHat:
+                action_name = f"Virtual device {vjoy_id} hat {self.action_data.vjoy_hat_id}"
             case VjoyAction.VJoyAxisToButton:
                 action_name = f"Vjoy device {vjoy_id} button {vjoy_input_id}"
             case VjoyAction.VJoySetAxisStepped | VjoyAction.VJoySetAxis:
@@ -4400,10 +4392,10 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
             actions = ()
             if input_type == InputType.JoystickAxis:
-                # axis can only set an axis
                 actions = (
                     VjoyAction.VJoyAxis,
                     VjoyAction.VJoyAxisToButton,
+                    VjoyAction.VJoyAxisToHat,
                     VjoyAction.VJoyMergeAxis,
                 )
 
@@ -4566,14 +4558,14 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
             input_type = (
                 action._get_input_type() if hasattr(action, "_get_input_type") else action.input_type if hasattr(action, "input_type") else None
             )  # ignore
-            if input_type == self.action_data.get_input_type():
+            if input_type == self._output_input_type():
                 match input_type:
                     case InputType.JoystickAxis:
                         extra_data["axis"][action.vjoy_input_id] = True
                     case InputType.JoystickButton:
                         extra_data["buttons"][action.vjoy_input_id] = True
                     case InputType.JoystickHat:
-                        extra_data["hats"][action.vjoy_input_id] = True
+                        extra_data["hats"][getattr(action, "vjoy_hat_id", action.vjoy_input_id)] = True
 
         return True
 
@@ -4775,7 +4767,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
                         self.setWarning(f"VJOY configuration has changed and GremlinEx is unable to find the requested Vjoy hat # {input_id}")
                         return
 
-            elif input_type == InputType.JoystickHat:
+            elif input_type == InputType.JoystickHat or action_mode == VjoyAction.VJoyAxisToHat:
                 hat_ids = device.get_hat_input_ids()
                 with QtCore.QSignalBlocker(self.virtual_output_selector_widget):
                     for hat_id in hat_ids:
@@ -4790,6 +4782,7 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
     def _get_output_index(self):
         if self.action_data.action_mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -4902,7 +4895,15 @@ class VJoyRemapWidget(gremlin.input_item.AbstractActionWidget):
 
         is_axis = self.action_data.input_is_axis()  # input_type == InputType.JoystickAxis
 
-        if is_axis:
+        radial = action == VjoyAction.VJoyAxisToHat
+        if radial and self.radial_widget is None:
+            self._create_radial_widget()
+        if self.radial_widget is not None:
+            self.radial_widget.setVisible(radial)
+
+        if radial:
+            show_grid_visible = repeat_visible = False
+        elif is_axis:
             grid_visible = action == VjoyAction.VJoyAxisToButton
 
             button_range_visible = action == VjoyAction.VJoyAxisToButton
@@ -5636,7 +5637,7 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
     @property
     def direct_momentary_latch(self):
-        return self.action_mode == VjoyAction.VJoyMergeAxis or (
+        return self.action_mode in (VjoyAction.VJoyMergeAxis, VjoyAction.VJoyAxisToHat) or (
             self.action_mode == VjoyAction.VJoySetAxisStepped
             and getattr(self.action_data, "stepped_momentary", None) is not None
         )
@@ -5787,6 +5788,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         self.input_type = action_data.get_input_type()
         self.axis_scaling = action_data.axis_scaling
         self.action_mode = action_data.action_mode
+        self._radial_routes = None
+        self._radial_direction = (0, 0)
         self.step_mode = action_data.step_mode
         self.pulse_delay = action_data.pulse_delay
         self.start_pressed = action_data.button_start_value
@@ -5996,21 +5999,24 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
         self._latched_container_condition_node = container_condition_node
         self._latched_action_condition_node = action_condition_node
-        if self.action_data.action_mode == VjoyAction.VJoyMergeAxis:
+        if self.action_mode in (VjoyAction.VJoyMergeAxis, VjoyAction.VJoyAxisToHat):
+            radial = self.action_data.radial_hat if self.action_mode == VjoyAction.VJoyAxisToHat else None
+            sources = (radial.secondary,) if radial else self.action_data._merge_data
             latched = []
-            verbose = config.verbose_mode_merge
-            for data in self.action_data._merge_data:
+            for data in sources:
+                if not data.device_guid or not data.input_id:
+                    continue
                 latched.append((data.device_guid, InputType.JoystickAxis, data.input_id, self))
                 if override := data.override_input:
                     binding = (*override, self)
                     if binding not in latched:
                         latched.append(binding)
-                device = gremlin.joystick_handling.getDevice(data.device_guid)
-                if verbose:
-                    syslog.info(f"MERGE: latched [{device.name}] axis: {data.input_id}  {device.get_axis_name(data.input_id)}")
-
+                if config.verbose_mode_merge:
+                    syslog.info(f"{self.action_mode.name}: latched device {data.device_guid} axis {data.input_id}")
+            if radial and radial.modifier and radial.modifier.input:
+                latched.append((*radial.modifier.input, self))
             return latched
-            # return [(self.action_data.merge_device_guid, self.action_data.merge_input_type, self.action_data.merge_input_id)]
+
         if self.action_data.action_mode == VjoyAction.VJoySetAxisStepped:
             if self.action_data._stepped_latched:
                 if binding := getattr(self.action_data, "stepped_momentary", None):
@@ -6069,6 +6075,10 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
     def profile_start(self):
         """occurs on profile start"""
         if not self._valid:
+            return
+
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            self._radial_routes = None
             return
 
         # Rebuild topology-derived curve metadata for every profile run.
@@ -6405,6 +6415,9 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
     def profile_mode_changed(self, mode: str):
         """Sync a routing command once, when the startup mode becomes active."""
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            self._release_radial_hat()
+            return
         if not self._startup_command_pending:
             return
         self._startup_command_pending = False
@@ -6433,6 +6446,9 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
         """called when profile stops"""
 
         self._startup_command_pending = False
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            self._release_radial_hat()
+            return
         if not self._valid:
             return
 
@@ -6846,6 +6862,59 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
     #         return (pow((value - v_start) / v_end - 1, power) + 1) * v_end + v_start
     #     return pow((value - v_start) / v_end, power) * v_end + v_start
 
+    def _write_radial_hat(self, direction, local, remote, paired):
+        if local:
+            control = self._output_control(self.vjoy_id, "hat", self.vjoy_input_id)
+            if control is not None:
+                control.direction = direction
+        if remote or paired:
+            self.remote_client.send_hat(
+                self._output_key(self.vjoy_id), self.vjoy_input_id, direction,
+                client_list=self.client_list, force_remote=paired,
+            )
+
+    def _release_radial_hat(self):
+        if self._radial_routes is not None:
+            self._write_radial_hat((0, 0), *self._radial_routes)
+            self._radial_routes = None
+
+    def _process_radial_hat(self, event, value, extra_data):
+        radial = self.action_data.radial_hat
+        axis = radial.secondary
+        primary = event.is_axis and event.device_guid == self.hardware_device_guid and event.identifier == self.hardware_input_id
+        secondary = event.is_axis and event.device_guid == axis.device_guid and event.identifier == axis.input_id
+        if not (primary or secondary or (radial.modifier and radial.modifier.matches(event))):
+            return True
+        if not axis.device_guid or not axis.input_id or (radial.modifier and not radial.modifier.is_pressed(event)):
+            self._release_radial_hat()
+            return True
+        if not primary:
+            for node in (self._latched_container_condition_node, self._latched_action_condition_node):
+                if node is not None and not node.execute(event, value, extra_data):
+                    self._release_radial_hat()
+                    return True
+
+        x = value.current if primary else joystick_handling.get_curved_axis(self.hardware_device_guid, self.hardware_input_id)
+        y = value.current if secondary else joystick_handling.get_curved_axis(axis.device_guid, axis.input_id)
+        direction = radial.direction(x, y)
+        if direction == (0, 0):
+            self._release_radial_hat()
+            return True
+
+        local, remote = self._send_flags()
+        paired = gremlin.remote.remote_control.paired and self._can_broadcast()
+        if event.force_remote and self._can_broadcast():
+            local, remote = False, True
+        routes = (local, remote, paired)
+        if self._radial_routes == routes and self._radial_direction == direction:
+            return True
+        if self._radial_routes != routes:
+            self._release_radial_hat()
+        self._write_radial_hat(direction, *routes)
+        self._radial_routes = routes
+        self._radial_direction = direction
+        return True
+
     def process_event(self, event: gremlin.event_handler.Event, action_value: gremlin.actions.Value = None, extra_data=None):
         """runs when a joystick event occurs like a button press or axis movement when a profile is running"""
 
@@ -6863,6 +6932,8 @@ class VJoyRemapFunctor(gremlin.base_profile.AbstractFunctor):
 
         if action_value is None:
             action_value = gremlin.actions.Value(event.value, event.raw_value, event.is_pressed)
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            return self._process_radial_hat(event, action_value, extra_data)
         if self.action_mode == VjoyAction.VJoySetAxisStepped and (
             binding := getattr(self.action_data, "stepped_momentary", None)
         ) and self.action_data._stepped_latched and binding.matches(event):
@@ -8142,7 +8213,7 @@ class MergeData:
         invert=False,
     ):
 
-        device = gremlin.joystick_handling.getDevice(device_id)
+        device = gremlin.joystick_handling.getDevice(device_id) if device_id is not None else None
         if device:
             self._device_id = device.device_id
             self._device_guid = device.device_guid
@@ -8277,6 +8348,49 @@ class MergeData:
                 self.curve_data = curve_data
 
 
+class RadialHat:
+    """Map clockwise sectors, starting at east, from DirectInput coordinates."""
+
+    directions = ((1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1))
+
+    def __init__(self):
+        self.secondary = MergeData()
+        self.ways = 8
+        self.inner = 0.95
+        self.outer = 1.0
+        self.modifier = None
+
+    def direction(self, x, y):
+        if x is None or y is None or not math.isfinite(x) or not math.isfinite(y):
+            return (0, 0)
+        radius = min(math.hypot(x, y), 1.0)
+        if not radius or not self.inner <= radius <= self.outer:
+            return (0, 0)
+        sector = math.floor(math.atan2(y, x) * self.ways / math.tau + 0.5)
+        return self.directions[(sector % self.ways) * (8 // self.ways)]
+
+    def read_xml(self, node):
+        self.ways = 4 if node.get("hat-ways") == "4" else 8
+        inner = safe_read(node, "inner-radius", float, 0.95)
+        outer = safe_read(node, "outer-radius", float, 1.0)
+        if 0 <= inner <= outer <= 1:
+            self.inner, self.outer = inner, outer
+        if device_id := node.get("y-device"):
+            self.secondary.device_id = device_id
+            self.secondary.input_id = safe_read(node, "y-axis", int, 0)
+        self.modifier = MomentaryBinding.from_xml(node.find("hat-modifier"))
+
+    def write_xml(self, node):
+        node.set("hat-ways", str(self.ways))
+        node.set("inner-radius", str(self.inner))
+        node.set("outer-radius", str(self.outer))
+        if self.secondary.device_id and self.secondary.input_id:
+            node.set("y-device", self.secondary.device_id)
+            node.set("y-axis", str(self.secondary.input_id))
+        if self.modifier is not None:
+            node.append(self.modifier.to_xml("hat-modifier"))
+
+
 class VjoyRemap(gremlin.input_item.AbstractAction):
     """Action remapping physical joystick inputs to vJoy inputs."""
 
@@ -8392,6 +8506,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         self.auto_release = False  # true if we should do an auto-release (only means anything on momentary inputs)
         self.ignore_release = False  # true if the button release should be ignored
 
+        self.radial_hat = RadialHat()
         self._merge_data = []  # list of merged axes
 
         self.invert_merged_output = False  # true if merged axis output is inverted
@@ -9167,7 +9282,7 @@ Supports axis merging, curved output, command, hat and button mappings.
             VjoyAction.VJoyButtonRelease,
         ):
             return f"VJoy #{self.virtual_id} Mode: {self.action_mode.name} Button: {self.vjoy_button_id}"
-        elif self.action_mode in (VjoyAction.VJoyHat, VjoyAction.VJoyHatToButton):
+        elif self.action_mode in (VjoyAction.VJoyHat, VjoyAction.VJoyAxisToHat, VjoyAction.VJoyHatToButton):
             return f"VJoy #{self.virtual_id} Mode: {self.action_mode.name} Hat: {self.vjoy_hat_id}"
         elif self.action_mode == VjoyAction.VJoyMergeAxis:
             stub = ""
@@ -9204,7 +9319,9 @@ Supports axis merging, curved output, command, hat and button mappings.
         self._vjoy_axis_id = value
 
     def _get_input_type(self):
-        """derives the vjoy input type for based on the action"""
+        """Return the virtual control type for the action icon."""
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            return InputType.JoystickHat
         # input_type = self.get_input_type()
         input_type = None
         if self.action_mode in (
@@ -9450,6 +9567,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         ):
             self.vjoy_axis_id = index
         elif action_mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -9481,6 +9599,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         ):
             return self.vjoy_axis_id
         elif self.action_mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -9598,6 +9717,9 @@ Supports axis merging, curved output, command, hat and button mappings.
                 elif self.input_type == InputType.JoystickAxis:
                     default_action_mode = VjoyAction.VJoyAxis
                 self.action_mode = default_action_mode
+
+            if self.action_mode == VjoyAction.VJoyAxisToHat:
+                self.radial_hat.read_xml(node)
 
             self.fixed_pid_enabled = safe_read(node, "fixed-pid-enabled", bool, False)
             duration = safe_read(node, "fixed-pid-duration", float, 0.0)
@@ -9996,7 +10118,9 @@ Supports axis merging, curved output, command, hat and button mappings.
             VjoyAction.VJoyPulse,
         )
 
-        if self.action_mode in (
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            self.radial_hat.write_xml(node)
+        elif self.action_mode in (
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -10226,6 +10350,12 @@ Supports axis merging, curved output, command, hat and button mappings.
         :return True if the action is configured correctly, False otherwise
         """
 
+        if self.action_mode == VjoyAction.VJoyAxisToHat:
+            axis = self.radial_hat.secondary
+            if not axis.device_guid or not axis.input_id:
+                return False
+            if axis.device_guid == self.hardware_device_guid and axis.input_id == self.hardware_input_id:
+                return False
         if self.virtual_id is None or self.virtual_input_id is None:
             return False
         return True
@@ -10234,6 +10364,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         if self.action_mode in (VjoyAction.VJoyAxis, VjoyAction.VJoyBumpAxis):
             return "Axis"
         elif self.action_mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,
@@ -10325,6 +10456,11 @@ Supports axis merging, curved output, command, hat and button mappings.
             case VjoyAction.VJoyEnableRemote:
                 table.addField("Control", "Disable remote control")
 
+            case VjoyAction.VJoyAxisToHat:
+                radial = self.radial_hat
+                table.addField("Hat", f"{self.vjoy_hat_id} ({radial.ways}-way)")
+                table.addField("Y axis", f"{radial.secondary.device_id} / {radial.secondary.input_id}")
+                table.addField("Active radius", f"{radial.inner:.2%} to {radial.outer:.2%}")
             case VjoyAction.VJoyHat:
                 table.addField("Set Hat Position", "")
 
@@ -10353,6 +10489,8 @@ Supports axis merging, curved output, command, hat and button mappings.
         match self.action_mode:
             case VjoyAction.VJoyAxis:
                 content += f"Axis | {self.vjoy_axis_id}"
+            case VjoyAction.VJoyAxisToHat:
+                content += f"Hat | {self.vjoy_hat_id} | {self.radial_hat.ways}-way"
             case VjoyAction.VJoyMergeAxis:
                 content += "Merge"
                 subcontent = ""
@@ -10386,6 +10524,7 @@ Supports axis merging, curved output, command, hat and button mappings.
         ):
             input_string = "axis"
         elif self.action_mode in (
+            VjoyAction.VJoyAxisToHat,
             VjoyAction.VJoyHat,
             VjoyAction.VJoyHatPress,
             VjoyAction.VJoyHatPulse,

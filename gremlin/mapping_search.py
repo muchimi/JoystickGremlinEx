@@ -352,6 +352,13 @@ class MappingCollector:
                     for condition in action.conditions:
                         if endpoint := self._condition_endpoint(condition):
                             yield MappingMatch(endpoint, location, f"{action_label} condition", reveal_action)
+                    if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyAxisToHat:
+                        radial = action.radial_hat
+                        if endpoint := self._control(radial.secondary.device_guid, InputType.JoystickAxis, radial.secondary.input_id):
+                            yield MappingMatch(endpoint, location, f"{action_label} Y axis", reveal_action)
+                        if radial.modifier and radial.modifier.input:
+                            if endpoint := self._control(*radial.modifier.input):
+                                yield MappingMatch(endpoint, location, f"{action_label} modifier", reveal_action)
                     if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyMergeAxis:
                         for source in action.merge_data:
                             if endpoint := self._control(source.device_guid, InputType.JoystickAxis, source.input_id):

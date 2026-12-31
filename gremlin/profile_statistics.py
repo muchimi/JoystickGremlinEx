@@ -330,13 +330,16 @@ class ProfileStatistics:
         outputs = tuple(filter(None, self._action_outputs(action)))
         for output in outputs:
             yield output, "", "", chain
-        if action.tag == "vjoyremap" and action.action_mode == VjoyAction.VJoyMergeAxis:
-            for source in action.merge_data:
+        if action.tag == "vjoyremap" and action.action_mode in (VjoyAction.VJoyMergeAxis, VjoyAction.VJoyAxisToHat):
+            radial = action.action_mode == VjoyAction.VJoyAxisToHat
+            sources = (action.radial_hat.secondary,) if radial else action.merge_data
+            role = "hat Y axis" if radial else "merged input"
+            for source in sources:
                 if source.device_guid and source.input_id:
                     for output in outputs:
                         key = str(source.device_guid)
                         control = self.named_controls.get((key, "Axis", source.input_id), f"Axis {source.input_id}")
-                        yield output, key, control, f"{chain} (merged input)"
+                        yield output, key, control, f"{chain} ({role})"
 
     def _action_label(self, action):
         if action.tag == "vjoyremap":

@@ -2924,7 +2924,7 @@ class Configuration(QtCore.QObject):
         if mode is None:
             mode = gremlin.shared_state.current_mode
 
-        verbose = self.verbose_mode_inputs
+        verbose = self.verbose_mode_inputs and self.verbose_mode_select
 
         if input_type != InputType.ModeControl and isinstance(input_id, gremlin.base_classes.AbstractInputItem):
             # convert to an ID we can use

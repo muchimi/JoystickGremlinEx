@@ -69,6 +69,11 @@ def _references(loopback, root):
                 yield action, BUTTON, ("button", "input", "axis"), "output-guid", "output"
             elif VjoyAction.is_hat_action(mode):
                 yield action, HAT, ("hat", "input", "button", "axis"), "output-guid", "output"
+        if is_loopback(action.get("y-device")):
+            yield action, AXIS, ("y-axis",), "y-guid", "hat Y axis"
+        modifier = action.find("hat-modifier")
+        if modifier is not None and is_loopback(modifier.get("device-guid")) and modifier.get("input-type") == str(BUTTON.value):
+            yield modifier, BUTTON, ("input-id",), "input-guid", "hat modifier"
         stepped_input_type = action.get("stepped-input-type")
         if stepped_input_type in PREFIX.values() and is_loopback(action.get("stepped-device-id")):
             kind = InputType.to_enum(stepped_input_type)

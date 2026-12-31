@@ -30,6 +30,7 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtGui
 
+import gremlin.config
 from gremlin.bitfocus import PNG, Button, Companion, Page, _post, _surface_model, _verify, layer, new_control, option
 from gremlin.bitfocus_widgets import key_gap
 
@@ -255,7 +256,9 @@ def _play(client, artwork):
                         pending.append(pool.submit(_post, page.number, row, col, "style", style))
                 for job in pending:
                     job.result()
-        log.info("Companion: Made with GEX sent to %d display groups (%s image keys)", len(displays), ", ".join(str(len(tiles)) for _, tiles in displays))
+        verbose = gremlin.config.Configuration().verbose_mode_plugin
+        if verbose:
+            log.info("Companion: Made with GEX sent to %d display groups (%s image keys)", len(displays), ", ".join(str(len(tiles)) for _, tiles in displays))
         time.sleep(HOLD_SECONDS)
         return True
     finally:
@@ -331,6 +334,8 @@ def schedule(window):
 
 def start():
     if banner_enabled() and not running.is_set():
-        log.info("Companion: starting Made with GEX display discovery")
+        verbose = gremlin.config.Configuration().verbose_mode_plugin
+        if verbose:
+            log.info("Companion: starting Made with GEX display discovery")
         running.set()
         QtCore.QThreadPool.globalInstance().start(_run)

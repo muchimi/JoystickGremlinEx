@@ -992,6 +992,60 @@ class LinkedMappingTests(unittest.TestCase):
             action.invert_merged_output = True
             self.assertAlmostEqual(action.get_merged_axis_value(), 0.15)
 
+    def test_radial_hat_editor_latches_and_profile(self):
+        from action_plugins.map_to_vjoy import MergeWidget
+        from gremlin.momentary_input import MomentaryBinding
+
+        _, item, first, second = self._merge_template()
+        self.loopback.add(HAT, "Other hat")
+        hat = self.loopback.add(HAT, "Radial hat")
+        self.loopback.prepare_mode(self.profile, "Default")
+        container = BasicContainer(item)
+        action = VjoyRemap(container)
+        action.virtual_device = self.loopback.device
+        container.add_action(action)
+        with patch.object(joystick_handling, "_all_joystick_devices", []):
+            editor = action.widget(action)
+            self.addCleanup(editor.deleteLater)
+            modes = editor.cb_action_list
+            modes.setCurrentIndex(modes.findData(VjoyAction.VJoyAxisToHat))
+            self.assertEqual(action.action_mode, VjoyAction.VJoyAxisToHat)
+            picker = editor.radial_widget
+            self.assertIsInstance(picker, MergeWidget)
+            self.assertEqual(picker.merge_selector_input_widget.findData(self.axis), -1)
+            picker.merge_selector_input_widget.setCurrentIndex(picker.merge_selector_input_widget.findData(second))
+            self.assertEqual(action.radial_hat.secondary.input_id, second)
+            picker._update_merged_axis(event_handler.Event(AXIS, first, self.guid, is_axis=True))
+            self.assertEqual(action.radial_hat.secondary.input_id, first)
+            outputs = editor.virtual_output_selector_widget
+            outputs.setCurrentIndex(outputs.findData(hat))
+            self.assertEqual(action.vjoy_hat_id, hat)
+
+        press = event_handler.Event(BUTTON, self.source, self.guid, is_pressed=True)
+        action.radial_hat.modifier = MomentaryBinding.from_event(press)
+        self.assertEqual([(entry.kind, entry.original.input_id) for entry in template_inputs(action.to_xml())],
+                         [("axis", first), ("button", self.source)])
+        restored = VjoyRemap(container)
+        restored._parse_xml(action.to_xml())
+        self.assertEqual(restored.action_mode, VjoyAction.VJoyAxisToHat)
+        self.assertEqual(restored.vjoy_hat_id, hat)
+        functor = restored.functor(restored)
+        self.assertEqual(functor.latch_extra_inputs(), [(self.guid, AXIS, first, functor), (self.guid, BUTTON, self.source, functor)])
+        with patch.object(joystick_handling, "get_curved_axis", side_effect=lambda guid, index: 1 if index == self.axis else 0):
+            functor.profile_start()
+            try:
+                functor.process_event(press)
+                self.assertEqual(self.loopback.hat(hat).direction, (1, 0))
+                with patch.object(joystick_handling, "get_button", return_value=True):
+                    functor.process_event(event_handler.Event(AXIS, first, self.guid, is_axis=True, value=-1.0))
+                    self.assertEqual(self.loopback.hat(hat).direction, (1, 1))
+                    functor.process_event(event_handler.Event(AXIS, self.axis, self.guid, is_axis=True, value=-1.0))
+                    self.assertEqual(self.loopback.hat(hat).direction, (-1, 0))
+                functor.process_event(press.release_event())
+                self.assertEqual(self.loopback.hat(hat).direction, (0, 0))
+            finally:
+                functor.profile_stop()
+
     def test_virtual_remap_deflection_modes_select_signed_values_and_save(self):
         from action_plugins.map_to_vjoy import MergeOperationType, MergeWidget
 
