@@ -137,6 +137,7 @@ DIRECT PYTHON DEPENDENCIES (including documentation tools)
 57. mkdocs-autorefs
     https://pypi.org/project/mkdocs-autorefs/
 
+
 ## Additional External Components
 
 OpenTrack (optional external application). GEX receives pose data using the
@@ -168,10 +169,10 @@ fallback uses a user-provided installation and is not included in the package.
 
 ## Switch sounds
 
-GEX includes a distribution of the UI SFX set by Kenney Vleugels (www.kenney.nl)  
+GEX includes a distribution of the UI SFX set by Kenney Vleugels (www.kenney.nl)
 https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
 
+## Cloud Imperium Games Star Citizen Telemetry
 
-
-
-
+GEX includes a telemetry connector for CIG (RSI) Star Citizen.
+Terms of usage of the telemetry data, allowed and prohibited usage can be found at https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE.
